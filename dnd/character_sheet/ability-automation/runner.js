@@ -2499,7 +2499,7 @@
     if (!effect || typeof effect !== "object") return;
     // A chat note is not the ability going off; anything else is.
     if (!["note", "other", "spend"].includes(effect.kind)) markCommitted(state);
-    if (targets.length && ["damage","condition","forcedMovement","shift","setScopedFlag","applyMark","endMark","halveTriggeringDamage","aura","heal","temporaryStamina","teleport","swap","resourceGain","surgeGain","endCondition","loseRecoveries","buff","counter"].includes(effect.kind)) {
+    if (targets.length && ["damage","condition","forcedMovement","amendForcedMovement","shift","setScopedFlag","applyMark","endMark","halveTriggeringDamage","aura","heal","temporaryStamina","teleport","swap","resourceGain","surgeGain","endCondition","loseRecoveries","buff","counter"].includes(effect.kind)) {
       fireActionUsedEvent(state);
     }
     switch (effect.kind) {
@@ -2509,6 +2509,8 @@
         return applyConditionEffect(state, effect, targets, ctx);
       case "forcedMovement":
         return applyForcedMovementEffect(state, effect, targets, ctx);
+      case "amendForcedMovement":
+        return applyAmendForcedMovementEffect(state, effect, targets, ctx);
       case "shift":
         return applyShiftEffect(state, effect, targets, ctx);
       case "potency":
@@ -3298,6 +3300,84 @@
         message: `${state.heroName} - ${state.action.name || "Ability"}:\n${lines.join("\n")}`,
       });
     }
+  }
+
+  // Adds squares to the forced move each target was just given (Explosive Assistance: "the forced movement distance
+  // gains a bonus equal to your Reason score"). The board keeps what that move was on the creature; the squares are
+  // added to its total, Stability is taken off the total once, and the one who made the move places what is left
+  // (Brandon, November 25, 2026). With no such move to add to, the squares are placed as a move of their own.
+  async function applyAmendForcedMovementEffect(state, effect, targets) {
+    const who = `${state.heroName} - ${state.action.name || "Ability"}`;
+    if (!targets.length) {
+      await postChat(state.context, { message: `${who}: ${P.describeEffect(effect)} (no target).` });
+      return;
+    }
+    let bonus = P.resolveForcedMovementDistance
+      ? P.resolveForcedMovementDistance(effect, state.context)
+      : asInt(effect.distance, 0);
+    if (effect.spend && bonus > 0) {
+      const multiplier = Math.max(2, asInt(effect.spend.multiplier, 2));
+      const more = bonus * multiplier - bonus;
+      const paid = await askSpend(state, {
+        resource: effect.spend.resource || "",
+        amount: effect.spend.amount || 1,
+        maxAmount: effect.spend.amount || 1,
+        prompt: effect.spend.prompt || `Spend ${effect.spend.amount || 1} ${effect.spend.resource || "resource"}: add ${bonus * multiplier} square${bonus * multiplier === 1 ? "" : "s"} instead of ${bonus} (${more} more)?`,
+        effects: [],
+      }, "");
+      if (state.aborted) return;
+      if (paid?.spent) bonus *= multiplier;
+    }
+    if (!bonus) return;
+    const lines = [];
+    for (const target of targets) {
+      if (state.aborted) return;
+      if (!target?.id) continue;
+      const name = target.name || "Target";
+      const result = typeof state.context.amendForcedMove === "function"
+        ? await state.context.amendForcedMove({
+          targetId: target.id,
+          bonus,
+          sourcePlacement: state.sourcePlacement || null,
+          abilityName: state.action.name || "Ability",
+        })
+        : null;
+      if (result?.applied) {
+        lines.push(`${result.name || name}: +${bonus}. ${result.sentence || ""}`.trim());
+        if (result.placedBy === "mover") lines.push(`${result.mover || "Whoever made the move"} places the ${result.remaining} more.`);
+        else if (result.placedBy === "here" && result.placed && !result.placed.skipped) {
+          const moved = asInt(result.placed.movedDistance, 0);
+          lines.push(`${result.name || name} is moved ${moved} more square${moved === 1 ? "" : "s"}.`);
+          if (result.placed.collision) {
+            lines.push(`Collision: ${result.placed.collision.targetName || "Target"} and ${result.placed.collision.collidedName || "the other token"} each take ${result.placed.collision.damage} untyped damage.`);
+          }
+        } else if (result.placedBy === "here") lines.push("The extra squares were not placed.");
+        continue;
+      }
+      // No move to add to (moved by hand, an earlier turn, or a board that keeps no record): placed as its own move.
+      const why = ({ "earlier-turn": "the move was in an earlier turn", "fight-over": "the fight is over", "too-long-ago": "the move was too long ago", none: "no forced move was written down for it" })[result?.reason] || "no forced move was written down for it";
+      if (typeof state.context.forceMove !== "function") {
+        lines.push(`${name}: ${bonus} more square${bonus === 1 ? "" : "s"} of forced movement (${why}): move it by hand.`);
+        continue;
+      }
+      lines.push(`${name}: ${why}, so the ${bonus} square${bonus === 1 ? "" : "s"} are placed as a move of their own (no Stability taken off: check it by hand).`);
+      const verb = effect.fallbackVerb || "slide";
+      const moved = await state.context.forceMove({
+        movement: verb,
+        verb,
+        distance: bonus,
+        upTo: true,
+        targetId: target.id,
+        target,
+        sourcePlacement: state.sourcePlacement || null,
+        sourceTraits: state.sourceTraits || {},
+        keywords: getAbilityKeywords(state),
+        abilityName: state.action.name || "Ability",
+        ignoreStability: true,
+      });
+      if (moved && !moved.skipped) lines.push(`${moved.name || name} is moved ${asInt(moved.movedDistance, 0)} square${asInt(moved.movedDistance, 0) === 1 ? "" : "s"}.`);
+    }
+    if (lines.length) await postChat(state.context, { message: `${who}:\n${lines.join("\n")}` });
   }
 
   function parseSpeedValue(value) {

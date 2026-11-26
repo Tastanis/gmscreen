@@ -2,6 +2,7 @@ import { canPlayerMovePlacement } from './token-presentation.js';
 import {templateSquares} from './template-squares.mjs';
 import {chooseTeleportHeight,teleportDistance} from './teleport-choice.js';
 import {normalizeTeleportPrice,teleportReach,teleportCostQuestion} from './teleport-cost.js';
+import {newForcedMoveRecord,isForcedMoveRecord,forcedMoveRecordFresh,amendForcedMoveRecord,describeAmendedForcedMove} from './forced-move-record.js';
 import { intersectsFloor, resolveSupportSurfaces } from './floor-support.js';
 import { isTestDummy, dummyOf, dummyHeroOf, dummyIdFor, isDummyId, dummyPlacementId, dummyName, newDummyRecord } from './test-dummy.mjs';
 import { footprintGap, followSquare } from './grab-geometry.mjs';
@@ -3514,6 +3515,7 @@ export function mountBoardInteractions(store, routes = {}) {
   document.addEventListener('vtt:automation-apply-condition', handleAutomationConditionRequest);
   document.addEventListener('vtt:automation-check-potency', handleAutomationPotencyRequest);
   document.addEventListener('vtt:automation-force-move', handleAutomationForceMoveRequest);
+  document.addEventListener('vtt:automation-amend-forced-move', handleAutomationAmendForcedMoveRequest);
   document.addEventListener('vtt:automation-apply-teleport', handleAutomationTeleportRequest);
   document.addEventListener('vtt:automation-apply-swap', handleAutomationSwapRequest);
   document.addEventListener('vtt:automation-run-free-strike', handleAutomationFreeStrikeRequest);
@@ -5183,6 +5185,10 @@ export function mountBoardInteractions(store, routes = {}) {
       if (!placement) return;
       if (record.eventType === 'auraForcedMove') {
         await askAuraForcedMove(placement, record.rule?.details || {});
+        return;
+      }
+      if (record.eventType === 'forcedMoveAmend') {
+        await placeAmendedForcedMove(record.rule?.details || {});
         return;
       }
       if (record.eventType === 'persistentBreak') {
@@ -15361,6 +15367,8 @@ export function mountBoardInteractions(store, routes = {}) {
     applyCondition: function (payload) { return dispatchBoardCustom('vtt:automation-apply-condition', 'payload', payload); },
     checkPotency: function (payload) { return dispatchBoardCustom('vtt:automation-check-potency', 'payload', payload); },
     forceMove: function (payload) { return dispatchBoardCustom('vtt:automation-force-move', 'payload', payload); },
+    // Adds squares to the forced move a creature has just been given (forced-move-record.js).
+    amendForcedMove: function (payload) { return dispatchBoardCustom('vtt:automation-amend-forced-move', 'payload', payload); },
     // Temporary Stamina is kept as Stamina above the maximum: a heal allowed past it (as the ability runner does).
     applyTemporaryStamina: function (payload) { return dispatchBoardCustom('vtt:automation-apply-heal', 'payload', { ...(payload || {}), allowTempHp: true }); },
     registerTrigger: function (payload) { return dispatchBoardCustom('vtt:automation-register-trigger', 'payload', payload); },
@@ -20864,12 +20872,31 @@ export function mountBoardInteractions(store, routes = {}) {
       ignoreSizePenalty: payload.ignoreSizePenalty,
     });
     const effectiveDistance = movementResolution.distance;
+    // What this move is, kept on the creature when it is made (placement.lastForcedMove), so that something that adds
+    // to it afterwards adds to this move: one total, Stability taken off once (forced-move-record.js).
+    const forcedRecord = newForcedMoveRecord({
+      verb,
+      requested: requestedDistance,
+      sizeBonus,
+      stability: Number.parseInt(targetTraits.stability, 10) || 0,
+      ignoreStability: payload.ignoreStability === true ? true : (Number.parseInt(payload.ignoreStability, 10) || false),
+      from: { column: targetPlacement.column, row: targetPlacement.row, levelId: resolvePlacementLevelId(targetPlacement) },
+      by: sourcePlacement.id,
+      byName: tokenLabel(sourcePlacement),
+      byUser: normalizeProfileId(getCurrentUserId()) || '',
+      ability: payload.abilityName || '',
+      round: combatActive ? combatRound : 0,
+      turn: combatActive ? (activeCombatantId || '') : '',
+    });
 
     // All of it taken by Stability: nothing to pick. Reported as resisted ("even if you resist": the Metakinetic Null).
     const resistedVerb = getAutomationMoveBaseVerb(verb);
     if (requestedDistance + sizeBonus > 0 && effectiveDistance <= 0 && ['push', 'pull', 'slide'].includes(resistedVerb)) {
       const name = tokenLabel(targetPlacement);
       const stability = Number.parseInt(targetTraits.stability, 10) || 0;
+      // Nothing moved, but the move was made: it is still written down, so a bonus that arrives can carry it past
+      // the creature's Stability.
+      try { updatePlacementById(targetPlacement.id, (placement) => { placement.lastForcedMove = forcedRecord; }); } catch (error) { console.warn('[VTT] forced move record', error); }
       updateStatus(`${name} resists the ${String(verbLabel).toLowerCase()} (Stability ${stability}).`);
       resolve?.({ skipped: false, resisted: true, name, movedDistance: 0, requestedDistance: requestedDistance + sizeBonus, effectiveDistance: 0, stability, collision: null });
       return;
@@ -20918,7 +20945,103 @@ export function mountBoardInteractions(store, routes = {}) {
       verb,
       verbLabel: payload.verbLabel || verbLabel,
       collisionDamageType: payload.collisionDamageType || '',
+      forcedRecord,
     });
+  }
+
+  // ---------- adding to a forced move that has been made (effect "amendForcedMovement") ----------
+  // Explosive Assistance: "the forced movement distance gains a bonus equal to your Reason score". The bonus is added
+  // to the move as it was written down on the creature: the total grows, Stability is taken off the total once, what
+  // the creature has already moved comes off, and the one who made the move places what is left (Brandon, November
+  // 25, 2026). On that player's own page the picker opens at once; otherwise the question is sent to their page, and
+  // to the Director's if nobody takes it up.
+  async function handleAutomationAmendForcedMoveRequest(event) {
+    const detail = event?.detail ?? {};
+    const payload = detail.payload && typeof detail.payload === 'object' ? detail.payload : {};
+    const resolve = typeof detail.resolve === 'function' ? detail.resolve : null;
+    const target = payload.targetId ? getPlacementFromStore(payload.targetId) : null;
+    const bonus = Math.max(0, Number.parseInt(payload.bonus, 10) || 0);
+    if (!target) { resolve?.({ applied: false, reason: 'missing-placement' }); return; }
+    const name = tokenLabel(target);
+    const record = target.lastForcedMove;
+    const freshness = forcedMoveRecordFresh(record, { combatActive, round: combatRound, turn: activeCombatantId || '' });
+    if (!freshness.fresh) {
+      // Nothing to add to (moved by hand, or in an earlier turn). The runner says so and offers the squares as a move
+      // of their own: never a dead end.
+      resolve?.({ applied: false, reason: freshness.reason, name, bonus });
+      return;
+    }
+    const by = payload.sourcePlacement?.id ? getPlacementFromStore(payload.sourcePlacement.id) : null;
+    const amended = amendForcedMoveRecord(record, { amount: bonus, by: by?.id || '', byName: by ? tokenLabel(by) : '', ability: payload.abilityName || '' }, target);
+    if (!amended) { resolve?.({ applied: false, reason: 'none', name, bonus }); return; }
+    const written = updatePlacementById(target.id, (placement) => { placement.lastForcedMove = amended.record; }, { returnSavePromise: true });
+    try { if (written?.updated) await awaitSuccessfulPlacementSave(written); } catch (error) { resolve?.({ applied: false, reason: 'save', name, bonus }); return; }
+    const sentence = describeAmendedForcedMove(amended);
+    const details = { targetId: target.id, targetName: name, recordId: amended.record.id, remaining: amended.remaining, sentence, abilityName: payload.abilityName || '', byName: by ? tokenLabel(by) : '' };
+    const answer = { applied: true, name, bonus, total: amended.total, allowed: amended.allowed, moved: amended.moved ?? 0, remaining: amended.remaining, sentence, mover: amended.record.byName || '' };
+    if (amended.remaining <= 0) { resolve?.({ ...answer, placedBy: 'nobody' }); return; }
+    // Who places the squares: whoever made the move. A monster's move is the Director's.
+    const moverToken = amended.record.by ? getPlacementFromStore(amended.record.by) : null;
+    const me = normalizeProfileId(getCurrentUserId());
+    const moverUser = normalizeProfileId(amended.record.byUser) || (moverToken ? getLinkedProfileUserIdForPlacement(moverToken.id) : null);
+    const mine = moverUser ? moverUser === me : isGmUser();
+    if (mine || !moverToken) {
+      const placed = await placeAmendedForcedMove(details, { ask: false });
+      resolve?.({ ...answer, placedBy: 'here', placed });
+      return;
+    }
+    const profileId = getAutomationProfileIdForPlacement(moverToken.id);
+    const routed = routeHeroicResourcePromptToOwner({
+      eventType: 'forcedMoveAmend', payload: details, placement: moverToken, profileId: profileId || moverUser, recipientUserId: moverUser,
+      rule: { id: 'forced-move-amend', effect: { kind: 'note' }, details }, eventTargetId: target.id,
+    });
+    if (!routed) {
+      const placed = await placeAmendedForcedMove(details, { ask: false });
+      resolve?.({ ...answer, placedBy: 'here', placed });
+      return;
+    }
+    resolve?.({ ...answer, placedBy: 'mover', moverUser });
+  }
+
+  // The squares added to a move, placed: the picker for what is left, from where the creature stands, in the move's
+  // own direction. Asked first when it arrives on another page (the mover's, or the Director's).
+  async function placeAmendedForcedMove(details = {}, { ask = true } = {}) {
+    const target = details.targetId ? getPlacementFromStore(details.targetId) : null;
+    const record = target?.lastForcedMove;
+    if (!target || !isForcedMoveRecord(record) || (details.recordId && record.id !== details.recordId)) return { skipped: true, reason: 'gone' };
+    const amended = amendForcedMoveRecord(record, { amount: 0 }, target);
+    if (!amended || amended.remaining <= 0) return { skipped: true, reason: 'nothing-left' };
+    const source = record.by ? getPlacementFromStore(record.by) : null;
+    if (!source) return { skipped: true, reason: 'missing-placement' };
+    const verb = record.verb || 'push';
+    const word = getAutomationMoveVerbLabel(verb);
+    if (ask) {
+      const who = details.byName ? `${details.byName}'s ${details.abilityName || 'ability'}` : (details.abilityName || 'An ability');
+      const yes = await confirmBoardAction(`${who} adds to your ${String(word).toLowerCase()} of ${details.targetName || tokenLabel(target)}.\n${describeAmendedForcedMove(amended)}`, { title: details.abilityName || word, confirmText: `Place ${amended.remaining} more`, cancelText: 'Leave it there' });
+      if (!yes) return { skipped: true, reason: 'declined' };
+    }
+    const result = await new Promise((resolveMove, rejectMove) => {
+      startAutomationMoveSelection({
+        payload: { verb, abilityName: details.abilityName || record.ability || '', sourcePlacement: source, targetId: target.id },
+        resolve: resolveMove,
+        reject: rejectMove,
+        sourcePlacement: source,
+        targetPlacement: target,
+        requestedDistance: amended.remaining,
+        effectiveDistance: amended.remaining,
+        verb,
+        verbLabel: word,
+        collisionDamageType: '',
+        forcedRecord: amended.record,
+      });
+    }).catch((error) => ({ skipped: true, reason: String(error?.message || error) }));
+    if (result && !result.skipped && !result.resisted) {
+      const moved = Number(result.movedDistance) || 0;
+      try {
+        triggerFire('forcedMovement', { placementId: target.id, targetId: target.id, targetName: tokenLabel(target), sourceId: source.id, sourceName: tokenLabel(source), actorId: source.id, distance: moved, movedDistance: moved, requestedDistance: amended.remaining, effectiveDistance: amended.remaining, squaresLeft: Number(result.squaresLeft) || 0, stoppedBy: result.stoppedBy || null, collidedIds: result.collidedIds || [], slamDamage: Number(result.slamDamage) || 0, verb, abilityName: details.abilityName || record.ability || '', amended: true });
+      } catch (error) { console.warn('[VTT] triggerFire(forcedMovement) failed for an added move', error); }
+    }
+    return result;
   }
 
   function resolveAutomationSourcePlacement(source) {
@@ -21438,6 +21561,8 @@ export function mountBoardInteractions(store, routes = {}) {
     const moveResult = updatePlacementById(request.targetSnapshot.id, (placement) => {
       placement.column = clamped.column;
       placement.row = clamped.row;
+      // The move is written down with the move itself (one change, undone together).
+      if (request.forcedRecord && (request.movementKind || 'forced') === 'forced') placement.lastForcedMove = request.forcedRecord;
     }, { returnSavePromise: true, movementKind: request.movementKind || 'forced', forcedDestination:forcedIntent, teleportChoice, collisionDamageType:request.collisionDamageType||'' });
     if (!moveResult?.updated) {
       clearAutomationMoveOverlay();

@@ -17,6 +17,8 @@
     "temporaryStamina",
     "condition",
     "forcedMovement",
+    // Adds squares to the forced move the target has just been given (Explosive Assistance): one total, Stability once.
+    "amendForcedMovement",
     "shift",
     "teleport",
     "swap",
@@ -510,6 +512,14 @@
         const name = effect.name === "other" && effect.text ? effect.text : effect.name || "condition";
         return `${name}${dur}`;
       }
+      case "amendForcedMovement": {
+        const mult = Number(effect.multiplier) || 1;
+        const base = Number.parseInt(effect.distance, 10) || 0;
+        const attrPart = effect.attribute ? `${mult !== 1 ? `${mult}× ` : ""}${effect.attribute}` : "";
+        const amount = [base ? String(base) : "", attrPart].filter(Boolean).join(" + ") || "0";
+        const spend = effect.spend ? ` (×${Number(effect.spend.multiplier) || 2} for ${effect.spend.amount || 1} ${effect.spend.resource || "resource"})` : "";
+        return `add ${amount} to the forced move${spend}`;
+      }
       case "forcedMovement": {
         const verb = effect.verb || "push";
         const upTo = effect.upTo ? "up to " : "";
@@ -709,6 +719,10 @@
       case "spend": {
         const inner = (effect.effects || []).map((eff) => describeEffectResolved(eff, ctx)).filter(Boolean).join(", ");
         return `Spend ${effect.amount || 1} ${effect.resource || ""}: ${inner}`;
+      }
+      case "amendForcedMovement": {
+        if (!effect.attribute) return describeEffect(effect);
+        return `add ${resolveForcedMovementDistance(effect, ctx)} to the forced move`;
       }
       case "forcedMovement": {
         if (!effect.attribute) return describeEffect(effect);

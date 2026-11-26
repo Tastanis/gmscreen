@@ -259,6 +259,7 @@
             applyCondition: board.applyCondition,
             checkPotency: board.checkPotency,
             forceMove: board.forceMove,
+            amendForcedMove: board.amendForcedMove,
             applyHeal: board.applyHeal,
             applyTemporaryStamina: board.applyTemporaryStamina,
             cancelTargetSelection: board.cancelTargetSelection,

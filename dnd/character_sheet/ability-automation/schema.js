@@ -590,6 +590,39 @@
         if (extras) effect._extra = extras;
         return effect;
       }
+      case "amendForcedMovement": {
+        // Adds to the forced move the target was just given, as it was written down on the creature: the total grows,
+        // Stability comes off once, and the one who made the move places what is left.
+        //   distance / attribute / multiplier: the squares added, as on forcedMovement.
+        //   spend { resource, amount, multiplier, prompt }: an optional spend that multiplies the squares ("spend 1
+        //     essence: the bonus is twice your Reason instead").
+        //   fallbackVerb: what the squares are placed as when there is no such move to add to (slide).
+        const known = new Set(["kind", "distance", "attribute", "multiplier", "spend", "fallbackVerb"]);
+        const effect = {
+          kind: "amendForcedMovement",
+          distance: asNonNegInt(input.distance ?? input.bonus, 0),
+        };
+        const attribute = P.normalizeAttribute ? P.normalizeAttribute(input.attribute) : asTrimmedString(input.attribute);
+        if (attribute) {
+          effect.attribute = attribute;
+          const mult = asInt(input.multiplier, 1);
+          if (mult !== 1) effect.multiplier = mult;
+        }
+        if (input.spend && typeof input.spend === "object") {
+          effect.spend = {
+            resource: asTrimmedString(input.spend.resource),
+            amount: Math.max(1, asInt(input.spend.amount, 1)),
+            multiplier: Math.max(2, asInt(input.spend.multiplier, 2)),
+            prompt: asTrimmedString(input.spend.prompt),
+          };
+        }
+        const fallbackVerb = asTrimmedString(input.fallbackVerb);
+        if (fallbackVerb) effect.fallbackVerb = P.normalizeForcedMovementVerb(fallbackVerb);
+        if (!effect.distance && !effect.attribute) warnings.push(`${path}: nothing is added to the forced move (0 squares).`);
+        const extras = pickExtras(input, known);
+        if (extras) effect._extra = extras;
+        return effect;
+      }
       case "shift": {
         const known = new Set(["kind", "distance", "pool", "label"]);
         const rawDistance = String(input.distance ?? "").trim().toLowerCase();

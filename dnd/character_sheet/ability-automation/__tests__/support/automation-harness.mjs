@@ -369,6 +369,7 @@ function createRecorder() {
     applyHeal: [],
     applyCondition: [],
     forceMove: [],
+    amendForcedMove: [],
     applyTeleport: [],
     spendHeroicResource: [],
     peekHeroicResource: [],
