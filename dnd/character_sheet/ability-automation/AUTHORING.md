@@ -888,6 +888,46 @@ Add `ignoreStability` to forced movement when the rule bypasses some or all of t
 
 `ignoreRestrained: true` — for "a target restrained by this creature can be force moved by this ability". Without it, pushing a restrained creature shows a reminder that it normally can't be force moved; the move picker still opens and you can move it or skip. Nothing is ever blocked, and forced movement never ends restrained by itself.
 
+### `amendForcedMovement`
+
+Adds squares to **the forced move the target has just been given**, instead of starting a second move. For any
+"that forced movement gains a bonus" rule: Explosive Assistance ("the forced movement distance gains a bonus equal to
+your Reason score").
+
+```json
+{ "kind": "amendForcedMovement", "attribute": "Reason" }
+{ "kind": "amendForcedMovement", "distance": 2 }
+{ "kind": "amendForcedMovement", "attribute": "Reason",
+  "spend": { "resource": "Essence", "amount": 1, "multiplier": 2, "prompt": "Spend 1 Essence: twice your Reason instead?" } }
+```
+
+| Field | Values |
+|---|---|
+| `distance` | int squares added (flat) |
+| `attribute` / `multiplier` | as on `forcedMovement`: adds that characteristic's score (times `multiplier`) |
+| `spend` | optional `{ resource, amount, multiplier, prompt }`: asked once before anything is added. Spent, the squares are multiplied by `multiplier` (default and least 2). Declined, the plain amount is added. |
+| `fallbackVerb` | the verb the squares are placed with when there is no move to add to (default `"slide"`) |
+
+How it adds up (Brandon, November 25, 2026: "they all add together (push plus push plus push) - stability"):
+
+- When an ability force moves a creature, the board writes what the move was on that creature: the squares asked for,
+  the creature's Stability, where it started, and who moved it.
+- `amendForcedMovement` adds its squares to that total. **Stability comes off the total once.** What the creature
+  has already moved comes off what is left.
+- **Whoever made the move places the squares that are left**, in the move's own direction. On their own page the
+  picker opens at once. If the bonus came from somebody else's page, the question goes to the mover's page, and to the
+  Director's when nobody takes it up.
+- Push 3 against Stability 2 moved 1. Add 6: 3 + 6 = 9, less 2 = 7, 1 already moved: 6 more to place.
+- Push 1 against Stability 3 moved nothing. Add 6: 1 + 6 = 7, less 3 = 4 to place.
+
+Aim it at the creature that was moved. In a trigger on `forcedMovementDealt` or `forcedMovement` that is
+`"target": "eventTarget"`; nothing is picked by hand. Give the trigger `"includeResisted": true` so a move that
+Stability took all of still readies it.
+
+A move can be added to only in the turn it was made (with no fight running, for two minutes). When there is no such
+move (the creature was moved by hand, or in an earlier turn) the squares are placed as a move of their own with
+`fallbackVerb`, and the chat line says Stability was not taken off. Nothing is ever a dead end.
+
 ### `shift`
 
 Voluntary movement by the caster. Use this for "you shift" effects, including effects that split one movement pool before and after another card.
@@ -915,7 +955,17 @@ Opens a destination picker showing every cell within `distance` (Chebyshev). The
 
 Set `target: "self"` when the caster teleports. As a compatibility safeguard, an unscoped teleport on an action whose sheet target is `Self` also resolves to the caster instead of inheriting a triggering attacker.
 
-Optional heroic-resource spend can increase the picker distance before the picker opens:
+Optional heroic-resource spend lets the teleport go farther. **On the board, nothing is asked before the map**
+(November 25, 2026). The picker shows the free squares in the usual colour and every square the hero can pay for in
+bands, one band for each price; the label beside the landing says what it costs ("Teleport 7 · 2 Insight"). A landing
+that costs something asks first ("Teleport 7 squares: 5 free, 2 more for 2 Insight. You have 4 Insight."), and
+"Pick again" goes back to the map with nothing spent. What was agreed is spent after the landing, shown over the token
+("-2 Insight") and written in chat. A free landing asks nothing. A landing past what the hero can pay for is still
+allowed: it spends what there is and says how far short it was. Undoing the move in the same turn (Ctrl+Z) gives the
+resource back with it.
+
+This needs `amount: 1` (each point buys `perAmount` squares) and no `allowOverride`. A spend with a minimum above 1,
+a declared override, a monster, or a page that does not draw the price is asked before the map as before.
 
 ```json
 {

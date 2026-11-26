@@ -113,6 +113,7 @@ The monster ability tray + `window.MonsterAbilityRunner.start()` add the followi
 | `forcedMovement` (`pull`) | Full | Legal cells strictly nearer to caster, monotonic-toward-source path |
 | `forcedMovement` (`slide`) | Full | Any cell within Chebyshev distance, no source-distance constraint |
 | `forcedMovement` (`vertical*`) | Partial | Falls through to horizontal push/pull/slide. Z-axis not modeled |
+| `amendForcedMovement` | Full | Adds squares (`distance`, or `attribute` × `multiplier`) to the forced move the target was just given, as the board wrote it down on the creature (`placement.lastForcedMove`: squares asked for, Stability, start square, who moved it). One total, Stability taken off once, less what was already moved; whoever made the move places the rest (their page, else the Director's). Optional `spend { resource, amount, multiplier, prompt }` multiplies the squares. Only in the turn the move was made; with no move to add to, the squares are placed as their own `fallbackVerb` (slide) and the chat line says so. Explosive Assistance. |
 | `forcedMovement` attribute scaling | Full | Optional `attribute` (M/A/R/I/P or full name) + `multiplier` (default 1). Total distance = `distance` + (attribute bonus × multiplier), e.g. `{ distance:0, attribute:"Reason", multiplier:2 }` = twice Reason. Resolves to flat `distance` when no character context is bound. |
 | `shift` | Full | Voluntary caster movement. Opens a slide-style picker for the caster, supports `distance: "speed"` and shared `pool` keys so split shifts can spend from one total movement allowance. |
 | `potency` | Full | Calls `checkPotency`, runs `onFail` effects on failed targets. Use `level` (`weak`/`average`/`strong`) for caster-derived thresholds or numeric `threshold` for a literal monster stat-block value. |
@@ -363,12 +364,16 @@ These are called by `runner.js` and dispatched as `vtt:automation-*` CustomEvent
 | `completeRequestedTests(requestIds)` | canonical request IDs whose tier effects finished | Removes completed canonical requests. |
 | `refundAbility(payload)` | tracked resource spend, triggered-action spend, action, and source placement | Restores exact tracked character resource or monster malice plus triggered-action availability after whole-batch cancellation. |
 | `clearScopedFlag(payload)` | `{ scope, key, sourceId, targetId }` | Removes the matching usage marker when a requested-test batch cancels before effects resolve. |
-| `spendHeroicResource(payload)` | `{ amount, maxAmount?, resource, abilityName, prompt }` | `{ spent, resource, current }`, `{ canceled }`, or `{ skipped, reason }` |
+| `spendHeroicResource(payload)` | `{ amount, maxAmount?, resource, abilityName, prompt, exact? }` (`exact: true`: an amount already agreed to elsewhere, taken with no question) | `{ spent, resource, current }`, `{ canceled }`, or `{ skipped, reason }` |
 | `getSurges(payload)` | `{ abilityName, actionId }` | `{ current }`; refreshes the caster's live sheet surge count immediately before a power-roll modal opens. |
 | `applySurgeGain(payload)` | `{ placementId, amount, abilityName }` | `{ applied, current, name }` or `{ skipped, reason }` |
 | `registerTrigger(entry)` | `{ casterId, abilityId, abilityName, match: { event, filter }, effects, targetGroup, targetIds, condition, note }` | `{ registered: bool, abilityId, eventType }` |
 | `applyResourceGain(payload)` | `{ amount, resource, abilityName }` | `{ applied, delta, resource, current }` or `{ skipped, reason }` |
-| `applyTeleport(payload)` | `{ placementId, distance, abilityName, sourcePlacement }` | `{ name, movedDistance }` or `{ skipped, reason }` |
+| `applyTeleport(payload)` | `{ placementId, distance, abilityName, sourcePlacement, paid? }` | `{ name, movedDistance, paid? }` or `{ skipped, reason }`. `paid` in: `{ resource, squaresPer, maxSpend, have }` (a teleport that goes farther for a price; the board draws the price on the map and asks at a landing that costs). `paid` out: `{ spend, squares, short, resource }`, what the landing cost. |
+| `peekHeroicResource(payload)` | `{ resource }` | `{ resource, current, capacity }` or `{ skipped, reason }`. Reads what the hero can spend; changes and asks nothing. PC only. |
+| `teleportPaysByDistance` | (a flag, not a function) | `true` on a board that draws a paid teleport's price on the map. The runner then asks nothing before the map and spends after the landing. |
+| `amendForcedMove(payload)` | `{ targetId, bonus, sourcePlacement, abilityName }` | `{ applied: true, name, total, allowed, moved, remaining, sentence, mover, placedBy: "here"\|"mover"\|"nobody", placed? }`, or `{ applied: false, reason }` when there is no move to add to (`none`, `earlier-turn`, `fight-over`, `too-long-ago`). |
+| `showTokenNotice(payload)` | `{ placementId, text, tone }` | Nothing. A few words over a token on this page, like a damage number ("-2 Insight"). |
 | `applySwap(payload)` | `{ targetId, sourcePlacement, abilityName }` | `{ name, sourceId, targetId }` or `{ skipped, reason }` |
 | `runFreeStrike(payload)` | `{ byCandidateIds, againstPredicate, text, abilityName, casterName }` | `{ skipped, byId, againstId, tier, damage, damageResult }` |
 | `getRecoveryValueForTarget(payload)` | `{ placementId }` | `{ recoveryValue, currentRecoveries }` - `recoveryValue` is null when unknown |
