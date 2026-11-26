@@ -4002,7 +4002,8 @@
     const names = (list) => list.map((subject) => subject.name || "the target").join(", ");
     const parts = [];
     if (result.passed.length) parts.push(`${names(result.passed)} ${result.passed.length === 1 ? "is" : "are"} ${P.describeTargetTest(test)}`);
-    if (result.failed.length) parts.push(`${names(result.failed)} ${result.failed.length === 1 ? "is" : "are"} not`);
+    // "Guard B is not." said nothing when no creature passed: the test is named then too.
+    if (result.failed.length) parts.push(`${names(result.failed)} ${result.failed.length === 1 ? "is" : "are"} not${result.passed.length ? "" : ` ${P.describeTargetTest(test)}`}`);
     const asked = result.asked ? ` (${formatPromptQuestion({ question: result.question }, result.unsure)} ${result.answer ? "Yes" : "No"})` : "";
     return `${prefix}${parts.join("; ")}.${asked}`;
   }

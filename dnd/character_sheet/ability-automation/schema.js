@@ -2086,7 +2086,7 @@
   }
 
   function normalizePersistentBlock(input, warnings, path) {
-    const known = new Set(["type", "id", "cost", "resource", "tickAt", "expiresAt", "triggers", "effects", "note", "target", "label", "difficultTerrain", "tag", "expires", "askBeforeEnd"]);
+    const known = new Set(["type", "id", "cost", "resource", "tickAt", "expiresAt", "triggers", "effects", "note", "target", "label", "difficultTerrain", "terrainCost", "tag", "expires", "askBeforeEnd"]);
     const validTriggers = new Set(["onEnter", "onOccupantTurnStart", "onOccupantTurnEnd"]);
     // "enter" and "occupantTurnStart" (an aura's words) are read as "onEnter" and "onOccupantTurnStart", and
     // "turnStart" / "turnEnd" as "startOfTurn" / "endOfTurn": one vocabulary (primitives.js).
@@ -2118,8 +2118,11 @@
     const label = asTrimmedString(input.label);
     if (label) block.label = label;
     // The area is difficult terrain: true = costs 2 per square; a number = that cost.
-    if (input.difficultTerrain !== undefined && input.difficultTerrain !== false && input.difficultTerrain !== null) {
-      const cost = input.difficultTerrain === true ? 2 : Math.min(10, asNonNegInt(input.difficultTerrain, 2));
+    // (Saved JSON holds what this wrote, `terrainCost`; read back, it was put aside as unknown and the area lost its
+    // difficult terrain. Both spellings are read.)
+    const terrainIn = input.difficultTerrain !== undefined ? input.difficultTerrain : input.terrainCost;
+    if (terrainIn !== undefined && terrainIn !== false && terrainIn !== null) {
+      const cost = terrainIn === true ? 2 : Math.min(10, asNonNegInt(terrainIn, 2));
       if (cost > 1) block.terrainCost = cost;
     }
     // A terrain word for `ifZone` ("fire", "web").
