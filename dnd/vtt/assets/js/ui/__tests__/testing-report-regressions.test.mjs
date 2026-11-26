@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { normalizePlacementEntry } from '../../state/normalize/placements.js';
 import { resolveAutomationForcedMovementDistance, pickDefense, defenseEntriesFromMonster } from '../automation-resistance.js';
+import { newForcedMoveRecord } from '../forced-move-record.js';
 
 const board = await readFile(new URL('../board-interactions.js', import.meta.url), 'utf8');
 const runner = await readFile(new URL('../../../../../character_sheet/ability-automation/runner.js', import.meta.url), 'utf8');
@@ -97,11 +98,16 @@ test('forced movement applies Stability and only the larger melee-weapon bonus',
     getAutomationTraitsForPlacement: async () => ({size:2,stability:1}),
     getAutomationSizeRank: Number, automationForcedMoveSizeRank: (traits) => Number(traits?.size), resolveAutomationForcedMovementDistance,
     closeDamageHealWidget() {}, closeHealOverflowPopup() {}, startAutomationMoveSelection: value => selection=value,
+    // The move is written down as it is made (forced-move-record.js).
+    newForcedMoveRecord, resolvePlacementLevelId: () => 'level-0', tokenLabel: (token) => token?.id || '', normalizeProfileId: (value) => value || null,
+    getCurrentUserId: () => 'gm', combatActive: false, combatRound: 0, activeCombatantId: null,
   };
   const handler = new Function('deps', `with(deps) { ${section(board, '  async function handleAutomationForceMoveRequest(', '  function resolveAutomationSourcePlacement(')} return handleAutomationForceMoveRequest; }`)(deps);
   for (const [size, keywords, expected] of [[1,['Melee','Weapon'],1],[3,['Melee','Weapon'],2],[3,['Ranged','Weapon'],1],[3,['Melee','Magic'],1]]) {
     await handler({detail:{payload:{targetId:'target',sourcePlacement:{id:'source'},sourceTraits:{size},keywords,distance:2}}});
     assert.equal(selection.effectiveDistance,expected);
+    // What was asked for and the Stability it met are kept with the move, so a later bonus adds to this move.
+    assert.deepEqual([selection.forcedRecord.requested, selection.forcedRecord.sizeBonus, selection.forcedRecord.stability, selection.forcedRecord.by], [2, expected - 1, 1, 'source']);
   }
 });
 

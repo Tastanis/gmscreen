@@ -6193,7 +6193,8 @@
         console.warn("[AbilityAutomationRunner] edge cost discount failed", discountError);
       }
       try {
-        recordAbilityUse(state);
+        // Waited for: it must be sent while this ability's undo group is still open (see the board's note).
+        await recordAbilityUse(state);
       } catch (recordError) {
         console.warn("[AbilityAutomationRunner] the ability's record could not be written", recordError);
       }
@@ -6203,7 +6204,7 @@
   // What this ability did, handed to the board when it has finished, which keeps it on the user's token for every page
   // (ability-log.js). Only an ability that went off: not one that was canceled before anything happened, nor a
   // trigger being set to watch.
-  function recordAbilityUse(state) {
+  async function recordAbilityUse(state) {
     if (!state || state.armingOnly || !state.committed) return;
     if (typeof state.context.recordAbilityUse !== "function") return;
     const sourceId = state.sourcePlacement?.id || "";
@@ -6216,7 +6217,7 @@
       ? { total: state.lastPowerRoll.total, tier: state.lastPowerRoll.tier || state.selectedTier || "" }
       : null;
     const cost = state.abilityResourceSpend?.spent > 0 ? [{ resource: state.abilityResourceSpend.resource || "", amount: state.abilityResourceSpend.spent }] : [];
-    state.context.recordAbilityUse({
+    await state.context.recordAbilityUse({
       id: globalThis.vttUndoGroup?.id || "",
       sourceId,
       name: state.action?.name || "Ability",

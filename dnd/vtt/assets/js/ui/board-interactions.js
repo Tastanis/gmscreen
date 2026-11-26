@@ -20919,7 +20919,11 @@ export function mountBoardInteractions(store, routes = {}) {
       const stability = Number.parseInt(targetTraits.stability, 10) || 0;
       // Nothing moved, but the move was made: it is still written down, so a bonus that arrives can carry it past
       // the creature's Stability.
-      try { updatePlacementById(targetPlacement.id, (placement) => { placement.lastForcedMove = forcedRecord; }); } catch (error) { console.warn('[VTT] forced move record', error); }
+      // (Waited for, so that it is sent while the ability's undo group is still open.)
+      try {
+        const noted = updatePlacementById(targetPlacement.id, (placement) => { placement.lastForcedMove = forcedRecord; }, { returnSavePromise: true });
+        if (noted?.updated) await awaitSuccessfulPlacementSave(noted);
+      } catch (error) { console.warn('[VTT] forced move record', error); }
       updateStatus(`${name} resists the ${String(verbLabel).toLowerCase()} (Stability ${stability}).`);
       resolve?.({ skipped: false, resisted: true, name, movedDistance: 0, requestedDistance: requestedDistance + sizeBonus, effectiveDistance: 0, stability, collision: null });
       return;
@@ -20974,13 +20978,19 @@ export function mountBoardInteractions(store, routes = {}) {
 
   // An ability has finished: one short entry on its user's token (Brandon, November 25, 2026: "there was no memory of
   // what ability had just been done"). In a fight only: one more board change for each ability used.
-  function recordAbilityUseOnToken(payload = {}) {
+  // Waited for by the runner: a board change belongs to the undo group that is open when it is SENT, and this is the
+  // ability's last change. Sent after the ability had closed its group, it was a group of its own, and the first
+  // Ctrl+Z took back only this entry and left the ability's move and spend standing.
+  async function recordAbilityUseOnToken(payload = {}) {
     if (!combatActive) return false;
     const token = payload?.sourceId ? getPlacementFromStore(String(payload.sourceId)) : null;
     if (!token) return false;
     const entry = abilityLogEntry(payload, { round: combatRound, turn: activeCombatantId || '' });
     try {
-      return Boolean(updatePlacementById(token.id, (placement) => { placement.abilityLog = withAbilityLogEntry(placement.abilityLog, entry); }));
+      const written = updatePlacementById(token.id, (placement) => { placement.abilityLog = withAbilityLogEntry(placement.abilityLog, entry); }, { returnSavePromise: true });
+      if (!written?.updated) return false;
+      await awaitSuccessfulPlacementSave(written);
+      return true;
     } catch (error) {
       console.warn('[VTT] ability log', error);
       return false;
