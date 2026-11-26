@@ -2579,3 +2579,21 @@ A condition rider runs at its bearer's turn start or end. Add `"whose": "source"
 
 - `useAbility` runs the named ability as its own ability: its own keywords, and its user's kit and other features on it (Shadowstrike's two strikes each get the kit bonus).
 - A `freeStrike` with `"asPowerRoll": true` is a melee weapon free strike: the user's kit applies to it. `"autoTarget": "eventSource"` aims it at whoever set the trigger off.
+
+### Numbers equal to a characteristic
+
+Wherever the book says "equal to your Might score", write the characteristic, not the hero's number: the recipe then stays right as the hero grows.
+
+- **A weakness or immunity**: `{ "kind": "condition", "name": "damageWeakness", "duration": "endOfTurn", "amount": 0, "attribute": "Might" }`. The characteristic of whoever applies it is added to `amount` (`"multiplier": 2` for twice it). `attribute` takes a list for "the highest of": `["Might", "Reason", "Intuition", "Presence"]`.
+- **A condition rider's amount**: `"effects": [{ "kind": "damage", "amount": 0, "attribute": "Might" }]`. It is the applier's score when the condition is applied; the number is written into the rider then.
+- **A shift**: `{ "kind": "shift", "distance": 0, "attribute": "Agility" }` is "shift up to your Agility score"; `"distance": 1` with it is "1 + Agility".
+
+### Whose Recovery, whose free strike
+
+- **A Recovery is its creature's own to spend.** A `heal` with `recoveries` on another player's hero asks that player first, on their own page ("Does Sharon spend a Recovery to regain Stamina?"); whoever clicked sees "Waiting for Sharon's player" with **Answer it myself**. Nothing is asked for the clicker's own hero, for `"recoverySource": "self"` (the user's own Recovery), or when the recipe already put the question to that player with `ifPrompt` + `"ask": "target"`.
+- **A free strike another creature makes**: `{ "kind": "freeStrike", "ask": "target", "against": "enemy" }`. The creature that strikes is the effect's target, and with `"ask": "target"` its own player picks whom it strikes, on their page; whoever clicked sees "Waiting for ... makes a free strike" with **Do it myself**. Without `ask`, whoever clicked the ability picks (right for "the target makes a free strike against an enemy of YOUR choice").
+
+### Trigger filters
+
+- `move`: `"teleport": true` makes a teleport count as a move for this watch.
+- `damage` / `damageDealt`: `"includesSurge": true` (or `false`) keeps only damage that has (has not) a surge in it.

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { scopedFlagKey as buildScopedFlagKey, withScopedFlag, withoutScopedFlag } from '../scoped-flags.js';
 import { readFile } from 'node:fs/promises';
 import { heroicResourceTimingAllows, normalizeHeroicResourceAutomation } from '../heroic-resource-automation.js';
 import { createAbilityAutomationHarness } from '../../../../../character_sheet/ability-automation/__tests__/support/automation-harness.mjs';
@@ -69,8 +70,13 @@ test('the start-of-turn question (Essence / keep persistent abilities) is asked 
     pendingResourceLimitKeys: new Set(),
     getPlacementFromStore: (id) => placements[id] || null,
     updatePlacementById: (id, fn) => { fn(placements[id]); return true; },
+    // A rule's limit is a "once a ..." mark on the hero's token (scoped-flags.js), as an ability's is.
+    scopedFlagKey: (payload) => buildScopedFlagKey(payload, timing()),
+    setScopedFlagMark: (key, id, set) => { placements[id].scopedFlags = set ? withScopedFlag(placements[id].scopedFlags, key, timing()) : withoutScopedFlag(placements[id].scopedFlags, key, timing()); },
+    isScopedFlagSet: (key, id) => (placements[id]?.scopedFlags || []).includes(key),
     Object, String, Boolean, Set, console,
   };
+  function timing() { return { round: state.combatRound, turn: state.activeCombatantId || '', encounterId: state.combatEncounterId }; }
   const api = new Function('deps', `with (deps) { ${section('  function heroicResourceLimitKey(', '  // The fight starts or ends: every rule may be used again.')}
     ${section('  async function offerHeroicResourceRule({', '  async function offerHeroicResourceRuleNow({')}
     return { offerHeroicResourceRule, markHeroicResourceRuleLimit, hasHeroicResourceRuleLimit }; }`)(deps);

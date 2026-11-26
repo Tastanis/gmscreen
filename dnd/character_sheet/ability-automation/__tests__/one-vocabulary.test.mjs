@@ -186,3 +186,14 @@ test('a condition’s rider can run on the turns of whoever applied it ("at the 
   assert.deepEqual(due('sharon'), [], 'anybody else’s: neither');
   assert.deepEqual(getPendingConditionRiders(condition, 'turnEnd', 'key').map((rider) => rider.id), ['own'], 'asked the old way: the bearer’s, as before');
 });
+
+test('a trigger keeps the filters the guide promises: teleports as moves, damage with a surge in it', async () => {
+  await withHarness((harness) => {
+    const made = normalize(harness, { cards: [
+      { type: 'trigger', match: { event: 'move', filter: { whose: 'enemy', teleport: true } }, effects: [{ kind: 'note', text: 'x' }] },
+      { type: 'trigger', match: { event: 'damageDealt', filter: { whose: 'self', includesSurge: true } }, effects: [{ kind: 'note', text: 'x' }] }] });
+    assert.equal(made.cards[0].match.filter.teleport, true);
+    assert.equal(made.cards[1].match.filter.includesSurge, true);
+    assert.deepEqual(made.warnings, []);
+  });
+});

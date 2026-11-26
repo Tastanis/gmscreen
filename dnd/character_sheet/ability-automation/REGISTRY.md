@@ -1018,3 +1018,15 @@ for GM review, never automatic replay. No new ability JSON fields were introduce
 - Trigger and aura events add `winded`, `dying`, `maliceSpent`.
 - Board: a `persistent` zone's effects run through `applyOngoingAutomationEffects` (the same code as auras, riders and self-resolving triggers). `boardConditionDuration` and `normalizeConditionDurationValue` live once, in `automation-words.js`.
 - Not merged: the three stores behind "once a ..." marks (scoped flags on the token, heroic resource rule limits, zone entries). They share their scope words only; a resource rule's limit and an ability's scoped flag still cannot see each other.
+
+### Second round - November 26, 2026
+
+- `condition` (`damageWeakness`, `damageImmunity`): `attribute` (one or a list) and `multiplier` are added to `amount` when applied.
+- Condition rider effects take `attribute` (and `multiplier`); the runner writes the number into the rider as the condition is applied. Auras and areas do the same from the caster's kept characteristics.
+- `shift.attribute`: added to `distance`.
+- `freeStrike.ask`: `"target"` sends the strike to the striking creature's own player (an owner question carrying a task, `owner-question.js`).
+- `heal.recoveries` on a creature that is not the clicker's own asks that creature's player first (`askTokenOwner`).
+- Trigger `match.filter`: `teleport` (move), `includesSurge` (damage, damageDealt).
+- "Once a ..." marks are one store: `placement.scopedFlags` (`scoped-flags.js`). A heroic resource rule's `limit` is a mark with `resource:` in front of its key; `placement.resourceLimits` is no longer written. Round and turn marks name their fight (`round:3@<fight id>`).
+- `persistent.terrainCost` is read back as well as `difficultTerrain` (a saved area lost its difficult terrain).
+- Chat: an area's line says why it went off; a feature modifier is announced only when it changed the ability.

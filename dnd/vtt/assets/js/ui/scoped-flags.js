@@ -5,8 +5,12 @@
 // her from theirs. While a fight is running each mark is now also written on the token it belongs to
 // (placement.scopedFlags), which every page reads. Outside a fight they stay in the page's memory, as they were.
 //
-// A mark names the round, or the round and whose turn, or the fight it was made in, so an old one simply stops
-// matching; old ones are dropped from the token whenever a new one is written.
+// A mark names the fight it was made in, and within it the round, or the round and whose turn, so an old one simply
+// stops matching; old ones are dropped from the token whenever a new one is written. (A round or turn mark did not
+// name its fight at first: round 1 of the next fight read the marks left on a token by round 1 of the last one.)
+//
+// A heroic resource rule's limit ("the first time each round that you take damage") is one of these marks too, with
+// "resource:" in front of its key. It had a store of its own (placement.resourceLimits).
 
 function text(value) {
   return String(value ?? '').trim();
@@ -15,8 +19,9 @@ function text(value) {
 /** The part of a key that says when: `round:3`, `turn:3.goblin-1`, `encounter:<fight id>`. */
 export function scopedFlagWhen(scope, { round = 0, turn = '', encounterId = '' } = {}) {
   const kind = text(scope).toLowerCase() || 'round';
-  if (kind === 'round') return `round:${Number(round) || 0}`;
-  if (kind === 'turn') return `turn:${Number(round) || 0}.${text(turn)}`;
+  const fight = text(encounterId) ? `@${text(encounterId)}` : '';
+  if (kind === 'round') return `round:${Number(round) || 0}${fight}`;
+  if (kind === 'turn') return `turn:${Number(round) || 0}.${text(turn)}${fight}`;
   return `encounter:${text(encounterId) || 'fight'}`;
 }
 

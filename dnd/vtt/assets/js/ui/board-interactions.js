@@ -3773,6 +3773,12 @@ export function mountBoardInteractions(store, routes = {}) {
     const shared = sourceId ? getPlacementFromStore(String(sourceId))?.scopedFlags : null;
     return Array.isArray(shared) && shared.includes(key);
   }
+  // A mark made or taken back: on this page, and (in a fight) on its token.
+  function setScopedFlagMark(key, sourceId, set) {
+    if (!key) return;
+    if (set) automationScopedFlags.add(key); else automationScopedFlags.delete(key);
+    shareScopedFlag(key, sourceId, set);
+  }
   function shareScopedFlag(key, sourceId, set) {
     if (!key || !sourceId || !combatActive) return;
     const token = getPlacementFromStore(String(sourceId));
@@ -4510,56 +4516,48 @@ export function mountBoardInteractions(store, routes = {}) {
     };
   }
 
-  // A heroic-resource rule's limit (once per round, turn or fight): kept on the hero's token as resourceLimits
-  // {key: true}, so every page sees it and a reload keeps it, and cleared when a fight starts or ends. Marked when the
+  // A heroic-resource rule's limit (once per round, turn or fight): kept on the hero's token, so every page sees it
+  // and a reload keeps it. It names its fight, so nothing has to clear it. Marked when the
   // gain is taken (unless the rule says markOn "offered"). While a popup for it is open, the same gain is not offered
   // again on this page (an area attack used to open one popup per creature hit).
   const pendingResourceLimitKeys = new Set();
   const runAfterResourceBalance = createHeroicResourceBoundaryQueue();
   let resourceOpeningEncounterId = null;
+  // A rule's limit is a "once a turn / round / fight" mark like an ability's (scoped-flags.js), with "resource:" in
+  // front of its key: one store for both, on the hero's token, where every page reads it.
   function heroicResourceLimitKey(rule, placementId, appliedTargetId = '') {
     if (!rule?.limit?.key || !placementId) return '';
-    const scope = String(rule.limit.scope || 'round').toLowerCase();
-    const scopeValue = scope === 'round' ? combatRound : scope === 'turn' ? `${combatRound}:${activeCombatantId || ''}` : 'fight';
-    const target = String(rule.limit.target || '').toLowerCase() === 'eventtarget' ? appliedTargetId || placementId : 'self';
-    // The fight is part of it: a mark from an earlier fight never counts (that token may be on a map no fight-start reset reaches).
-    return `${scope}:${combatEncounterId || 'fight'}:${scopeValue}:${rule.limit.key}:${target}`;
+    const targetId = String(rule.limit.target || '').toLowerCase() === 'eventtarget' ? appliedTargetId || placementId : placementId;
+    return scopedFlagKey({ scope: String(rule.limit.scope || 'round').toLowerCase(), key: `resource:${rule.limit.key}`, sourceId: placementId, targetId });
   }
 
   function markHeroicResourceRuleLimit(rule, placementId, appliedTargetId = '') {
     const key = heroicResourceLimitKey(rule, placementId, appliedTargetId);
     if (!key) return false;
-    updatePlacementById(placementId, (target) => {
-      // Marks of earlier fights are let go as this one is written.
-      const fight = `:${combatEncounterId || 'fight'}:`;
-      const kept = Object.fromEntries(Object.entries(target.resourceLimits && typeof target.resourceLimits === 'object' ? target.resourceLimits : {}).filter(([name]) => name.includes(fight)));
-      target.resourceLimits = { ...kept, [key]: true };
-    });
+    setScopedFlagMark(key, placementId, true);
     return true;
   }
 
   function unmarkHeroicResourceRuleLimit(rule, placementId, appliedTargetId = '') {
     const key = heroicResourceLimitKey(rule, placementId, appliedTargetId);
-    if (!key) return;
-    updatePlacementById(placementId, (target) => {
-      if (!target.resourceLimits?.[key]) return;
-      const next = { ...target.resourceLimits };
-      delete next[key];
-      target.resourceLimits = Object.keys(next).length ? next : null;
-    });
+    if (key) setScopedFlagMark(key, placementId, false);
   }
 
   function hasHeroicResourceRuleLimit(rule, placementId, appliedTargetId = '') {
     const key = heroicResourceLimitKey(rule, placementId, appliedTargetId);
     if (!key) return false;
     if (pendingResourceLimitKeys.has(`${placementId}|${key}`)) return true;
-    return Boolean(getPlacementFromStore(placementId)?.resourceLimits?.[key]);
+    return isScopedFlagSet(key, placementId);
   }
 
   // The fight starts or ends: every rule may be used again.
+  // (The marks name their fight and stop counting by themselves. This takes off what an earlier build left on tokens
+  // in the old store, and the marks of the fight that is over.)
   function clearResourceLimitsForScene() {
     getActiveScenePlacements(boardApi.getState?.() ?? {}).forEach((placement) => {
-      if (placement?.resourceLimits) updatePlacementById(placement.id, (target) => { target.resourceLimits = null; });
+      if (placement?.resourceLimits || (Array.isArray(placement?.scopedFlags) && placement.scopedFlags.length)) {
+        updatePlacementById(placement.id, (target) => { target.resourceLimits = null; target.scopedFlags = null; });
+      }
     });
   }
 

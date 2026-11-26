@@ -1784,6 +1784,9 @@
       if (minAmount) filter.minAmount = minAmount;
       const maxAmount = asNonNegInt(filterInput.maxAmount, 0);
       if (maxAmount) filter.maxAmount = maxAmount;
+      // Only damage that has (true) or has not (false) a surge in it. (The guide listed it; only heroic resource
+      // rules read it.)
+      if (filterInput.includesSurge !== undefined && filterInput.includesSurge !== null) filter.includesSurge = Boolean(filterInput.includesSurge);
       const dtList = Array.isArray(filterInput.damageType)
         ? filterInput.damageType
         : filterInput.damageType !== undefined && filterInput.damageType !== null
@@ -1876,6 +1879,8 @@
     if (event === "move") {
       if (filterInput.leavesAdjacency) filter.leavesAdjacency = true;
       if (filterInput.entersAdjacency) filter.entersAdjacency = true;
+      // A teleport counts as a move for this watch. (The board has always looked for this; the schema dropped it.)
+      if (filterInput.teleport === true) filter.teleport = true;
     }
     if (event === "move" || event === "forcedMovement" || event === "forcedMovementDealt") {
       const minDistance = asNonNegInt(filterInput.minDistance, 0);
