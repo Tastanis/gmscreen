@@ -20936,6 +20936,24 @@ export function mountBoardInteractions(store, routes = {}) {
       return;
     }
 
+    // "An ally makes a free strike": whom it strikes is that ally's player's to pick ("ask": "target" on the effect).
+    // The strike is sent to that player's page as a task, with a way out for the asker, the same road as a yes/no.
+    if (payload.ask === 'target' && payload.onOwnersPage !== true) {
+      const route = ownerQuestionRoute({ ownerUserId: getLinkedProfileUserIdForPlacement(byId), currentUserId: getCurrentUserId(), isDirector: isGmUser() });
+      const question = route.where === 'here' ? null : newOwnerQuestion({
+        question: `${tokenLabel(byPlacement)} makes a free strike.`, yesLabel: 'Strike', noLabel: 'Skip',
+        title: payload.abilityName || 'Free Strike', askedByName: payload.casterName || '', tokenId: byId, tokenName: tokenLabel(byPlacement),
+      });
+      if (question) {
+        question.task = { kind: 'freeStrike', payload: { byCandidateIds: [byId], againstPredicate: payload.againstPredicate || 'creature', text: payload.text || '', abilityName: payload.abilityName || '', casterName: payload.casterName || '' } };
+        const outcome = await askOwnerOnTheirPage(byPlacement, question, route, 'Do it myself');
+        if (outcome.routed) {
+          resolve?.(outcome.answer ? { routed: true, by: outcome.by } : { skipped: true, reason: 'declined' });
+          return;
+        }
+      }
+    }
+
     const sheet = await getAutomationSheetForPlacement(byId);
     const monsterFreeStrike = sheet ? null : getMonsterAutomationFreeStrike(byPlacement.monster);
     let damage = monsterFreeStrike;
@@ -21003,6 +21021,11 @@ export function mountBoardInteractions(store, routes = {}) {
     const againstId = pickResult.id || pickResult.placement?.id;
     if (!againstId) {
       resolve?.({ skipped: true, reason: 'no-target' });
+      return;
+    }
+    // Sent here by another page, which has since done it itself: nothing is struck twice.
+    if (typeof payload.stillWanted === 'function' && !payload.stillWanted()) {
+      resolve?.({ skipped: true, reason: 'taken-back' });
       return;
     }
 
@@ -21239,7 +21262,7 @@ export function mountBoardInteractions(store, routes = {}) {
       target.pendingHeroResourcePrompts = next.length ? next : null;
     });
   }
-  function askOwnerOnTheirPage(token, question, route) {
+  function askOwnerOnTheirPage(token, question, route, wayOut = 'Answer it myself') {
     return new Promise((resolve) => {
       let done = false, watch = null, bannerId = null;
       const finish = (value) => {
@@ -21258,8 +21281,8 @@ export function mountBoardInteractions(store, routes = {}) {
         bannerId = showConditionBanner(ownerQuestionWaitingText(question, route), {
           tone: 'prompt',
           description: `${question.askedByName ? `${question.askedByName} - ` : ''}${question.title}. It is on their screen now.`,
-          action: { label: 'Answer it myself', onClick: myself },
-          closeLabel: 'Answer it myself',
+          action: { label: wayOut, onClick: myself },
+          closeLabel: wayOut,
           onDismiss: () => window.setTimeout(myself, 0),
         });
       } catch (error) { bannerId = null; }
@@ -21283,7 +21306,16 @@ export function mountBoardInteractions(store, routes = {}) {
   async function answerOwnerQuestion(placementId, record) {
     const question = record?.rule?.details;
     if (!question?.id) { removePendingHeroResourcePromptRecord(placementId, record?.id); return; }
-    const yes = await confirmBoardAction(ownerQuestionText(question), { title: question.title || 'Question', confirmText: question.yesLabel || 'Yes', cancelText: question.noLabel || 'No' });
+    // A task rather than a yes/no (a free strike this creature makes): it is done here, on its own player's page, and
+    // the answer says whether it was done.
+    const yes = question.task?.kind === 'freeStrike'
+      ? await new Promise((done) => {
+        handleAutomationFreeStrikeRequest({ detail: {
+          payload: { ...question.task.payload, onOwnersPage: true, stillWanted: () => heroResourcePromptRecordStands(placementId, record.id) },
+          resolve: (result) => done(Boolean(result) && result.skipped !== true),
+        } }).catch(() => done(false));
+      })
+      : await confirmBoardAction(ownerQuestionText(question), { title: question.title || 'Question', confirmText: question.yesLabel || 'Yes', cancelText: question.noLabel || 'No' });
     // Taken back meanwhile (the asker answered it): nothing to write, and the player is told why nothing happened.
     if (!heroResourcePromptRecordStands(placementId, record.id)) {
       const told = `${question.title || 'That question'}: already answered by ${question.askedByName || 'whoever asked'}.`;

@@ -721,7 +721,7 @@
         return effect;
       }
       case "freeStrike": {
-        const known = new Set(["kind", "against", "text", "asPowerRoll", "autoTarget"]);
+        const known = new Set(["kind", "against", "text", "asPowerRoll", "autoTarget", "ask"]);
         const effect = {
           kind: "freeStrike",
           against: asTrimmedString(input.against),
@@ -731,6 +731,9 @@
         // autoTarget "eventSource": the free strike goes at whoever caused the trigger ("a free strike against a
         // creature who damaged you"), with no target to pick. Only with asPowerRoll, in a trigger being resolved.
         if (asTrimmedString(input.autoTarget).toLowerCase() === "eventsource") effect.autoTarget = "eventSource";
+        // "ask": "target": the creature that makes the strike is somebody else's (the effect's target), and its own
+        // player picks whom it strikes, on their page. Without it whoever clicked the ability picks.
+        if (asTrimmedString(input.ask).toLowerCase() === "target") effect.ask = "target";
         const extras = pickExtras(input, known);
         if (extras) effect._extra = extras;
         return effect;

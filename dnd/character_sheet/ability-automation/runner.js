@@ -3123,7 +3123,7 @@
       });
       const branch = answer ? effect.then : effect.else;
       if (!Array.isArray(branch) || !branch.length) continue;
-      await applyEffects(state, branch, effect.target || null, { ...ctx, tierTarget: target, tierGroup: effect.target || null });
+      await applyEffects(state, branch, effect.target || null, { ...ctx, tierTarget: target, tierGroup: effect.target || null, ownerAsked: true });
     }
   }
 
@@ -3222,6 +3222,30 @@
     }
   }
 
+  // True when the creature's own player, asked on their page, said no. Nobody to ask (it is this user's creature, or
+  // the board cannot send questions): false, and the Recovery is spent as it always was.
+  async function ownerDeclinesRecovery(state, target, recoveries) {
+    if (typeof state.context.askTokenOwner !== "function") return false;
+    const many = recoveries > 1;
+    const question = `Does ${target.name || "the target"} spend ${many ? `${recoveries} Recoveries` : "a Recovery"} to regain Stamina?`;
+    const labels = { yesLabel: many ? "Spend them" : "Spend a Recovery", noLabel: "No" };
+    let outcome = null;
+    try {
+      outcome = await state.context.askTokenOwner({
+        placementId: target.id, question, ...labels,
+        title: state.action?.name || "Ability", askedByName: state.heroName || "",
+        sourcePlacement: state.sourcePlacement ? { id: state.sourcePlacement.id, name: state.sourcePlacement.name } : null,
+      });
+    } catch (error) { outcome = null; }
+    if (outcome?.routed) {
+      await postChat(state.context, { message: `${state.heroName} - ${state.action.name || "Ability"}: ${question} ${outcome.answer ? labels.yesLabel : labels.noLabel} (answered by ${outcome.by === "gm" ? "the Director" : outcome.by || "its player"}).` });
+      return outcome.answer !== true;
+    }
+    // "Answer it myself": this user answers for the creature.
+    if (outcome?.reason === "asker") return !(await askAutomationPrompt(state, { question, ...labels }, [target]));
+    return false;
+  }
+
   async function applyHealEffect(state, effect, targets, ctx, allowTempHp) {
     if (!targets.length) return;
     const recoveries = asInt(effect.recoveries, 0);
@@ -3263,6 +3287,12 @@
       if (recoveries) {
         const recoveryTarget = selfRecoveryTarget || target;
         recoverySourceName = recoveryTarget.name || recoverySourceName;
+        // A Recovery is its creature's own to spend. Another player's hero: that player is asked first, on their own
+        // page. This user's own creature, or a question the recipe already put to that player: no question, as before.
+        if (recoveryTarget?.id && !recoveryFromSelf && !ctx?.ownerAsked && await ownerDeclinesRecovery(state, recoveryTarget, recoveries)) {
+          lines.push(`${recoveryTarget.name || "Target"}: does not spend a Recovery.`);
+          continue;
+        }
         if (!recoveryTarget?.id) {
           lines.push(`${recoveryFromSelf ? state.heroName : target.name || "Target"}: recovery spend skipped (missing placement).`);
           recoveryUnknown = true;
@@ -5257,6 +5287,8 @@
     }
     const result = await state.context.runFreeStrike({
       byCandidateIds: byIds,
+      // "ask": "target": the creature that strikes is another player's, and that player picks whom it strikes.
+      ...(effect.ask === "target" ? { ask: "target" } : {}),
       againstPredicate: effect.against || "creature",
       text: effect.text || "",
       abilityName: state.action.name || "Ability",
