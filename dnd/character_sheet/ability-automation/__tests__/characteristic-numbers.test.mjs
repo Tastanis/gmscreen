@@ -56,5 +56,3 @@ test('a shift up to a characteristic', async () => {
   assert.equal(more.result.calls.forceMove[0].distance, 4, '1 + Agility');
   await assert.rejects(run([{ kind: 'shift', distance: 0 }], { target: 'self' }), /shift has 0 distance/, 'still said when there is neither');
 });
-  assert.ok(none.issues.some((issue) => /shift has 0 distance/.test(issue)));
-});
