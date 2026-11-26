@@ -47,8 +47,9 @@
           },
           {
             "kind": "shift",
-            "distance": 2,
-            "label": "Shift up to your Agility score (2)."
+            "distance": 0,
+            "label": "Shift up to your Agility score.",
+            "attribute": "Agility"
           }
         ]
       }

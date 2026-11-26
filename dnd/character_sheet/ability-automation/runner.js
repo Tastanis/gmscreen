@@ -2972,7 +2972,9 @@
       if (!target?.id) continue;
       const conditionPayload = { name, duration };
       if (isNumeric) {
-        conditionPayload.amount = effect.amount === "all" ? "all" : asInt(effect.amount, 0);
+        // "Weakness equal to your Might score": this user's characteristic, now.
+        conditionPayload.amount = effect.amount === "all" ? "all"
+          : Math.max(0, asInt(effect.amount, 0) + (effect.attribute ? resolveAttributeBonusForDamage(state, effect.attribute) * Math.max(1, asInt(effect.multiplier, 1)) : 0));
         if (effect.stacks === true) conditionPayload.stacks = true;
         const damageType = effect.damageType || ctx.selectedDamageType || "";
         if (damageType) conditionPayload.damageType = damageType;
@@ -3001,6 +3003,16 @@
       }
       if (Array.isArray(effect.riders) && effect.riders.length) {
         conditionPayload.riders = JSON.parse(JSON.stringify(effect.riders));
+        // A rider's amount "equal to your Might score" is this user's score as it is now: the number is written into
+        // the rider, which runs later with nobody's sheet at hand.
+        conditionPayload.riders.forEach((rider) => {
+          (Array.isArray(rider?.effects) ? rider.effects : []).forEach((inner) => {
+            if (!inner || !inner.attribute) return;
+            inner.amount = Math.max(0, asInt(inner.amount, 0) + resolveAttributeBonusForDamage(state, inner.attribute) * Math.max(1, asInt(inner.multiplier, 1)));
+            delete inner.attribute;
+            delete inner.multiplier;
+          });
+        });
         if (!conditionPayload.sourceName) {
           conditionPayload.sourceName = state.heroName || state.sourcePlacement?.name || "";
         }
@@ -3524,7 +3536,9 @@
   }
 
   function resolveShiftDistance(state, effect) {
-    if (effect.distance !== "speed") return asInt(effect.distance, 0);
+    if (effect.distance !== "speed") {
+      return Math.max(0, asInt(effect.distance, 0) + (effect.attribute ? resolveAttributeBonusForDamage(state, effect.attribute) : 0));
+    }
     return parseSpeedValue(
       state.hero?.vitals?.speed ??
       state.hero?.speed ??
@@ -6164,7 +6178,8 @@
     // keywords (for melee/ranged mode, etc.) can control modifier matching.
     const features = Array.isArray(options?.features) ? options.features : [];
     const state = {
-      action: options?.action || {},
+      // (A name typed with a space after it showed in chat as "Heal : ...".)
+      action: options?.action ? { ...options.action, ...(typeof options.action.name === "string" ? { name: options.action.name.trim() } : {}) } : {},
       castId: automation.maintenance ? options?.maintenanceCastId || globalThis.crypto?.randomUUID?.() || ("cast-" + Date.now().toString(36) + "-" + (++undoGroupCount)) : null,
       automation,
       context: options || {},
@@ -6253,8 +6268,11 @@
       }
 
       const matchedModifiers = collectMatchingModifiers(automation, options?.action, features, state);
-      if (matchedModifiers.length) {
-        applyModifiersInPlace(automation, matchedModifiers, state);
+      // Said in chat only when it changed something: a kit that matches an ability's keywords but has nothing to add
+      // to it (Knockback has no damage) used to be announced as applied.
+      const beforeModifiers = matchedModifiers.length ? JSON.stringify(automation.cards) : "";
+      if (matchedModifiers.length) applyModifiersInPlace(automation, matchedModifiers, state);
+      if (matchedModifiers.length && JSON.stringify(automation.cards) !== beforeModifiers) {
         await postChat(state.context, {
           message: `${state.heroName} - ${state.action.name || "Ability"}: applied ${matchedModifiers.length} feature modifier${matchedModifiers.length === 1 ? "" : "s"} (${matchedModifiers.map((m) => m.source).join(", ")}).`,
         });

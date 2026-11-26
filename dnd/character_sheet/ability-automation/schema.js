@@ -215,8 +215,9 @@
             warnings.push(`${itemPath}.effects[${effectIndex}]: condition riders cannot open a damage-type picker; use one damageType.`);
             return false;
           }
-          if (effect.attribute || effect.recoveries || effect.amountFrom) {
-            warnings.push(`${itemPath}.effects[${effectIndex}]: condition riders support flat/dice amounts, not attributes, recoveries, or captured values.`);
+          // A characteristic is allowed: it is the applier's, worked out once, when the condition is applied.
+          if (effect.recoveries || effect.amountFrom) {
+            warnings.push(`${itemPath}.effects[${effectIndex}]: condition riders support flat/dice amounts and a characteristic, not recoveries or captured values.`);
             return false;
           }
           return true;
@@ -510,6 +511,8 @@
           "text",
           "label",
           "amount",
+          "attribute",
+          "multiplier",
           "damageType",
           "stacks",
           "hidden",
@@ -540,7 +543,14 @@
           const dt = P.normalizeDamageType(input.damageType || "");
           // Empty / "untyped" means "applies to every type" for these riders.
           effect.damageType = dt === "untyped" ? "" : dt;
-          if (!effect.amount) {
+          // "Damage weakness equal to your Might score": the characteristic of whoever applies it is added to
+          // `amount` when the condition is applied (twice it with "multiplier": 2).
+          if (input.attribute && effect.amount !== "all") {
+            effect.attribute = P.normalizeAttributeOrList ? P.normalizeAttributeOrList(input.attribute) : P.normalizeAttribute(input.attribute);
+            const multiplier = asInt(input.multiplier, 1);
+            if (multiplier > 1) effect.multiplier = multiplier;
+          }
+          if (!effect.amount && !effect.attribute) {
             warnings.push(`${path}: ${name} has amount 0 — runtime will ignore.`);
           }
         }
@@ -632,7 +642,7 @@
         return effect;
       }
       case "shift": {
-        const known = new Set(["kind", "distance", "pool", "label"]);
+        const known = new Set(["kind", "distance", "attribute", "pool", "label"]);
         const rawDistance = String(input.distance ?? "").trim().toLowerCase();
         const effect = {
           kind: "shift",
@@ -640,7 +650,11 @@
           pool: asTrimmedString(input.pool),
           label: asTrimmedString(input.label),
         };
-        if (!effect.distance) warnings.push(`${path}: shift has 0 distance.`);
+        // "Shift up to your Agility score": the characteristic is added to `distance`.
+        if (input.attribute && effect.distance !== "speed") {
+          effect.attribute = P.normalizeAttributeOrList ? P.normalizeAttributeOrList(input.attribute) : P.normalizeAttribute(input.attribute);
+        }
+        if (!effect.distance && !effect.attribute) warnings.push(`${path}: shift has 0 distance.`);
         const extras = pickExtras(input, known);
         if (extras) effect._extra = extras;
         return effect;

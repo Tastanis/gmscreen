@@ -108,8 +108,14 @@
           {
             "kind": "condition",
             "name": "damageWeakness",
-            "amount": 2,
-            "duration": "endOfTurn"
+            "amount": 0,
+            "duration": "endOfTurn",
+            "attribute": [
+              "Might",
+              "Reason",
+              "Intuition",
+              "Presence"
+            ]
           }
         ]
       }

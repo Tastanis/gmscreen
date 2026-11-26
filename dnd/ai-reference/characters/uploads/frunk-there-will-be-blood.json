@@ -72,8 +72,9 @@
                         "effects": [
                           {
                             "kind": "damage",
-                            "amount": 2,
-                            "damageType": "untyped"
+                            "amount": 0,
+                            "damageType": "untyped",
+                            "attribute": "Might"
                           }
                         ],
                         "whose": "source"
@@ -110,8 +111,9 @@
                         "effects": [
                           {
                             "kind": "damage",
-                            "amount": 2,
-                            "damageType": "untyped"
+                            "amount": 0,
+                            "damageType": "untyped",
+                            "attribute": "Might"
                           }
                         ],
                         "whose": "source"
@@ -148,8 +150,9 @@
                         "effects": [
                           {
                             "kind": "damage",
-                            "amount": 2,
-                            "damageType": "untyped"
+                            "amount": 0,
+                            "damageType": "untyped",
+                            "attribute": "Might"
                           }
                         ],
                         "whose": "source"

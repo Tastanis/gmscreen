@@ -6561,7 +6561,7 @@ export function mountBoardInteractions(store, routes = {}) {
       damageDetails: {},
       afterDamage: strict ? (target) => flushPendingPlacementSheetSync(target.id, sceneId) : null,
     });
-    announceZoneTick(zone, placements, result?.detail || 'effects applied');
+    announceZoneTick(zone, placements, result?.detail || 'effects applied', reason);
   }
 
   async function applyOngoingAutomationEffects({
@@ -6705,12 +6705,26 @@ export function mountBoardInteractions(store, routes = {}) {
             duration,
             description: effect.text || '',
           };
-          if (effect.amount) condition.amount = effect.amount;
+          // An amount "equal to the caster's Reason score": from the characteristics the aura or area kept of its caster.
+          const ownScore = (source) => (source?.attribute && source.amount !== 'all'
+            ? resolveOngoingEffectAmount({ amount: source.amount, attribute: source.attribute, multiplier: source.multiplier }, attributeBonuses, {}) : null);
+          const numbered = ownScore(effect);
+          if (numbered !== null) condition.amount = numbered;
+          else if (effect.amount) condition.amount = effect.amount;
           if (effect.damageType) condition.damageType = effect.damageType;
           if (effect.hidden) condition.hidden = true;
           if (effect.label) condition.label = effect.label;
           if (effect.rider && typeof effect.rider === 'object') condition.rider = JSON.parse(JSON.stringify(effect.rider));
-          if (Array.isArray(effect.riders) && effect.riders.length) condition.riders = JSON.parse(JSON.stringify(effect.riders));
+          if (Array.isArray(effect.riders) && effect.riders.length) {
+            condition.riders = JSON.parse(JSON.stringify(effect.riders));
+            condition.riders.forEach((rider) => (Array.isArray(rider?.effects) ? rider.effects : []).forEach((inner) => {
+              const score = ownScore(inner);
+              if (score === null) return;
+              inner.amount = score;
+              delete inner.attribute;
+              delete inner.multiplier;
+            }));
+          }
           if (effect.consume) condition.consume = effect.consume;
           const result = await send('vtt:automation-apply-condition', {
             placementId: target.id,
@@ -6818,13 +6832,18 @@ export function mountBoardInteractions(store, routes = {}) {
     return result;
   }
 
-  function announceZoneTick(zone, affected, detail) {
+  function announceZoneTick(zone, affected, detail, reason = 'tick') {
     if (!window.dashboardChat?.sendMessage) return;
     const targetText = affected.length
       ? affected.map((p) => tokenLabel(p)).filter(Boolean).join(', ')
       : 'no targets';
+    // Why it went off. (Every line said "<caster>'s turn", also when a creature walked in or started its own turn.)
+    const why = reason === 'enter' ? 'entered'
+      : reason === 'turn-start' ? 'start of turn in the area'
+        : reason === 'turn-end' ? 'end of turn in the area'
+          : `${zone.ownerName}'s turn`;
     sendBoardChat({
-      message: `${zone.abilityName} ticks (${zone.ownerName}'s turn): ${targetText} — ${detail}.`,
+      message: `${zone.abilityName} (${why}): ${targetText} — ${detail}.`,
       type: 'text',
     }).catch(() => {});
   }

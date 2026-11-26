@@ -185,6 +185,8 @@ export async function runAbilityScenario(input) {
     })),
   });
   const actionType = scenario.actionType || getActionType(action);
+  // The hero's own numbers, when the ability reads them ("shift up to your Agility score").
+  const heroOptions = Object.fromEntries(['attributes', 'hero', 'heroName', 'features'].filter((key) => scenario[key] !== undefined).map((key) => [key, scenario[key]]));
   try {
     const validation = harness.validateAutomation(automation, { strict: false });
     const armed = await harness.runAutomation({
@@ -193,6 +195,7 @@ export async function runAbilityScenario(input) {
       actionType,
       sourcePlacement: clone(board.getPlacementFromStore(board.casterId)),
       strictValidation: true,
+      ...heroOptions,
     });
     const entries = makeTriggerEntries(armed.calls.registerTrigger, board);
     const events = Array.isArray(scenario.events)
@@ -213,6 +216,7 @@ export async function runAbilityScenario(input) {
         triggerPayload,
         sourcePlacement: clone(board.getPlacementFromStore(firstReady.placementId)),
         strictValidation: true,
+        ...heroOptions,
       });
       clearTriggerReadyState(placement, firstReady.abilityId);
     }

@@ -599,6 +599,10 @@
         return effect.text ? `free strike — ${effect.text}` : "free strike";
       case "shift": {
         const distance = effect.distance === "speed" ? "speed" : effect.distance || 0;
+        if (effect.attribute) {
+          const name = Array.isArray(effect.attribute) ? effect.attribute.join(" or ") : effect.attribute;
+          return `shift up to ${distance ? `${distance} + ` : ""}${name}`;
+        }
         return `shift up to ${distance}`;
       }
       case "cascade":

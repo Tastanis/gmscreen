@@ -306,7 +306,7 @@ const board = {
     { id: 'enemy-1', name: 'Goblin', team: 'monsters', column: 4, row: 5 },
   ],
 };
-const react = (name, event, extra = {}) => runAbilityScenario({ ability: byName(name), scenario: { ...board, event, ...extra } });
+const react = (name, event, extra = {}) => runAbilityScenario({ ability: byName(name), scenario: { ...board, attributes, hero: hero(), heroName: 'Frunkle', event, ...extra } });
 
 test('Unearthly Reflexes: halves the damage that set it off, offers the Fury spend, then the shift', async () => {
   const result = await react('Unearthly Reflexes', { type: 'damage', payload: { placementId: 'frunk', targetId: 'frunk', sourceId: 'enemy-1', amount: 9 } });
