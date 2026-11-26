@@ -510,7 +510,8 @@ async function mount(){
    const target=guide.target,land=guide.landing;
    if(target&&land){const w=target.width||1,h=target.height||1,from=world(target),x=land.column+w/2,y=land.row+h/2,z=ground(x,y);
     if(land.column!==target.column||land.row!==target.row)guideHeld={id:target.id,x,y,z};
-    const verb=String(guide.verb||(guide.movementKind==='teleport'?'teleport':'move'));
+    // A teleport is drawn with the slide's squares, but it is named for what it is.
+    const verb=String(guide.movementKind==='teleport'?'teleport':(guide.verb||'move'));
     const hit=land.wall?'a wall':land.collidedIds?.length?'a creature':'';
     const price=guide.price&&Number.isFinite(guide.freeDistance)?teleportCost(land.moved,guide.freeDistance,guide.price):null;
     const priceText=price?.spend?` · ${teleportCostLabel(price.spend,guide.price)}${price.short?` (${price.short} short)`:''}`:'';

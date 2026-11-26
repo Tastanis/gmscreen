@@ -21968,7 +21968,7 @@ export function mountBoardInteractions(store, routes = {}) {
     if (!placementId || !words) return true;
     const escapedId = window.CSS?.escape
       ? window.CSS.escape(String(placementId))
-      : String(placementId).replace(/["\]/g, '\$&');
+      : String(placementId).replace(/["\\]/g, '\\$&');
     const token = tokenLayer.querySelector(`[data-placement-id="${escapedId}"]`);
     if (!(token instanceof HTMLElement)) return false;
     const span = document.createElement('span');

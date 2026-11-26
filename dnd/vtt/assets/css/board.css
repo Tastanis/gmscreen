@@ -2991,7 +2991,7 @@
 /* What an ability just took from, or gave to, a hero's resource ("-2 Insight"): words, so a little smaller. */
 .vtt-token__float-number--spend,
 .vtt-token__float-number--gain {
-  font-size: calc(var(--tok-unit) * 16);
+  font-size: calc(var(--tok-unit) * 18);
 }
 
 .vtt-token__float-number--spend {
