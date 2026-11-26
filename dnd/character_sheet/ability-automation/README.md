@@ -27,6 +27,7 @@ For LLM-friendly authoring docs, read [`AUTHORING.md`](AUTHORING.md). For the re
 - `../../vtt/assets/js/ui/forced-move-record.js` - What a forced move was, kept on the creature it moved (`placement.lastForcedMove`), and the sums for adding to it: one total, Stability once (`amendForcedMovement`).
 - `../../vtt/assets/js/ui/ability-log.js` - What each ability did, kept on its user's token during a fight (`placement.abilityLog`).
 - `../../vtt/assets/js/ui/scoped-flags.js` - "Once a turn / round / fight" marks, written on the token during a fight (`placement.scopedFlags`) so every page knows.
+- `../../vtt/assets/js/ui/owner-question.js` - A yes/no put to the player who owns a token, on that player's screen (`ifPrompt` with `"ask": "target"`): whose page asks, the question as written on the token, and the answer (`placement.questionAnswers`).
 - `../../vtt/assets/js/ui/teleport-cost.js` - The price of a teleport that goes farther for a spend: bands on the map, the question at a landing that costs.
 
 ## Integration points
@@ -225,7 +226,7 @@ The browser smoke fixture verifies the actual target picker HTML, power-roll mod
 ## What other pages know about an ability (November 25, 2026)
 
 An ability still runs in the browser of whoever clicked it, and its working state (targets, roll, tier) is that page's
-own. Three things are now written on tokens, where every page reads them:
+own. Four things are now written on tokens, where every page reads them:
 
 - `placement.lastForcedMove` on a creature that an ability force moved: the squares asked for, the size bonus, the
   creature's Stability, where it started, who moved it and from whose page, the round and turn. It is written in the
@@ -235,6 +236,11 @@ own. Three things are now written on tokens, where every page reads them:
   `VTTBoardCallbacks.getAbilityLog(placementId)` reads it. It costs one more board change for each ability used,
   which is why it is written only while a fight is running.
 - `placement.scopedFlags` on the token a "once a turn / round / fight" mark belongs to, in a fight.
+- `placement.questionAnswers` on a token whose owner was asked a yes/no by another page's ability (`ifPrompt` with
+  `"ask": "target"`). The question travels as one of the token's open questions (`pendingHeroResourcePrompts`, event
+  type `ownerQuestion`), the same road as every question sent to a player, so there is no new feed and nothing new
+  for the host to answer while it waits: the asking page watches its own copy of the token. One routed question is
+  three board changes (asked, taken up, answered). Old answers are dropped as new ones are written.
 
 **A change an ability makes after its last awaited step must itself be awaited.** A board change belongs to the undo
 group that is open when it is SENT, not when it is asked for. The ability's record is its last change; sent after the

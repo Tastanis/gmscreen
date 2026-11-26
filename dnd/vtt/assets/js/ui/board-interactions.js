@@ -3,6 +3,7 @@ import {templateSquares} from './template-squares.mjs';
 import {chooseTeleportHeight,teleportDistance} from './teleport-choice.js';
 import {normalizeTeleportPrice,teleportReach,teleportCostQuestion} from './teleport-cost.js';
 import {abilityLogEntry,withAbilityLogEntry,createAbilityLogGuard} from './ability-log.js';
+import {ownerQuestionRoute,newOwnerQuestion,ownerQuestionText,ownerQuestionWaitingText,withOwnerAnswer,readOwnerAnswer,DIRECTOR_USER_ID} from './owner-question.js';
 import {scopedFlagKey as buildScopedFlagKey,withScopedFlag,withoutScopedFlag} from './scoped-flags.js';
 import {newForcedMoveRecord,isForcedMoveRecord,forcedMoveRecordFresh,amendForcedMoveRecord,describeAmendedForcedMove} from './forced-move-record.js';
 import { intersectsFloor, resolveSupportSurfaces } from './floor-support.js';
@@ -3518,6 +3519,7 @@ export function mountBoardInteractions(store, routes = {}) {
   document.addEventListener('vtt:automation-check-potency', handleAutomationPotencyRequest);
   document.addEventListener('vtt:automation-force-move', handleAutomationForceMoveRequest);
   document.addEventListener('vtt:automation-amend-forced-move', handleAutomationAmendForcedMoveRequest);
+  document.addEventListener('vtt:automation-ask-owner', handleAutomationAskOwnerRequest);
   document.addEventListener('vtt:automation-apply-teleport', handleAutomationTeleportRequest);
   document.addEventListener('vtt:automation-apply-swap', handleAutomationSwapRequest);
   document.addEventListener('vtt:automation-run-free-strike', handleAutomationFreeStrikeRequest);
@@ -5167,7 +5169,7 @@ export function mountBoardInteractions(store, routes = {}) {
         if (!record || typeof record !== 'object') continue;
         if (typeof record.id !== 'string' || !record.id) continue;
         const recipient = normalizeProfileId(record.recipientUserId) ?? normalizeProfileId(record.profileId);
-        const mine = recipient === currentUserId;
+        const mine = recipient === currentUserId || (recipient === DIRECTOR_USER_ID && isGmUser());
         // A page that shows the question puts its user's name on the record and leaves it on the token until it is
         // answered, so the same user's page shows it again after a reload (Brandon, November 23, 2026). It used to
         // be taken off as it was shown, and a reload lost the gain. Another user's open question is left alone.
@@ -5200,6 +5202,8 @@ export function mountBoardInteractions(store, routes = {}) {
   }
 
   async function runPendingHeroResourcePrompt(placementId, record) {
+    // A yes/no from another page's ability: the answer and the question's removal are one change.
+    if (record?.eventType === 'ownerQuestion') { await answerOwnerQuestion(placementId, record); return; }
     try {
       const placement = getPlacementFromStore(placementId);
       if (!placement) return;
@@ -15393,6 +15397,7 @@ export function mountBoardInteractions(store, routes = {}) {
     getAbilityLog: function (placementId) { const log = getPlacementFromStore(String(placementId || ''))?.abilityLog; return Array.isArray(log) ? log.map((entry) => ({ ...entry })) : []; },
     // Adds squares to the forced move a creature has just been given (forced-move-record.js).
     amendForcedMove: function (payload) { return dispatchBoardCustom('vtt:automation-amend-forced-move', 'payload', payload); },
+    askTokenOwner: function (payload) { return dispatchBoardCustom('vtt:automation-ask-owner', 'payload', payload); },
     // Temporary Stamina is kept as Stamina above the maximum: a heal allowed past it (as the ability runner does).
     applyTemporaryStamina: function (payload) { return dispatchBoardCustom('vtt:automation-apply-heal', 'payload', { ...(payload || {}), allowTempHp: true }); },
     registerTrigger: function (payload) { return dispatchBoardCustom('vtt:automation-register-trigger', 'payload', payload); },
@@ -21075,6 +21080,104 @@ export function mountBoardInteractions(store, routes = {}) {
   // the creature has already moved comes off, and the one who made the move places what is left (Brandon, November
   // 25, 2026). On that player's own page the picker opens at once; otherwise the question is sent to their page, and
   // to the Director's if nobody takes it up.
+  // A yes/no for the player who owns a token (owner-question.js). Brandon, November 25, 2026: questions "often get
+  // attributed to the wrong player instead of to who they should". Answers:
+  //   { routed: false, reason }        this page asks, as it always has (its own token, or the asker took it back)
+  //   { routed: true, answer, by }     the owner (or the Director) answered on their own page
+  // The asker's page shows that it is waiting, with "Answer it myself": an ability is never left stuck on somebody
+  // who is away. Nothing new is asked of the host while it waits: the answer arrives with the token, like any change.
+  async function handleAutomationAskOwnerRequest(event) {
+    const detail = event?.detail ?? {};
+    const payload = detail.payload && typeof detail.payload === 'object' ? detail.payload : {};
+    const resolve = typeof detail.resolve === 'function' ? detail.resolve : () => {};
+    try {
+      const token = payload.placementId ? getPlacementFromStore(String(payload.placementId)) : null;
+      if (!token) { resolve({ routed: false, reason: 'missing-placement' }); return; }
+      const route = ownerQuestionRoute({ ownerUserId: getLinkedProfileUserIdForPlacement(token.id) || '', currentUserId: getCurrentUserId() || '', isDirector: isGmUser() });
+      if (route.where === 'here') { resolve({ routed: false, reason: 'here' }); return; }
+      const asker = payload.sourcePlacement?.id ? getPlacementFromStore(payload.sourcePlacement.id) : null;
+      const question = newOwnerQuestion({
+        question: payload.question, yesLabel: payload.yesLabel, noLabel: payload.noLabel, title: payload.title,
+        askedBy: asker?.id || '', askedByName: payload.askedByName || (asker ? tokenLabel(asker) : ''),
+        tokenId: token.id, tokenName: tokenLabel(token),
+      });
+      if (!question) { resolve({ routed: false, reason: 'no-question' }); return; }
+      resolve(await askOwnerOnTheirPage(token, question, route));
+    } catch (error) {
+      console.warn('[VTT] owner question', error);
+      resolve({ routed: false, reason: 'error' });
+    }
+  }
+  function ownerQuestionRecordStands(tokenId, questionId) {
+    const records = getPlacementFromStore(tokenId)?.pendingHeroResourcePrompts;
+    return Array.isArray(records) && records.some((record) => record?.eventType === 'ownerQuestion' && record?.rule?.details?.id === questionId);
+  }
+  function takeBackOwnerQuestion(tokenId, questionId) {
+    if (!ownerQuestionRecordStands(tokenId, questionId)) return;
+    updatePlacementById(tokenId, (target) => {
+      const next = (Array.isArray(target.pendingHeroResourcePrompts) ? target.pendingHeroResourcePrompts : [])
+        .filter((record) => !(record?.eventType === 'ownerQuestion' && record?.rule?.details?.id === questionId));
+      target.pendingHeroResourcePrompts = next.length ? next : null;
+    });
+  }
+  function askOwnerOnTheirPage(token, question, route) {
+    return new Promise((resolve) => {
+      let done = false, watch = null, bannerId = null;
+      const finish = (value) => {
+        if (done) return;
+        done = true;
+        if (watch) window.clearInterval(watch);
+        try { if (bannerId) dismissConditionBanner(bannerId, { suppressCallback: true }); } catch (error) { /* already gone */ }
+        resolve(value);
+      };
+      const myself = () => {
+        if (done) return;
+        takeBackOwnerQuestion(token.id, question.id);
+        finish({ routed: false, reason: 'asker' });
+      };
+      try {
+        bannerId = showConditionBanner(ownerQuestionWaitingText(question, route), {
+          tone: 'prompt',
+          description: `${question.askedByName ? `${question.askedByName} - ` : ''}${question.title}. It is on their screen now.`,
+          action: { label: 'Answer it myself', onClick: myself },
+          closeLabel: 'Answer it myself',
+          onDismiss: () => window.setTimeout(myself, 0),
+        });
+      } catch (error) { bannerId = null; }
+      // No place to show that it is waiting (and so no way out of the wait): asked here instead.
+      if (!bannerId) { finish({ routed: false, reason: 'no-notice' }); return; }
+      const written = routeHeroicResourcePromptToOwner({
+        eventType: 'ownerQuestion', payload: {}, placement: token, profileId: route.userId, recipientUserId: route.userId,
+        rule: { id: 'owner-question', effect: { kind: 'note' }, details: question }, eventTargetId: token.id,
+      });
+      if (!written) { finish({ routed: false, reason: 'not-written' }); return; }
+      // Looked at on this page only.
+      watch = window.setInterval(() => {
+        const now = getPlacementFromStore(token.id);
+        if (!now) { finish({ routed: false, reason: 'token-gone' }); return; }
+        const got = readOwnerAnswer(now.questionAnswers, question.id);
+        if (got) finish({ routed: true, answer: got.answer, by: got.by });
+      }, 400);
+    });
+  }
+  // The other side: the question shown to the owner, and the answer written on the token.
+  async function answerOwnerQuestion(placementId, record) {
+    const question = record?.rule?.details;
+    if (!question?.id) { removePendingHeroResourcePromptRecord(placementId, record?.id); return; }
+    const yes = await confirmBoardAction(ownerQuestionText(question), { title: question.title || 'Question', confirmText: question.yesLabel || 'Yes', cancelText: question.noLabel || 'No' });
+    // Taken back meanwhile (the asker answered it): nothing to write, and the player is told why nothing happened.
+    if (!heroResourcePromptRecordStands(placementId, record.id)) {
+      const told = `${question.title || 'That question'}: already answered by ${question.askedByName || 'whoever asked'}.`;
+      try { if (typeof window.UIKit?.toast === 'function') window.UIKit.toast(told, 'info'); else showConditionBanner(told, { tone: 'reminder' }); } catch (error) { /* told or not, nothing changes */ }
+      return;
+    }
+    updatePlacementById(placementId, (target) => {
+      target.questionAnswers = withOwnerAnswer(target.questionAnswers, question.id, { answer: yes === true, by: isGmUser() ? DIRECTOR_USER_ID : (getCurrentUserId() || '') });
+      const next = (Array.isArray(target.pendingHeroResourcePrompts) ? target.pendingHeroResourcePrompts : []).filter((r) => r && r.id !== record.id);
+      target.pendingHeroResourcePrompts = next.length ? next : null;
+    });
+  }
+
   async function handleAutomationAmendForcedMoveRequest(event) {
     const detail = event?.detail ?? {};
     const payload = detail.payload && typeof detail.payload === 'object' ? detail.payload : {};

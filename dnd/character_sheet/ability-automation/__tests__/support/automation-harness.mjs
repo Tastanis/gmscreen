@@ -370,6 +370,7 @@ function createRecorder() {
     applyCondition: [],
     forceMove: [],
     amendForcedMove: [],
+    askTokenOwner: [],
     recordAbilityUse: [],
     applyTeleport: [],
     spendHeroicResource: [],

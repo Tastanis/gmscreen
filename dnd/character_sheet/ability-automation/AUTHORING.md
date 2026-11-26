@@ -1209,6 +1209,25 @@ Branches based on a player/GM yes-no answer. Use this when the current runtime c
 
 Place `ifPrompt` before a `powerRoll` when the answer changes pre-roll state, such as gaining surges before making the roll.
 
+**Whose question is it? `"ask": "target"`.** Without `ask`, whoever clicked the ability answers. When the answer is the target's own to give ("the target can spend a Recovery", "the target can choose to fall prone"), add `"ask": "target"`:
+
+```json
+{
+  "kind": "ifPrompt",
+  "ask": "target",
+  "question": "Does {target} spend a Recovery?",
+  "yesLabel": "Spend a Recovery",
+  "noLabel": "No",
+  "then": [ { "kind": "heal", "recoveries": 1 } ]
+}
+```
+
+- Each target's own player is asked, on their own screen, with that target's name in `{target}`. A creature with no player (a monster, an object, a test dummy) is the Director's to answer.
+- A target that is the clicker's own is asked on the clicker's page, as before.
+- While it waits, the clicker sees "Waiting for Sharon's player: ..." with **Answer it myself**. Pressing it takes the question back and asks the clicker instead: an ability is never stuck on somebody who is away. A player who does not take the question up within about 25 seconds has it shown to the Director too.
+- Several targets are all asked at once, and `then` / `else` is applied to each target by its own answer (an effect inside with no `target` of its own lands on the one that answered).
+- Use it only for a choice the book gives to the target. A ruling about the board ("did it touch the center space?") stays with whoever clicked.
+
 ### `ifMark` (rider)
 
 Branches based on whether a target is marked/judged.
@@ -2497,5 +2516,5 @@ The potency surge option remains manual.
 - **`amountFrom: { "source": "pushedSquares" }`**: the squares this ability really force moved the creature (a wall or Stability can stop it short). Impart Force: 1 psychic damage per square. A scaled amount of 0 deals nothing.
 - **Forced movement events** now carry `movedDistance` (where it stands now), `requestedDistance`, `effectiveDistance` (after Stability), `squaresLeft`, `stoppedBy` (`wall` / `creature`), `collidedIds`, `slamDamage`, and `resisted` when Stability took all of it. A push all taken by Stability is said in chat and asks for no square.
 - **Passive `forcedMovementDamage`** on a hero feature or a stat block: `{ "kind": "forcedMovementDamage", "reduce": "level" }` (or a number) cuts the damage the creature being moved takes from slams (Inertial Sink).
-- **Hero triggers can ask**: a hero's trigger card with `"resolve": "popup"` asks the hero's player "Use it now?" (the Director when nobody takes it up within about 25 seconds); Use it runs it as the ready trigger. Add `"usesTriggeredAction": true` when it costs the triggered action (Inertial Shield).
+- **Hero triggers can ask**: a hero's trigger card with `"resolve": "popup"` offers it to the hero's player on their own page (the Director when nobody takes it up within about 25 seconds). It is an offer at the top of the board, not a window that must be answered: **Use it** runs it as the ready trigger; **Later** (the ×) puts the offer away and leaves the trigger ready in the triggers tray, with nobody asked again; when the turn it was set in ends, or it is used from the tray meanwhile, the offer goes away by itself. Add `"usesTriggeredAction": true` when it costs the triggered action (Inertial Shield).
 - **Action labels**: `No action`, `Free Maneuver` and `Free Triggered Action` use neither the main action nor the maneuver.

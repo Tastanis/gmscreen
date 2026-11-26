@@ -808,7 +808,7 @@
         return effect;
       }
       case "ifPrompt": {
-        const known = new Set(["kind", "question", "yesLabel", "noLabel", "target", "then", "else"]);
+        const known = new Set(["kind", "question", "yesLabel", "noLabel", "target", "ask", "then", "else"]);
         const effect = {
           kind: "ifPrompt",
           question: asTrimmedString(input.question),
@@ -818,6 +818,10 @@
           then: normalizeEffectList(input.then || [], warnings, `${path}.then`),
           else: normalizeEffectList(input.else || [], warnings, `${path}.else`),
         };
+        // "ask": "target": each target's own player answers, on their own screen. Left out: whoever clicked answers.
+        const ask = asTrimmedString(input.ask);
+        if (ask === "target") effect.ask = "target";
+        else if (ask && ask !== "clicker") warnings.push(`${path}: ifPrompt ask "${ask}" is not known (use "target"); the clicker is asked.`);
         if (!effect.question) warnings.push(`${path}: ifPrompt missing question.`);
         if (!effect.then.length && !effect.else.length) {
           warnings.push(`${path}: ifPrompt has no then/else effects.`);

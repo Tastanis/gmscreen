@@ -580,8 +580,9 @@
         const thenText = (effect.then || []).map(describeEffect).filter(Boolean).join(", ");
         const elseText = (effect.else || []).map(describeEffect).filter(Boolean).join(", ");
         const question = effect.question || "Confirm?";
-        if (elseText) return `Ask "${question}" -> yes: ${thenText || "(no effect)"}; no: ${elseText}`;
-        return `Ask "${question}" -> yes: ${thenText || "(no effect)"}`;
+        const asked = effect.ask === "target" ? "Ask each target's player" : "Ask";
+        if (elseText) return `${asked} "${question}" -> yes: ${thenText || "(no effect)"}; no: ${elseText}`;
+        return `${asked} "${question}" -> yes: ${thenText || "(no effect)"}`;
       }
       case "ifMark": {
         const thenText = (effect.then || []).map(describeEffect).filter(Boolean).join(", ");

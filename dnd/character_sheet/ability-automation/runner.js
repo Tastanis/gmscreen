@@ -3004,7 +3004,48 @@
     });
   }
 
+  // "ask": "target" (Brandon, November 25, 2026: questions "often get attributed to the wrong player instead of to
+  // who they should"). The question is each target's own to answer ("spend a Recovery?"), so each target's player is
+  // asked on their own screen, the Director for a creature with no player. The board sends it (askTokenOwner) and
+  // answers { routed: true, answer } once it is answered there, or { routed: false } when this page should ask: the
+  // target is the clicker's own, or the clicker pressed "Answer it myself" while waiting. Every owner is asked at
+  // once; what is asked here is asked one at a time after. The branch is then applied to that target alone.
+  async function applyIfPromptForEachOwner(state, effect, targets, ctx) {
+    const who = `${state.heroName} - ${state.action.name || "Ability"}`;
+    const sent = await Promise.all(targets.map(async (target) => {
+      try {
+        return (await state.context.askTokenOwner({
+          placementId: target.id,
+          question: formatPromptQuestion(effect, [target]),
+          yesLabel: effect.yesLabel || "Yes",
+          noLabel: effect.noLabel || "No",
+          title: state.action.name || "Ability",
+          askedByName: state.heroName || "",
+          sourcePlacement: state.sourcePlacement ? { id: state.sourcePlacement.id, name: state.sourcePlacement.name } : null,
+        })) || null;
+      } catch (error) {
+        return null;
+      }
+    }));
+    for (let index = 0; index < targets.length; index += 1) {
+      if (state.aborted) return;
+      const target = targets[index];
+      const theirs = sent[index]?.routed === true && typeof sent[index].answer === "boolean";
+      const answer = theirs ? sent[index].answer : await askAutomationPrompt(state, effect, [target]);
+      if (state.aborted) return;
+      await postChat(state.context, {
+        message: `${who}: ${formatPromptQuestion(effect, [target])} ${answer ? effect.yesLabel || "Yes" : effect.noLabel || "No"}${theirs ? ` (answered by ${sent[index].by === "gm" ? "the Director" : sent[index].by || "its player"})` : ""}.`,
+      });
+      const branch = answer ? effect.then : effect.else;
+      if (!Array.isArray(branch) || !branch.length) continue;
+      await applyEffects(state, branch, effect.target || null, { ...ctx, tierTarget: target, tierGroup: effect.target || null });
+    }
+  }
+
   async function applyIfPromptEffect(state, effect, targets, ctx) {
+    if (effect.ask === "target" && targets.length && typeof state.context.askTokenOwner === "function") {
+      return applyIfPromptForEachOwner(state, effect, targets, ctx);
+    }
     const answer = await askAutomationPrompt(state, effect, targets);
     if (state.aborted) return;
     await postChat(state.context, {
