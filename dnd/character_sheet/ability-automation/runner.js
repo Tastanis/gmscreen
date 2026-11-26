@@ -4614,7 +4614,17 @@
     }
     let outcome = decided || (rollKey && ctx.rollSpends.has(rollKey) ? ctx.rollSpends.get(rollKey) : null);
     if (!outcome) {
+      // A preRoll spend reached before any roll was opened (an ability with no roll of its own, such as a reaction
+      // whose spend buys a free strike) is decided here. It is written down first, so a roll opened by its own
+      // effects, which offers every undecided preRoll spend, never asks for it, or charges it, a second time.
+      const reachedPreRoll = effect.timing === "preRoll";
+      const preRollKey = reachedPreRoll ? spendSignature(effect) : "";
+      if (reachedPreRoll) {
+        if (!state.preRollSpends) state.preRollSpends = new Map();
+        state.preRollSpends.set(preRollKey, { spent: 0, pending: true });
+      }
       outcome = await askSpend(state, effect, "");
+      if (reachedPreRoll) state.preRollSpends.set(preRollKey, outcome || { spent: 0 });
       if (rollKey) ctx.rollSpends.set(rollKey, outcome || { spent: 0 });
     }
     if (!outcome?.spent) return;
