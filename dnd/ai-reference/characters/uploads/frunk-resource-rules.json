@@ -15,7 +15,8 @@
         },
         "limit": null,
         "autoApply": true,
-        "enabled": true
+        "enabled": true,
+        "prompt": "Set {resource} to {amount}: combat start from Victories."
       },
       {
         "id": "fury-turn",
@@ -32,7 +33,8 @@
         },
         "limit": null,
         "autoApply": false,
-        "enabled": true
+        "enabled": true,
+        "prompt": "Gain {amount} {resource}: start of your turn."
       },
       {
         "id": "fury-first-damage",
@@ -54,7 +56,8 @@
           "markOn": "offered"
         },
         "autoApply": false,
-        "enabled": true
+        "enabled": true,
+        "prompt": "Gain {amount} {resource}: first time this round you take damage."
       },
       {
         "id": "fury-winded",
@@ -75,7 +78,8 @@
           "markOn": "offered"
         },
         "autoApply": false,
-        "enabled": true
+        "enabled": true,
+        "prompt": "Gain {amount} {resource}: first time this encounter you are winded or dying."
       },
       {
         "id": "fury-dying",
@@ -96,7 +100,8 @@
           "markOn": "offered"
         },
         "autoApply": false,
-        "enabled": true
+        "enabled": true,
+        "prompt": "Gain {amount} {resource}: first time this encounter you are winded or dying."
       },
       {
         "id": "fury-combat-end",
@@ -110,7 +115,8 @@
         },
         "limit": null,
         "autoApply": true,
-        "enabled": true
+        "enabled": true,
+        "prompt": "Reset {resource} to 0: combat ended."
       }
     ]
   }

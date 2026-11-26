@@ -28,6 +28,7 @@ For LLM-friendly authoring docs, read [`AUTHORING.md`](AUTHORING.md). For the re
 - `../../vtt/assets/js/ui/ability-log.js` - What each ability did, kept on its user's token during a fight (`placement.abilityLog`).
 - `../../vtt/assets/js/ui/scoped-flags.js` - "Once a turn / round / fight" marks, written on the token during a fight (`placement.scopedFlags`) so every page knows.
 - `../../vtt/assets/js/ui/owner-question.js` - A yes/no put to the player who owns a token, on that player's screen (`ifPrompt` with `"ask": "target"`): whose page asks, the question as written on the token, and the answer (`placement.questionAnswers`).
+- `../../vtt/assets/js/state/normalize/automation-words.js` - The format's one vocabulary for the board's modules (moments, area hooks, "once a ..." scopes, the effects that run by themselves, duration words). The same tables as `primitives.js`; a test holds them together.
 - `../../vtt/assets/js/ui/teleport-cost.js` - The price of a teleport that goes farther for a spend: bands on the map, the question at a landing that costs.
 
 ## Integration points
@@ -246,6 +247,23 @@ own. Four things are now written on tokens, where every page reads them:
 group that is open when it is SENT, not when it is asked for. The ability's record is its last change; sent after the
 runner had closed the group, it became a group of its own and the first Ctrl+Z took back only the record. The runner
 waits for it.
+
+## Who is asked (November 26, 2026)
+
+Every question that is sent to somebody follows one rule (`questionIsForThisPage` in `owner-question.js`): the user it
+was sent to shows it; a page that has taken it up keeps it, and shows it again after a reload; the Director's page
+shows anybody's once it has waited 25 seconds with nobody taking it up. A token's open questions
+(`pendingHeroResourcePrompts`), an area whose time is up and a trigger's offer each had their own copy of this.
+
+What travels as an open question on a token, by `eventType`: a heroic resource gain (the default), `ownerQuestion` (a
+yes/no for a target's own player), `saveEnds` (a creature's saving throws at the end of its turn), `auraForcedMove`,
+`forcedMoveAmend`, `persistentBreak`. A new round drops the ones that are no longer wanted and keeps `ownerQuestion`
+and `saveEnds`.
+
+- **Saving throws.** A turn's end runs on the page of whoever ended it. The creature's own player rolls its saves, on
+  their own page; a monster's are the Director's. The Director, ending a turn from the Director's page, keeps them.
+- **Notices cost nothing.** "X's Slowed has ended." and the list of conditions at the start of a turn are also shown on
+  the page of the creature's own player. Nothing is sent for them: every page already sees the change.
 
 ## Known gaps (deferred to later phases)
 

@@ -2518,3 +2518,64 @@ The potency surge option remains manual.
 - **Passive `forcedMovementDamage`** on a hero feature or a stat block: `{ "kind": "forcedMovementDamage", "reduce": "level" }` (or a number) cuts the damage the creature being moved takes from slams (Inertial Sink).
 - **Hero triggers can ask**: a hero's trigger card with `"resolve": "popup"` offers it to the hero's player on their own page (the Director when nobody takes it up within about 25 seconds). It is a notice at the top of the board, not a window that must be answered: **Use it** runs it as the ready trigger; the × dismisses it, and the trigger stays ready in the triggers tray like any other, with nobody asked again, so it can still be clicked after the move is resolved; when the turn it was set in ends, or it is used from the tray meanwhile, the notice goes away by itself. Add `"usesTriggeredAction": true` when it costs the triggered action (Inertial Shield).
 - **Action labels**: `No action`, `Free Maneuver` and `Free Triggered Action` use neither the main action nor the maneuver.
+
+## One vocabulary (November 26, 2026)
+
+The same idea used to be spelled differently depending on where it was written. Each idea now has one name. Every older spelling is still read, wherever that idea is written, and means the same thing, so nothing saved needs changing.
+
+| Idea | The name | Also read |
+|---|---|---|
+| A moment in a fight | `turnStart`, `turnEnd`, `roundStart`, `roundEnd`, `combatStart`, `combatEnd` | `startOfTurn`, `endOfTurn`, `startOfRound`, `endOfRound`, `startOfCombat`, `endOfCombat`, `startOfEncounter`, `endOfEncounter`, `encounter`, `ownerTurnStart`, `selfTurnStart` (and their ends) |
+| What happens to a creature in an area (an aura or a `persistent` zone) | `enter`, `occupantTurnStart`, `occupantTurnEnd` | `onEnter`, `enters`, `onOccupantTurnStart`, `targetTurnStart` (and their ends) |
+| How long a "once a ..." mark lasts | `turn`, `round`, `encounter` | `combat`, `fight`, `perTurn`, `perRound` |
+
+So a `persistent` card takes `"tickAt": "turnStart"` and `"triggers": ["enter"]`, and a trigger's `match.event`, a lifetime's `expires.event`, a condition rider's `when` and a heroic resource rule's `event` take `"startOfTurn"` or `"endOfEncounter"`. (A condition's `duration` is its own word list: `saveEnds`, `endOfTurn`, `endOfEncounter`, `untilDying`.)
+
+**Effects that run by themselves.** An aura's `effects`, a `persistent` zone's `effects`, a condition's `riders[].effects` and a trigger with `"autoResolve": true` all run through one piece of board code, and take the same effects: `damage`, `heal`, `temporaryStamina`, `surgeGain`, `condition`, `forcedMovement`, `counter`, `maliceGain`, `ifMark`, `floatingText`, `note`, `other`. Exceptions: a self-resolving trigger does not take `forcedMovement` (somebody has to place a forced move), and a zone at a turn's start or end runs only `damage`, `condition` and notes (each step there must be confirmed). A zone's damage now adds its caster's characteristic however it is written (`"attribute": "Reason"` used to add nothing), and a zone's condition keeps its `amount`, `damageType` and `riders`.
+
+**Trigger events `winded`, `dying`, `maliceSpent`.** A trigger card or an aura can watch for Stamina first dropping to half or less, to 0 or less, and the Director spending Malice (heroic resource rules already could).
+
+### A roll's own edge, bane and bonuses
+
+A `powerRoll` card can start with edges or banes: `"edge": 1`, `"bane": 2` (0 to 2). Use this instead of `"bonus": 2` for "you gain an edge on this roll".
+
+`bonuses` are given only when something is true of the target (or of the user, with `"who": "self"`). `when` takes the facts `ifTarget` takes (`condition`, `stamina`, `sizeMax`, `keyword`, `nearby` and the rest); leave `when` out and the bonus is always given.
+
+```json
+{
+  "type": "powerRoll",
+  "attribute": "Might",
+  "target": "foe",
+  "bonuses": [
+    { "label": "Kick them when they are down", "when": { "condition": "prone" }, "modifier": "edge", "damage": 2 },
+    { "label": "Ganging up", "when": { "nearby": { "predicate": "ally", "within": 1, "around": "target" } }, "potency": 1 }
+  ],
+  "tiers": { "tier1": { "effects": [{ "kind": "damage", "amount": 3, "attribute": "Might" }] } }
+}
+```
+
+- Give one or more of `"modifier"` (`edge`, `bane`, `doubleEdge`, `doubleBane`), `"damage"` (added to the roll's damage as one hit, like a kit bonus), `"potency"` (added to the roll's potencies) and `"tier"` (the outcome is at least that tier).
+- Each shows in the roll window as a lit chip with its `label`; the user can switch it off. When the board cannot tell (a size it does not know), the chip is there unlit, to switch on. Nothing is asked.
+- With several targets, add `"targetTiers": true` so each target is judged on its own.
+
+### "The next roll is automatically a tier 3"
+
+`buff` (and a `hiddenEffect` rider of type `rollBuff`) takes `"tier": 1`, `2` or `3`: the roll it applies to obtains at least that tier, whatever the dice say. With `"consume": "nextRoll"` (the default) it is used up by that roll.
+
+```json
+{ "kind": "buff", "label": "Make Peace With Your God!", "tier": 3, "appliesTo": "abilityRolls", "duration": "endOfTurn" }
+```
+
+### A rider on the turns of whoever applied the condition
+
+A condition rider runs at its bearer's turn start or end. Add `"whose": "source"` for "at the end of each of YOUR turns":
+
+```json
+{ "kind": "condition", "name": "bleeding", "duration": "saveEnds",
+  "riders": [{ "id": "entrails", "when": "turnEnd", "whose": "source", "target": "bearer", "effects": [{ "kind": "damage", "amount": 2 }] }] }
+```
+
+### Used through another ability
+
+- `useAbility` runs the named ability as its own ability: its own keywords, and its user's kit and other features on it (Shadowstrike's two strikes each get the kit bonus).
+- A `freeStrike` with `"asPowerRoll": true` is a melee weapon free strike: the user's kit applies to it. `"autoTarget": "eventSource"` aims it at whoever set the trigger off.

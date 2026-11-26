@@ -410,7 +410,9 @@ test('the Fury rules at level 3, as the sheet builder writes them', () => {
   const round = { scope: 'round', key: 'fury-first-damage', target: 'self', markOn: 'offered' };
   const encounter = { scope: 'encounter', key: 'fury-first-winded-or-dying', target: 'self', markOn: 'offered' };
   // build-sheet.mjs resourceAutomation(), classId "fury", level 3.
-  assert.deepEqual(automation.rules, [
+  // Each rule also says in words what it is for (the popup read "fury-turn?" without one).
+  assert.ok(automation.rules.every((rule) => /\{resource\}/.test(rule.prompt)));
+  assert.deepEqual(automation.rules.map(({ prompt, ...rule }) => rule), [
     { id: 'fury-combat-start', event: 'combatStart', filter: {}, effect: { kind: 'set', amount: { from: 'victories' } }, limit: null, autoApply: true, enabled: true },
     { id: 'fury-turn', event: 'turnStart', filter: { whose: 'self' }, effect: { kind: 'gain', amount: { dice: '1d3', bonus: 0 } }, limit: null, autoApply: false, enabled: true },
     { id: 'fury-first-damage', event: 'damage', filter: { whose: 'self', minAmount: 1 }, effect: { kind: 'gain', amount: { amount: 1 } }, limit: round, autoApply: false, enabled: true },

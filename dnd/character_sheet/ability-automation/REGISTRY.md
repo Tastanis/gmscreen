@@ -1006,3 +1006,15 @@ for GM review, never automatic replay. No new ability JSON fields were introduce
 - Surge damage uses the highest characteristic, at most three surges, on one chosen
   target of the first damage effect. Separate later damage effects and the two-surge
   potency option remain outside this automated selection; resolve those manually.
+
+### One vocabulary - November 26, 2026
+
+- `primitives.js` holds the one list of each: `ONGOING_EFFECT_KINDS`, `MOMENTS` + `MOMENT_ALIASES` (`normalizeMoment`), `AREA_HOOKS` + `AREA_HOOK_ALIASES` (`normalizeAreaHook`), `LIMIT_SCOPES` + `LIMIT_SCOPE_ALIASES` (`normalizeLimitScope`). The board's modules read the same tables from `vtt/assets/js/state/normalize/automation-words.js`; `__tests__/one-vocabulary.test.mjs` fails when the two differ.
+- Aliases are read at: `persistent` `tickAt` / `expiresAt` / `expires` / `triggers`; trigger `match.event`; lifetime `expires.event`; aura `triggers[].event`; condition rider `when`; `usageLimit.scope`, `oncePer.scope`, `setScopedFlag.scope`, `ifScopedFlag.scope`; heroic resource rule `event` and `limit.scope`. Stored values keep the form each reader always used.
+- `powerRoll.edge`, `powerRoll.bane` (0-2): kept by the schema (they were dropped into `_extra` and never read).
+- `powerRoll.bonuses[]`: `{ label, when (ifTarget facts), modifier, damage, potency, tier }`. Shown as roll-window chips by the runner (`cardRollBonusSuggestions`).
+- `buff.tier`, hiddenEffect rider `tier` (1-3): the roll's outcome is at least that tier (`suggestedMinimumTier` in the runner; a `tier` suggestion from `power-roll-suggestions.js`).
+- Condition rider `whose`: `bearer` (default) or `source` (runs at the turn start or end of the creature that applied the condition).
+- Trigger and aura events add `winded`, `dying`, `maliceSpent`.
+- Board: a `persistent` zone's effects run through `applyOngoingAutomationEffects` (the same code as auras, riders and self-resolving triggers). `boardConditionDuration` and `normalizeConditionDurationValue` live once, in `automation-words.js`.
+- Not merged: the three stores behind "once a ..." marks (scoped flags on the token, heroic resource rule limits, zone entries). They share their scope words only; a resource rule's limit and an ability's scoped flag still cannot see each other.
