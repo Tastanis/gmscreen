@@ -1,0 +1,128 @@
+{
+  "fields": {
+    "name": "Frenzied Charge",
+    "actionLabel": "Main Action",
+    "keywords": "Melee, Weapon",
+    "range": "Self; see below",
+    "target": "Self",
+    "cost": "5 Fury",
+    "description": "Book: Phalanx-Breaker (5 Ferocity). The Warrior Priest kit adds +1 damage; the kit feature applies it.",
+    "testLabel": "Power Roll + Might",
+    "testRollMod": "Might",
+    "testBeforeEffect": "You shift up to your speed and make one power roll that targets up to three enemies you move adjacent to during this shift.",
+    "tier1Damage": "2",
+    "tier1Notes": "A < weak, dazed (save ends)",
+    "tier2Damage": "4",
+    "tier2Notes": "A < average, dazed (save ends)",
+    "tier3Damage": "6",
+    "tier3Notes": "A < strong, dazed (save ends)"
+  },
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Melee",
+      "Weapon"
+    ],
+    "cards": [
+      {
+        "type": "effect",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "shift",
+            "distance": "speed",
+            "label": "Shift up to your speed."
+          }
+        ]
+      },
+      {
+        "type": "target",
+        "name": "targets",
+        "mode": "token",
+        "predicate": "enemy",
+        "count": {
+          "value": 3,
+          "mode": "upTo"
+        },
+        "optional": false,
+        "distance": {
+          "form": "melee",
+          "value": 1
+        },
+        "promptTitle": "Frenzied Charge",
+        "promptText": "Pick up to three enemies you moved adjacent to during this shift (they need not be adjacent now), then Done."
+      },
+      {
+        "type": "powerRoll",
+        "attribute": "Might",
+        "target": "targets",
+        "tiers": {
+          "tier1": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 2,
+                "damageType": "untyped"
+              },
+              {
+                "kind": "potency",
+                "attribute": "Agility",
+                "level": "weak",
+                "onFail": [
+                  {
+                    "kind": "condition",
+                    "name": "dazed",
+                    "duration": "saveEnds"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier2": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 4,
+                "damageType": "untyped"
+              },
+              {
+                "kind": "potency",
+                "attribute": "Agility",
+                "level": "average",
+                "onFail": [
+                  {
+                    "kind": "condition",
+                    "name": "dazed",
+                    "duration": "saveEnds"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier3": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 6,
+                "damageType": "untyped"
+              },
+              {
+                "kind": "potency",
+                "attribute": "Agility",
+                "level": "strong",
+                "onFail": [
+                  {
+                    "kind": "condition",
+                    "name": "dazed",
+                    "duration": "saveEnds"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

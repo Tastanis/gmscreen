@@ -236,6 +236,11 @@
       }
       ids.add(id);
       const rider = { id, when, target, effects };
+      // Whose turn `when` means: the creature that has the condition (the default), or the one that applied it
+      // ("the target takes damage at the end of each of YOUR turns").
+      const whose = asTrimmedString(raw.whose).toLowerCase();
+      if (whose === "source") rider.whose = "source";
+      else if (whose && whose !== "bearer") warnings.push(`${itemPath}.whose: use "bearer" or "source"; using bearer.`);
       const label = asTrimmedString(raw.label);
       if (label) rider.label = label;
       // Optional: the bearer must be in (or next to) a terrain zone for the rider to act. Tested

@@ -1,0 +1,46 @@
+{
+  "fields": {
+    "name": "Primordial Cunning: surge",
+    "actionLabel": "Free Triggered Action",
+    "range": "Self",
+    "target": "Self",
+    "trigger": "The first time on a turn you slide a creature, with 4 or more Fury.",
+    "description": "Reaver Growing Ferocity (4): the first time you slide a creature on a turn, you gain 1 surge."
+  },
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [],
+    "usageLimit": {
+      "scope": "turn",
+      "key": "primordial-cunning-surge",
+      "target": "self"
+    },
+    "cards": [
+      {
+        "type": "trigger",
+        "condition": "The first time on a turn you slide a creature (4+ Fury).",
+        "match": {
+          "event": "forcedMovementDealt",
+          "filter": {
+            "whose": "self",
+            "verb": "slide",
+            "minDistance": 1,
+            "resourceMin": 4
+          }
+        },
+        "resolve": "popup"
+      },
+      {
+        "type": "effect",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "surgeGain",
+            "amount": 1
+          }
+        ]
+      }
+    ]
+  }
+}

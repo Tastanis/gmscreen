@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createAbilityAutomationHarness } from './support/automation-harness.mjs';
 import * as words from '../../../vtt/assets/js/state/normalize/automation-words.js';
-import { normalizeStoredConditionRiders } from '../../../vtt/assets/js/state/normalize/condition-riders.js';
+import { normalizeStoredConditionRiders, getPendingConditionRiders } from '../../../vtt/assets/js/state/normalize/condition-riders.js';
 import { normalizeTriggerLifetime } from '../../../vtt/assets/js/ui/automation-trigger-lifetime.js';
 import { normalizeHeroicResourceAutomation } from '../../../vtt/assets/js/ui/heroic-resource-automation.js';
 
@@ -165,4 +165,24 @@ test('"the next ability roll automatically obtains a tier 3 outcome" can be writ
   const sure = await damage([{ label: 'Perfection!', tier: 3 }]);
   assert.deepEqual(sure, [8], 'tier 3');
   assert.notDeepEqual(plain, sure, 'the dice alone gave less');
+});
+
+test('a condition’s rider can run on the turns of whoever applied it ("at the end of each of your turns")', async () => {
+  await withHarness((harness) => {
+    const made = normalize(harness, { cards: [{ type: 'effect', effects: [{ kind: 'condition', name: 'bleeding', duration: 'saveEnds',
+      riders: [{ id: 'blood', when: 'turnEnd', whose: 'source', effects: [{ kind: 'damage', amount: 2 }] },
+        { id: 'own', when: 'turnEnd', whose: 'bearer', effects: [{ kind: 'damage', amount: 1 }] }] }] }] });
+    const riders = made.cards[0].effects[0].riders;
+    assert.equal(riders[0].whose, 'source');
+    assert.equal(riders[1].whose, undefined, 'the bearer’s own turns are the default and are not written');
+    assert.deepEqual(made.warnings, []);
+  });
+  const condition = { name: 'bleeding', instanceId: 'c1', sourceId: 'frunk', riders: [
+    { id: 'blood', when: 'turnEnd', whose: 'source', target: 'bearer', effects: [{ kind: 'damage', amount: 2 }] },
+    { id: 'own', when: 'turnEnd', target: 'bearer', effects: [{ kind: 'damage', amount: 1 }] }] };
+  const due = (turnOf) => getPendingConditionRiders(condition, 'turnEnd', 'key', { bearerId: 'guard', turnOf }).map((rider) => rider.id);
+  assert.deepEqual(due('guard'), ['own'], 'the bleeding creature’s turn ends: its own rider');
+  assert.deepEqual(due('frunk'), ['blood'], 'Frunk’s turn ends: the one that waits for his');
+  assert.deepEqual(due('sharon'), [], 'anybody else’s: neither');
+  assert.deepEqual(getPendingConditionRiders(condition, 'turnEnd', 'key').map((rider) => rider.id), ['own'], 'asked the old way: the bearer’s, as before');
 });

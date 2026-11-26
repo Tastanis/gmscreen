@@ -1,0 +1,82 @@
+{
+  "fields": {
+    "name": "Conflagration",
+    "actionLabel": "Main Action",
+    "keywords": "Area, Fire, Magic, Ranged",
+    "range": "3 cube within 10",
+    "target": "Each enemy in the area",
+    "cost": "5 Essence",
+    "description": "A storm of fire descends upon your enemies.\n\nPower Roll + Reason: ≤11: 4 fire damage; 12–16: 6 fire damage; 17+: 10 fire damage.\n\nPersistent 2: At the start of your turn, you can use a maneuver to use this ability again without spending Essence."
+  },
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Area",
+      "Fire",
+      "Magic",
+      "Ranged"
+    ],
+    "maintenance": {
+      "cost": 2,
+      "mode": "repeat",
+      "action": "maneuver",
+      "breakOnTurnDamage": {
+        "source": "attribute",
+        "name": "Reason",
+        "multiply": 5,
+        "min": 1
+      }
+    },
+    "cards": [
+      {
+        "type": "target",
+        "name": "area",
+        "mode": "area",
+        "predicate": "enemy",
+        "shape": "cube",
+        "size": 3,
+        "distance": {
+          "form": "cube",
+          "value": 3,
+          "within": 10
+        }
+      },
+      {
+        "type": "powerRoll",
+        "attribute": "Reason",
+        "target": "area",
+        "targetTiers": true,
+        "tiers": {
+          "tier1": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 4,
+                "damageType": "fire"
+              }
+            ]
+          },
+          "tier2": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 6,
+                "damageType": "fire"
+              }
+            ]
+          },
+          "tier3": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 10,
+                "damageType": "fire"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

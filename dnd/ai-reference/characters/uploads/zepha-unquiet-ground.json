@@ -1,0 +1,76 @@
+{
+  "fields": {
+    "name": "Unquiet Ground",
+    "actionLabel": "Main Action",
+    "keywords": "Area, Earth, Magic, Ranged",
+    "range": "2 cube within 10",
+    "target": "Each enemy in the area",
+    "description": "A sudden storm of detritus assaults your foes and leaves them struggling to move.\n\nPower Roll + Reason: ≤11: 2 damage; 12–16: 5 damage; 17+: 7 damage.\n\nEffect: The ground beneath the area is difficult terrain for enemies."
+  },
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Area",
+      "Earth",
+      "Magic",
+      "Ranged"
+    ],
+    "cards": [
+      {
+        "type": "target",
+        "name": "area",
+        "mode": "area",
+        "predicate": "enemy",
+        "shape": "cube",
+        "size": 2,
+        "distance": {
+          "form": "cube",
+          "value": 2,
+          "within": 10
+        }
+      },
+      {
+        "type": "powerRoll",
+        "attribute": "Reason",
+        "target": "area",
+        "targetTiers": true,
+        "tiers": {
+          "tier1": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 2
+              }
+            ]
+          },
+          "tier2": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 5
+              }
+            ]
+          },
+          "tier3": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 7
+              }
+            ]
+          }
+        }
+      },
+      {
+        "type": "persistent",
+        "target": "area",
+        "label": "Unquiet ground",
+        "cost": 0,
+        "tickAt": "never",
+        "difficultTerrain": true,
+        "expires": "endOfEncounter"
+      }
+    ]
+  }
+}

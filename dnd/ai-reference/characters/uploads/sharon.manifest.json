@@ -1,0 +1,10 @@
+{
+  "profile": "sharon",
+  "items": [
+    {
+      "kind": "action",
+      "name": "Shadowstrike",
+      "file": "sharon-shadowstrike.json"
+    }
+  ]
+}

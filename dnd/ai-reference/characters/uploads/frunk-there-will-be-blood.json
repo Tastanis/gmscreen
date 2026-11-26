@@ -1,0 +1,167 @@
+{
+  "fields": {
+    "name": "There Will Be Blood!",
+    "actionLabel": "Main Action",
+    "keywords": "Melee, Strike, Weapon",
+    "range": "Melee 1",
+    "target": "One creature or object",
+    "cost": "3 Fury",
+    "description": "Book: Your Entrails Are Your Extrails! (3 Ferocity). The Warrior Priest kit adds +1 damage; the kit feature applies it.",
+    "testLabel": "Power Roll + Might",
+    "testRollMod": "Might",
+    "tier1Damage": "3 + M",
+    "tier1Notes": "M < weak, bleeding (save ends)",
+    "tier2Damage": "5 + M",
+    "tier2Notes": "M < average, bleeding (save ends)",
+    "tier3Damage": "8 + M",
+    "tier3Notes": "M < strong, bleeding (save ends)",
+    "testAdditionalEffect": "While bleeding this way, the target takes damage equal to your Might score at the end of each of your turns."
+  },
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Melee",
+      "Strike",
+      "Weapon"
+    ],
+    "cards": [
+      {
+        "type": "target",
+        "name": "target",
+        "mode": "token",
+        "predicate": "creatureOrObject",
+        "count": {
+          "value": 1,
+          "mode": "exact"
+        },
+        "optional": false,
+        "distance": {
+          "form": "melee",
+          "value": 1
+        }
+      },
+      {
+        "type": "powerRoll",
+        "attribute": "Might",
+        "target": "target",
+        "tiers": {
+          "tier1": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 3,
+                "attribute": "Might",
+                "damageType": "untyped"
+              },
+              {
+                "kind": "potency",
+                "attribute": "Might",
+                "level": "weak",
+                "onFail": [
+                  {
+                    "kind": "condition",
+                    "name": "bleeding",
+                    "duration": "saveEnds",
+                    "riders": [
+                      {
+                        "id": "there-will-be-blood",
+                        "label": "There Will Be Blood!",
+                        "when": "turnEnd",
+                        "target": "bearer",
+                        "effects": [
+                          {
+                            "kind": "damage",
+                            "amount": 2,
+                            "damageType": "untyped"
+                          }
+                        ],
+                        "whose": "source"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "tier2": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 5,
+                "attribute": "Might",
+                "damageType": "untyped"
+              },
+              {
+                "kind": "potency",
+                "attribute": "Might",
+                "level": "average",
+                "onFail": [
+                  {
+                    "kind": "condition",
+                    "name": "bleeding",
+                    "duration": "saveEnds",
+                    "riders": [
+                      {
+                        "id": "there-will-be-blood",
+                        "label": "There Will Be Blood!",
+                        "when": "turnEnd",
+                        "target": "bearer",
+                        "effects": [
+                          {
+                            "kind": "damage",
+                            "amount": 2,
+                            "damageType": "untyped"
+                          }
+                        ],
+                        "whose": "source"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "tier3": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 8,
+                "attribute": "Might",
+                "damageType": "untyped"
+              },
+              {
+                "kind": "potency",
+                "attribute": "Might",
+                "level": "strong",
+                "onFail": [
+                  {
+                    "kind": "condition",
+                    "name": "bleeding",
+                    "duration": "saveEnds",
+                    "riders": [
+                      {
+                        "id": "there-will-be-blood",
+                        "label": "There Will Be Blood!",
+                        "when": "turnEnd",
+                        "target": "bearer",
+                        "effects": [
+                          {
+                            "kind": "damage",
+                            "amount": 2,
+                            "damageType": "untyped"
+                          }
+                        ],
+                        "whose": "source"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

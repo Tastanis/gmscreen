@@ -4222,7 +4222,20 @@
           state.heroName = user.name || state.heroName;
         }
         await postChat(state.context, { message: `${saved.heroName} - ${label}: ${otherUser ? `${user.name || "the target"} uses` : "uses"} ${state.action.name}${times > 1 ? ` (${use + 1} of ${times})` : ""}.` });
-        const run = JSON.parse(JSON.stringify(cards)).filter((card) => card && card.type !== "trigger");
+        // The ability that is used is its own ability: its own keywords, and its user's kit and other features on it
+        // (they are added once, to the ability that was clicked: Shadowstrike's two strikes went without Sharon's +1).
+        // Another creature's ability is run as it is written (that creature's features are not on this page).
+        const nested = schema.normalizeAutomation(found.automation);
+        if (!otherUser) {
+          const nestedScope = { ...state, automation: nested, executionKeywords: null };
+          const nestedModifiers = collectMatchingModifiers(nested, state.action, state.context.features, nestedScope);
+          if (nestedModifiers.length) applyModifiersInPlace(nested, nestedModifiers, nestedScope);
+        }
+        saved.automation = state.automation;
+        saved.executionKeywords = state.executionKeywords;
+        state.automation = nested;
+        state.executionKeywords = null;
+        const run = JSON.parse(JSON.stringify(nested.cards)).filter((card) => card && card.type !== "trigger");
         try {
           for (let index = 0; index < run.length; index += 1) {
             if (state.aborted) break;
@@ -4242,6 +4255,8 @@
           state.sourcePlacement = saved.sourcePlacement;
           state.heroName = saved.heroName;
           state.currentGroup = saved.currentGroup;
+          state.automation = saved.automation;
+          state.executionKeywords = saved.executionKeywords;
         }
       }
     }
@@ -5246,6 +5261,10 @@
       return;
     }
     const groupName = `freeStrikeTarget_${Date.now().toString(36)}`;
+    // What set the trigger off. The board hands a ready trigger over as { eventType, payload }; the harness and older
+    // callers hand over the payload itself. (Reading only the second, the strike never aimed itself on the board.)
+    const triggerEvent = (state.triggerPayload?.payload && typeof state.triggerPayload.payload === "object"
+      ? state.triggerPayload.payload : state.triggerPayload) || {};
     const promptConfig = {
       mode: "token",
       predicate: effect.against || "creature",
@@ -5259,17 +5278,17 @@
       pickIndex: 1,
       pickTotal: 1,
       allowDone: false,
-      suggestedTargetId: state.triggerPayload?.sourceId || state.suggestedTargetId || "",
+      suggestedTargetId: triggerEvent.sourceId || state.suggestedTargetId || "",
       sourcePlacement: state.sourcePlacement || null,
     };
     // autoTarget "eventSource": whoever caused the trigger is the target, with nothing to pick ("a free strike against
     // a creature who damaged you"). When it cannot be told who that was, the target is picked as usual.
-    const causeId = effect.autoTarget === "eventSource" ? String(state.triggerPayload?.sourceId || "") : "";
+    const causeId = effect.autoTarget === "eventSource" ? String(triggerEvent.sourceId || "") : "";
     const cause = causeId && causeId !== state.sourcePlacement?.id
       ? (typeof state.context.getPlacementById === "function" ? await state.context.getPlacementById(causeId) : null) || null
       : null;
     const result = cause?.id
-      ? { id: cause.id, name: cause.name || state.triggerPayload?.sourceName || "Target", placement: cause }
+      ? { id: cause.id, name: cause.name || triggerEvent.sourceName || "Target", placement: cause }
       : await state.context.selectTarget(promptConfig);
     if (result?.canceled) {
       state.context.cancelTargetSelection?.();
@@ -5304,8 +5323,23 @@
       cost: "",
       actionLabel: "Free Strike",
     };
-    await runPowerRollBlock(state, block);
-    state.action = previousAction;
+    // A melee weapon free strike, whatever ability granted it: the user's kit and other features apply to it by its
+    // own keywords (it used to roll bare: Cal's free strike from a trigger was 2 short).
+    const strike = { keywords: ["Charge", "Melee", "Strike", "Weapon"], cards: [block] };
+    const previousAutomation = state.automation;
+    const previousKeywords = state.executionKeywords;
+    const strikeScope = { ...state, automation: strike, executionKeywords: null };
+    const strikeModifiers = collectMatchingModifiers(strike, state.action, state.context.features, strikeScope);
+    if (strikeModifiers.length) applyModifiersInPlace(strike, strikeModifiers, strikeScope);
+    state.automation = strike;
+    state.executionKeywords = null;
+    try {
+      await runPowerRollBlock(state, block);
+    } finally {
+      state.automation = previousAutomation;
+      state.executionKeywords = previousKeywords;
+      state.action = previousAction;
+    }
   }
 
   async function reminderEffect(state, effect, targets, label) {

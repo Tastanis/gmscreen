@@ -1,0 +1,72 @@
+{
+  "fields": {
+    "name": "Push",
+    "actionLabel": "Maneuver",
+    "keywords": "Melee, Weapon",
+    "range": "Melee 1",
+    "target": "One creature",
+    "description": "You attempt to shove an adjacent creature away from you.\n\nPower Roll + Might: ≤11: Push 1; 12–16: Push 2; 17+: Push 3.\n\nEffect: You can usually target only creatures of your size or smaller. If your Might score is 2 or higher, you can target any creature with a size equal to or less than your Might score."
+  },
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Melee",
+      "Weapon"
+    ],
+    "cards": [
+      {
+        "type": "target",
+        "name": "target",
+        "mode": "token",
+        "predicate": "creature",
+        "count": {
+          "value": 1,
+          "mode": "exact"
+        },
+        "optional": false,
+        "distance": {
+          "form": "melee",
+          "value": 1
+        },
+        "promptTitle": "Push",
+        "promptText": "Choose one adjacent creature to push."
+      },
+      {
+        "type": "powerRoll",
+        "attribute": "Might",
+        "bonus": 0,
+        "target": "target",
+        "tiers": {
+          "tier1": {
+            "effects": [
+              {
+                "kind": "forcedMovement",
+                "verb": "push",
+                "distance": 1
+              }
+            ]
+          },
+          "tier2": {
+            "effects": [
+              {
+                "kind": "forcedMovement",
+                "verb": "push",
+                "distance": 2
+              }
+            ]
+          },
+          "tier3": {
+            "effects": [
+              {
+                "kind": "forcedMovement",
+                "verb": "push",
+                "distance": 3
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

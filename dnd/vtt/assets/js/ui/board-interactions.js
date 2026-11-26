@@ -12555,6 +12555,18 @@ export function mountBoardInteractions(store, routes = {}) {
     const results = await Promise.all(
       memberIds.map((memberId) => runConditionRidersForPlacement(memberId, when, options))
     );
+    // Conditions these creatures put on others, whose riders run on the applier's turns ("at the end of each of your
+    // turns"): each such creature is looked at too, for this turn.
+    for (const bearer of getActiveScenePlacements(boardApi.getState?.() ?? {})) {
+      if (!bearer?.id || memberIds.includes(bearer.id)) continue;
+      const appliers = new Set();
+      ensurePlacementConditions(bearer.conditions ?? bearer.condition ?? null).forEach((condition) => {
+        if (memberIds.includes(condition?.sourceId) && Array.isArray(condition.riders) && condition.riders.some((rider) => rider?.whose === 'source')) appliers.add(condition.sourceId);
+      });
+      for (const applierId of appliers) {
+        results.push(await runConditionRidersForPlacement(bearer.id, when, { ...options, turnOf: applierId }));
+      }
+    }
     return {
       applied: results.reduce((sum, result) => sum + (result?.applied || 0), 0),
       boundaries: results.map((result) => result?.boundaryKey).filter(Boolean),
@@ -12573,10 +12585,13 @@ export function mountBoardInteractions(store, routes = {}) {
     const placement = getPlacementFromStore(combatantId);
     if (!placement) return { applied: 0 };
     const conditions = ensurePlacementConditions(placement?.conditions ?? placement?.condition ?? null);
+    // Whose turn it is that starts or ends: this creature's own, or (options.turnOf) the creature's that applied a
+    // condition to it.
+    const turnOf = options.turnOf || combatantId;
     const boundaryKey = buildConditionRiderBoundaryKey({
       encounterId: combatEncounterId,
       turnLockId: options.turnLockId || turnLockState.lockedAt,
-      combatantId,
+      combatantId: turnOf,
       round: combatRound,
       roundTurnCount,
       when,
@@ -12584,7 +12599,7 @@ export function mountBoardInteractions(store, routes = {}) {
     const pending = [];
     conditions.forEach((condition) => {
       if (!condition?.instanceId) return;
-      getPendingConditionRiders(condition, when, boundaryKey).forEach((rider) => {
+      getPendingConditionRiders(condition, when, boundaryKey, { bearerId: combatantId, turnOf }).forEach((rider) => {
         pending.push({ condition, rider });
       });
     });
@@ -12611,7 +12626,8 @@ export function mountBoardInteractions(store, routes = {}) {
         ? getPlacementFromStore(condition.sourceId)
         : getPlacementFromStore(combatantId);
       if (!target) continue;
-      const boundary = when === 'turnStart' ? 'start of turn' : 'end of turn';
+      const whoseTurn = turnOf !== combatantId ? `${formatPossessiveName(tokenLabel(getPlacementFromStore(turnOf)) || 'its source')} turn` : 'turn';
+      const boundary = when === 'turnStart' ? `start of ${whoseTurn}` : `end of ${whoseTurn}`;
       // "...who starts its turn in blood": the zone is tested now, each turn, where the bearer is.
       const verdict = riderZoneVerdict(rider, zoneTagsForPlacement(combatantId, { adjacent: Boolean(rider.zone?.adjacent) }));
       if (verdict.skip) {

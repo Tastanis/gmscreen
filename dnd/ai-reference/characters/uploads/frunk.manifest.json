@@ -1,0 +1,92 @@
+{
+  "profile": "frunk",
+  "items": [
+    {
+      "kind": "action",
+      "name": "Stick and Move",
+      "file": "frunk-stick-and-move.json"
+    },
+    {
+      "kind": "action",
+      "name": "Weakening Brand",
+      "file": "frunk-weakening-brand.json"
+    },
+    {
+      "kind": "action",
+      "name": "There Will Be Blood!",
+      "file": "frunk-there-will-be-blood.json"
+    },
+    {
+      "kind": "action",
+      "name": "Frenzied Charge",
+      "file": "frunk-frenzied-charge.json"
+    },
+    {
+      "kind": "action",
+      "name": "Shadowmeld",
+      "file": "frunk-shadowmeld.json"
+    },
+    {
+      "kind": "action",
+      "name": "Perfection!",
+      "file": "frunk-perfection.json"
+    },
+    {
+      "kind": "action",
+      "name": "Fueled by Vengeance",
+      "file": "frunk-fueled-by-vengeance.json"
+    },
+    {
+      "kind": "action",
+      "name": "Gum Up the Works",
+      "file": "frunk-gum-up-the-works.json"
+    },
+    {
+      "kind": "action",
+      "name": "Reactive Tumble",
+      "file": "frunk-reactive-tumble.json"
+    },
+    {
+      "kind": "action",
+      "name": "Unearthly Reflexes",
+      "file": "frunk-unearthly-reflexes.json"
+    },
+    {
+      "kind": "action",
+      "name": "Free Melee",
+      "file": "frunk-free-melee.json"
+    },
+    {
+      "kind": "action",
+      "name": "Range Free Strike",
+      "file": "frunk-range-free-strike.json"
+    },
+    {
+      "kind": "newAction",
+      "name": "Knockback",
+      "list": "maneuvers",
+      "file": "frunk-knockback.json"
+    },
+    {
+      "kind": "newAction",
+      "name": "Primordial Cunning: surge",
+      "list": "triggers",
+      "file": "frunk-primordial-cunning-surge.json"
+    },
+    {
+      "kind": "feature",
+      "name": "Kit- warrior Priest",
+      "file": "frunk-kit-warrior-priest.feature.json"
+    },
+    {
+      "kind": "feature",
+      "name": "Inescapable Wrath",
+      "file": "frunk-inescapable-wrath.feature.json"
+    },
+    {
+      "kind": "resource",
+      "name": "Fury",
+      "file": "frunk-resource-rules.json"
+    }
+  ]
+}

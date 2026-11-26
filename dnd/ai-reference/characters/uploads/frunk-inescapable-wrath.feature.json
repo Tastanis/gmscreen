@@ -1,0 +1,16 @@
+{
+  "featureTitle": "Inescapable Wrath",
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "cards": [],
+    "modifiers": [],
+    "passives": [
+      {
+        "kind": "movement",
+        "label": "Inescapable Wrath",
+        "ignoreDifficultTerrain": true
+      }
+    ]
+  }
+}

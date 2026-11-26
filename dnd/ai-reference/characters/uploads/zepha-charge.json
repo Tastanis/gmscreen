@@ -1,0 +1,39 @@
+{
+  "fields": {
+    "name": "Charge",
+    "actionLabel": "Main Action",
+    "keywords": "Charge, Melee, Strike, Weapon",
+    "range": "Self",
+    "target": "Self",
+    "description": "When a creature takes the Charge main action, they move up to their speed in a straight line without jumping, then make a melee free strike against a target when they end their move. If the creature has an ability with the Charge keyword, they can use that ability against the target instead of a free strike.\n\nA creature can’t move through difficult terrain or shift when they charge. They can fly or burrow as part of the Charge main action if they have that movement available to them, but they can’t climb or swim while charging unless they can automatically use that movement at full speed."
+  },
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Charge",
+      "Melee",
+      "Strike",
+      "Weapon"
+    ],
+    "cards": [
+      {
+        "type": "effect",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "move",
+            "verb": "move",
+            "distance": "speed"
+          },
+          {
+            "kind": "freeStrike",
+            "asPowerRoll": true,
+            "against": "creatureOrObject",
+            "text": "Charge: melee free strike against a creature or object next to where you ended."
+          }
+        ]
+      }
+    ]
+  }
+}

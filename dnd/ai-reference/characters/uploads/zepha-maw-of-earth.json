@@ -1,0 +1,78 @@
+{
+  "fields": {
+    "name": "Maw of Earth",
+    "actionLabel": "Main Action",
+    "keywords": "Area, Earth, Magic, Ranged",
+    "range": "3 cube within 10",
+    "target": "Each enemy in the area",
+    "cost": "7 Essence",
+    "description": "You open up the ground, spewing out shrapnel of stone and debris.\n\nPower Roll + Reason: ≤11: 5 damage; 12–16: 9 damage; 17+: 12 damage.\n\nEffect: The ground in or directly beneath the area drops 3 squares."
+  },
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Area",
+      "Earth",
+      "Magic",
+      "Ranged"
+    ],
+    "cards": [
+      {
+        "type": "target",
+        "name": "area",
+        "mode": "area",
+        "predicate": "enemy",
+        "shape": "cube",
+        "size": 3,
+        "distance": {
+          "form": "cube",
+          "value": 3,
+          "within": 10
+        }
+      },
+      {
+        "type": "powerRoll",
+        "attribute": "Reason",
+        "target": "area",
+        "targetTiers": true,
+        "tiers": {
+          "tier1": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 5
+              }
+            ]
+          },
+          "tier2": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 9
+              }
+            ]
+          },
+          "tier3": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 12
+              }
+            ]
+          }
+        }
+      },
+      {
+        "type": "effect",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "note",
+            "text": "The ground in or directly beneath the area drops 3 squares. The Director lowers it on the map and settles the fall of whoever stood there."
+          }
+        ]
+      }
+    ]
+  }
+}

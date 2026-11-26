@@ -1,0 +1,103 @@
+{
+  "fields": {
+    "name": "Stick and Move",
+    "actionLabel": "Main Action",
+    "keywords": "Melee, Strike, Weapon",
+    "range": "Melee 1",
+    "target": "One creature or object",
+    "description": "Book: Hit and Run (Fury signature). The Warrior Priest kit adds +1 damage; the kit feature applies it.",
+    "testLabel": "Power Roll + Might",
+    "testRollMod": "Might",
+    "tier1Damage": "2 + M",
+    "tier2Damage": "5 + M",
+    "tier3Damage": "7 + M",
+    "tier3Notes": "A < strong, slowed (save ends)",
+    "testAdditionalEffect": "You can shift 1 square."
+  },
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Melee",
+      "Strike",
+      "Weapon"
+    ],
+    "cards": [
+      {
+        "type": "target",
+        "name": "target",
+        "mode": "token",
+        "predicate": "creatureOrObject",
+        "count": {
+          "value": 1,
+          "mode": "exact"
+        },
+        "optional": false,
+        "distance": {
+          "form": "melee",
+          "value": 1
+        }
+      },
+      {
+        "type": "powerRoll",
+        "attribute": "Might",
+        "target": "target",
+        "tiers": {
+          "tier1": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 2,
+                "attribute": "Might",
+                "damageType": "untyped"
+              }
+            ]
+          },
+          "tier2": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 5,
+                "attribute": "Might",
+                "damageType": "untyped"
+              }
+            ]
+          },
+          "tier3": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 7,
+                "attribute": "Might",
+                "damageType": "untyped"
+              },
+              {
+                "kind": "potency",
+                "attribute": "Agility",
+                "level": "strong",
+                "onFail": [
+                  {
+                    "kind": "condition",
+                    "name": "slowed",
+                    "duration": "saveEnds"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "type": "effect",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "shift",
+            "distance": 1,
+            "label": "You can shift 1 square."
+          }
+        ]
+      }
+    ]
+  }
+}

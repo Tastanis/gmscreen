@@ -94,6 +94,7 @@ export function normalizeStoredConditionRiders(value) {
     if (seen.has(id)) return;
     seen.add(id);
     const rider = { id, when, target, effects };
+    if (raw.whose === 'source') rider.whose = 'source';
     if (typeof raw.label === 'string' && raw.label.trim()) rider.label = raw.label.trim();
     const zone = normalizeRiderZone(raw.zone);
     if (zone) rider.zone = zone;
@@ -159,10 +160,18 @@ export function buildConditionRiderBoundaryKey({
   ].join('|');
 }
 
-export function getPendingConditionRiders(condition, when, boundaryKey) {
+// `turn` says whose turn it is that starts or ends: { bearerId, turnOf }. A rider runs on its bearer's turns, or, with
+// "whose": "source", on the turns of the creature that applied the condition. Without `turn`: the bearer's, as before.
+export function getPendingConditionRiders(condition, when, boundaryKey, turn = null) {
   const riders = normalizeStoredConditionRiders(condition?.riders);
   const executions = normalizeRiderExecutions(condition?.riderExecutions, riders.map((rider) => rider.id));
-  return riders.filter((rider) => rider.when === when && executions[rider.id] !== boundaryKey);
+  const due = (rider) => {
+    if (!turn) return rider.whose !== 'source';
+    return rider.whose === 'source'
+      ? Boolean(turn.turnOf) && String(condition?.sourceId || '') === turn.turnOf
+      : turn.turnOf === turn.bearerId;
+  };
+  return riders.filter((rider) => rider.when === when && due(rider) && executions[rider.id] !== boundaryKey);
 }
 
 export function markConditionRiderExecuted(condition, riderId, boundaryKey) {

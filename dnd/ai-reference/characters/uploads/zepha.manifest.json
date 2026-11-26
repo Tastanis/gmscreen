@@ -1,0 +1,60 @@
+{
+  "profile": "zepha",
+  "items": [
+    {
+      "kind": "action",
+      "name": "The Flesh, a Crucible",
+      "file": "zepha-the-flesh-a-crucible.json"
+    },
+    {
+      "kind": "action",
+      "name": "Conflagration",
+      "file": "zepha-conflagration.json"
+    },
+    {
+      "kind": "action",
+      "name": "O Flower Aid, O Earth Defend",
+      "file": "zepha-o-flower-aid-o-earth-defend.json"
+    },
+    {
+      "kind": "action",
+      "name": "Practical Magic",
+      "file": "zepha-practical-magic.json"
+    },
+    {
+      "kind": "action",
+      "name": "Unquiet Ground",
+      "file": "zepha-unquiet-ground.json"
+    },
+    {
+      "kind": "action",
+      "name": "Maw of Earth",
+      "file": "zepha-maw-of-earth.json"
+    },
+    {
+      "kind": "action",
+      "name": "Defend",
+      "file": "zepha-defend.json"
+    },
+    {
+      "kind": "action",
+      "name": "Heal",
+      "file": "zepha-heal.json"
+    },
+    {
+      "kind": "action",
+      "name": "Charge",
+      "file": "zepha-charge.json"
+    },
+    {
+      "kind": "action",
+      "name": "Free Strike",
+      "file": "zepha-free-strike.json"
+    },
+    {
+      "kind": "action",
+      "name": "Push",
+      "file": "zepha-push.json"
+    }
+  ]
+}

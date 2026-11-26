@@ -1,0 +1,92 @@
+{
+  "fields": {
+    "name": "Judgment - New Target",
+    "actionLabel": "Free Triggered Action",
+    "keywords": "Magic, Ranged, FreeTriggered",
+    "range": "Ranged 10",
+    "target": "One enemy",
+    "trigger": "A creature judged by you is reduced to 0 Stamina.",
+    "description": "When a creature judged by you is reduced to 0 Stamina, you can use a free triggered action to use Judgment against a new target.\n\nImproved Judgement: If the new target has P < strong, they are frightened of you (save ends). If they are already frightened of you, they instead take holy damage equal to twice your Presence score."
+  },
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Magic",
+      "Ranged",
+      "FreeTriggered"
+    ],
+    "cards": [
+      {
+        "type": "trigger",
+        "condition": "A creature judged by you is reduced to 0 Stamina.",
+        "match": {
+          "event": "staminaZero",
+          "filter": {
+            "whose": "judgedTarget",
+            "direction": "either"
+          }
+        }
+      },
+      {
+        "type": "target",
+        "name": "primary",
+        "mode": "token",
+        "predicate": "enemy",
+        "count": {
+          "value": 1,
+          "mode": "exact"
+        },
+        "optional": false,
+        "distance": {
+          "form": "ranged",
+          "value": 10
+        },
+        "promptTitle": "Judgment",
+        "promptText": "Choose a new enemy within 10 squares to judge."
+      },
+      {
+        "type": "effect",
+        "target": "primary",
+        "effects": [
+          {
+            "kind": "applyMark",
+            "markType": "judgment",
+            "duration": "endOfEncounter",
+            "exclusivePerSource": true,
+            "exclusivePerTarget": true,
+            "transfer": true
+          },
+          {
+            "kind": "ifTarget",
+            "condition": "frightened",
+            "conditionFrom": "self",
+            "then": [
+              {
+                "kind": "damage",
+                "amount": 0,
+                "attribute": "Presence",
+                "multiplier": 2,
+                "damageType": "holy"
+              }
+            ],
+            "else": [
+              {
+                "kind": "potency",
+                "attribute": "P",
+                "level": "strong",
+                "onFail": [
+                  {
+                    "kind": "condition",
+                    "name": "frightened",
+                    "duration": "saveEnds"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

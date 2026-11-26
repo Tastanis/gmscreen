@@ -1,0 +1,25 @@
+{
+  "fields": {
+    "name": "Detect the Supernatural",
+    "actionLabel": "Maneuver",
+    "range": "Self",
+    "target": "Self",
+    "description": "Until the end of your next turn, you know the location of any supernatural object, undead, construct, or creature from another world within 5 squares, even if you don’t have line of effect to that object or creature. You know if you’re detecting an item or a creature, and you know the nature of any creature you detect."
+  },
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "cards": [
+      {
+        "type": "effect",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "note",
+            "text": "Detect the Supernatural: until the end of your next turn you know where every supernatural object, undead, construct and creature from another world within 5 squares is (no line of effect needed), whether each is an item or a creature, and the nature of each creature."
+          }
+        ]
+      }
+    ]
+  }
+}

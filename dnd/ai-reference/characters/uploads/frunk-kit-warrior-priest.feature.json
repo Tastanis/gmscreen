@@ -1,0 +1,24 @@
+{
+  "featureTitle": "Kit- warrior Priest",
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "cards": [],
+    "modifiers": [
+      {
+        "label": "Warrior Priest - Melee Damage +1",
+        "match": {
+          "keywordsAll": [
+            "Melee",
+            "Weapon"
+          ]
+        },
+        "apply": {
+          "damageBonus": 1,
+          "note": "Warrior Priest kit. Equipment: heavy armor, light weapon. Kit bonuses: Stamina +9 per echelon, Speed +1, Stability +1, Melee Damage +1/+1/+1 (Stamina, Speed and Stability are set on the sheet stats; this rule adds the +1 to the rolled damage of abilities with the Melee and Weapon keywords). Signature ability: Weakening Brand, whose damage already includes the bonus."
+        }
+      }
+    ],
+    "passives": []
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "fields": {
+    "name": "Gum Up the Works",
+    "actionLabel": "Triggered Action",
+    "range": "Self",
+    "target": "Self",
+    "trigger": "A mundane trap activates within 3 squares of you.",
+    "description": "Effect: You can move up to 3 squares toward the trap. If this movement brings you adjacent to any of the trap's mechanisms, you can jam the trap, preventing it from activating. As long as you stay adjacent to the mechanism, the trap can't go off unless an attempt to disarm it fails."
+  },
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [],
+    "cards": [
+      {
+        "type": "trigger",
+        "condition": "A mundane trap activates within 3 squares of you."
+      },
+      {
+        "type": "effect",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "move",
+            "verb": "move",
+            "distance": 3
+          },
+          {
+            "kind": "note",
+            "text": "Move toward the trap. If you end adjacent to one of its mechanisms you can jam it, preventing it from activating; while you stay adjacent it can't go off unless an attempt to disarm it fails."
+          }
+        ]
+      }
+    ]
+  }
+}

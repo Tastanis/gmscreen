@@ -1,0 +1,109 @@
+{
+  "fields": {
+    "name": "O Flower Aid, O Earth Defend",
+    "actionLabel": "Maneuver",
+    "keywords": "Area, Earth, Green, Magic, Ranged",
+    "range": "3 cube within 10",
+    "target": "Special",
+    "cost": "5 Essence",
+    "description": "Revitalizing plants and jagged stones grow, helping allies and hindering foes.\n\nEffect: Until the start of your next turn, the area gains all the following effects:\n• Once as a free maneuver at the start of your turn, you allow yourself and each ally in the area to spend any number of Recoveries.\n• The area is difficult terrain for enemies.\n• Each enemy who enters the area for the first time in a combat round or starts their turn there takes damage equal to your Reason score.\n\nPersistent 1: The area remains until the start of your next turn. As a maneuver, you can move the area up to 5 squares. This ability ends if the area is ever not within your line of effect."
+  },
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Area",
+      "Earth",
+      "Green",
+      "Magic",
+      "Ranged"
+    ],
+    "maintenance": {
+      "cost": 1,
+      "mode": "steps",
+      "action": "free",
+      "breakOnTurnDamage": {
+        "source": "attribute",
+        "name": "Reason",
+        "multiply": 5,
+        "min": 1
+      },
+      "cards": [
+        {
+          "type": "target",
+          "name": "revived",
+          "mode": "token",
+          "predicate": "selfAndAlly",
+          "count": "all",
+          "promptTitle": "O Flower Aid, O Earth Defend",
+          "promptText": "Start of your turn: click yourself and each ally in the area, then Done. Each is asked about a Recovery."
+        },
+        {
+          "type": "effect",
+          "target": "revived",
+          "effects": [
+            {
+              "kind": "ifPrompt",
+              "ask": "target",
+              "question": "O Flower Aid, O Earth Defend: does {target} spend a Recovery?",
+              "yesLabel": "Spend a Recovery",
+              "noLabel": "No",
+              "then": [
+                {
+                  "kind": "heal",
+                  "recoveries": 1
+                }
+              ],
+              "else": []
+            }
+          ]
+        }
+      ]
+    },
+    "cards": [
+      {
+        "type": "target",
+        "name": "area",
+        "mode": "area",
+        "predicate": "enemy",
+        "shape": "cube",
+        "size": 3,
+        "distance": {
+          "form": "cube",
+          "value": 3,
+          "within": 10
+        }
+      },
+      {
+        "type": "persistent",
+        "target": "area",
+        "label": "O Flower Aid, O Earth Defend",
+        "cost": 0,
+        "tickAt": "never",
+        "expiresAt": "startOfTurn",
+        "difficultTerrain": true,
+        "triggers": [
+          "onEnter",
+          "onOccupantTurnStart"
+        ],
+        "effects": [
+          {
+            "kind": "damage",
+            "amount": 0,
+            "attribute": "Reason"
+          }
+        ]
+      },
+      {
+        "type": "effect",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "note",
+            "text": "At the start of your next turn (a free maneuver, once) you and each ally in the area can spend any number of Recoveries. As a maneuver you can move the area up to 5 squares (by hand). It ends if it is ever out of your line of effect."
+          }
+        ]
+      }
+    ]
+  }
+}
