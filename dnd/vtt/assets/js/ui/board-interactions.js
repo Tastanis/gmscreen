@@ -17638,28 +17638,27 @@ export function mountBoardInteractions(store, routes = {}) {
     const name = entry?.abilityName || 'Triggered ability';
     const clear = () => document.dispatchEvent(new CustomEvent('vtt:clear-trigger-ready', { detail: { placementId, abilityId } }));
     const happened = heroicResourceEventSentence(snapshot?.eventType, snapshot?.payload || {}, placement);
-    // An offer, not a question that must be answered (Brandon, November 26, 2026: "Pop it up. And yeah if the turn
-    // ends it goes away right? And if it's pressed later it still allows it to happen?"). It is a notice at the top of
-    // the board with "Use it" and "Later":
-    //   Use it  runs it now.
-    //   Later   puts the notice away and leaves the trigger READY: it can still be used from the triggers tray until
-    //           the turn it was set in ends. Nobody else is asked (the Director's page would otherwise ask after a while).
-    //   The turn ends, or it is used from the tray meanwhile: the notice goes away by itself.
+    // An offer, not a question that must be answered: a notice at the top of the board with "Use it" and a × that
+    // dismisses it. It does not ask about using it later (Brandon, November 26, 2026: "It shouldn't ask to use it
+    // later. I'm just saying if they do click it after the move is resolved."). Dismissed, the trigger is as ready as
+    // any other: it can still be clicked in the triggers tray until the turn it was set in ends, and nobody else is
+    // asked (the Director's page would otherwise ask after a while). The turn ends, or it is used from the tray
+    // meanwhile: the notice goes away by itself.
     const answer = await offerReadyTrigger({
       placementId, abilityId, at: snapshot?.at,
       title: `${tokenLabel(placement) || 'Hero'}: ${name}`,
-      detail: `${happened ? `${happened} ` : (entry?.condition ? `${entry.condition} ` : '')}Use it now, or later from the triggers tray: it stays ready until this turn ends.`,
+      detail: happened || entry?.condition || '',
       fallbackQuestion: `${tokenLabel(placement) || 'Hero'}: ${name}${entry?.condition ? ` (${entry.condition})` : ''}.${happened ? ` ${happened}` : ''} Use it now?`,
     });
     if (answer === 'gone') return;
-    if (answer === 'later') { keepReadyTriggerWithoutAsking(placementId, abilityId, snapshot?.at); return; }
+    if (answer === 'dismissed') { keepReadyTriggerWithoutAsking(placementId, abilityId, snapshot?.at); return; }
     clear();
     const result = await window.VTTCharacterAbilities?.run?.({ characterId: profileId, sourceToken: cloneJsonSafe(getPlacementFromStore(placementId) || placement), abilityId, name, triggerPayload: snapshot }).catch(() => null);
     if (!result?.ran) showConditionBanner(`${name}: ${result?.reason === 'no-automation' ? 'it has no automation, use it by hand' : 'not found on the sheet, use it by hand'}.`, { tone: 'reminder' });
   }
 
   // Whether a trigger that asked is still waiting for its answer on the token: gone when the turn ends, when it is
-  // used from the tray, or when its player said "Later" (it is then ready, but nobody is asked any more).
+  // used from the tray, or when its player dismissed the offer (it is then ready, but nobody is asked any more).
   function readyTriggerStillAsks(placementId, abilityId, at) {
     const waiting = getPlacementFromStore(placementId)?.readyTriggerPayloads?.[abilityId];
     return Boolean(waiting) && waiting.popup === true && String(waiting.at || '') === String(at || '');
@@ -17678,14 +17677,14 @@ export function mountBoardInteractions(store, routes = {}) {
           tone: 'prompt',
           description: detail,
           action: { label: 'Use it', onClick: () => finish('use') },
-          closeLabel: 'Later: keep it ready',
-          // (The banner is put away before its own button's click is passed on, so "Later" waits a moment for "Use it".)
-          onDismiss: () => window.setTimeout(() => finish('later'), 0),
+          closeLabel: 'Dismiss',
+          // (The banner is put away before its own button's click is passed on, so the dismissal waits a moment for "Use it".)
+          onDismiss: () => window.setTimeout(() => finish('dismissed'), 0),
         });
       } catch (error) { bannerId = null; }
       if (!bannerId) {
         // No place for a notice on this page: the question, as before.
-        Promise.resolve(confirmBoardAction(fallbackQuestion, { title, confirmText: 'Use it', cancelText: 'Later' })).then((yes) => finish(yes ? 'use' : 'later'));
+        Promise.resolve(confirmBoardAction(fallbackQuestion, { title, confirmText: 'Use it', cancelText: 'Skip' })).then((yes) => finish(yes ? 'use' : 'dismissed'));
         return;
       }
       // Looked at on this page only (nothing is asked of the host).
@@ -17696,7 +17695,7 @@ export function mountBoardInteractions(store, routes = {}) {
       }, 1000);
     });
   }
-  // "Later": the trigger stays ready on the token, marked as no longer asking.
+  // Dismissed: the trigger stays ready on the token, marked as no longer asking.
   function keepReadyTriggerWithoutAsking(placementId, abilityId, at) {
     if (!readyTriggerStillAsks(placementId, abilityId, at)) return;
     try {
