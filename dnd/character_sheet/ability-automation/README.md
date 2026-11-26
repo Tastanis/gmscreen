@@ -24,6 +24,10 @@ For LLM-friendly authoring docs, read [`AUTHORING.md`](AUTHORING.md). For the re
 - `../../vtt/assets/js/ui/automation-move-display.js` - Shared presentation helper for the final forced-movement or teleport range shown by the board picker.
 - `../../vtt/assets/js/ui/automation-resistance.js` - Pure resistance math for partial/all immunity and Stability bypass; imported by the board and covered by focused tests.
 - `../../vtt/assets/js/ui/automation-trigger-lifetime.js` - Shared authored-trigger lifetime helpers for turn, round, and combat boundary expiry.
+- `../../vtt/assets/js/ui/forced-move-record.js` - What a forced move was, kept on the creature it moved (`placement.lastForcedMove`), and the sums for adding to it: one total, Stability once (`amendForcedMovement`).
+- `../../vtt/assets/js/ui/ability-log.js` - What each ability did, kept on its user's token during a fight (`placement.abilityLog`).
+- `../../vtt/assets/js/ui/scoped-flags.js` - "Once a turn / round / fight" marks, written on the token during a fight (`placement.scopedFlags`) so every page knows.
+- `../../vtt/assets/js/ui/teleport-cost.js` - The price of a teleport that goes farther for a spend: bands on the map, the question at a landing that costs.
 
 ## Integration points
 
@@ -218,10 +222,28 @@ The browser smoke fixture verifies the actual target picker HTML, power-roll mod
 - VTT board state changes propagate through the existing board state persistence/sync paths.
 - When adding a new effect kind, condition, etc.: update `primitives.js`, then `schema.js` normalizer, then `runner.js` dispatcher, then `AUTHORING.md` and `REGISTRY.md`.
 
+## What other pages know about an ability (November 25, 2026)
+
+An ability still runs in the browser of whoever clicked it, and its working state (targets, roll, tier) is that page's
+own. Three things are now written on tokens, where every page reads them:
+
+- `placement.lastForcedMove` on a creature that an ability force moved: the squares asked for, the size bonus, the
+  creature's Stability, where it started, who moved it and from whose page, the round and turn. It is written in the
+  same change as the move (or by itself when Stability took all of the move). `amendForcedMovement` adds to it.
+- `placement.abilityLog` on the ability's user, in a fight: the last six abilities that went off (name, kind,
+  keywords, targets, roll, damage in all and to each creature, squares each creature was moved, resource spent).
+  `VTTBoardCallbacks.getAbilityLog(placementId)` reads it. It costs one more board change for each ability used,
+  which is why it is written only while a fight is running.
+- `placement.scopedFlags` on the token a "once a turn / round / fight" mark belongs to, in a fight.
+
+**A change an ability makes after its last awaited step must itself be awaited.** A board change belongs to the undo
+group that is open when it is SENT, not when it is asked for. The ability's record is its last change; sent after the
+runner had closed the group, it became a group of its own and the first Ctrl+Z took back only the record. The runner
+waits for it.
+
 ## Known gaps (deferred to later phases)
 
-- Persistent zone **persistence across page reloads** + Pusher sync to other clients (Pass 1 is in-memory + GM-only).
-- Trigger listeners auto-mark the watcher's blue `!`; they do not mutate a triggering roll that has already been accepted. Roll-changing reactions still need player/GM resolution from the ready trigger.
+- Trigger listeners auto-mark the watcher's blue `!`; they do not mutate a triggering roll that has already been accepted. Roll-changing reactions still need player/GM resolution from the ready trigger. (A forced move CAN be added to after it is made: `amendForcedMovement`. Damage is given back by `halveTriggeringDamage`. A roll has no such record yet.)
 - Vertical forced movement (Z-axis); horizontal push/pull/slide are fully wired.
 - `cascade` effect kind — fires another ability as a free triggered action. Needs stable cross-ability identifiers and a recursive runner entry point. Phase D candidate.
 - Recovery-style heals now decrement the target PC's `currentRecoveries` through the VTT sheet save path. Non-PC targets or unresolved sheets still fall back to chat/no-op behavior.
