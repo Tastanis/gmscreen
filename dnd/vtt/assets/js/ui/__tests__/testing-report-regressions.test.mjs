@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { normalizePlacementEntry } from '../../state/normalize/placements.js';
 import { resolveAutomationForcedMovementDistance, pickDefense, defenseEntriesFromMonster } from '../automation-resistance.js';
 import { newForcedMoveRecord } from '../forced-move-record.js';
+import { createAbilityLogGuard } from '../ability-log.js';
 
 const board = await readFile(new URL('../board-interactions.js', import.meta.url), 'utf8');
 const runner = await readFile(new URL('../../../../../character_sheet/ability-automation/runner.js', import.meta.url), 'utf8');
@@ -101,6 +102,8 @@ test('forced movement applies Stability and only the larger melee-weapon bonus',
     // The move is written down as it is made (forced-move-record.js).
     newForcedMoveRecord, resolvePlacementLevelId: () => 'level-0', tokenLabel: (token) => token?.id || '', normalizeProfileId: (value) => value || null,
     getCurrentUserId: () => 'gm', combatActive: false, combatRound: 0, activeCombatantId: null,
+    // The ability log's guard is made beside these functions (ability-log.js).
+    createAbilityLogGuard,
   };
   const handler = new Function('deps', `with(deps) { ${section(board, '  async function handleAutomationForceMoveRequest(', '  function resolveAutomationSourcePlacement(')} return handleAutomationForceMoveRequest; }`)(deps);
   for (const [size, keywords, expected] of [[1,['Melee','Weapon'],1],[3,['Melee','Weapon'],2],[3,['Ranged','Weapon'],1],[3,['Melee','Magic'],1]]) {
