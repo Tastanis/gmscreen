@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ownerQuestionRoute, newOwnerQuestion, ownerQuestionText, ownerQuestionWaitingText, withOwnerAnswer, readOwnerAnswer,
-  OWNER_ANSWERS_KEEP, OWNER_ANSWER_MAX_AGE_MS,
+  OWNER_ANSWERS_KEEP, OWNER_ANSWER_MAX_AGE_MS, DIRECTOR_AFTER_MS, questionIsForThisPage, questionsKeptAtRoundStart,
 } from '../owner-question.js';
 
 // Brandon, November 25, 2026: questions "often get attributed to the wrong player instead of to who they should".
@@ -50,4 +50,43 @@ test('old answers go as new ones are written', () => {
   assert.equal(answers.q0, undefined);
   const later = withOwnerAnswer(answers, 'fresh', { answer: true }, { now: 2000 + OWNER_ANSWER_MAX_AGE_MS });
   assert.deepEqual(Object.keys(later), ['fresh'], 'anything older than a few minutes is dropped');
+});
+
+// One rule for every question that is sent to somebody: a token's open questions, an area whose time is up, a
+// trigger's offer. They had a 25-second constant each.
+test('whose page shows a question that was sent to somebody', () => {
+  const at = 100000;
+  const ask = (over, now = at + 1000) => questionIsForThisPage({ askedUserId: 'sharon', askedAt: at, currentUserId: 'zepha', ...over }, { now });
+  assert.equal(ask({ currentUserId: 'Sharon' }).show, true, 'the user it was sent to');
+  assert.equal(ask({}).show, false, 'another player never');
+  assert.deepEqual(ask({ currentUserId: 'gm', isDirector: true }), { show: false, takeover: false, waitMs: DIRECTOR_AFTER_MS - 1000 }, 'the Director waits');
+  assert.deepEqual(ask({ currentUserId: 'gm', isDirector: true }, at + DIRECTOR_AFTER_MS), { show: true, takeover: true, waitMs: null }, 'then takes it');
+  assert.equal(ask({ currentUserId: 'gm', isDirector: true, claimedBy: 'sharon' }, at + 10 * DIRECTOR_AFTER_MS).show, false, 'taken up by its player: left alone');
+  assert.equal(ask({ currentUserId: 'sharon', claimedBy: 'sharon' }).show, true, 'shown again after a reload');
+  assert.equal(ask({ currentUserId: 'sharon', claimedBy: 'gm' }).show, false, 'the Director took it: its player no longer');
+  assert.equal(ask({ askedUserId: 'gm', currentUserId: 'gm', isDirector: true }).show, true, 'sent to the Director');
+  assert.equal(ask({ askedUserId: '', currentUserId: 'gm', isDirector: true }).show, true, 'sent to nobody in particular: the Director');
+  assert.equal(ask({ askedUserId: '', currentUserId: 'zepha' }).show, false);
+  assert.equal(ask({ currentUserId: '' }).show, false);
+});
+
+test("at a turn's end or start the Director keeps what the Director ran", () => {
+  assert.deepEqual(ownerQuestionRoute({ ownerUserId: 'sharon', currentUserId: 'gm', isDirector: true, directorKeeps: true }), { where: 'here' });
+  assert.deepEqual(ownerQuestionRoute({ ownerUserId: 'sharon', currentUserId: 'zepha', directorKeeps: true }), { where: 'owner', userId: 'sharon' }, "a player ended another hero's turn: that hero's player");
+  assert.deepEqual(ownerQuestionRoute({ ownerUserId: '', currentUserId: 'zepha', directorKeeps: true }), { where: 'director', userId: 'gm' }, "a monster's, from a player's page");
+  assert.deepEqual(ownerQuestionRoute({ ownerUserId: 'zepha', currentUserId: 'zepha', directorKeeps: true }), { where: 'here' });
+});
+
+test('a new round keeps the questions that are still wanted', () => {
+  const now = 1000000;
+  const records = [
+    { id: 'a', eventType: 'turnStart', createdAt: now - 1000 },
+    { id: 'b', eventType: 'ownerQuestion', createdAt: now - 1000 },
+    { id: 'c', eventType: 'saveEnds', createdAt: now - 2000 },
+    { id: 'd', eventType: 'saveEnds', createdAt: now - OWNER_ANSWER_MAX_AGE_MS - 1 },
+    { id: 'e', eventType: 'auraForcedMove', createdAt: now - 1000 },
+  ];
+  assert.deepEqual(questionsKeptAtRoundStart(records, { now }).map((record) => record.id), ['b', 'c']);
+  assert.equal(questionsKeptAtRoundStart([records[0]], { now }), null);
+  assert.equal(questionsKeptAtRoundStart(null, { now }), null);
 });

@@ -20,18 +20,56 @@ function whole(value, fallback = 0) {
 export const OWNER_ANSWERS_KEEP = 6;
 export const OWNER_ANSWER_MAX_AGE_MS = 5 * 60 * 1000;
 export const DIRECTOR_USER_ID = 'gm';
+// How long a question waits for the player it was sent to before the Director's page shows it too. One number for
+// every question that is sent to somebody (a token's open questions, an area whose time is up, a trigger's offer).
+export const DIRECTOR_AFTER_MS = 25000;
+// The kinds of open question that are still wanted when a new round starts. The rest (a gain offered for something
+// that happened last round) are dropped there, as they always were.
+export const QUESTIONS_KEPT_AT_ROUND_START = ['ownerQuestion', 'saveEnds'];
 
 /**
  * Whose page asks. `ownerUserId` is the player the token belongs to ('' for a monster, an object or a test dummy).
  *   { where: 'here' }                 this page asks, as it always has
  *   { where: 'owner', userId }        the owner's page asks
  *   { where: 'director', userId }     no player owns it and this is a player's page: the Director's page asks
+ *
+ * `directorKeeps`: on the Director's page the question stays with the Director, whoever owns the token (Brandon,
+ * November 25, 2026, about an area's "time is up": "It should be hers if she cast it. It's only mine if I was taking
+ * her turn"). Used for what happens at a turn's end or start, which runs on the page of whoever ran that turn.
  */
-export function ownerQuestionRoute({ ownerUserId = '', currentUserId = '', isDirector = false } = {}) {
+export function ownerQuestionRoute({ ownerUserId = '', currentUserId = '', isDirector = false, directorKeeps = false } = {}) {
+  if (directorKeeps && isDirector) return { where: 'here' };
   const owner = text(ownerUserId, 120).toLowerCase();
   const me = text(currentUserId, 120).toLowerCase();
   if (owner) return owner === me ? { where: 'here' } : { where: 'owner', userId: owner };
   return isDirector ? { where: 'here' } : { where: 'director', userId: DIRECTOR_USER_ID };
+}
+
+/**
+ * Is a question that was sent to somebody this page's to show? The one rule for every such question:
+ *   - a page that has taken it up keeps it (and shows it again after a reload); nobody else shows it;
+ *   - the user it was sent to shows it; a question sent to nobody in particular, or to the Director, is the Director's;
+ *   - the Director's page shows anybody's once it has waited DIRECTOR_AFTER_MS with nobody taking it up.
+ * Returns { show, takeover, waitMs }: waitMs is how long until the Director's page may show it (null when never).
+ */
+export function questionIsForThisPage({ askedUserId = '', claimedBy = '', askedAt = 0, currentUserId = '', isDirector = false } = {}, { now = Date.now() } = {}) {
+  const asked = text(askedUserId, 120).toLowerCase();
+  const me = text(currentUserId, 120).toLowerCase();
+  const claimed = text(claimedBy, 120).toLowerCase();
+  if (!me) return { show: false, takeover: false, waitMs: null };
+  if (claimed) return { show: claimed === me, takeover: false, waitMs: null };
+  if (asked === me || (isDirector && (!asked || asked === DIRECTOR_USER_ID))) return { show: true, takeover: false, waitMs: null };
+  if (!isDirector) return { show: false, takeover: false, waitMs: null };
+  const left = whole(askedAt) + DIRECTOR_AFTER_MS - whole(now);
+  return left <= 0 ? { show: true, takeover: true, waitMs: null } : { show: false, takeover: false, waitMs: left };
+}
+
+/** A token's open questions as they stand when a new round starts: null when none is kept. */
+export function questionsKeptAtRoundStart(records, { now = Date.now() } = {}) {
+  const kept = (Array.isArray(records) ? records : []).filter((record) => record && typeof record === 'object'
+    && QUESTIONS_KEPT_AT_ROUND_START.includes(record.eventType)
+    && whole(now) - whole(record.createdAt) < OWNER_ANSWER_MAX_AGE_MS);
+  return kept.length ? kept : null;
 }
 
 /** The question as it is written on the token for the other page. Null without a question. */

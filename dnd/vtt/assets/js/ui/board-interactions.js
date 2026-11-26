@@ -3,7 +3,7 @@ import {templateSquares} from './template-squares.mjs';
 import {chooseTeleportHeight,teleportDistance} from './teleport-choice.js';
 import {normalizeTeleportPrice,teleportReach,teleportCostQuestion} from './teleport-cost.js';
 import {abilityLogEntry,withAbilityLogEntry,createAbilityLogGuard} from './ability-log.js';
-import {ownerQuestionRoute,newOwnerQuestion,ownerQuestionText,ownerQuestionWaitingText,withOwnerAnswer,readOwnerAnswer,DIRECTOR_USER_ID} from './owner-question.js';
+import {questionIsForThisPage,questionsKeptAtRoundStart,ownerQuestionRoute,newOwnerQuestion,ownerQuestionText,ownerQuestionWaitingText,withOwnerAnswer,readOwnerAnswer,DIRECTOR_USER_ID} from './owner-question.js';
 import {scopedFlagKey as buildScopedFlagKey,withScopedFlag,withoutScopedFlag} from './scoped-flags.js';
 import {newForcedMoveRecord,isForcedMoveRecord,forcedMoveRecordFresh,amendForcedMoveRecord,describeAmendedForcedMove} from './forced-move-record.js';
 import { intersectsFloor, resolveSupportSurfaces } from './floor-support.js';
@@ -1140,6 +1140,7 @@ export function mountBoardInteractions(store, routes = {}) {
     notifyCoordinateView();
     for (const mutation of mutations) {
       mirrorHeroConditions(mutation, context);
+      tellOwnerOfEndedConditions(mutation, context);
       // When a token's Stamina last changed, from any page: readPartyVitals leaves such a hero alone for a moment.
       if (mutation?.placementId && mutation.changedFields?.some((field) => field === 'hp' || field === 'tempStamina' || field === '*')) {
         tokenStaminaChangedAt.set(mutation.placementId, Date.now());
@@ -1265,11 +1266,7 @@ export function mountBoardInteractions(store, routes = {}) {
         (condition) => getConditionDurationType(condition) === 'save-ends'
       );
       if (saveEndsConditions.length > 0) {
-        openSaveEndsPrompt(
-          finishedId,
-          tokenLabel(finishingPlacement),
-          saveEndsConditions
-        );
+        askSaveEnds(finishedId);
       }
       clearEndOfTurnConditionsForTarget(finishedId).forEach((entry) => {
         const possessive = formatPossessiveName(entry?.tokenName ?? 'Token');
@@ -1396,6 +1393,7 @@ export function mountBoardInteractions(store, routes = {}) {
       getCombatAutomationBoundariesForUser(transition, currentUserId, {
         isGM: isGmUser(),
       }).forEach(claimBoundary);
+      remindOwnerAtTurnStart(transition, operationId, currentUserId);
     }
     recordSyncDiagnostic('syncV2CombatPatches', {
       sceneId,
@@ -2115,7 +2113,6 @@ export function mountBoardInteractions(store, routes = {}) {
   // be made: the map then failed to load with "Cannot access 'heroMovePopups' before initialization" (November 6, 2026).
   const heroMovePopups = new Map(); // pending id -> popup element
   const promptedTriggerPopups = new Set();
-  const HERO_TRIGGER_DIRECTOR_AFTER_MS = 25000;
   let pickedAutomationTargetsTimer = null;
   let automationTargetPrompt = null;
   let pendingAutomationArea = null;
@@ -2142,6 +2139,8 @@ export function mountBoardInteractions(store, routes = {}) {
   let activeTurnDialog = null;
   let activePlayerTurnStartOverlay = null;
   let activeSaveEndsPrompt = null;
+  const waitingSaveEndsPrompts = [];
+  const conditionEndedBannersShown = new Map();
   let lastTurnPromptAnchorRect = null;
   const turnLockState = createTurnLockState();
   let pendingCombatStateSave = null;
@@ -3299,6 +3298,15 @@ export function mountBoardInteractions(store, routes = {}) {
     const normalized = message.trim();
     if (!normalized) {
       return null;
+    }
+
+    // "X's Slowed has ended." is said by the page that ended it and by the page of the creature's own player (which
+    // sees the change arrive). When those are one page, it is said once.
+    if (!options.action && /has ended\.$/.test(normalized)) {
+      const last = conditionEndedBannersShown.get(normalized) || 0;
+      if (Date.now() - last < 4000) return null;
+      conditionEndedBannersShown.set(normalized, Date.now());
+      if (conditionEndedBannersShown.size > 60) conditionEndedBannersShown.clear();
     }
 
     const id = `condition-banner-${nextConditionBannerId++}`;
@@ -5156,7 +5164,6 @@ export function mountBoardInteractions(store, routes = {}) {
   // applications don't re-show the same prompt.
   const handledHeroResourcePromptIds = new Set();
 
-  const HERO_PROMPT_DIRECTOR_AFTER_MS = 25000;
   function processPendingHeroResourcePrompts(state = {}) {
     const currentUserId = normalizeProfileId(getCurrentUserId());
     if (!currentUserId) return;
@@ -5169,15 +5176,12 @@ export function mountBoardInteractions(store, routes = {}) {
         if (!record || typeof record !== 'object') continue;
         if (typeof record.id !== 'string' || !record.id) continue;
         const recipient = normalizeProfileId(record.recipientUserId) ?? normalizeProfileId(record.profileId);
-        const mine = recipient === currentUserId || (recipient === DIRECTOR_USER_ID && isGmUser());
         // A page that shows the question puts its user's name on the record and leaves it on the token until it is
         // answered, so the same user's page shows it again after a reload (Brandon, November 23, 2026). It used to
         // be taken off as it was shown, and a reload lost the gain. Another user's open question is left alone.
+        // Nobody took it up (the player is not on): the Director is asked instead. (owner-question.js has the rule.)
         const claimedBy = normalizeProfileId(record.claimedBy);
-        if (claimedBy && claimedBy !== currentUserId) continue;
-        // Nobody took it up (the player is not on): the Director is asked instead.
-        const unclaimed = !mine && !claimedBy && isGmUser() && Date.now() - (Number(record.createdAt) || 0) > HERO_PROMPT_DIRECTOR_AFTER_MS;
-        if (!mine && !unclaimed && claimedBy !== currentUserId) continue;
+        if (!questionIsForThisPage({ askedUserId: recipient, claimedBy, askedAt: record.createdAt, currentUserId, isDirector: isGmUser() }).show) continue;
         if (handledHeroResourcePromptIds.has(record.id)) continue;
         handledHeroResourcePromptIds.add(record.id);
         if (!claimedBy) claimPendingHeroResourcePromptRecord(placement.id, record.id, currentUserId);
@@ -5213,6 +5217,11 @@ export function mountBoardInteractions(store, routes = {}) {
       }
       if (record.eventType === 'forcedMoveAmend') {
         await placeAmendedForcedMove(record.rule?.details || {});
+        return;
+      }
+      if (record.eventType === 'saveEnds') {
+        // This creature's saving throws at the end of its turn, sent here by the page that ended the turn.
+        await runSaveEndsQuestion(placementId);
         return;
       }
       if (record.eventType === 'persistentBreak') {
@@ -7057,9 +7066,10 @@ export function mountBoardInteractions(store, routes = {}) {
       askAuraForcedMove(owner, details).catch((error) => console.warn('[VTT] aura forced move failed', error));
       return;
     }
-    if (!ownerUser) return;
+    // A creature with no player (a monster's aura, set off on a player's page): the Director's. It used to ask nobody,
+    // with the "once a turn" already used up.
     routeHeroicResourcePromptToOwner({
-      eventType: 'auraForcedMove', payload: details, placement: owner, profileId, recipientUserId: ownerUser,
+      eventType: 'auraForcedMove', payload: details, placement: owner, profileId: ownerUser || DIRECTOR_USER_ID, recipientUserId: ownerUser || DIRECTOR_USER_ID,
       rule: { id: 'aura-forced-move', effect: { kind: 'note' }, details }, eventTargetId: owner.id,
     });
   }
@@ -7441,11 +7451,12 @@ export function mountBoardInteractions(store, routes = {}) {
   // up for the GM. It should be hers if she cast it. It's only mine if I was taking her turn"): this runs on the page
   // of whoever is running the turn. When that is the Director, the Director. Otherwise the hero's own player. If that
   // player has not answered after a while (not at the table), the Director is asked after all.
-  const ZONE_END_DIRECTOR_AFTER_MS = 25000;
+  // (The same rule as a creature's saving throws at its turn's end: ownerQuestionRoute with directorKeeps. A monster's
+  // area that runs out on a player's page is the Director's.)
   function zoneEndAsker(casterId) {
     const running = normalizeProfileId(getCurrentUserId());
-    if (isGmUser()) return running;
-    return getLinkedProfileUserIdForPlacement(casterId) || running;
+    const route = ownerQuestionRoute({ ownerUserId: getLinkedProfileUserIdForPlacement(casterId), currentUserId: running, isDirector: isGmUser(), directorKeeps: true });
+    return route.where === 'here' ? running : route.userId;
   }
   async function endPersistentZonesByTime(zones, reason) {
     const list = (Array.isArray(zones) ? zones : []).filter((zone) => zone?.id && !zone.endDue);
@@ -7483,14 +7494,11 @@ export function mountBoardInteractions(store, routes = {}) {
     let wait = Infinity;
     const due = getActivePersistentZones().filter((zone) => {
       if (!zone?.endDue || promptedZoneEnds.has(`${zone.id}|${zone.endDue.at}`)) return false;
-      const asked = normalizeProfileId(zone.endDue.askUserId);
-      if (!asked) return gm;                 // marked by a page from before this: the Director, as it was
-      if (asked === me) return true;
-      if (!gm) return false;
-      const left = (Number(zone.endDue.at) || 0) + ZONE_END_DIRECTOR_AFTER_MS - now;
-      if (left <= 0) return true;            // its player has not answered: the Director after all
-      wait = Math.min(wait, left);
-      return false;
+      // Nobody named (marked by a page from before this): the Director, as it was. Its player has not answered after
+      // a while: the Director after all.
+      const turn = questionIsForThisPage({ askedUserId: zone.endDue.askUserId, askedAt: zone.endDue.at, currentUserId: me, isDirector: gm }, { now });
+      if (turn.waitMs != null) wait = Math.min(wait, turn.waitMs);
+      return turn.show;
     });
     if (Number.isFinite(wait) && !zoneEndRecheck && typeof window !== 'undefined') {
       zoneEndRecheck = window.setTimeout(() => { zoneEndRecheck = null; try { maybePromptZoneEnds(); } catch (error) { console.warn('[VTT] zone end popup', error); } }, wait + 250);
@@ -12857,7 +12865,7 @@ export function mountBoardInteractions(store, routes = {}) {
     }
   }
 
-  function closeSaveEndsPrompt() {
+  function closeSaveEndsPrompt({ next = true } = {}) {
     if (!activeSaveEndsPrompt) {
       return;
     }
@@ -12881,6 +12889,14 @@ export function mountBoardInteractions(store, routes = {}) {
     }
     state.overlay?.remove();
     activeSaveEndsPrompt = null;
+    try { state.resolveClosed?.(); } catch (error) { /* nobody waiting */ }
+    // The next creature whose saves were waiting behind this one.
+    const waiting = next ? waitingSaveEndsPrompts.shift() : null;
+    if (waiting) {
+      Promise.resolve(openSaveEndsPrompt(waiting.placementId, waiting.tokenName, waiting.conditions))
+        .catch((error) => console.warn('[VTT] save prompt failed', error))
+        .finally(() => waiting.resolve());
+    }
   }
 
   function openSaveEndsPrompt(placementId, tokenName, conditions = []) {
@@ -12916,7 +12932,14 @@ export function mountBoardInteractions(store, routes = {}) {
       return;
     }
 
-    closeSaveEndsPrompt();
+    // Another creature's saves are on screen (two of this user's creatures finished close together, or a save sent
+    // here arrived during one): these wait their turn. Opening used to close the one on screen, saves unmade.
+    if (activeSaveEndsPrompt && activeSaveEndsPrompt.placementId !== placementId) {
+      return new Promise((resolve) => { waitingSaveEndsPrompts.push({ placementId, tokenName, conditions, resolve }); });
+    }
+    closeSaveEndsPrompt({ next: false });
+    let resolveClosed = () => {};
+    const closed = new Promise((resolve) => { resolveClosed = resolve; });
 
     const overlay = document.createElement('div');
     overlay.className = 'vtt-save-ends-overlay';
@@ -12997,6 +13020,7 @@ export function mountBoardInteractions(store, routes = {}) {
       endEffectButton,
       endEffect,
       endEffectLeft: endEffect ? endEffect.count : 0,
+      resolveClosed,
       handleOverlayClick: null,
       handleRollButtonClick: null,
       handleBonusButtonClick: null,
@@ -13146,6 +13170,92 @@ export function mountBoardInteractions(store, routes = {}) {
     activeSaveEndsPrompt = state;
 
     updateSaveEndsPromptView();
+    return closed;
+  }
+
+  function saveEndsConditionsOf(placement) {
+    return ensurePlacementConditions(placement?.conditions ?? placement?.condition ?? null)
+      .filter((condition) => getConditionDurationType(condition) === 'save-ends');
+  }
+
+  // Whose saving throws they are (Brandon, November 25, 2026: prompts "often get attributed to the wrong player instead
+  // of to who they should"). A turn's end runs on the page of whoever ended it: a player who started their own turn
+  // while another hero's was still open got that hero's saves. Now: the creature's own player rolls them, on their
+  // own page; a monster's are the Director's; and the Director, ending a turn from the Director's page, keeps them
+  // (the rule for an area whose time is up: "It's only mine if I was taking her turn").
+  function askSaveEnds(placementId) {
+    const placement = getPlacementFromStore(placementId);
+    const conditions = saveEndsConditionsOf(placement);
+    if (!placement || !conditions.length) return;
+    const who = tokenLabel(placement);
+    const names = conditions.map((condition) => String(condition?.name || '').trim()).filter(Boolean);
+    const route = ownerQuestionRoute({
+      ownerUserId: getLinkedProfileUserIdForPlacement(placementId), currentUserId: getCurrentUserId(),
+      isDirector: isGmUser(), directorKeeps: true,
+    });
+    const sent = route.where !== 'here' && routeHeroicResourcePromptToOwner({
+      eventType: 'saveEnds', payload: {}, placement, profileId: route.userId, recipientUserId: route.userId,
+      rule: { id: 'save-ends', effect: { kind: 'note' }, details: { names } }, eventTargetId: placementId,
+    });
+    if (!sent) {
+      openSaveEndsPrompt(placementId, who, conditions);
+      return;
+    }
+    showConditionBanner(`${who}: saving throw${names.length === 1 ? '' : 's'} to make (${names.join(', ')}).`, {
+      tone: 'reminder',
+      description: route.where === 'director' ? 'The Director has it.' : `It is on ${formatPossessiveName(who)} player's screen.`,
+    });
+  }
+
+  // On the page the saves were sent to: what the creature still has to save against now (it may have lost some since).
+  async function runSaveEndsQuestion(placementId) {
+    const placement = getPlacementFromStore(placementId);
+    const conditions = saveEndsConditionsOf(placement);
+    if (!placement || !conditions.length) return;
+    await openSaveEndsPrompt(placementId, tokenLabel(placement), conditions);
+  }
+
+  // The start of a creature's turn runs on the page of whoever started it, and that page lists the conditions the
+  // creature has. The creature's own player, on another page, saw nothing. That player's page lists them too.
+  const turnStartsReminded = new Set();
+  function remindOwnerAtTurnStart(transition, operationId, currentUserId) {
+    if (transition?.type !== 'turn.start' || !transition.combatantId || turnStartsReminded.has(operationId)) return;
+    turnStartsReminded.add(operationId);
+    if (normalizeProfileId(transition.interactionOwnerId) === currentUserId) return;     // this page ran it, and said so
+    const owner = getLinkedProfileUserIdForPlacement(transition.combatantId);
+    if (!owner || normalizeProfileId(owner) !== currentUserId) return;
+    notifyConditionTurnStart(transition.combatantId);
+  }
+
+  // A condition that ended on a creature of this page's user, by another page's doing (the Director ended the turn,
+  // somebody's ability took it off): this page says so too. Nothing is sent for it: every page already sees the
+  // change, and this one tells its own user. The page that did it says so itself.
+  const conditionsLastSeen = new Map();
+  function tellOwnerOfEndedConditions(mutation, context = {}) {
+    try {
+      const placement = mutation?.placement;
+      if (!mutation || mutation.kind !== 'upsert' || !mutation.placementId || !placement || typeof placement !== 'object') return;
+      const now = new Map();
+      ensurePlacementConditions(placement.conditions ?? placement.condition ?? null).forEach((condition) => {
+        const name = typeof condition?.name === 'string' ? condition.name.trim() : '';
+        if (name && name !== 'hiddenEffect' && condition.hidden !== true) now.set(name.toLowerCase(), name);
+      });
+      const before = conditionsLastSeen.get(mutation.placementId);
+      conditionsLastSeen.set(mutation.placementId, now);
+      if (!before || mutation.projectionOnly) return;
+      if (!mutation.changedFields?.some((field) => field === 'conditions' || field === 'condition')) return;
+      const me = normalizeProfileId(getCurrentUserId());
+      if (!me || normalizeProfileId(context?.event?.actorId) === me) return;
+      if (mutation.sceneId !== (boardApi.getState?.()?.boardState?.activeSceneId ?? null)) return;
+      const owner = normalizeProfileId(getLinkedProfileUserIdForPlacement(mutation.placementId));
+      if (owner ? owner !== me : !isGmUser()) return;
+      const possessive = formatPossessiveName(tokenLabel(placement) || 'Token');
+      before.forEach((name, key) => {
+        if (!now.has(key)) showConditionBanner(`${possessive} ${name} has ended.`, { tone: 'reminder' });
+      });
+    } catch (error) {
+      console.warn('[VTT] condition-ended notice failed', error);
+    }
   }
 
   function updateSaveEndsPromptView() {
@@ -14976,6 +15086,7 @@ export function mountBoardInteractions(store, routes = {}) {
 
     let mutated = false;
     const mutatedIds = [];
+    const keptQuestions = new Map();
     boardApi.updateState?.((draft) => {
       const scenePlacements = ensureScenePlacementDraft(draft, activeSceneId);
       const nowMs = Date.now();
@@ -15019,10 +15130,16 @@ export function mountBoardInteractions(store, routes = {}) {
         // Round-start: drop heroic-resource prompt records nobody answered
         // (e.g. the owning player wasn't connected). A prompt left over from
         // a previous round was abandoned, not pending.
+        // A yes/no another page's ability is waiting on, and a creature's saving throws from the turn that has just
+        // ended (the last turn of the round ends as the round does), are still wanted: they stay.
         if (Array.isArray(placement.pendingHeroResourcePrompts) && placement.pendingHeroResourcePrompts.length) {
-          placement.pendingHeroResourcePrompts = null;
-          placementMutated = true;
+          const kept = questionsKeptAtRoundStart(placement.pendingHeroResourcePrompts, { now: nowMs });
+          if (!kept || kept.length !== placement.pendingHeroResourcePrompts.length) {
+            placement.pendingHeroResourcePrompts = kept;
+            placementMutated = true;
+          }
         }
+        if (placement.id) keptQuestions.set(placement.id, Array.isArray(placement.pendingHeroResourcePrompts) && placement.pendingHeroResourcePrompts.length ? placement.pendingHeroResourcePrompts : null);
         if (placementMutated) {
           placement._lastModified = nowMs;
           mutated = true;
@@ -15061,7 +15178,7 @@ export function mountBoardInteractions(store, routes = {}) {
             triggerMarkRound: null,
             triggerMarkCombatantId: null,
             triggerSetAtPhase: null,
-            pendingHeroResourcePrompts: null,
+            pendingHeroResourcePrompts: cloneJsonSafe(keptQuestions.get(id) ?? null) ?? null,
           },
         }));
       }
@@ -17622,8 +17739,7 @@ export function mountBoardInteractions(store, routes = {}) {
     Object.keys(payloads).forEach((abilityId) => {
       const snapshot = payloads[abilityId];
       if (!snapshot || snapshot.popup !== true) return;
-      const mine = ownerId === me || (isGmUser() && Date.now() - (Number(snapshot.at) || 0) > HERO_TRIGGER_DIRECTOR_AFTER_MS);
-      if (!mine) return;
+      if (!questionIsForThisPage({ askedUserId: ownerId, askedAt: snapshot.at, currentUserId: me, isDirector: isGmUser() }).show) return;
       const key = `${placement.id}|${abilityId}|${snapshot.at || ''}`;
       if (promptedTriggerPopups.has(key)) return;
       promptedTriggerPopups.add(key);
