@@ -4799,7 +4799,12 @@
     if (state.aborted) return;
     let distance = allowance.value;
     if (allowance.label) await postChat(state.context, { message: allowance.label });
-    if (effect.spend && typeof state.context.spendHeroicResource === "function") {
+    // A teleport that goes farther for a price. On a board that shows the price on the map (teleportPaysByDistance),
+    // nothing is asked first: the map offers the free squares and each price as a band of its own, a landing that
+    // costs something is confirmed there, and what it cost is spent after the landing (Brandon, November 25, 2026).
+    // Elsewhere, and for a spend with a minimum above 1 or a declared override, it is asked before the map as before.
+    const price = await readTeleportPrice(state, effect);
+    if (!price && effect.spend && typeof state.context.spendHeroicResource === "function") {
       const spendResult = await state.context.spendHeroicResource({
         amount: effect.spend.amount || 1,
         maxAmount: effect.spend.maxAmount || "available",
@@ -4816,7 +4821,7 @@
         });
       }
     }
-    if (!distance) {
+    if (!distance && !(price && price.maxSpend > 0)) {
       await postChat(state.context, {
         message: `${state.heroName} - ${state.action.name || "Ability"}: teleport 0 (skipped).`,
       });
@@ -4840,12 +4845,39 @@
         ...(effect.previewTargets ? { previewTargets: effect.previewTargets } : {}),
         placementId: target.id,
         distance,
+        ...(price ? { paid: { ...price } } : {}),
         abilityName: state.action.name || "Ability",
         sourcePlacement: state.sourcePlacement || null,
       });
       if (!result || result.skipped) {
         lines.push(`${target.name || "Target"}: teleport ${distance} skipped.`);
         continue;
+      }
+      // The landing was past the free distance and its price was agreed to on the map: it is spent now.
+      const owed = price ? Math.max(0, asInt(result.paid?.spend, 0)) : 0;
+      if (owed > 0) {
+        const paid = await state.context.spendHeroicResource({
+          amount: owed,
+          exact: true,
+          resource: price.resource,
+          abilityName: state.action.name || "Ability",
+        });
+        const spent = Math.max(0, asInt(paid?.spent, 0));
+        if (spent > 0) {
+          price.have = Math.max(0, price.have - spent);
+          price.maxSpend = Math.max(0, price.maxSpend - spent);
+          lines.push(`Spent ${spent} ${paid.resource || price.resource} to teleport ${asInt(result.paid.squares, 0)} square${asInt(result.paid.squares, 0) === 1 ? "" : "s"} farther.`);
+          if (typeof state.context.showTokenNotice === "function") {
+            state.context.showTokenNotice({ placementId: target.id, text: `-${spent} ${paid.resource || price.resource}`, tone: "spend" });
+          }
+          if (state.committed) fireActionUsedEvent(state);
+          else (state.uncommittedSpends ||= []).push({ spent, resource: paid.resource || price.resource });
+        } else {
+          lines.push(`${price.resource} for the longer teleport could not be taken off (${paid?.reason || "not spent"}): take ${owed} off by hand.`);
+        }
+      }
+      if (price && asInt(result.paid?.short, 0) > 0) {
+        lines.push(`The landing was ${asInt(result.paid.short, 0)} ${price.resource} past what could be spent.`);
       }
       const after = await readTokenFootprint(state, target.id);
       if (before && after && (before.column !== after.column || before.row !== after.row || before.levelId !== after.levelId || before.flightHeight !== after.flightHeight)) {
@@ -4859,6 +4891,28 @@
         message: `${state.heroName} - ${state.action.name || "Ability"}:\n${lines.join("\n")}`,
       });
     }
+  }
+
+  // The price of a teleport that goes farther for a spend, when the board shows it on the map: { resource, squaresPer,
+  // maxSpend, have }. Null when it is asked before the map instead (no such board, a monster, a minimum spend above 1,
+  // a declared override, or the hero's resource is not the one named).
+  async function readTeleportPrice(state, effect) {
+    const spend = effect?.spend;
+    if (!spend || spend.allowOverride) return null;
+    if (state.context.teleportPaysByDistance !== true) return null;
+    if (typeof state.context.peekHeroicResource !== "function" || typeof state.context.spendHeroicResource !== "function") return null;
+    if (Math.max(1, asInt(spend.amount, 1)) !== 1) return null;
+    const peek = await state.context.peekHeroicResource({ resource: spend.resource || "" });
+    if (!peek || peek.skipped) return null;
+    const capacity = Math.max(0, asInt(peek.capacity, 0));
+    const asked = String(spend.maxAmount ?? "available").trim().toLowerCase();
+    const cap = asked === "available" || !asInt(spend.maxAmount, 0) ? capacity : Math.min(capacity, asInt(spend.maxAmount, 0));
+    return {
+      resource: peek.resource || spend.resource || "resource",
+      squaresPer: Math.max(1, asInt(spend.perAmount, 1)),
+      maxSpend: cap,
+      have: Math.max(0, asInt(peek.current, 0)),
+    };
   }
 
   async function applyAbilityTestEffect(state, effect, _targets, _ctx) {

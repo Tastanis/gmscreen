@@ -2988,6 +2988,20 @@
   color: #57e389;
 }
 
+/* What an ability just took from, or gave to, a hero's resource ("-2 Insight"): words, so a little smaller. */
+.vtt-token__float-number--spend,
+.vtt-token__float-number--gain {
+  font-size: calc(var(--tok-unit) * 16);
+}
+
+.vtt-token__float-number--spend {
+  color: #f5b041;
+}
+
+.vtt-token__float-number--gain {
+  color: #7dd3fc;
+}
+
 @keyframes vtt-token-float-number {
   0% {
     transform: translate(calc(-50% + var(--float-stagger-x, 0px)), 0) scale(0.85);

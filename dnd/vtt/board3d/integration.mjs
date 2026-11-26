@@ -1,4 +1,5 @@
 import {portalAnchorVisible} from '../assets/js/ui/portal-visibility.mjs';
+import {teleportCostBands,teleportCost,teleportCostLabel} from '../assets/js/ui/teleport-cost.js';
 import {createSceneView} from './scene-view.mjs';
 import {bindCameraInput} from './camera-controls.mjs';
 import {wheelNotches} from './wheel-notches.mjs';
@@ -496,23 +497,29 @@ async function mount(){
  // ability's range box is not drawn for a move: it is the pusher's reach, not where the creature can go.
  function paintAbilityGuide(){if(!view)return;const guide=context.abilityGuide,signature=JSON.stringify(guide);if(signature===guideSignature)return;guideSignature=signature;
   paintAbilityRange(guide?.kind==='move'?null:guide);if(guide?.kind!=='area')paintAreaPreview(null);guideHeld=null;guideRoute=null;
-  if(!guide){(reachSignature='',view.setReachable([]));view.setPath([]);return;}
+  if(!guide){(reachSignature='',view.setReachable([]),view.setReachablePaid?.([],[]));view.setPath([]);return;}
   const level=context.levels?.find(l=>l.id===guide.levelId),height=Number(level?.elevationSquares)||0,onFloor=guide.levelId&&guide.levelId!=='level-0';
   const ground=(x,y)=>onFloor?height:(Number.isFinite(helpers.groundAt?.(x,y))?helpers.groundAt(x,y):height);
   const at=cell=>({x:cell.column+.5,y:cell.row+.5,z:Number.isFinite(cell.rawHeight)?cell.rawHeight:ground(cell.column+.5,cell.row+.5),level:-1});
   // The offered squares are drawn again only when they change, not on every move of the pointer.
-  if(guide.kind==='move'){const reach=JSON.stringify(guide.legalCells||[]);if(reach!==reachSignature){reachSignature=reach;view.setReachable((guide.legalCells||[]).map(at));}view.setPath([]);
+  if(guide.kind==='move'){const reach=JSON.stringify([guide.legalCells||[],guide.freeDistance??null,guide.price||null]);if(reach!==reachSignature){reachSignature=reach;
+    // A teleport that goes farther for a price: the free squares as always, each price a band of its own.
+    const priced=guide.price&&Number.isFinite(guide.freeDistance)?teleportCostBands(guide.legalCells||[],guide.target,guide.freeDistance,guide.price):null;
+    view.setReachable((priced?priced.free:(guide.legalCells||[])).map(at));
+    view.setReachablePaid?.((priced?priced.bands:[]).filter(b=>b.spend%2===1).flatMap(b=>b.cells).map(at),(priced?priced.bands:[]).filter(b=>b.spend%2===0).flatMap(b=>b.cells).map(at));}view.setPath([]);
    const target=guide.target,land=guide.landing;
    if(target&&land){const w=target.width||1,h=target.height||1,from=world(target),x=land.column+w/2,y=land.row+h/2,z=ground(x,y);
     if(land.column!==target.column||land.row!==target.row)guideHeld={id:target.id,x,y,z};
     const verb=String(guide.verb||(guide.movementKind==='teleport'?'teleport':'move'));
     const hit=land.wall?'a wall':land.collidedIds?.length?'a creature':'';
-    const text=`${verb[0].toUpperCase()}${verb.slice(1)} ${land.moved}${hit?` · hits ${hit}${land.damage>0?` for ${land.damage}`:''}`:''}`;
+    const price=guide.price&&Number.isFinite(guide.freeDistance)?teleportCost(land.moved,guide.freeDistance,guide.price):null;
+    const priceText=price?.spend?` · ${teleportCostLabel(price.spend,guide.price)}${price.short?` (${price.short} short)`:''}`:'';
+    const text=`${verb[0].toUpperCase()}${verb.slice(1)} ${land.moved}${hit?` · hits ${hit}${land.damage>0?` for ${land.damage}`:''}`:''}${priceText}`;
     // A push that moves nothing still says what it does: a creature against a wall pushed 1 is "Push 0 · hits a wall
     // for 3" (it was shown nothing at all; Brandon, November 25, 2026).
     guideRoute=land.moved||hit?{pieces:land.moved?[{points:[{x:from.x,y:from.y,z:from.z},{x,y,z}],color:'#f59e0b'}]:[],total:{text,at:{x,y,z:z+1.6}}}:null;}
   }
-  else if(guide.kind==='area'){(reachSignature='',view.setReachable([]));view.setPath([]);paintAreaPreview(guide,height);return;}
+  else if(guide.kind==='area'){(reachSignature='',view.setReachable([]),view.setReachablePaid?.([],[]));view.setPath([]);paintAreaPreview(guide,height);return;}
   else{(reachSignature='',view.setReachable([]));view.setPath([]);}
  }
  let gridVisible=null,warmSignature='';

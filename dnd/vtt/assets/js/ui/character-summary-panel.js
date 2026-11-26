@@ -3110,6 +3110,7 @@ function startAbilityAutomation(sheet, action, categoryKey, sourceToken = null, 
     setAura: requestAutomationSetAura,
     resizeAura: (payload) => window.VTTBoardCallbacks?.resizeAura?.(payload) ?? Promise.resolve({ applied: false }),
     showFloatingText: requestAutomationFloatingText,
+    showTokenNotice: (payload) => window.VTTBoardCallbacks?.showTokenNotice?.(payload),
     startTurn: requestAutomationStartTurn,
     getPowerRollSuggestions: (payload) => (
       window.VTTBoardCallbacks && typeof window.VTTBoardCallbacks.getPowerRollSuggestions === 'function'
@@ -3178,6 +3179,10 @@ function startAbilityAutomation(sheet, action, categoryKey, sourceToken = null, 
         : { removed: false }
     ),
     spendHeroicResource: (payload) => spendHeroicResource(sheet, payload, options),
+    // What the hero can spend right now, read without changing or asking anything (a teleport's price on the map).
+    peekHeroicResource: (payload) => peekHeroicResource(sheet, payload),
+    // This board draws a paid teleport's price on the map and asks at the landing (teleport-cost.js).
+    teleportPaysByDistance: true,
     spendResource: (ability) => spendAbilityResource(sheet, ability, options),
     consumeTriggeredAction: requestAutomationConsumeTriggeredAction,
     requestTest: (payload) => window.VTTBoardCallbacks?.requestTest?.(payload),
@@ -3788,6 +3793,18 @@ async function applyAbilityResourceGain(sheet, payload = {}, options = {}) {
   return { applied: amount, delta: next - current, resource: title, current: next };
 }
 
+// The hero's resource as an ability may spend it: { resource, current, capacity }. Nothing is changed or asked.
+function peekHeroicResource(sheet, payload = {}) {
+  if (!sheet) return { skipped: true, reason: 'missing-sheet' };
+  const hero = sheet?.hero && typeof sheet.hero === 'object' ? sheet.hero : {};
+  const resource = hero.resource && typeof hero.resource === 'object' ? hero.resource : {};
+  const title = resource.title || sheet?.sidebar?.resource?.title || 'Resource';
+  const askedName = String(payload?.resource || '').trim().toLowerCase();
+  if (askedName && askedName !== title.toLowerCase()) return { skipped: true, reason: 'resource-mismatch', resource: title };
+  const current = Number.parseInt(resource.value ?? 0, 10) || 0;
+  return { resource: title, current, capacity: Math.max(0, current - resourceFloor(hero, resource)) };
+}
+
 async function spendHeroicResource(sheet, payload = {}, options = {}) {
   const minAmount = Math.max(1, Number.parseInt(payload?.amount ?? 1, 10) || 1);
   if (!sheet) return { skipped: true, reason: 'missing-sheet' };
@@ -3801,6 +3818,26 @@ async function spendHeroicResource(sheet, payload = {}, options = {}) {
   const current = Number.parseInt(resource.value ?? 0, 10) || 0;
   const floor = resourceFloor(hero, resource);
   const spendCapacity = Math.max(0, current - floor);
+  // An amount already agreed to elsewhere (`exact`: a teleport's price, confirmed at its landing): taken off with no
+  // second question. What the hero no longer has is not taken; the caller says so.
+  if (payload.exact === true) {
+    const take = Math.min(spendCapacity, minAmount);
+    if (take <= 0) return { skipped: true, reason: 'insufficient', resource: title, current, required: minAmount };
+    resource.value = current - take;
+    hero.resource = resource;
+    if (sheet) sheet.hero = hero;
+    const savedExact = await saveCharacterHeroicResource(sheet, { ...options, before: current });
+    if (!savedExact) {
+      resource.value = current;
+      return { canceled: true, reason: 'save-failed', resource: title, current };
+    }
+    if (typeof document !== 'undefined' && options?.characterId) {
+      document.dispatchEvent(new CustomEvent('vtt:character-sheet-updated', {
+        detail: { characterId: options.characterId, change: 'resource' },
+      }));
+    }
+    return { spent: current - resource.value, resource: title, current: resource.value };
+  }
   if (spendCapacity < minAmount) {
     if (payload.allowOverride) {
       const proceed = await confirmSummaryAction('This effect costs at least ' + minAmount + ' ' + title + '. You have ' + current + '. Declare a spend for this use and leave the pool as it is?', { title: 'Insufficient resource', confirmText: 'Override', cancelText: 'Skip spend' });

@@ -371,6 +371,8 @@ function createRecorder() {
     forceMove: [],
     applyTeleport: [],
     spendHeroicResource: [],
+    peekHeroicResource: [],
+    showTokenNotice: [],
     spendResource: [],
     registerTrigger: [],
     fireTriggerEvent: [],
@@ -533,6 +535,7 @@ export async function createAbilityAutomationHarness(options = {}) {
       powerRollSurges: [...(runOptions.powerRollSurges || options.powerRollSurges || [])],
       randomValues: [...(runOptions.randomValues || options.randomValues || [0.45, 0.45])],
       spendHeroicResourceResults: [...(runOptions.spendHeroicResourceResults || options.spendHeroicResourceResults || [])],
+      peekHeroicResourceResult: runOptions.peekHeroicResourceResult ?? options.peekHeroicResourceResult ?? null,
       spendResourceResults: [...(runOptions.spendResourceResults || options.spendResourceResults || [])],
       resourceGainResults: [...(runOptions.resourceGainResults || options.resourceGainResults || [])],
       getSurgesResults: [...(runOptions.getSurgesResults || options.getSurgesResults || [])],
@@ -619,6 +622,10 @@ export async function createAbilityAutomationHarness(options = {}) {
       applyTeleport(payload) {
         recorder.record('applyTeleport', payload);
         return { name: payload.placementId, movedDistance: payload.distance };
+      },
+      peekHeroicResource(payload) {
+        recorder.record('peekHeroicResource', payload);
+        return clone(script.peekHeroicResourceResult ?? { skipped: true, reason: 'missing-sheet' });
       },
       spendHeroicResource(payload) {
         recorder.record('spendHeroicResource', payload);
@@ -764,6 +771,9 @@ export async function createAbilityAutomationHarness(options = {}) {
       setAura(payload) {
         recorder.record('setAura', payload);
         return { applied: true, enabled: payload.enabled, radius: payload.radius };
+      },
+      showTokenNotice(payload) {
+        recorder.record('showTokenNotice', payload);
       },
       showFloatingText(payload) {
         recorder.record('showFloatingText', payload);

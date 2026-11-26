@@ -1,6 +1,7 @@
 import { canPlayerMovePlacement } from './token-presentation.js';
 import {templateSquares} from './template-squares.mjs';
-import {chooseTeleportHeight} from './teleport-choice.js';
+import {chooseTeleportHeight,teleportDistance} from './teleport-choice.js';
+import {normalizeTeleportPrice,teleportReach,teleportCostQuestion} from './teleport-cost.js';
 import { intersectsFloor, resolveSupportSurfaces } from './floor-support.js';
 import { isTestDummy, dummyOf, dummyHeroOf, dummyIdFor, isDummyId, dummyPlacementId, dummyName, newDummyRecord } from './test-dummy.mjs';
 import { footprintGap, followSquare } from './grab-geometry.mjs';
@@ -1562,9 +1563,14 @@ export function mountBoardInteractions(store, routes = {}) {
     return Math.max(0, whole - (Math.max(1, Math.floor(lowerSize)) - 1));
   }
 
+  // The height a teleport is measured from: where the creature stands now (the chooser and the price both use it).
+  function teleportStartHeight(from){
+    const context=window.terrainContext(),active=window.terrainPrototype?.active;
+    return active?terrainPrototype.groundFor(from):from.flightHeight??teleportFloorElevations(context.state.boardState.sceneState?.[context.state.boardState.activeSceneId]?.mapLevels).get(from.levelId||'level-0')??0;
+  }
   function promptTeleport(from,to,range=null,preferredSurface=null,rangeOrigin=null){
     const context=window.terrainContext(),active=window.terrainPrototype?.active;
-    const startHeight=active?terrainPrototype.groundFor(from):from.flightHeight??teleportFloorElevations(context.state.boardState.sceneState?.[context.state.boardState.activeSceneId]?.mapLevels).get(from.levelId||'level-0')??0;
+    const startHeight=teleportStartHeight(from);
     const rangeHeight = rangeOrigin ? (rangeOrigin.flightHeight ?? (active ? terrainPrototype.groundFor(rangeOrigin) : teleportFloorElevations(context.state.boardState.sceneState?.[context.state.boardState.activeSceneId]?.mapLevels).get(rangeOrigin.levelId || 'level-0')) ?? 0) : startHeight;
     return chooseTeleportHeight({from,to,range,rangeOrigin:rangeOrigin || from,rangeHeight,context,startHeight,combatActive,preferredSurface,ground:(x,y)=>active?terrainPrototype.heightAt((context.view.gridOffsets.left||0)+x*context.view.gridSize,(context.view.gridOffsets.top||0)+y*context.view.gridSize):0});
   }
@@ -15380,6 +15386,8 @@ export function mountBoardInteractions(store, routes = {}) {
     resizeAura: function (payload) { return dispatchBoardCustom('vtt:automation-aura-size', 'payload', payload); },
     chooseConditionToEnd: function (payload) { return chooseConditionToEnd(payload || {}); },
     showFloatingText: function (payload) { return dispatchBoardCustom('vtt:automation-floating-text', 'payload', payload); },
+    // A short notice over a token on this page ("-2 Insight"): what an ability just took, where the eye already is.
+    showTokenNotice: function (payload) { return showTokenNoticeWhenTokenRenders(payload?.placementId, payload?.text, payload?.tone); },
     startTurn: function (payload) { return dispatchBoardCustom('vtt:automation-start-turn', 'payload', payload); },
     consumeTriggeredAction: function (payload) { return dispatchBoardCustom('vtt:automation-consume-triggered-action', 'payload', payload); },
     refundTriggeredAction: function (payload) { return refundAutomationTriggeredAction(payload); },
@@ -20604,7 +20612,11 @@ export function mountBoardInteractions(store, routes = {}) {
       return;
     }
     const distance = Math.max(0, Number.parseInt(payload.distance, 10) || 0);
-    if (!distance) {
+    // A teleport that goes farther for a price (payload.paid): the map offers every square that can be paid for, the
+    // free ones and each price drawn apart, and the price is asked when a landing that costs something is picked.
+    const price = normalizeTeleportPrice(payload.paid);
+    const reach = teleportReach(distance, price);
+    if (!reach) {
       resolve?.({ skipped: true, reason: 'no-distance' });
       return;
     }
@@ -20623,7 +20635,9 @@ export function mountBoardInteractions(store, routes = {}) {
       sourcePlacement: { ...targetPlacement },
       targetPlacement,
       requestedDistance: distance,
-      effectiveDistance: distance,
+      effectiveDistance: reach,
+      freeDistance: distance,
+      price,
       verb: 'slide',
       verbLabel: 'Teleport',
       movementKind: 'teleport',
@@ -21266,7 +21280,7 @@ export function mountBoardInteractions(store, routes = {}) {
   }
 
   function renderAutomationMoveOverlay(request) {
-    const presentation = getAutomationMoveRangePresentation({ verbLabel: request.verbLabel, distance: request.effectiveDistance });
+    const presentation = getAutomationMoveRangePresentation({ verbLabel: request.verbLabel, distance: request.effectiveDistance, freeDistance: request.freeDistance, price: request.price });
     const controls = document.createElement('div');
     controls.className = 'vtt-automation-move__controls vtt3d-board-controls';
     controls.dataset.moveKind = presentation.kind;
@@ -21364,6 +21378,21 @@ export function mountBoardInteractions(store, routes = {}) {
       }
       if (teleportChoice && request.rangeOrigin) teleportChoice = { ...teleportChoice, allowOutOfRange: true };
       if(!teleportChoice||request.sceneId!==getActiveSceneId()){clearAutomationMoveOverlay();request.resolve?.({skipped:true,reason:'user-cancel'});return true;}
+      // A landing past the free distance costs something: say what, and ask, before anything moves (Brandon,
+      // November 25, 2026: a misclick must not quietly spend the resource). A free landing asks nothing.
+      request.paidFor = null;
+      if (request.price && origin) {
+        const from = request.rangeOrigin || origin;
+        const squares = teleportDistance(from, clamped, teleportStartHeight(from), teleportChoice.height);
+        const question = teleportCostQuestion(squares, request.freeDistance, request.price);
+        if (question) {
+          const pay = await confirmBoardAction(question.message, { title: 'Teleport', confirmText: question.confirmText, cancelText: question.cancelText });
+          if (pendingAutomationMove !== request || request.sceneId !== getActiveSceneId()) return true;
+          if (!pay) { request.committing = false; updateStatus(`Teleport ${request.targetSnapshot.name}: choose a destination or click Skip.`); return true; }
+          request.paidFor = { spend: question.spend, squares: question.extra, short: question.short, resource: request.price.resource };
+          if (question.spend > 0 || question.short > 0) teleportChoice = { ...teleportChoice, allowOutOfRange: true };
+        }
+      }
     }
     let forcedIntent=null,forcedCollision=null;
     if((request.movementKind||'forced')==='forced'){
@@ -21467,6 +21496,7 @@ export function mountBoardInteractions(store, routes = {}) {
       slamDamage: Number(forcedCollision?.damage) || 0,
       brokeThrough: Boolean(forcedCollision?.brokeThrough),
       verb: request.baseVerb || '',
+      ...(request.paidFor ? { paid: request.paidFor } : {}),
     });
     return true;
   }
@@ -21928,6 +21958,32 @@ export function mountBoardInteractions(store, routes = {}) {
       const elapsed = now - Number(span.dataset.floatStart);
       if (Number.isFinite(elapsed) && elapsed > 0) span.style.animationDelay = `-${Math.round(elapsed)}ms`;
     });
+  }
+
+  // A few words over a token, drawn and cleared the way a damage number is ("-2 Insight" when a teleport's price is
+  // spent; Brandon, November 25, 2026: "a little popup like with the damage saying x clarity spent"). This page only:
+  // the chat line is what everyone else reads.
+  function showTokenNoticeNow(placementId, text, tone = 'spend') {
+    const words = String(text ?? '').trim();
+    if (!placementId || !words) return true;
+    const escapedId = window.CSS?.escape
+      ? window.CSS.escape(String(placementId))
+      : String(placementId).replace(/["\]/g, '\$&');
+    const token = tokenLayer.querySelector(`[data-placement-id="${escapedId}"]`);
+    if (!(token instanceof HTMLElement)) return false;
+    const span = document.createElement('span');
+    span.className = `vtt-token__float-number vtt-token__float-number--${tone === 'gain' ? 'gain' : 'spend'}`;
+    span.textContent = words;
+    token.appendChild(span);
+    span.addEventListener('animationstart', () => { if (!span.dataset.floatStart) span.dataset.floatStart = String(performance.now()); });
+    const remove = () => { if (span.parentNode) span.parentNode.removeChild(span); };
+    span.addEventListener('animationend', remove);
+    window.setTimeout(remove, STAMINA_FLOAT_ANIMATION_MS + 6000);
+    return true;
+  }
+  function showTokenNoticeWhenTokenRenders(placementId, text, tone, attemptsLeft = STAMINA_FLOAT_RENDER_RETRY_ATTEMPTS) {
+    if (showTokenNoticeNow(placementId, text, tone) || attemptsLeft <= 0) return;
+    window.setTimeout(() => showTokenNoticeWhenTokenRenders(placementId, text, tone, attemptsLeft - 1), STAMINA_FLOAT_RENDER_RETRY_DELAY_MS);
   }
 
   function showStaminaFloatNow(placementId, amount, mode, options = {}) {
@@ -28466,7 +28522,7 @@ function createTemplateTool() {
   function getCoordinateAbilityGuide() {
     if (pendingAutomationMove) {
       const r = pendingAutomationMove;
-      return { kind: 'move', sceneId: r.sceneId, levelId: r.targetSnapshot.levelId, source: { ...r.sourceSnapshot }, target: { ...r.targetSnapshot }, movementKind: r.movementKind, verb: r.baseVerb, ownMove: r.ownMove, distance: r.effectiveDistance, committing: Boolean(r.committing), legalCells: (r.legalCells || []).map(p => ({ ...p })), previewCell: r.previewCell ? { ...r.previewCell } : null, landing: r.previewLanding ? { ...r.previewLanding, collidedIds: [...r.previewLanding.collidedIds] } : null };
+      return { kind: 'move', sceneId: r.sceneId, levelId: r.targetSnapshot.levelId, source: { ...r.sourceSnapshot }, target: { ...r.targetSnapshot }, movementKind: r.movementKind, verb: r.baseVerb, ownMove: r.ownMove, distance: r.effectiveDistance, freeDistance: Number.isFinite(r.freeDistance) ? r.freeDistance : null, price: r.price || null, committing: Boolean(r.committing), legalCells: (r.legalCells || []).map(p => ({ ...p })), previewCell: r.previewCell ? { ...r.previewCell } : null, landing: r.previewLanding ? { ...r.previewLanding, collidedIds: [...r.previewLanding.collidedIds] } : null };
     }
     if (pendingAutomationArea) {
       const r = pendingAutomationArea;
