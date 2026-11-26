@@ -2,6 +2,7 @@ import { canPlayerMovePlacement } from './token-presentation.js';
 import {templateSquares} from './template-squares.mjs';
 import {chooseTeleportHeight,teleportDistance} from './teleport-choice.js';
 import {normalizeTeleportPrice,teleportReach,teleportCostQuestion} from './teleport-cost.js';
+import {scopedFlagKey as buildScopedFlagKey,withScopedFlag,withoutScopedFlag} from './scoped-flags.js';
 import {newForcedMoveRecord,isForcedMoveRecord,forcedMoveRecordFresh,amendForcedMoveRecord,describeAmendedForcedMove} from './forced-move-record.js';
 import { intersectsFloor, resolveSupportSurfaces } from './floor-support.js';
 import { isTestDummy, dummyOf, dummyHeroOf, dummyIdFor, isDummyId, dummyPlacementId, dummyName, newDummyRecord } from './test-dummy.mjs';
@@ -3744,18 +3745,35 @@ export function mountBoardInteractions(store, routes = {}) {
   const automationScopedFlags = new Set();
   let heroicResourcePromptQueue = Promise.resolve();
 
+  // "Once a turn / round / fight" marks. Each page remembers its own (automationScopedFlags); while a fight is running
+  // a mark is also written on the token it belongs to (placement.scopedFlags), so a page knows what another page has
+  // already used (scoped-flags.js). Outside a fight they are the page's own, as before.
+  function scopedFlagTiming() {
+    return { round: combatRound, turn: activeCombatantId || '', encounterId: combatEncounterId || '' };
+  }
   function scopedFlagKey(payload) {
-    const scope = String(payload?.scope || 'round').trim().toLowerCase();
-    const key = String(payload?.key || '').trim();
-    const sourceId = String(payload?.sourceId || '').trim();
-    const targetId = String(payload?.targetId || '').trim();
-    if (!key || !sourceId || !targetId) return '';
-    const scopeValue = scope === 'round'
-      ? combatRound
-      : scope === 'turn'
-        ? `${combatRound}.${activeCombatantId || ''}`
-        : 'encounter';
-    return `${scope}:${scopeValue}:${sourceId}:${targetId}:${key}`;
+    return buildScopedFlagKey(payload, scopedFlagTiming());
+  }
+  // Whether a mark stands: on this page, or written on its token by any page.
+  function isScopedFlagSet(key, sourceId) {
+    if (!key) return false;
+    if (automationScopedFlags.has(key)) return true;
+    const shared = sourceId ? getPlacementFromStore(String(sourceId))?.scopedFlags : null;
+    return Array.isArray(shared) && shared.includes(key);
+  }
+  function shareScopedFlag(key, sourceId, set) {
+    if (!key || !sourceId || !combatActive) return;
+    const token = getPlacementFromStore(String(sourceId));
+    if (!token) return;
+    const timing = scopedFlagTiming();
+    const has = Array.isArray(token.scopedFlags) && token.scopedFlags.includes(key);
+    if (set === has) return;
+    try {
+      updatePlacementById(token.id, (placement) => {
+        const next = set ? withScopedFlag(placement.scopedFlags, key, timing) : withoutScopedFlag(placement.scopedFlags, key, timing);
+        placement.scopedFlags = next.length ? next : null;
+      });
+    } catch (error) { console.warn('[VTT] scoped flag could not be shared', error); }
   }
 
   function handleAutomationCheckScopedFlagRequest(event) {
@@ -3763,7 +3781,7 @@ export function mountBoardInteractions(store, routes = {}) {
     const payload = detail.payload && typeof detail.payload === 'object' ? detail.payload : {};
     const resolve = typeof detail.resolve === 'function' ? detail.resolve : null;
     const key = scopedFlagKey(payload);
-    resolve?.({ set: Boolean(key && automationScopedFlags.has(key)) });
+    resolve?.({ set: isScopedFlagSet(key, payload.sourceId) });
   }
 
   function handleAutomationSetScopedFlagRequest(event) {
@@ -3771,7 +3789,7 @@ export function mountBoardInteractions(store, routes = {}) {
     const payload = detail.payload && typeof detail.payload === 'object' ? detail.payload : {};
     const resolve = typeof detail.resolve === 'function' ? detail.resolve : null;
     const key = scopedFlagKey(payload);
-    if (key) automationScopedFlags.add(key);
+    if (key) { automationScopedFlags.add(key); shareScopedFlag(key, payload.sourceId, true); }
     resolve?.({ set: Boolean(key) });
   }
 
@@ -3780,7 +3798,8 @@ export function mountBoardInteractions(store, routes = {}) {
     const payload = detail.payload && typeof detail.payload === 'object' ? detail.payload : {};
     const resolve = typeof detail.resolve === 'function' ? detail.resolve : null;
     const flag = scopedFlagKey(payload);
-    const cleared = Boolean(flag && automationScopedFlags.delete(flag));
+    const cleared = Boolean(flag && (isScopedFlagSet(flag, payload.sourceId)));
+    if (flag) { automationScopedFlags.delete(flag); shareScopedFlag(flag, payload.sourceId, false); }
     resolve?.({ cleared });
   }
 
@@ -7356,7 +7375,7 @@ export function mountBoardInteractions(store, routes = {}) {
           sourceId: casterId,
           targetId: casterId,
         });
-        return Boolean(key && automationScopedFlags.has(key));
+        return isScopedFlagSet(key, casterId);
       },
       getSquareDistance(casterId, otherId) {
         const casterPlacement = getPlacementFromStore(casterId);
