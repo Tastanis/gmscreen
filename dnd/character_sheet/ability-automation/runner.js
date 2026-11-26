@@ -4753,7 +4753,9 @@
         ? await global.UIKit.confirm({
           title: "Spend Resource",
           message: question,
-          confirmText: "Spend",
+          // Not spending carries on with the ability; it never cancels it.
+          confirmText: `Spend ${cost}`,
+          cancelText: "Don't spend",
         })
         : global.confirm(question);
       if (!proceed) {

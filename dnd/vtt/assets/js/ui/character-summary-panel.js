@@ -3652,6 +3652,9 @@ function makeAutomationDialogDraggable(host) {
   });
 }
 
+// The buttons say what they do. They read "OK" and "Cancel", and "Cancel" looked as if it would cancel the whole
+// ability (Brandon, November 26, 2026: "Okay or cancel the whole ability? Or does it mean spend it or no?"). Not
+// spending never stops the ability: it carries on without what the spend would have bought.
 function showAutomationSpendDialog({
   title = 'Spend Resource',
   message = '',
@@ -3673,7 +3676,7 @@ function showAutomationSpendDialog({
             <h2 class="dice-modal-title" id="vtt-automation-spend-title">${escapeHtml(title)}</h2>
             <span class="dice-modal-project-label">${escapeHtml(resource)} ${current}</span>
           </div>
-          <button class="dice-modal-close" type="button" data-spend-cancel aria-label="Cancel spend">&times;</button>
+          <button class="dice-modal-close" type="button" data-spend-cancel aria-label="Don't spend">&times;</button>
         </header>
         <div class="dice-modal-content vtt-automation-spend__body">
           <p class="vtt-automation-spend__message">${escapeHtml(message)}</p>
@@ -3686,12 +3689,12 @@ function showAutomationSpendDialog({
                 <button type="button" class="dice-clear-btn" data-spend-step="1" aria-label="Spend more">+</button>
               </span>
             </label>
-            <p class="vtt-automation-spend__hint">Choose ${minAmount}-${maxAmount}, or cancel to skip.</p>
-          ` : `<p class="vtt-automation-spend__hint">Spend ${minAmount} ${escapeHtml(resource)}?</p>`}
+            <p class="vtt-automation-spend__hint">Choose ${minAmount}-${maxAmount}. "Don't spend" carries on with the ability without it.</p>
+          ` : `<p class="vtt-automation-spend__hint">"Don't spend" carries on with the ability without it.</p>`}
           <div class="dice-actions__controls vtt-automation-spend__actions">
-            <button type="button" class="dice-roll-btn" data-spend-confirm>${variable ? 'Spend' : 'OK'}</button>
+            <button type="button" class="dice-roll-btn" data-spend-confirm>${variable ? 'Spend' : `Spend ${minAmount} ${escapeHtml(resource)}`}</button>
             ${allowOverride ? '<button type="button" class="dice-clear-btn" data-spend-override>Override amount</button>' : ''}
-            <button type="button" class="dice-clear-btn" data-spend-cancel>Cancel</button>
+            <button type="button" class="dice-clear-btn" data-spend-cancel>Don't spend</button>
           </div>
         </div>
       </section>
