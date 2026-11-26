@@ -3027,9 +3027,15 @@
         sourceName: state.heroName || state.sourcePlacement?.name || "",
       });
     }
-    const describedEffect = isNumeric && !effect.damageType && ctx.selectedDamageType
-      ? { ...effect, damageType: ctx.selectedDamageType }
-      : effect;
+    // Said with the number it came to ("weakness 2"), not the 0 a characteristic was added to.
+    const saidAmount = isNumeric && effect.attribute && effect.amount !== "all"
+      ? Math.max(0, asInt(effect.amount, 0) + resolveAttributeBonusForDamage(state, effect.attribute) * Math.max(1, asInt(effect.multiplier, 1)))
+      : null;
+    const describedEffect = {
+      ...effect,
+      ...(isNumeric && !effect.damageType && ctx.selectedDamageType ? { damageType: ctx.selectedDamageType } : {}),
+      ...(saidAmount !== null ? { amount: saidAmount } : {}),
+    };
     await postChat(state.context, {
       message: `${state.heroName} - ${state.action.name || "Ability"}: applies ${P.describeEffect(describedEffect)}.`,
     });
