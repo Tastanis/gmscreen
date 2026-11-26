@@ -4,13 +4,13 @@ import { readFileSync } from 'node:fs';
 import { createAbilityAutomationHarness } from './support/automation-harness.mjs';
 
 // Sharon's In All This Confusion as it is pasted (ai-reference/characters/uploads). Brandon, November 25, 2026: it
-// "requires like 5 popups". With the price of the longer teleport shown on the map, the enemy next to the teleport
-// burned without a confirm step when there is only one, and Too Slow's free strike aimed at whoever damaged her, what
-// is left to answer is what the book leaves to her: Too Slow or not, where to land, and the Recovery after.
+// "requires like 5 popups". The price of the longer teleport is shown on the map, and Too Slow's free strike aims
+// at whoever damaged her. Burning Ash still asks, with the one enemy pre-picked (Brandon, November 26, 2026: it nearly
+// always asks, so not asking in the rare case would look as if it had not worked).
 
 const ability = JSON.parse(readFileSync(new URL('../../../ai-reference/characters/uploads/sharon-in-all-this-confusion.json', import.meta.url), 'utf8'));
 
-async function run({ insight, tooSlow, recovery = false, enemies = ['gob'] }) {
+async function run({ insight, tooSlow, recovery = false, enemies = ['gob'], picks = [{ done: true }] }) {
   const tokens = {
     sharon: { id: 'sharon', name: 'Sharon', team: 'ally', column: 5, row: 5 },
     gob: { id: 'gob', name: 'Goblin', team: 'enemy', column: 4, row: 5 },
@@ -31,7 +31,7 @@ async function run({ insight, tooSlow, recovery = false, enemies = ['gob'] }) {
       promptAnswers: [recovery],
       randomValues: [0.5, 0.5, 0.5, 0.5],
       powerRollTiers: ['tier2'],
-      targetSelections: [{ id: 'orc', name: 'Orc' }, { done: true }],
+      targetSelections: picks,
       triggerPayload: { placementId: 'sharon', targetId: 'sharon', sourceId: 'gob', sourceName: 'Goblin', amount: 6 },
       contextOverrides: {
         teleportPaysByDistance: true,
@@ -48,9 +48,10 @@ async function run({ insight, tooSlow, recovery = false, enemies = ['gob'] }) {
 const asked = (result) => result.callLog.map((entry) => entry.name).filter((name) => ['spendHeroicResource', 'selectTarget', 'applyDamage', 'applyHeal'].includes(name));
 const chat = (result) => result.calls.postChat.map((c) => c.message).join('\n');
 
-test('no Insight for Too Slow, one enemy beside her: nothing is asked at all before the map', async () => {
+test('no Insight for Too Slow, one enemy beside her: nothing is asked before the map; Burning Ash is the one question after it', async () => {
   const result = await run({ insight: 2, tooSlow: false });
-  assert.equal(result.calls.selectTarget.length, 0, 'no target to confirm: the one enemy beside the teleport burns');
+  assert.equal(result.calls.selectTarget.length, 1, 'Burning Ash, the goblin pre-picked');
+  assert.deepEqual(result.calls.selectTarget[0].preselectedIds, ['gob']);
   assert.deepEqual(result.calls.applyDamage.map((c) => [c.placementId, c.amount, c.damageType]), [['gob', 3, 'fire']]);
   assert.equal(result.calls.spendHeroicResource.filter((c) => !c.exact).length <= 1, true);
   assert.doesNotMatch(chat(result), /Recovery/);
@@ -59,21 +60,22 @@ test('no Insight for Too Slow, one enemy beside her: nothing is asked at all bef
 test('Too Slow declined: one question (the 5 Insight), then the map; no Recovery question', async () => {
   const result = await run({ insight: 7, tooSlow: false });
   // (The first applyHeal is the half of the damage given back.)
-  assert.deepEqual(asked(result), ['applyHeal', 'spendHeroicResource', 'applyDamage']);
-  assert.equal(result.calls.selectTarget.length, 0);
+  assert.deepEqual(asked(result), ['applyHeal', 'spendHeroicResource', 'selectTarget', 'applyDamage']);
 });
 
 test('Too Slow accepted: the free strike goes at whoever damaged her with no target pick, before the teleport; the Recovery is offered after it', async () => {
   const result = await run({ insight: 7, tooSlow: true, recovery: true });
-  assert.equal(result.calls.selectTarget.length, 0, 'the goblin that damaged her is the free strike\'s target');
+  assert.equal(result.calls.selectTarget.length, 1, 'only Burning Ash is picked; the goblin that damaged her is the free strike\'s target with no pick');
+  assert.equal(result.calls.selectTarget[0].promptTitle, 'Burning Ash');
   const order = result.callLog.map((entry) => entry.name).filter((name) => ['applyDamage', 'applyHeal', 'spendHeroicResource'].includes(name));
   assert.deepEqual(order, ['applyHeal', 'spendHeroicResource', 'applyDamage', 'applyDamage', 'applyHeal'], 'half the damage back, spend, free strike, burning ash, then the Recovery');
+  assert.equal(result.calls.applyDamage[1].damageType, 'fire');
   assert.equal(result.calls.applyDamage[0].placementId, 'gob');
   assert.equal(result.calls.spendHeroicResource.filter((c) => c.amount === 5).length, 1, 'the 5 Insight is asked for once');
 });
 
 test('two enemies beside the teleport: she picks which one burns', async () => {
-  const result = await run({ insight: 0, tooSlow: false, enemies: ['gob', 'orc'] });
+  const result = await run({ insight: 0, tooSlow: false, enemies: ['gob', 'orc'], picks: [{ id: 'orc', name: 'Orc' }, { done: true }] });
   assert.equal(result.calls.selectTarget.length >= 1, true);
   assert.deepEqual(result.calls.applyDamage.map((c) => c.placementId), ['orc']);
 });

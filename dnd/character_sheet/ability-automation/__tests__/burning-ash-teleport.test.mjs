@@ -82,8 +82,7 @@ test('In All This Confusion: the attacker she teleports away from burns', async 
     targetSelections: [{ done: true }],
     triggerPayload: { placementId: 'sharon', targetId: 'sharon', sourceId: 'gob', amount: 6 },
   });
-  // One enemy fits: it burns with no confirm step (near.confirm false, November 25, 2026).
-  assert.equal(result.calls.selectTarget.length, 0);
+  assert.deepEqual(result.calls.selectTarget.at(-1).preselectedIds, ['gob']);
   assert.deepEqual(burns(result), [['gob', 3]]);
 });
 
@@ -98,13 +97,14 @@ test('Burning Ash: several fit and she picks none: Done skips it, the turn is no
   assert.equal(result.calls.setScopedFlag.length, 0);
 });
 
-test('Burning Ash: the one enemy she lands next to burns, with nothing to confirm', async () => {
+test('Burning Ash: the one enemy she lands next to is pre-picked', async () => {
   const { overrides } = board();
   const ctx = overrides({ column: 10, row: 5 });
   const scene = ctx.getActiveScenePlacements().filter((token) => token.id !== 'gob');
   const result = await run(blackAshTeleport, { targetSelections: [{ done: true }], contextOverrides: { ...ctx, getActiveScenePlacements: () => scene } });
-  // It was pre-picked for her to press Done. With one enemy there is nothing to choose (near.confirm false).
-  assert.equal(result.calls.selectTarget.length, 0);
+  // Asked even when only one fits (Brandon, November 26, 2026: it nearly always asks, so not asking in the rare
+  // case would look as if it had not worked).
+  assert.deepEqual(result.calls.selectTarget.at(-1).preselectedIds, ['orc']);
   assert.deepEqual(burns(result), [['orc', 3]]);
 });
 
@@ -140,7 +140,7 @@ test('oncePer per target: one already hit this turn is left out', async () => {
     targetSelections: [{ done: true }],
     contextOverrides: { ...board().overrides({ column: 10, row: 5 }), checkScopedFlag: (payload) => ({ set: payload.targetId === 'gob' }) },
   });
-  assert.equal(result.calls.selectTarget.length, 0, 'the one that is left burns with nothing to confirm');
+  assert.deepEqual(result.calls.selectTarget.at(-1).preselectedIds, ['orc']);
   assert.deepEqual(burns(result), [['orc', 3]]);
 });
 
@@ -151,7 +151,7 @@ test('the schema keeps near.teleport and oncePer with their defaults', async () 
       const { normalized, issues } = harness.validateAutomation(ability.automation, { strict: false });
       assert.ok(!issues.length, issues.join(' | '));
       const card = normalized.cards.find((entry) => entry.name === 'burningAsh');
-      assert.deepEqual(card.near, { teleport: true, within: 1, max: 1, confirm: false });
+      assert.deepEqual(card.near, { teleport: true, within: 1, max: 1 });
       assert.deepEqual(card.oncePer, { scope: 'turn', key: 'burning-ash', per: 'user' });
     }
     const bare = harness.validateAutomation({ schema: 'ability-automation/v3', cards: [{ type: 'target', name: 'ash', mode: 'token', near: { teleport: true }, oncePer: {} }] }, { strict: false });
