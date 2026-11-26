@@ -8,6 +8,7 @@ import { wheelNotches } from '../../../../board3d/wheel-notches.mjs';
 import { TOKEN_LOOKS, tokenLookSettings } from '../../../../board3d/token-looks.mjs';
 import { forcedOutcomeWording, WORDING_SEPARATOR } from '../ruler-label-layout.mjs';
 import { resolveForcedDrag } from '../forced-drag.js';
+import { questionIsForThisPage } from '../owner-question.js';
 import { pickDefense, defenseEntriesFromConditions } from '../automation-resistance.js';
 import { normalizePlacementForRender } from '../token-render-normalize.js';
 
@@ -120,7 +121,7 @@ test("8. an area's time is up: the question goes to whoever is running the turn'
   // Who shows the popup.
   const prompts = (me, gm, zones, now = 100000) => {
     let asked = null, timers = 0;
-    const deps = { ...base, getCurrentUserId: () => me, isGmUser: () => gm, getActivePersistentZones: () => zones, promptedZoneEnds: new Set(), ZONE_END_DIRECTOR_AFTER_MS: 25000,
+    const deps = { ...base, getCurrentUserId: () => me, isGmUser: () => gm, getActivePersistentZones: () => zones, promptedZoneEnds: new Set(), questionIsForThisPage,
       Date: { now: () => now }, window: { setTimeout: () => { timers += 1; return 1; } }, console,
       confirmBoardAction: (message) => { asked = message; return new Promise(() => {}); }, removePersistentZones: async () => {}, updatePlacementById() {}, scheduleZoneEndPrompts() {} };
     new Function('deps', `with (deps) { let zoneEndPromptOpen = false; ${section(board, '  let zoneEndRecheck = null;', '  // Zones that last')}; maybePromptZoneEnds(); }`)(deps);

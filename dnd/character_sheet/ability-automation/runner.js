@@ -570,7 +570,7 @@
   function normalizeRollSuggestion(input) {
     if (!input || typeof input !== "object") return null;
     const kind = String(input.kind || "").trim().toLowerCase();
-    if (kind !== "edge" && kind !== "bane" && kind !== "damage" && kind !== "potency") return null;
+    if (kind !== "edge" && kind !== "bane" && kind !== "damage" && kind !== "potency" && kind !== "tier") return null;
     const id = String(input.id || `${kind}-${input.label || ""}`).trim();
     const label = String(input.label || id).trim();
     if (!id || !label) return null;
@@ -582,7 +582,8 @@
       active: input.active !== false,
       count: Math.max(1, Math.min(2, asInt(input.count, 1))),
       // +damage / +potency suggestions (timed buffs): the bonus they add.
-      amount: kind === "damage" || kind === "potency" ? asInt(input.amount, 0) : 0,
+      // "tier": the outcome is at least this tier (1-3).
+      amount: kind === "damage" || kind === "potency" ? asInt(input.amount, 0) : kind === "tier" ? Math.max(1, Math.min(3, asInt(input.amount, 3))) : 0,
       conditionRef: input.conditionRef && typeof input.conditionRef === "object"
         ? {
             placementId: String(input.conditionRef.placementId || ""),
@@ -591,6 +592,25 @@
         : null,
       consume: String(input.consume || "").trim(),
     };
+  }
+
+  // "The next ability roll automatically obtains a tier 3 outcome": the highest tier an active suggestion gives, or "".
+  function suggestedMinimumTier(state) {
+    let best = 0;
+    let label = "";
+    (Array.isArray(state?.rollSuggestions) ? state.rollSuggestions : []).forEach((suggestion) => {
+      if (!suggestion?.active || suggestion.kind !== "tier") return;
+      const tier = Math.max(1, Math.min(3, asInt(suggestion.amount, 0)));
+      if (tier > best) { best = tier; label = suggestion.label || ""; }
+    });
+    return best ? { key: `tier${best}`, rank: best, label } : null;
+  }
+  function tierRank(key) {
+    return Math.max(0, P.TIER_KEYS.indexOf(key) + 1);
+  }
+  function withMinimumTier(state, key) {
+    const minimum = suggestedMinimumTier(state);
+    return minimum && minimum.rank > tierRank(key) ? minimum.key : key;
   }
 
   function getActiveRollSuggestionCounts(state) {
@@ -1357,12 +1377,59 @@
     }).join("");
   }
 
+  // A power roll card's own `bonuses`: each one whose `when` holds for a target of this roll (or for the user, with
+  // "who": "self") becomes a lit chip like the board's own suggestions. When the board cannot tell, the chip is there
+  // unlit, for the user to switch on. A "nearby" count is asked of the board in the background and used once known.
+  function cardRollBonusSuggestions(state, block, targetGroup) {
+    const list = Array.isArray(block?.bonuses) ? block.bonuses : [];
+    if (!list.length) return [];
+    if (!state.cardBonusNearby) state.cardBonusNearby = new Map();
+    const out = [];
+    list.forEach((bonus, index) => {
+      const test = bonus.when || null;
+      let verdict = true;
+      if (test) {
+        const subjects = test.who === "self"
+          ? [state.sourcePlacement].filter((item) => item && item.id)
+          : (targetGroup || []).filter((item) => item && item.id);
+        verdict = false;
+        for (const subject of subjects) {
+          let result = checkTargetFacts(state, test, subject);
+          if (result !== false && test.nearby) {
+            const key = `${block.id}|${index}|${subject.id}`;
+            Promise.resolve(checkNearbyFacts(state, test, subject))
+              .then((near) => { state.cardBonusNearby.set(key, near); }, () => {});
+            const near = state.cardBonusNearby.has(key) ? state.cardBonusNearby.get(key) : null;
+            result = near === false ? false : near === null || result === null ? null : true;
+          }
+          if (result === true) { verdict = true; break; }
+          if (result === null) verdict = null;
+        }
+      }
+      if (verdict === false) return;
+      const base = { label: bonus.label || "Bonus", active: verdict === true, reason: test ? P.describeTargetTest(test) : "" };
+      const id = `card-bonus-${block.id || "roll"}-${index}`;
+      if (bonus.modifier) {
+        out.push({ ...base, id: `${id}-roll`, kind: /bane/i.test(bonus.modifier) ? "bane" : "edge", count: /^double/i.test(bonus.modifier) ? 2 : 1 });
+      }
+      if (bonus.tier) out.push({ ...base, id: `${id}-tier`, kind: "tier", amount: bonus.tier });
+      if (bonus.damage) out.push({ ...base, id: `${id}-damage`, kind: "damage", amount: bonus.damage });
+      if (bonus.potency) out.push({ ...base, id: `${id}-potency`, kind: "potency", amount: bonus.potency });
+    });
+    return out;
+  }
+
   function refreshPowerRollSuggestions(state, block, targetGroup = getTargetGroup(state, block.target)) {
-    const callback = state?.context?.getPowerRollSuggestions;
-    if (typeof callback !== "function") {
+    const boardCallback = state?.context?.getPowerRollSuggestions;
+    const hasCardBonuses = Array.isArray(block?.bonuses) && block.bonuses.length > 0;
+    if (typeof boardCallback !== "function" && !hasCardBonuses) {
       state.rollSuggestions = [];
       return;
     }
+    const callback = (payload) => [
+      ...(typeof boardCallback === "function" ? (boardCallback(payload) || []) : []),
+      ...cardRollBonusSuggestions(state, block, targetGroup),
+    ];
     const payload = {
       actorId: state.sourcePlacement?.id || "",
       sourceId: state.sourcePlacement?.id || "",
@@ -1429,7 +1496,9 @@
     const suggestions = Array.isArray(state.rollSuggestions) ? state.rollSuggestions : [];
     const chips = suggestions.map((suggestion) => {
       const count = Math.max(1, Math.min(2, asInt(suggestion.count, 1)));
-      const icon = suggestion.kind === "damage"
+      const icon = suggestion.kind === "tier"
+        ? `Tier ${asInt(suggestion.amount, 3)}`
+        : suggestion.kind === "damage"
         ? `+${asInt(suggestion.amount, 0)} dmg`
         : suggestion.kind === "potency"
           ? `+${asInt(suggestion.amount, 0)} potency`
@@ -1684,7 +1753,7 @@
     const edgeState = getEdgeState(edge, bane);
     const info = getPowerRollTotal(state, block);
     const total = state.roll ? info.total - info.edgeState.bonus + edgeState.bonus : null;
-    const tier = total == null ? "" : row.tierOverride || P.shiftTierKey(P.tierFromTotal(total), edgeState.tierShift);
+    const tier = total == null ? "" : row.tierOverride || withMinimumTier(state, withMinimumTier(row, P.shiftTierKey(P.tierFromTotal(total), edgeState.tierShift)));
     return { id: row.target.id, name: row.target.hidden || row.target.placement?.hidden ? "Hidden target" : row.target.name, total, tier, edge, bane };
   }
 
@@ -1921,8 +1990,12 @@
         const { total, attributeBonus, skill, skillBonus, bonus, edgeState } = getPowerRollTotal(state, block);
         state.baseTier = P.tierFromTotal(total);
         state.selectedTier = P.shiftTierKey(state.baseTier, edgeState.tierShift);
+        const rolledTier = state.selectedTier;
+        state.selectedTier = withMinimumTier(state, rolledTier);
         fireActionUsedEvent(state);
-        state.resultText = `Rolled ${total}. Auto-selected ${P.tierLabel(state.selectedTier)}${
+        state.resultText = state.selectedTier !== rolledTier
+          ? `Rolled ${total}. ${suggestedMinimumTier(state)?.label || "A bonus"}: ${P.tierLabel(state.selectedTier)} instead of ${P.tierLabel(rolledTier)}.`
+          : `Rolled ${total}. Auto-selected ${P.tierLabel(state.selectedTier)}${
           state.baseTier !== state.selectedTier
             ? ` from ${P.tierLabel(state.baseTier)} (${edgeState.label}).`
             : "."
@@ -4275,6 +4348,7 @@
     if (effect.speedBonus) rider.speedBonus = effect.speedBonus;
     ["ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly"].forEach((flag) => { if (effect[flag]) rider[flag] = true; });
     if (effect.potencyBonus) rider.potencyBonus = effect.potencyBonus;
+    if (effect.tier) rider.tier = effect.tier;
     if (effect.side === "against") rider.side = "against";
     return rider;
   }

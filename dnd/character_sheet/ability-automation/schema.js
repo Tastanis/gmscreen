@@ -176,6 +176,9 @@
       if (damageBonus) rider.damageBonus = damageBonus;
       const potencyBonus = asInt(input.potencyBonus, 0);
       if (potencyBonus) rider.potencyBonus = potencyBonus;
+      // "The next ability roll automatically obtains a tier 3 outcome": the roll's tier is at least this.
+      const tier = asInt(input.tier, 0);
+      if (tier >= 1 && tier <= 3) rider.tier = tier;
     }
     if (asTrimmedString(input.side).toLowerCase() === "against") rider.side = "against";
     if (Object.keys(appliesTo).length) rider.appliesTo = appliesTo;
@@ -196,7 +199,7 @@
         warnings.push(`${itemPath}: rider must be an object.`);
         return null;
       }
-      const when = pickKnown(raw.when, ["turnStart", "turnEnd"], "");
+      const when = pickKnown(P.normalizeMoment(raw.when), ["turnStart", "turnEnd"], "");
       if (!when) {
         warnings.push(`${itemPath}.when: use turnStart or turnEnd.`);
         return null;
@@ -204,7 +207,7 @@
       const target = pickKnown(raw.target, ["bearer", "source"], "bearer");
       const effects = normalizeEffectList(raw.effects || [], warnings, `${itemPath}.effects`)
         .filter((effect, effectIndex) => {
-          if (!["damage", "heal", "temporaryStamina", "surgeGain", "condition", "floatingText", "note", "other"].includes(effect.kind)) {
+          if (!P.ONGOING_EFFECT_KINDS.includes(effect.kind)) {
             warnings.push(`${itemPath}.effects[${effectIndex}]: effect kind "${effect.kind}" is not supported in a condition rider.`);
             return false;
           }
@@ -858,7 +861,7 @@
         const known = new Set(["kind", "scope", "key", "source", "target", "mode", "then", "else"]);
         const effect = {
           kind: "ifScopedFlag",
-          scope: pickKnown(input.scope, ["round", "turn", "encounter"], "round"),
+          scope: pickKnown(P.normalizeLimitScope(input.scope), ["round", "turn", "encounter"], "round"),
           key: asTrimmedString(input.key),
           source: pickKnown(input.source, ["self", "eventSource"], "self"),
           target: pickKnown(input.target, ["target", "judgedTarget", "eventTarget"], "target"),
@@ -1007,13 +1010,16 @@
         return effect;
       }
       case "buff": {
-        const known = new Set(["kind", "label", "modifier", "damageBonus", "potencyBonus", "side", "appliesTo", "keywordsAny", "keywordsAll", "duration", "consume", "target", "speedBonus", "ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly"]);
+        const known = new Set(["kind", "label", "modifier", "damageBonus", "potencyBonus", "tier", "side", "appliesTo", "keywordsAny", "keywordsAll", "duration", "consume", "target", "speedBonus", "ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly"]);
         const effect = { kind: "buff", label: asTrimmedString(input.label) || "Buff" };
         if (input.modifier !== undefined && input.modifier !== null && input.modifier !== "") effect.modifier = pickKnownLoose(input.modifier, ["edge", "bane", "doubleEdge", "doubleBane"], "edge");
         const damageBonus = asInt(input.damageBonus, 0);
         if (damageBonus) effect.damageBonus = damageBonus;
         const potencyBonus = asInt(input.potencyBonus, 0);
         if (potencyBonus) effect.potencyBonus = potencyBonus;
+        // "tier": 3 = the roll this buff applies to automatically obtains at least that tier (Make Peace With Your God!).
+        const buffTier = asInt(input.tier, 0);
+        if (buffTier >= 1 && buffTier <= 3) effect.tier = buffTier;
         effect.side = pickKnownLoose(input.side, ["own", "against"], "own");
         effect.appliesTo = pickKnownLoose(input.appliesTo, ["abilityRolls", "strikes", "melee", "ranged", "tests"], "abilityRolls");
         // Any kind of roll: the ability must have one (keywordsAny) or all (keywordsAll) of these keywords as well.
@@ -1025,8 +1031,8 @@
         // Movement in a buff ("+2 speed until the end of your turn"): it lasts its duration, not one roll.
         normalizeMovementFields(input, effect);
         const moves = Boolean(effect.speedBonus || MOVEMENT_FLAGS.some((flag) => effect[flag]));
-        effect.consume = pickKnownLoose(input.consume, ["nextRoll", "duration"], moves && !effect.modifier && !effect.damageBonus && !effect.potencyBonus ? "duration" : "nextRoll");
-        if (!effect.modifier && !effect.damageBonus && !effect.potencyBonus && !moves) warnings.push(`${path}: buff has no modifier, damageBonus or potencyBonus.`);
+        effect.consume = pickKnownLoose(input.consume, ["nextRoll", "duration"], moves && !effect.modifier && !effect.damageBonus && !effect.potencyBonus && !effect.tier ? "duration" : "nextRoll");
+        if (!effect.modifier && !effect.damageBonus && !effect.potencyBonus && !effect.tier && !moves) warnings.push(`${path}: buff has no modifier, damageBonus, potencyBonus or tier.`);
         if (!asTrimmedString(input.label)) warnings.push(`${path}: buff has no label; the token and roll window will say "Buff".`);
         const target = asTrimmedString(input.target);
         if (target) effect.target = target;
@@ -1114,7 +1120,7 @@
         const known = new Set(["kind", "scope", "key", "source", "target"]);
         const effect = {
           kind: "setScopedFlag",
-          scope: pickKnown(input.scope, ["round", "turn", "encounter"], "round"),
+          scope: pickKnown(P.normalizeLimitScope(input.scope), ["round", "turn", "encounter"], "round"),
           key: asTrimmedString(input.key),
           source: pickKnown(input.source, ["self", "eventSource"], "self"),
           target: pickKnown(input.target, ["target", "judgedTarget", "eventTarget"], "target"),
@@ -1213,6 +1219,11 @@
         if (auraTriggers.length) effect.triggers = auraTriggers;
         if (Array.isArray(input.effects)) {
           effect.effects = normalizeEffectList(input.effects, warnings, `${path}.effects`);
+          effect.effects.forEach((inner, innerIndex) => {
+            if (inner && !P.ONGOING_EFFECT_KINDS.includes(inner.kind)) {
+              warnings.push(`${path}.effects[${innerIndex}]: an aura cannot run "${inner.kind}" by itself; it is skipped. An aura runs: ${P.ONGOING_EFFECT_KINDS.join(", ")}.`);
+            }
+          });
         }
         const expires = normalizeTriggerLifetime(input.expires || input.lifetime, warnings, `${path}.expires`);
         if (expires) effect.expires = expires;
@@ -1395,7 +1406,7 @@
       } else if (mode !== "token") {
         warnings.push(`${path}.oncePer: only works on a token target block.`);
       } else {
-        const scopeRaw = asTrimmedString(input.oncePer.scope).toLowerCase();
+        const scopeRaw = P.normalizeLimitScope(input.oncePer.scope) || asTrimmedString(input.oncePer.scope).toLowerCase();
         if (scopeRaw && !["turn", "round", "encounter"].includes(scopeRaw)) {
           warnings.push(`${path}.oncePer.scope: "${scopeRaw}" is not turn, round or encounter; using turn.`);
         }
@@ -1486,9 +1497,36 @@
     return { effects: normalizeEffectList(input.effects, warnings, `${path}.effects`) };
   }
 
+  // A bonus written on the roll itself, given when something is true of the target (or of the user): an edge against a
+  // prone target, +2 damage with an ally next to it. `when` takes the facts `ifTarget` takes; without `when` it is
+  // always given. It shows in the roll window as a lit chip the user can switch off (or on, when the board cannot tell).
+  function normalizeRollBonus(input, warnings, path) {
+    if (!input || typeof input !== "object") {
+      warnings.push(`${path}: a roll bonus must be an object.`);
+      return null;
+    }
+    const word = asTrimmedString(input.modifier || input.give).toLowerCase().replace(/[^a-z]/g, "");
+    const modifier = { edge: "edge", bane: "bane", doubleedge: "doubleEdge", doublebane: "doubleBane" }[word] || "";
+    const damage = asInt(input.damage !== undefined ? input.damage : input.damageBonus, 0);
+    const potency = asInt(input.potency !== undefined ? input.potency : input.potencyBonus, 0);
+    const tierRaw = asInt(input.tier, 0);
+    const tier = tierRaw >= 1 && tierRaw <= 3 ? tierRaw : 0;
+    if (!modifier && !damage && !potency && !tier) {
+      warnings.push(`${path}: give "modifier" (edge, bane, doubleEdge, doubleBane), "damage", "potency" or "tier".`);
+      return null;
+    }
+    const bonus = { label: asTrimmedString(input.label) || "Bonus" };
+    if (tier) bonus.tier = tier;
+    if (modifier) bonus.modifier = modifier;
+    if (damage) bonus.damage = damage;
+    if (potency) bonus.potency = potency;
+    if (input.when && typeof input.when === "object") bonus.when = normalizeTargetTest(input.when, warnings, `${path}.when`, "bonus");
+    return bonus;
+  }
+
   function normalizePowerRollBlock(input, warnings, path) {
     const known = new Set(["type", "id", "attribute", "bonus", "flatBonus", "target", "tiers", "rollFormula", "note", "whenWinded"]);
-    for (const key of ["targetTiers", "rollMode", "allowCritical", "oncePerRoll"]) known.add(key);
+    for (const key of ["targetTiers", "rollMode", "allowCritical", "oncePerRoll", "edge", "bane", "bonuses"]) known.add(key);
     const tiersInput = input.tiers && typeof input.tiers === "object" ? input.tiers : {};
     const tiers = {};
     for (const key of P.TIER_KEYS) {
@@ -1509,6 +1547,17 @@
       tiers,
     };
     if (input.targetTiers === true) block.targetTiers = true;
+    // The roll starts with this many edges or banes (the runner always read these; the schema used to drop them).
+    const startEdge = Math.min(2, asNonNegInt(input.edge, 0));
+    const startBane = Math.min(2, asNonNegInt(input.bane, 0));
+    if (startEdge) block.edge = startEdge;
+    if (startBane) block.bane = startBane;
+    if (Array.isArray(input.bonuses)) {
+      const bonuses = input.bonuses
+        .map((raw, index) => normalizeRollBonus(raw, warnings, `${path}.bonuses[${index}]`))
+        .filter(Boolean);
+      if (bonuses.length) block.bonuses = bonuses;
+    }
     if (input.rollMode === "individual") block.rollMode = "individual";
     if (input.allowCritical === false) block.allowCritical = false;
     if (input.oncePerRoll && typeof input.oncePerRoll === "object") {
@@ -1623,6 +1672,11 @@
     // A creature moves onto this token's squares (within 0) or comes within N squares of it, by any movement
     // (walks, shifts, pushes, teleports): traps, pressure plates, hazards.
     "entersSpace",
+    // Stamina first drops to half or less; to 0 or less; the Director spends Malice. The board has always sent these
+    // (heroic resource rules use them); a trigger card can now watch for them too.
+    "winded",
+    "dying",
+    "maliceSpent",
   ];
 
   // The `whose` filter answers "whose event is this?" relative to the caster
@@ -1644,7 +1698,7 @@
     if (!input || typeof input !== "object") return null;
     const rawEvent = asTrimmedString(input.event).toLowerCase();
     if (!rawEvent) return null;
-    const event = TRIGGER_EVENTS.find((e) => e.toLowerCase() === rawEvent);
+    const event = TRIGGER_EVENTS.find((e) => e.toLowerCase() === rawEvent) || P.normalizeMoment(rawEvent);
     if (!event) {
       warnings.push(`${path}.event: unknown trigger event "${input.event}". Known: ${TRIGGER_EVENTS.join(", ")}.`);
       return null;
@@ -1816,7 +1870,7 @@
     if (!input || typeof input !== "object") return null;
     const rawEvent = asTrimmedString(input.event).toLowerCase();
     if (!rawEvent) return null;
-    const event = TRIGGER_LIFETIME_EVENTS.find((e) => e.toLowerCase() === rawEvent);
+    const event = TRIGGER_LIFETIME_EVENTS.find((e) => e.toLowerCase() === rawEvent) || P.normalizeMoment(rawEvent);
     if (!event) {
       warnings.push(`${path}.event: "${input.event}" not in ${TRIGGER_LIFETIME_EVENTS.join("/")}.`);
       return null;
@@ -1859,7 +1913,8 @@
       enter: "enter",
     };
     const compact = rawEvent.replace(/[^a-z0-9]/g, "");
-    const event = eventAliases[compact] || AURA_TRIGGER_EVENTS.find((item) => item.toLowerCase() === rawEvent);
+    const event = eventAliases[compact] || AURA_TRIGGER_EVENTS.find((item) => item.toLowerCase() === rawEvent)
+      || P.normalizeAreaHook(compact) || P.normalizeMoment(compact);
     if (!event) {
       warnings.push(`${path}.event: "${input.event || input.when || ""}" not in ${AURA_TRIGGER_EVENTS.join("/")}.`);
       return null;
@@ -1964,19 +2019,9 @@
     return block;
   }
 
-  const AUTO_RESOLVE_EFFECT_KINDS = new Set([
-    "damage",
-    "heal",
-    "temporaryStamina",
-    "surgeGain",
-    "condition",
-    "floatingText",
-    "note",
-    "other",
-    "ifMark",
-    "maliceGain",
-    "counter",
-  ]);
+  // The effects a trigger can resolve by itself: the same list an aura, an area and a condition rider run.
+  // Less forced movement: somebody has to place a forced move, and a trigger that resolves itself has nobody.
+  const AUTO_RESOLVE_EFFECT_KINDS = new Set(P.ONGOING_EFFECT_KINDS.filter((kind) => kind !== "forcedMovement"));
 
   function validateAutoResolveEffects(effects, warnings, path) {
     (Array.isArray(effects) ? effects : []).forEach((effect, index) => {
@@ -2038,8 +2083,16 @@
   function normalizePersistentBlock(input, warnings, path) {
     const known = new Set(["type", "id", "cost", "resource", "tickAt", "expiresAt", "triggers", "effects", "note", "target", "label", "difficultTerrain", "tag", "expires", "askBeforeEnd"]);
     const validTriggers = new Set(["onEnter", "onOccupantTurnStart", "onOccupantTurnEnd"]);
+    // "enter" and "occupantTurnStart" (an aura's words) are read as "onEnter" and "onOccupantTurnStart", and
+    // "turnStart" / "turnEnd" as "startOfTurn" / "endOfTurn": one vocabulary (primitives.js).
+    const areaHookWord = { enter: "onEnter", occupantTurnStart: "onOccupantTurnStart", occupantTurnEnd: "onOccupantTurnEnd" };
+    const turnWord = (value) => {
+      const moment = typeof value === "string" ? P.normalizeMoment(value) : "";
+      return moment === "turnStart" ? "startOfTurn" : moment === "turnEnd" ? "endOfTurn" : value;
+    };
+    input = { ...input, tickAt: turnWord(input.tickAt), expiresAt: turnWord(input.expiresAt) };
     const triggers = Array.isArray(input.triggers)
-      ? input.triggers.filter((t) => {
+      ? input.triggers.map((t) => areaHookWord[P.normalizeAreaHook(t)] || t).filter((t) => {
           if (validTriggers.has(t)) return true;
           warnings.push(`${path}: unknown persistent trigger "${t}" — dropping.`);
           return false;
@@ -2075,7 +2128,7 @@
       const compact = typeof lasting === "string" ? lasting.toLowerCase().replace(/[^a-z]/g, "") : "";
       if (compact === "startofturn" || compact === "endofturn") block.expiresAt = compact === "startofturn" ? "startOfTurn" : "endOfTurn";
       else {
-        const lifetime = normalizeTriggerLifetime(typeof lasting === "string" ? words[compact] || { event: lasting } : lasting, warnings, `${path}.expires`);
+        const lifetime = normalizeTriggerLifetime(typeof lasting === "string" ? words[compact] || { event: P.normalizeMoment(lasting) || lasting } : lasting, warnings, `${path}.expires`);
         if (lifetime) block.expires = lifetime;
       }
     }
@@ -2287,7 +2340,7 @@
     if (kind === "scopedFlag") {
       return {
         kind,
-        scope: pickKnown(input.scope, ["round", "turn", "encounter"], "round"),
+        scope: pickKnown(P.normalizeLimitScope(input.scope), ["round", "turn", "encounter"], "round"),
         key: asTrimmedString(input.key),
         source: pickKnown(input.source, ["self", "eventSource"], "self"),
         target: pickKnown(input.target, ["target", "judgedTarget", "eventTarget"], "target"),
@@ -2835,7 +2888,7 @@
 
   function normalizeUsageLimit(input, warnings, path) {
     if (!input || typeof input !== "object") return null;
-    const scopeRaw = asTrimmedString(input.scope || input.per || "round").toLowerCase();
+    const scopeRaw = P.normalizeLimitScope(input.scope || input.per || "round") || asTrimmedString(input.scope || input.per || "round").toLowerCase();
     const scope = ["round", "turn", "encounter"].includes(scopeRaw) ? scopeRaw : "round";
     const key = asTrimmedString(input.key || input.id || input.name);
     const source = pickKnown(input.source, ["self"], "self");

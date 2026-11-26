@@ -104,6 +104,6 @@ test('shown buffs are on the token by name; the schema knows buff and rollBuff',
     assert.deepEqual(normalized.cards[0].effects[0], { kind: 'buff', label: 'Imbue', potencyBonus: 1, side: 'own', appliesTo: 'strikes', duration: 'endOfTurn', consume: 'duration' });
     assert.ok(!issues.length, issues.join(' | '));
     const empty = harness.validateAutomation({ schema: 'ability-automation/v3', cards: [{ type: 'effect', effects: [{ kind: 'buff' }] }] }, { strict: false });
-    assert.ok(empty.issues.some((issue) => /no modifier, damageBonus or potencyBonus/.test(issue)));
+    assert.ok(empty.issues.some((issue) => /no modifier, damageBonus, potencyBonus or tier/.test(issue)));
   } finally { harness.close(); }
 });

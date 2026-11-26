@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { boardConditionDuration } from '../../state/normalize/automation-words.js';
 import { readFile } from 'node:fs/promises';
 import { normalizePlacementEntry } from '../../state/normalize/placements.js';
 
@@ -43,6 +44,7 @@ function deathRuleHarness(placement, { squad = false } = {}) {
     ensurePlacementHitPoints: (hp) => ({ ...(hp || {}) }),
     ensurePlacementConditions: (list) => (Array.isArray(list) ? [...list] : list ? [list] : []),
     normalizeConditionDurationValue: (value) => value,
+    boardConditionDuration,
     showConditionBanner: (text) => banners.push(text),
     tokenLabel: (p) => p?.name || '',
     window: {},

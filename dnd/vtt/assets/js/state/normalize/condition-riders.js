@@ -1,15 +1,14 @@
+import { ONGOING_EFFECT_KINDS, normalizeMoment } from './automation-words.js';
+
 const RIDER_TIMINGS = new Set(['turnStart', 'turnEnd']);
 const RIDER_TARGETS = new Set(['bearer', 'source']);
-const SUPPORTED_EFFECT_KINDS = new Set([
-  'damage',
-  'heal',
-  'temporaryStamina',
-  'surgeGain',
-  'condition',
-  'floatingText',
-  'note',
-  'other',
-]);
+// The effects a rider can run: the one list of effects that run with nobody at the controls.
+const SUPPORTED_EFFECT_KINDS = new Set(ONGOING_EFFECT_KINDS);
+// "startOfTurn" is read as "turnStart": one vocabulary (automation-words.js).
+function riderTiming(value) {
+  const moment = normalizeMoment(value);
+  return RIDER_TIMINGS.has(moment) ? moment : '';
+}
 
 function clone(value) {
   return JSON.parse(JSON.stringify(value));
@@ -77,7 +76,7 @@ export function normalizeStoredConditionRiders(value) {
   const output = [];
   value.forEach((raw, index) => {
     if (!raw || typeof raw !== 'object') return;
-    const when = RIDER_TIMINGS.has(raw.when) ? raw.when : '';
+    const when = riderTiming(raw.when);
     const effects = Array.isArray(raw.effects)
       ? raw.effects.filter((effect) => (
         effect

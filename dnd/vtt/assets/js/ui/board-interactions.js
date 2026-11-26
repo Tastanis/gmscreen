@@ -3,6 +3,7 @@ import {templateSquares} from './template-squares.mjs';
 import {chooseTeleportHeight,teleportDistance} from './teleport-choice.js';
 import {normalizeTeleportPrice,teleportReach,teleportCostQuestion} from './teleport-cost.js';
 import {abilityLogEntry,withAbilityLogEntry,createAbilityLogGuard} from './ability-log.js';
+import {boardConditionDuration} from '../state/normalize/automation-words.js';
 import {questionIsForThisPage,questionsKeptAtRoundStart,ownerQuestionRoute,newOwnerQuestion,ownerQuestionText,ownerQuestionWaitingText,withOwnerAnswer,readOwnerAnswer,DIRECTOR_USER_ID} from './owner-question.js';
 import {scopedFlagKey as buildScopedFlagKey,withScopedFlag,withoutScopedFlag} from './scoped-flags.js';
 import {newForcedMoveRecord,isForcedMoveRecord,forcedMoveRecordFresh,amendForcedMoveRecord,describeAmendedForcedMove} from './forced-move-record.js';
@@ -6527,7 +6528,9 @@ export function mountBoardInteractions(store, routes = {}) {
 
   async function applyPersistentZoneEffectsToPlacements(zone, placements, reason, {strict=false,sceneId=null} = {}) {
     if (!Array.isArray(placements) || !placements.length) return;
-    if (strict && (!Array.isArray(zone.effects) || zone.effects.some(effect=>!effect || !['damage','condition'].includes(effect.kind)))) {
+    // Strict (a turn's start or end, an entry the server handed to this page): every step must be confirmed, so only
+    // effects that answer back, and notes, are let through.
+    if (strict && (!Array.isArray(zone.effects) || zone.effects.some(effect=>!effect || !['damage','condition','note','other'].includes(effect.kind)))) {
       throw new Error('This zone includes effects that require manual review.');
     }
     const dispatchEffect=(eventName,payload)=>{
@@ -6541,60 +6544,24 @@ export function mountBoardInteractions(store, routes = {}) {
         }}}));
       });
     };
-    const damageLines = [];
-    for (const effect of zone.effects) {
-      if (!effect || typeof effect !== 'object') continue;
-      if (effect.kind === 'damage') {
-        const baseAmount = Number.parseInt(effect.amount, 10) || 0;
-        const attrShort = String(effect.attribute || '').toUpperCase();
-        const attrFull = { M: 'Might', A: 'Agility', R: 'Reason', I: 'Intuition', P: 'Presence' }[attrShort];
-        const attrBonus = attrFull ? (Number(zone.attributeBonuses?.[attrFull]) || 0) : 0;
-        for (const target of placements) {
-          if (!target?.id) continue;
-          const diceAmount = rollAutomationDiceFormula(effect.amountDice);
-          const markBonus = effect.markBonusDice && markPredicateMatches(effect.markPredicate || 'targetInPersistentZoneJudgedByZoneCaster', {
-            markType: 'judgment',
-            sourceId: zone.casterId,
-            targetId: target.id,
-          })
-            ? rollAutomationDiceFormula(effect.markBonusDice)
-            : 0;
-          const totalAmount = Math.max(0, baseAmount + attrBonus + diceAmount + markBonus);
-          if (totalAmount <= 0) continue;
-          const result = await dispatchEffect('vtt:automation-apply-damage', {
-                  placementId: target.id,
-                  sourceId: zone.casterId,
-                  amount: totalAmount,
-                  damageType: effect.damageType || '',
-                  ...(effect.ignoreImmunity !== undefined ? { ignoreImmunity: effect.ignoreImmunity } : {}),
-                  abilityName: `${zone.abilityName} (${reason || 'zone'})`,
-          });
-          if (strict) await flushPendingPlacementSheetSync(target.id,sceneId);
-          if (result?.name) {
-            damageLines.push(`${result.name} takes ${result.amount}${effect.damageType ? ` ${effect.damageType}` : ''}`);
-          }
-        }
-      } else if (effect.kind === 'condition') {
-        const durationMap = {
-          saveEnds: 'save-ends',
-          endOfTurn: 'end-of-turn',
-          endOfEncounter: 'end-of-encounter',
-          untilDying: 'until-dying',
-        };
-        const duration = durationMap[effect.duration] || 'instantaneous';
-        for (const target of placements) {
-          if (!target?.id) continue;
-          await dispatchEffect('vtt:automation-apply-condition', {
-                  placementId: target.id,
-                  condition: { name: effect.name, duration, description: effect.text || '' },
-                  sourceId: zone.casterId,
-          });
-        }
-      }
-      // Other effect kinds (forced movement, heal, etc.) skipped at zone-tick
-      // for now — they're rare in zones and risk surprising behavior.
-    }
-    announceZoneTick(zone, placements, damageLines.length ? damageLines.join(', ') : 'effects applied');
+    // One interpreter (November 26, 2026). An area had its own, which knew only damage and conditions, read the
+    // characteristic by its letter only (so "Reason" added nothing: O Flower Aid dealt 0), and dropped a condition's
+    // amount, damage type and riders. An area's effects now run through the same code as an aura's, a condition
+    // rider's and a self-resolving trigger's.
+    const result = await applyOngoingAutomationEffects({
+      sourceId: zone.casterId,
+      sourceName: zone.ownerName || '',
+      abilityName: zone.abilityName,
+      attributeBonuses: zone.attributeBonuses || {},
+      effects: zone.effects,
+      placements,
+      reason: reason || 'zone',
+      markPredicate: 'targetInPersistentZoneJudgedByZoneCaster',
+      dispatch: dispatchEffect,
+      damageDetails: {},
+      afterDamage: strict ? (target) => flushPendingPlacementSheetSync(target.id, sceneId) : null,
+    });
+    announceZoneTick(zone, placements, result?.detail || 'effects applied');
   }
 
   async function applyOngoingAutomationEffects({
@@ -6607,9 +6574,16 @@ export function mountBoardInteractions(store, routes = {}) {
     placements = [],
     reason = 'aura',
     markPredicate = 'targetJudgedBySelf',
+    // An area passes its own sender (which waits for each step to be confirmed), what its damage carries, and what
+    // to do after each hit.
+    dispatch = null,
+    damageDetails = null,
+    afterDamage = null,
   } = {}) {
     const targets = Array.isArray(placements) ? placements.filter((target) => target?.id) : [];
     const detailLines = [];
+    const send = typeof dispatch === 'function' ? dispatch : dispatchAutomationBoardEvent;
+    const damageExtras = damageDetails && typeof damageDetails === 'object' ? damageDetails : { actionId: abilityId, actionKind: 'aura' };
     for (const effect of Array.isArray(effects) ? effects : []) {
       if (!effect || typeof effect !== 'object') continue;
       if (effect.kind === 'ifMark') {
@@ -6631,6 +6605,9 @@ export function mountBoardInteractions(store, routes = {}) {
               placements: [target],
               reason,
               markPredicate,
+              dispatch,
+              damageDetails,
+              afterDamage,
             });
             if (nested.detail) detailLines.push(nested.detail);
           }
@@ -6670,16 +6647,16 @@ export function mountBoardInteractions(store, routes = {}) {
             markPredicate,
           });
           if (amount <= 0) continue;
-          const result = await dispatchAutomationBoardEvent('vtt:automation-apply-damage', {
+          const result = await send('vtt:automation-apply-damage', {
             placementId: target.id,
             sourceId,
             amount,
             damageType: effect.damageType || '',
             ...(effect.ignoreImmunity !== undefined ? { ignoreImmunity: effect.ignoreImmunity } : {}),
             abilityName: `${abilityName} (${reason})`,
-            actionId: abilityId,
-            actionKind: 'aura',
+            ...damageExtras,
           });
+          if (typeof afterDamage === 'function') await afterDamage(target);
           if (result?.name) {
             detailLines.push(`${result.name} takes ${result.amount}${effect.damageType ? ` ${effect.damageType}` : ''}`);
           }
@@ -6691,7 +6668,7 @@ export function mountBoardInteractions(store, routes = {}) {
         for (const target of targets) {
           const amount = resolveOngoingEffectAmount(effect, attributeBonuses, { sourceId, targetId: target.id, markPredicate });
           if (amount <= 0) continue;
-          const result = await dispatchAutomationBoardEvent('vtt:automation-apply-heal', {
+          const result = await send('vtt:automation-apply-heal', {
             placementId: target.id,
             amount,
             allowTempHp,
@@ -6707,7 +6684,7 @@ export function mountBoardInteractions(store, routes = {}) {
         const amount = Number.parseInt(effect.amount, 10) || 0;
         if (!amount) continue;
         for (const target of targets) {
-          const result = await dispatchAutomationBoardEvent('vtt:automation-apply-surge', {
+          const result = await send('vtt:automation-apply-surge', {
             placementId: target.id,
             amount,
             abilityName: `${abilityName} (${reason})`,
@@ -6721,13 +6698,7 @@ export function mountBoardInteractions(store, routes = {}) {
         continue;
       }
       if (effect.kind === 'condition') {
-        const durationMap = {
-          saveEnds: 'save-ends',
-          endOfTurn: 'end-of-turn',
-          endOfEncounter: 'end-of-encounter',
-          untilDying: 'until-dying',
-        };
-        const duration = durationMap[effect.duration] || 'instantaneous';
+        const duration = boardConditionDuration(effect.duration);
         for (const target of targets) {
           const condition = {
             name: effect.name,
@@ -6741,7 +6712,7 @@ export function mountBoardInteractions(store, routes = {}) {
           if (effect.rider && typeof effect.rider === 'object') condition.rider = JSON.parse(JSON.stringify(effect.rider));
           if (Array.isArray(effect.riders) && effect.riders.length) condition.riders = JSON.parse(JSON.stringify(effect.riders));
           if (effect.consume) condition.consume = effect.consume;
-          const result = await dispatchAutomationBoardEvent('vtt:automation-apply-condition', {
+          const result = await send('vtt:automation-apply-condition', {
             placementId: target.id,
             condition,
             sourceId,
@@ -7451,12 +7422,10 @@ export function mountBoardInteractions(store, routes = {}) {
   // up for the GM. It should be hers if she cast it. It's only mine if I was taking her turn"): this runs on the page
   // of whoever is running the turn. When that is the Director, the Director. Otherwise the hero's own player. If that
   // player has not answered after a while (not at the table), the Director is asked after all.
-  // (The same rule as a creature's saving throws at its turn's end: ownerQuestionRoute with directorKeeps. A monster's
-  // area that runs out on a player's page is the Director's.)
   function zoneEndAsker(casterId) {
     const running = normalizeProfileId(getCurrentUserId());
-    const route = ownerQuestionRoute({ ownerUserId: getLinkedProfileUserIdForPlacement(casterId), currentUserId: running, isDirector: isGmUser(), directorKeeps: true });
-    return route.where === 'here' ? running : route.userId;
+    if (isGmUser()) return running;
+    return getLinkedProfileUserIdForPlacement(casterId) || running;
   }
   async function endPersistentZonesByTime(zones, reason) {
     const list = (Array.isArray(zones) ? zones : []).filter((zone) => zone?.id && !zone.endDue);
@@ -17327,7 +17296,7 @@ export function mountBoardInteractions(store, routes = {}) {
     const key = rule.label || 'Rise Again';
     const setStamina = Math.max(0, Number.parseInt(rule.setStamina ?? 1, 10) || 0);
     const names = Array.isArray(rule.conditions) ? rule.conditions : ['prone'];
-    const duration = normalizeConditionDurationValue({ endOfEncounter: 'end-of-encounter', saveEnds: 'save-ends', endOfTurn: 'end-of-turn', untilDying: 'until-dying' }[rule.conditionDuration] || 'end-of-encounter');
+    const duration = normalizeConditionDurationValue(boardConditionDuration(rule.conditionDuration, 'end-of-encounter'));
     updatePlacementById(placementId, (target) => {
       const hp = ensurePlacementHitPoints(target.hp);
       target.hp = { ...hp, current: String(setStamina) };

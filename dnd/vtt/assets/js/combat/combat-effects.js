@@ -1,4 +1,6 @@
 import { normalizeCombatTeam, normalizeTurnEffect } from './combat-state.js';
+import { normalizeConditionDurationValue } from '../state/normalize/automation-words.js';
+export { normalizeConditionDurationValue };
 
 export const TURN_EFFECT_MAX_AGE_MS = 10000;
 
@@ -146,31 +148,6 @@ export function shouldTriggerSharonHesitation({
   }
 
   return Boolean(previousTeam) && normalizeCombatTeam(previousTeam) === 'ally';
-}
-
-export function normalizeConditionDurationValue(value) {
-  const normalized = typeof value === 'string' ? value.trim().toLowerCase() : '';
-  if (!normalized) {
-    return 'save-ends';
-  }
-  if (normalized.includes('save') || normalized === 'se') {
-    return 'save-ends';
-  }
-  // Kept apart from end of turn (an ability's "end of encounter" used to become end of turn, never cleared) and
-  // from save ends (an ability's "until dying" or no-suffix condition used to raise a save prompt).
-  if (normalized.includes('encounter')) {
-    return 'end-of-encounter';
-  }
-  if (normalized.includes('dying')) {
-    return 'until-dying';
-  }
-  if (normalized.includes('instant') || normalized === 'until-removed') {
-    return 'instantaneous';
-  }
-  if (normalized.includes('eot') || normalized.includes('end')) {
-    return 'end-of-turn';
-  }
-  return 'save-ends';
 }
 
 export function getConditionDurationType(condition) {

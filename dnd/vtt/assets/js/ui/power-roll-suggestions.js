@@ -271,6 +271,9 @@ function hiddenEffectSuggestions(placement, context = {}, side = 'own') {
     if (damage) list.push(makeSuggestion(`${base}-damage`, 'damage', label, true, { amount: damage, ...shared }));
     const potency = Number.parseInt(condition.rider?.potencyBonus, 10) || 0;
     if (potency) list.push(makeSuggestion(`${base}-potency`, 'potency', label, true, { amount: potency, ...shared }));
+    // "The next ability roll automatically obtains a tier 3 outcome": the roll window takes at least this tier.
+    const tier = Number.parseInt(condition.rider?.tier, 10) || 0;
+    if (tier >= 1 && tier <= 3) list.push(makeSuggestion(`${base}-tier`, 'tier', label, true, { amount: tier, ...shared }));
   });
   return list;
 }

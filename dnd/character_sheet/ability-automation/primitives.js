@@ -181,6 +181,51 @@
   // the normalizer to know NOT to discard `amount` / `damageType` on save.
   const NUMERIC_CONDITIONS = ["damageWeakness", "damageImmunity"];
 
+  // ---- One vocabulary (November 26, 2026) ----
+  // The same idea had grown several spellings: an area said "startOfTurn" where a trigger said "turnStart", "onEnter"
+  // where an aura said "enter", "endOfEncounter" where a lifetime said "combatEnd". Each idea has one name here. Every
+  // older spelling is still read, wherever that idea is written, and means the same thing.
+
+  // Effects that run with nobody at the controls: an aura's, an area's, a condition rider's, a trigger that resolves
+  // itself. One list, because one piece of board code runs them all (applyOngoingAutomationEffects).
+  const ONGOING_EFFECT_KINDS = ["damage", "heal", "temporaryStamina", "surgeGain", "condition", "forcedMovement",
+    "counter", "maliceGain", "ifMark", "floatingText", "note", "other"];
+
+  // A moment in a fight.
+  const MOMENTS = ["turnStart", "turnEnd", "roundStart", "roundEnd", "combatStart", "combatEnd"];
+  const MOMENT_ALIASES = {
+    turnstart: "turnStart", startofturn: "turnStart", ownerturnstart: "turnStart", selfturnstart: "turnStart",
+    turnend: "turnEnd", endofturn: "turnEnd", ownerturnend: "turnEnd", selfturnend: "turnEnd",
+    roundstart: "roundStart", startofround: "roundStart",
+    roundend: "roundEnd", endofround: "roundEnd",
+    combatstart: "combatStart", startofcombat: "combatStart", encounterstart: "combatStart", startofencounter: "combatStart",
+    combatend: "combatEnd", endofcombat: "combatEnd", encounterend: "combatEnd", endofencounter: "combatEnd", encounter: "combatEnd",
+  };
+  function normalizeMoment(value) {
+    return MOMENT_ALIASES[String(value == null ? "" : value).toLowerCase().replace(/[^a-z]/g, "")] || "";
+  }
+
+  // What happens to a creature in an area (an aura or a zone).
+  const AREA_HOOKS = ["enter", "occupantTurnStart", "occupantTurnEnd"];
+  const AREA_HOOK_ALIASES = {
+    enter: "enter", enters: "enter", onenter: "enter",
+    occupantturnstart: "occupantTurnStart", onoccupantturnstart: "occupantTurnStart", targetturnstart: "occupantTurnStart",
+    occupantturnend: "occupantTurnEnd", onoccupantturnend: "occupantTurnEnd", targetturnend: "occupantTurnEnd",
+  };
+  function normalizeAreaHook(value) {
+    return AREA_HOOK_ALIASES[String(value == null ? "" : value).toLowerCase().replace(/[^a-z]/g, "")] || "";
+  }
+
+  // How long a "once a ..." mark lasts.
+  const LIMIT_SCOPES = ["turn", "round", "encounter"];
+  const LIMIT_SCOPE_ALIASES = {
+    turn: "turn", perturn: "turn", round: "round", perround: "round",
+    encounter: "encounter", perencounter: "encounter", combat: "encounter", fight: "encounter",
+  };
+  function normalizeLimitScope(value, fallback) {
+    return LIMIT_SCOPE_ALIASES[String(value == null ? "" : value).toLowerCase().replace(/[^a-z]/g, "")] || fallback || "";
+  }
+
   const DURATIONS = [
     "instantaneous",
     "endOfTurn",
@@ -782,6 +827,16 @@
     targetPredicateWords,
     BLOCK_TYPES,
     EFFECT_KINDS,
+    ONGOING_EFFECT_KINDS,
+    MOMENTS,
+    MOMENT_ALIASES,
+    normalizeMoment,
+    AREA_HOOKS,
+    AREA_HOOK_ALIASES,
+    normalizeAreaHook,
+    LIMIT_SCOPES,
+    LIMIT_SCOPE_ALIASES,
+    normalizeLimitScope,
     TRIGGER_VALUE_SOURCES,
     ATTRIBUTES,
     ATTRIBUTE_SHORT,
