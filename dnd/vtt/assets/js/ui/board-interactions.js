@@ -2,7 +2,7 @@ import { canPlayerMovePlacement } from './token-presentation.js';
 import {templateSquares} from './template-squares.mjs';
 import {chooseTeleportHeight,teleportDistance} from './teleport-choice.js';
 import {normalizeTeleportPrice,teleportReach,teleportCostQuestion} from './teleport-cost.js';
-import {abilityLogEntry,withAbilityLogEntry} from './ability-log.js';
+import {abilityLogEntry,withAbilityLogEntry,createAbilityLogGuard} from './ability-log.js';
 import {scopedFlagKey as buildScopedFlagKey,withScopedFlag,withoutScopedFlag} from './scoped-flags.js';
 import {newForcedMoveRecord,isForcedMoveRecord,forcedMoveRecordFresh,amendForcedMoveRecord,describeAmendedForcedMove} from './forced-move-record.js';
 import { intersectsFloor, resolveSupportSurfaces } from './floor-support.js';
@@ -15389,6 +15389,7 @@ export function mountBoardInteractions(store, routes = {}) {
     forceMove: function (payload) { return dispatchBoardCustom('vtt:automation-force-move', 'payload', payload); },
     // What an ability did, kept on its user's token for every page while a fight is running (ability-log.js).
     recordAbilityUse: function (payload) { return recordAbilityUseOnToken(payload); },
+    abilityLogStats: function () { return abilityLogGuard.stats(); },
     getAbilityLog: function (placementId) { const log = getPlacementFromStore(String(placementId || ''))?.abilityLog; return Array.isArray(log) ? log.map((entry) => ({ ...entry })) : []; },
     // Adds squares to the forced move a creature has just been given (forced-move-record.js).
     amendForcedMove: function (payload) { return dispatchBoardCustom('vtt:automation-amend-forced-move', 'payload', payload); },
@@ -17632,11 +17633,74 @@ export function mountBoardInteractions(store, routes = {}) {
     const name = entry?.abilityName || 'Triggered ability';
     const clear = () => document.dispatchEvent(new CustomEvent('vtt:clear-trigger-ready', { detail: { placementId, abilityId } }));
     const happened = heroicResourceEventSentence(snapshot?.eventType, snapshot?.payload || {}, placement);
-    const yes = await confirmBoardAction(`${tokenLabel(placement) || 'Hero'}: ${name}${entry?.condition ? ` (${entry.condition})` : ''}.${happened ? ` ${happened}` : ''} Use it now?`, { title: name, confirmText: 'Use it', cancelText: 'Skip' });
+    // An offer, not a question that must be answered (Brandon, November 26, 2026: "Pop it up. And yeah if the turn
+    // ends it goes away right? And if it's pressed later it still allows it to happen?"). It is a notice at the top of
+    // the board with "Use it" and "Later":
+    //   Use it  runs it now.
+    //   Later   puts the notice away and leaves the trigger READY: it can still be used from the triggers tray until
+    //           the turn it was set in ends. Nobody else is asked (the Director's page would otherwise ask after a while).
+    //   The turn ends, or it is used from the tray meanwhile: the notice goes away by itself.
+    const answer = await offerReadyTrigger({
+      placementId, abilityId, at: snapshot?.at,
+      title: `${tokenLabel(placement) || 'Hero'}: ${name}`,
+      detail: `${happened ? `${happened} ` : (entry?.condition ? `${entry.condition} ` : '')}Use it now, or later from the triggers tray: it stays ready until this turn ends.`,
+      fallbackQuestion: `${tokenLabel(placement) || 'Hero'}: ${name}${entry?.condition ? ` (${entry.condition})` : ''}.${happened ? ` ${happened}` : ''} Use it now?`,
+    });
+    if (answer === 'gone') return;
+    if (answer === 'later') { keepReadyTriggerWithoutAsking(placementId, abilityId, snapshot?.at); return; }
     clear();
-    if (!yes) return;
     const result = await window.VTTCharacterAbilities?.run?.({ characterId: profileId, sourceToken: cloneJsonSafe(getPlacementFromStore(placementId) || placement), abilityId, name, triggerPayload: snapshot }).catch(() => null);
     if (!result?.ran) showConditionBanner(`${name}: ${result?.reason === 'no-automation' ? 'it has no automation, use it by hand' : 'not found on the sheet, use it by hand'}.`, { tone: 'reminder' });
+  }
+
+  // Whether a trigger that asked is still waiting for its answer on the token: gone when the turn ends, when it is
+  // used from the tray, or when its player said "Later" (it is then ready, but nobody is asked any more).
+  function readyTriggerStillAsks(placementId, abilityId, at) {
+    const waiting = getPlacementFromStore(placementId)?.readyTriggerPayloads?.[abilityId];
+    return Boolean(waiting) && waiting.popup === true && String(waiting.at || '') === String(at || '');
+  }
+  function offerReadyTrigger({ placementId, abilityId, at, title, detail, fallbackQuestion }) {
+    return new Promise((resolve) => {
+      let done = false, watch = null, bannerId = null;
+      const finish = (value) => {
+        if (done) return;
+        done = true;
+        if (watch) window.clearInterval(watch);
+        resolve(value);
+      };
+      try {
+        bannerId = showConditionBanner(title, {
+          tone: 'prompt',
+          description: detail,
+          action: { label: 'Use it', onClick: () => finish('use') },
+          closeLabel: 'Later: keep it ready',
+          // (The banner is put away before its own button's click is passed on, so "Later" waits a moment for "Use it".)
+          onDismiss: () => window.setTimeout(() => finish('later'), 0),
+        });
+      } catch (error) { bannerId = null; }
+      if (!bannerId) {
+        // No place for a notice on this page: the question, as before.
+        Promise.resolve(confirmBoardAction(fallbackQuestion, { title, confirmText: 'Use it', cancelText: 'Later' })).then((yes) => finish(yes ? 'use' : 'later'));
+        return;
+      }
+      // Looked at on this page only (nothing is asked of the host).
+      watch = window.setInterval(() => {
+        if (readyTriggerStillAsks(placementId, abilityId, at)) return;
+        try { dismissConditionBanner(bannerId, { suppressCallback: true }); } catch (error) { /* already gone */ }
+        finish('gone');
+      }, 1000);
+    });
+  }
+  // "Later": the trigger stays ready on the token, marked as no longer asking.
+  function keepReadyTriggerWithoutAsking(placementId, abilityId, at) {
+    if (!readyTriggerStillAsks(placementId, abilityId, at)) return;
+    try {
+      updatePlacementById(placementId, (target) => {
+        const payloads = target.readyTriggerPayloads && typeof target.readyTriggerPayloads === 'object' ? target.readyTriggerPayloads : null;
+        if (!payloads?.[abilityId]) return;
+        target.readyTriggerPayloads = { ...payloads, [abilityId]: { ...payloads[abilityId], popup: false } };
+      });
+    } catch (error) { console.warn('[VTT] ready trigger could not be kept', error); }
   }
 
   async function promptTriggerPopup(placementId, abilityId, snapshot) {
@@ -20981,17 +21045,25 @@ export function mountBoardInteractions(store, routes = {}) {
   // Waited for by the runner: a board change belongs to the undo group that is open when it is SENT, and this is the
   // ability's last change. Sent after the ability had closed its group, it was a group of its own, and the first
   // Ctrl+Z took back only this entry and left the ability's move and spend standing.
+  // It never adds to a slow host: when an entry takes long to be answered, entries are left out for a while
+  // (createAbilityLogGuard). VTTBoardCallbacks.abilityLogStats() says how many were written and left out, and how long
+  // they took, so it can be looked at after a session.
+  const abilityLogGuard = createAbilityLogGuard();
   async function recordAbilityUseOnToken(payload = {}) {
     if (!combatActive) return false;
     const token = payload?.sourceId ? getPlacementFromStore(String(payload.sourceId)) : null;
     if (!token) return false;
+    if (!abilityLogGuard.allowed()) return false;
     const entry = abilityLogEntry(payload, { round: combatRound, turn: activeCombatantId || '' });
+    const began = Date.now();
     try {
       const written = updatePlacementById(token.id, (placement) => { placement.abilityLog = withAbilityLogEntry(placement.abilityLog, entry); }, { returnSavePromise: true });
       if (!written?.updated) return false;
       await awaitSuccessfulPlacementSave(written);
+      abilityLogGuard.took(Date.now() - began);
       return true;
     } catch (error) {
+      abilityLogGuard.failed();
       console.warn('[VTT] ability log', error);
       return false;
     }

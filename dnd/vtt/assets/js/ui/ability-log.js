@@ -82,6 +82,39 @@ export function abilityLogSince(log, { round = null, turn = null } = {}) {
     .reverse();
 }
 
+/**
+ * Keeps the log from adding to a host that is already slow (Brandon, November 26, 2026: "I want the ability log thing
+ * to track but we will have to make sure it's not overloading the system"). Each entry is one more board change. When
+ * one takes longer than `slowMs` to be answered, the host is busy: entries are left out for `pauseMs`, then tried
+ * again. Nothing else waits on the log, and a fight goes on the same without it.
+ *   allowed()   whether to write now
+ *   took(ms)    how long the last write took to be answered
+ *   failed()    the last write was refused or lost
+ *   stats()     { written, skipped, lastMs, slowest, pausedForMs }
+ */
+export function createAbilityLogGuard({ slowMs = 1500, pauseMs = 30000, now = () => Date.now() } = {}) {
+  let written = 0, skipped = 0, lastMs = 0, slowest = 0, pauseUntil = 0;
+  return {
+    allowed() {
+      if (now() < pauseUntil) { skipped += 1; return false; }
+      return true;
+    },
+    took(ms) {
+      const time = Math.max(0, Math.round(Number(ms) || 0));
+      written += 1;
+      lastMs = time;
+      slowest = Math.max(slowest, time);
+      if (time > slowMs) pauseUntil = now() + pauseMs;
+    },
+    failed() {
+      pauseUntil = now() + pauseMs;
+    },
+    stats() {
+      return { written, skipped, lastMs, slowest, pausedForMs: Math.max(0, pauseUntil - now()) };
+    },
+  };
+}
+
 /** One line for a person: "Brutal Slam (tier 2, 14): 8 damage to 1 creature; moved 1 creature 3 squares." */
 export function describeAbilityLogEntry(entry) {
   if (!entry || typeof entry !== 'object') return '';

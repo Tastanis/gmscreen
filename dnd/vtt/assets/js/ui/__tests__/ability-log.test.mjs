@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { abilityLogEntry, withAbilityLogEntry, abilityLogSince, describeAbilityLogEntry, ABILITY_LOG_KEEP } from '../ability-log.js';
+import { abilityLogEntry, withAbilityLogEntry, abilityLogSince, describeAbilityLogEntry, createAbilityLogGuard, ABILITY_LOG_KEEP } from '../ability-log.js';
 
 // Brandon, November 25, 2026: "there was no memory of what ability had just been done". Each ability that goes off in a
 // fight writes one short entry on its user's token, which every page reads.
@@ -44,4 +44,30 @@ test('what was used this round, or this turn', () => {
 test('one line for a person', () => {
   assert.equal(describeAbilityLogEntry(slam()), 'Brutal Slam (tier 2, 14): 8 damage to 1 creature; moved 1 creature 3 squares; 3 Ferocity spent.');
   assert.equal(describeAbilityLogEntry(abilityLogEntry({ name: 'Hide' })), 'Hide.');
+});
+
+// Brandon, November 26, 2026: "we will have to make sure it's not overloading the system". Each entry is one more
+// board change, so it gives way when the host is slow.
+test('a slow answer pauses the log for a while; then it is tried again', () => {
+  let clock = 0;
+  const guard = createAbilityLogGuard({ slowMs: 1500, pauseMs: 30000, now: () => clock });
+  assert.equal(guard.allowed(), true);
+  guard.took(400);
+  assert.equal(guard.allowed(), true, 'a quick answer: carry on');
+  guard.took(2600);
+  assert.equal(guard.allowed(), false, 'a slow answer: the next entries are left out');
+  clock = 29000;
+  assert.equal(guard.allowed(), false);
+  clock = 30001;
+  assert.equal(guard.allowed(), true, 'tried again after the pause');
+  assert.deepEqual(guard.stats(), { written: 2, skipped: 2, lastMs: 2600, slowest: 2600, pausedForMs: 0 });
+});
+
+test('a refused or lost write pauses it too', () => {
+  let clock = 0;
+  const guard = createAbilityLogGuard({ pauseMs: 1000, now: () => clock });
+  guard.failed();
+  assert.equal(guard.allowed(), false);
+  clock = 1001;
+  assert.equal(guard.allowed(), true);
 });

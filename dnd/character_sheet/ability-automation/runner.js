@@ -3317,6 +3317,20 @@
   // (Brandon, November 25, 2026). With no such move to add to, the squares are placed as a move of their own.
   async function applyAmendForcedMovementEffect(state, effect, targets) {
     const who = `${state.heroName} - ${state.action.name || "Ability"}`;
+    // Used with nothing to tell it who was moved (from the tray after its turn, or by hand): the creature is picked.
+    if (!targets.length && typeof state.context.selectTarget === "function") {
+      const picked = await state.context.selectTarget({
+        mode: "token", predicate: "creatureOrObject", creature: "creatureOrObject", affects: "creatureOrObject",
+        showPrompt: true, allowDone: false, pickIndex: 1, pickTotal: 1,
+        count: { value: 1, mode: "exact" },
+        promptTitle: state.action.name || "Forced movement",
+        promptText: "Pick the creature or object that was force moved.",
+        sourcePlacement: state.sourcePlacement || null,
+      });
+      if (picked?.canceled) { state.context.cancelTargetSelection?.(); state.aborted = true; return; }
+      if (picked?.id) targets = [picked];
+      else state.context.cancelTargetSelection?.();
+    }
     if (!targets.length) {
       await postChat(state.context, { message: `${who}: ${P.describeEffect(effect)} (no target).` });
       return;
