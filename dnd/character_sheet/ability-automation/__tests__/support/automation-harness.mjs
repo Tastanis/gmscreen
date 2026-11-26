@@ -370,6 +370,7 @@ function createRecorder() {
     applyCondition: [],
     forceMove: [],
     amendForcedMove: [],
+    recordAbilityUse: [],
     applyTeleport: [],
     spendHeroicResource: [],
     peekHeroicResource: [],
@@ -772,6 +773,9 @@ export async function createAbilityAutomationHarness(options = {}) {
       setAura(payload) {
         recorder.record('setAura', payload);
         return { applied: true, enabled: payload.enabled, radius: payload.radius };
+      },
+      recordAbilityUse(payload) {
+        recorder.record('recordAbilityUse', payload);
       },
       showTokenNotice(payload) {
         recorder.record('showTokenNotice', payload);

@@ -2847,6 +2847,8 @@
           ? await state.context.applyDamage(damagePayload)
           : null;
       state.damageDealt = asInt(state.damageDealt, 0) + Math.max(0, Number.isFinite(result?.amount) ? result.amount : amount);
+      // To each creature too, for the record of what this ability did (recordAbilityUse).
+      if (target?.id) (state.damageTo ||= {})[target.id] = asInt(state.damageTo[target.id], 0) + Math.max(0, Number.isFinite(result?.amount) ? result.amount : amount);
       const hidden = Boolean(result?.hidden || target.hidden || target.placement?.hidden);
       if (hidden) {
         visibleHidden += 1;
@@ -4756,6 +4758,7 @@
     }
     const spent = spendResult?.spent || effect.amount || 1;
     const resource = spendResult?.resource || effect.resource || "resource";
+    if (spent > 0) (state.effectSpends ||= []).push({ resource, amount: spent });
     if (spent > 0 && state.committed) fireActionUsedEvent(state);
     else if (spent > 0) (state.uncommittedSpends ||= []).push({ spent, resource });
     await postChat(state.context, {
@@ -4946,6 +4949,7 @@
         if (spent > 0) {
           price.have = Math.max(0, price.have - spent);
           price.maxSpend = Math.max(0, price.maxSpend - spent);
+          (state.effectSpends ||= []).push({ resource: paid.resource || price.resource, amount: spent });
           lines.push(`Spent ${spent} ${paid.resource || price.resource} to teleport ${asInt(result.paid.squares, 0)} square${asInt(result.paid.squares, 0) === 1 ? "" : "s"} farther.`);
           if (typeof state.context.showTokenNotice === "function") {
             state.context.showTokenNotice({ placementId: target.id, text: `-${spent} ${paid.resource || price.resource}`, tone: "spend" });
@@ -6050,6 +6054,8 @@
       const actionType = String(state.context?.actionType || state.action?.actionType || state.action?.kind || state.action?.type || "").toLowerCase();
       const triggerOnlyAction = actionType.includes("trigger") || isNonFreeTriggeredAction(state.action);
       const isArmingOnly = triggerOnlyAction && structuredTriggerBlocks.length > 0 && !isResolvingReadyTrigger && !isManualTriggerResolution;
+      state.armingOnly = isArmingOnly;
+      state.resolvingTrigger = isResolvingReadyTrigger || isManualTriggerResolution;
       const defersActionUsed = blocks.some((block) => block?.type === "requestedTest");
       state.deferActionUsed = defersActionUsed;
 
@@ -6171,7 +6177,45 @@
       } catch (discountError) {
         console.warn("[AbilityAutomationRunner] edge cost discount failed", discountError);
       }
+      try {
+        recordAbilityUse(state);
+      } catch (recordError) {
+        console.warn("[AbilityAutomationRunner] the ability's record could not be written", recordError);
+      }
     }
+  }
+
+  // What this ability did, handed to the board when it has finished, which keeps it on the user's token for every page
+  // (ability-log.js). Only an ability that went off: not one that was canceled before anything happened, nor a
+  // trigger being set to watch.
+  function recordAbilityUse(state) {
+    if (!state || state.armingOnly || !state.committed) return;
+    if (typeof state.context.recordAbilityUse !== "function") return;
+    const sourceId = state.sourcePlacement?.id || "";
+    if (!sourceId) return;
+    const targets = [];
+    for (const group of Object.values(state.groups || {})) {
+      for (const target of Array.isArray(group) ? group : []) if (target?.id && target.id !== sourceId) targets.push(target.id);
+    }
+    const roll = state.lastPowerRoll && Number.isFinite(Number(state.lastPowerRoll.total))
+      ? { total: state.lastPowerRoll.total, tier: state.lastPowerRoll.tier || state.selectedTier || "" }
+      : null;
+    const cost = state.abilityResourceSpend?.spent > 0 ? [{ resource: state.abilityResourceSpend.resource || "", amount: state.abilityResourceSpend.spent }] : [];
+    state.context.recordAbilityUse({
+      id: globalThis.vttUndoGroup?.id || "",
+      sourceId,
+      name: state.action?.name || "Ability",
+      actionId: state.action?.id || "",
+      kind: getActionKind(state),
+      keywords: getAbilityKeywords(state),
+      targets,
+      roll,
+      damage: asInt(state.damageDealt, 0),
+      damageTo: state.damageTo || {},
+      moved: state.forcedMoved || {},
+      spent: [...cost, ...(state.effectSpends || [])],
+      reaction: state.resolvingTrigger === true,
+    });
   }
 
   global.AbilityAutomationRunner = {

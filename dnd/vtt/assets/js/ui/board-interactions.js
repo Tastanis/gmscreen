@@ -2,6 +2,7 @@ import { canPlayerMovePlacement } from './token-presentation.js';
 import {templateSquares} from './template-squares.mjs';
 import {chooseTeleportHeight,teleportDistance} from './teleport-choice.js';
 import {normalizeTeleportPrice,teleportReach,teleportCostQuestion} from './teleport-cost.js';
+import {abilityLogEntry,withAbilityLogEntry} from './ability-log.js';
 import {scopedFlagKey as buildScopedFlagKey,withScopedFlag,withoutScopedFlag} from './scoped-flags.js';
 import {newForcedMoveRecord,isForcedMoveRecord,forcedMoveRecordFresh,amendForcedMoveRecord,describeAmendedForcedMove} from './forced-move-record.js';
 import { intersectsFloor, resolveSupportSurfaces } from './floor-support.js';
@@ -15386,6 +15387,9 @@ export function mountBoardInteractions(store, routes = {}) {
     applyCondition: function (payload) { return dispatchBoardCustom('vtt:automation-apply-condition', 'payload', payload); },
     checkPotency: function (payload) { return dispatchBoardCustom('vtt:automation-check-potency', 'payload', payload); },
     forceMove: function (payload) { return dispatchBoardCustom('vtt:automation-force-move', 'payload', payload); },
+    // What an ability did, kept on its user's token for every page while a fight is running (ability-log.js).
+    recordAbilityUse: function (payload) { return recordAbilityUseOnToken(payload); },
+    getAbilityLog: function (placementId) { const log = getPlacementFromStore(String(placementId || ''))?.abilityLog; return Array.isArray(log) ? log.map((entry) => ({ ...entry })) : []; },
     // Adds squares to the forced move a creature has just been given (forced-move-record.js).
     amendForcedMove: function (payload) { return dispatchBoardCustom('vtt:automation-amend-forced-move', 'payload', payload); },
     // Temporary Stamina is kept as Stamina above the maximum: a heal allowed past it (as the ability runner does).
@@ -20966,6 +20970,21 @@ export function mountBoardInteractions(store, routes = {}) {
       collisionDamageType: payload.collisionDamageType || '',
       forcedRecord,
     });
+  }
+
+  // An ability has finished: one short entry on its user's token (Brandon, November 25, 2026: "there was no memory of
+  // what ability had just been done"). In a fight only: one more board change for each ability used.
+  function recordAbilityUseOnToken(payload = {}) {
+    if (!combatActive) return false;
+    const token = payload?.sourceId ? getPlacementFromStore(String(payload.sourceId)) : null;
+    if (!token) return false;
+    const entry = abilityLogEntry(payload, { round: combatRound, turn: activeCombatantId || '' });
+    try {
+      return Boolean(updatePlacementById(token.id, (placement) => { placement.abilityLog = withAbilityLogEntry(placement.abilityLog, entry); }));
+    } catch (error) {
+      console.warn('[VTT] ability log', error);
+      return false;
+    }
   }
 
   // ---------- adding to a forced move that has been made (effect "amendForcedMovement") ----------

@@ -260,6 +260,7 @@
             checkPotency: board.checkPotency,
             forceMove: board.forceMove,
             amendForcedMove: board.amendForcedMove,
+            recordAbilityUse: board.recordAbilityUse,
             applyHeal: board.applyHeal,
             applyTemporaryStamina: board.applyTemporaryStamina,
             cancelTargetSelection: board.cancelTargetSelection,
