@@ -699,13 +699,16 @@
         return effect;
       }
       case "freeStrike": {
-        const known = new Set(["kind", "against", "text", "asPowerRoll"]);
+        const known = new Set(["kind", "against", "text", "asPowerRoll", "autoTarget"]);
         const effect = {
           kind: "freeStrike",
           against: asTrimmedString(input.against),
           text: asTrimmedString(input.text),
           asPowerRoll: input.asPowerRoll === true,
         };
+        // autoTarget "eventSource": the free strike goes at whoever caused the trigger ("a free strike against a
+        // creature who damaged you"), with no target to pick. Only with asPowerRoll, in a trigger being resolved.
+        if (asTrimmedString(input.autoTarget).toLowerCase() === "eventsource") effect.autoTarget = "eventSource";
         const extras = pickExtras(input, known);
         if (extras) effect._extra = extras;
         return effect;
@@ -1374,6 +1377,9 @@
         // `max`: at most that many (none: everyone who fits). Burning Ash: 1 (November 11, 2026).
         const max = asNonNegInt(input.near.max, 0);
         if (max > 0) near.max = max;
+        // confirm false: when there is nothing to choose (no more fit than `max`), they are taken with no
+        // "confirm the targets" step. More fit than `max`: the user still picks.
+        if (input.near.confirm === false) near.confirm = false;
         block.near = near;
       }
     }

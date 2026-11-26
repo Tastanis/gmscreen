@@ -234,7 +234,7 @@ Asks the player to pick a token (or place an area template) on the VTT board.
 | `count` | `{ value, mode }` | Token mode only. `"exact"` requires the first pick, then permits **Done** before a multi-target maximum is filled. `"upTo"` also permits **Done** before the first pick. |
 | `optional` | bool | If true, runtime shows a "Skip" button. The automation continues with an empty target group. |
 | `excludeGroups` | string array | Token mode only. Prevents selecting targets already in the named groups. Use for split-role target picks that must be different. |
-| `near` | `{ "group": "primary", "within": 1 }` | Token mode only. Splash: "each enemy adjacent to the target". Every creature that fits `predicate` within `within` squares of anyone in `group` is pre-picked and pulses on the board; the user clicks a token to take it out or add one, then Done. Nobody fits: no picker, a chat line. `includeSelf: true` lets the user of the ability count. `{ "teleport": true, "within": 1 }` instead of `group`: the creatures next to the square this ability's last `teleport` LEFT or the square it LANDED in (Burning Ash: "teleport away from or into a space adjacent to an enemy"; Brandon, November 10, 2026). No teleport made (skipped): nobody. `max` (default: no limit): at most that many; if more fit, none is pre-picked and the user picks (a click past the limit swaps out the first pick). Burning Ash uses `max: 1` ("that enemy"; Brandon, November 11, 2026). |
+| `near` | `{ "group": "primary", "within": 1 }` | Token mode only. Splash: "each enemy adjacent to the target". Every creature that fits `predicate` within `within` squares of anyone in `group` is pre-picked and pulses on the board; the user clicks a token to take it out or add one, then Done. Nobody fits: no picker, a chat line. `includeSelf: true` lets the user of the ability count. `{ "teleport": true, "within": 1 }` instead of `group`: the creatures next to the square this ability's last `teleport` LEFT or the square it LANDED in (Burning Ash: "teleport away from or into a space adjacent to an enemy"; Brandon, November 10, 2026). No teleport made (skipped): nobody. `max` (default: no limit): at most that many; if more fit, none is pre-picked and the user picks (a click past the limit swaps out the first pick). Burning Ash uses `max: 1` ("that enemy"; Brandon, November 11, 2026). `confirm: false`: when there is nothing to choose (no more fit than `max`), they are the targets with no confirm step; the effect that follows shows on the board and in chat. More fit than `max`: the user still picks. Use it when the rule gives no choice ("that enemy takes..."). |
 | `oncePer` | `{ "scope": "turn", "key": "burning-ash", "per": "user" }` | Token mode only. "The first time on a turn...": already used this `scope` (`turn` default, `round`, `encounter`): no pick, a chat line. Picking anyone uses it; picking nobody does not. `key` (default: the block's `name`) is shared by every ability that uses the same key. `per: "target"` instead: once for each creature, and one already hit is left out. |
 | `promptTitle` | string | Optional custom title for the target picker popup. |
 | `promptText` | string | Optional custom instructions for the target picker popup and board status. |
@@ -1046,6 +1046,10 @@ For PC self-strikes that need the normal power-roll modal and roll riders, set
 `asPowerRoll: true`. This opens the standard power-roll UI, rolls `2d10 + Might
 or Agility`, applies tier damage, and lets normal roll suggestions/effects stack
 onto the strike.
+
+With `asPowerRoll`, `"autoTarget": "eventSource"` aims the strike at whoever caused the trigger being
+resolved ("a free strike against a creature who damaged you"), with no target to pick. When it cannot be told who
+that was, the target is picked as usual.
 
 ### `cascade`
 

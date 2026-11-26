@@ -37,37 +37,30 @@
       },
       {
         "type": "effect",
+        "target": "self",
         "effects": [
           {
             "kind": "spend",
             "resource": "Insight",
             "amount": 5,
-            "timing": "preRoll",
+            "prompt": "Too Slow: spend 5 Insight? Ignore the damage's other effects, free strike whoever damaged you before you teleport, and you may spend a Recovery after.",
             "effects": [
               {
-                "kind": "freeStrike",
-                "asPowerRoll": true,
-                "against": "enemy",
-                "text": "Too Slow: free strike a creature that damaged you."
-              },
-              {
-                "kind": "ifPrompt",
-                "question": "Spend a Recovery?",
-                "yesLabel": "Yes",
-                "noLabel": "No",
-                "target": "self",
-                "then": [
-                  {
-                    "kind": "heal",
-                    "recoveries": 1,
-                    "target": "self"
-                  }
-                ],
-                "else": []
+                "kind": "setScopedFlag",
+                "scope": "turn",
+                "key": "too-slow",
+                "target": "target"
               },
               {
                 "kind": "note",
-                "text": "Too Slow: ignore any effects associated with the triggering damage."
+                "text": "Too Slow: ignore any effects associated with the triggering damage (take them off by hand if they were applied)."
+              },
+              {
+                "kind": "freeStrike",
+                "asPowerRoll": true,
+                "autoTarget": "eventSource",
+                "against": "enemy",
+                "text": "Too Slow: free strike a creature that damaged you."
               }
             ]
           }
@@ -98,14 +91,15 @@
         "near": {
           "teleport": true,
           "within": 1,
-          "max": 1
+          "max": 1,
+          "confirm": false
         },
         "oncePer": {
           "scope": "turn",
           "key": "burning-ash"
         },
         "promptTitle": "Burning Ash",
-        "promptText": "One enemy next to where you left or landed takes fire damage (first time this turn). Click to pick or change it; Done with none skips."
+        "promptText": "More than one enemy is next to where you left or landed: pick the one that takes the fire damage (first time this turn). Done with none skips."
       },
       {
         "type": "effect",
@@ -117,6 +111,37 @@
             "attribute": "A",
             "damageType": "fire",
             "raw": true
+          }
+        ]
+      },
+      {
+        "type": "effect",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "ifScopedFlag",
+            "scope": "turn",
+            "key": "too-slow",
+            "target": "target",
+            "mode": "set",
+            "then": [
+              {
+                "kind": "ifPrompt",
+                "question": "Too Slow: spend a Recovery now that you have teleported?",
+                "yesLabel": "Spend a Recovery",
+                "noLabel": "No",
+                "target": "self",
+                "then": [
+                  {
+                    "kind": "heal",
+                    "recoveries": 1,
+                    "target": "self"
+                  }
+                ],
+                "else": []
+              }
+            ],
+            "else": []
           }
         ]
       }

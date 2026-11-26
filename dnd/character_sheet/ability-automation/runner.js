@@ -1288,6 +1288,13 @@
     const max = Number.isFinite(block.near?.max) && block.near.max > 0 ? block.near.max : Infinity;
     const tooMany = candidates.length > max;
     const selected = new Map(tooMany ? [] : candidates.map((item) => [item.id, item]));
+    // Nothing to choose and the block says not to ask (near.confirm false): they are the targets. The effect that
+    // follows shows on the board and in chat, so the user still sees what happened (Burning Ash with one enemy next
+    // to the teleport: "that enemy takes fire damage", no choice to make).
+    if (!tooMany && block.near?.confirm === false) {
+      setTargetGroup(state, block.name, [...selected.values()]);
+      return;
+    }
     const choose = tooMany ? ` ${candidates.length} fit: pick ${max}.` : "";
     for (;;) {
       const result = await Promise.race([
@@ -5124,7 +5131,15 @@
       suggestedTargetId: state.triggerPayload?.sourceId || state.suggestedTargetId || "",
       sourcePlacement: state.sourcePlacement || null,
     };
-    const result = await state.context.selectTarget(promptConfig);
+    // autoTarget "eventSource": whoever caused the trigger is the target, with nothing to pick ("a free strike against
+    // a creature who damaged you"). When it cannot be told who that was, the target is picked as usual.
+    const causeId = effect.autoTarget === "eventSource" ? String(state.triggerPayload?.sourceId || "") : "";
+    const cause = causeId && causeId !== state.sourcePlacement?.id
+      ? (typeof state.context.getPlacementById === "function" ? await state.context.getPlacementById(causeId) : null) || null
+      : null;
+    const result = cause?.id
+      ? { id: cause.id, name: cause.name || state.triggerPayload?.sourceName || "Target", placement: cause }
+      : await state.context.selectTarget(promptConfig);
     if (result?.canceled) {
       state.context.cancelTargetSelection?.();
       state.aborted = true;
