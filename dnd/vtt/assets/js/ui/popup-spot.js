@@ -107,8 +107,14 @@ export function mountPopupSpot(doc = document) {
   const spot = (modal) => popupSpot(readUncoveredBoard(doc), rectSize(modal));
   const clamp = (left, top, modal) => keepPopupInReach(left, top, readUncoveredBoard(doc), rectSize(modal));
 
+  // Two questions open at once: the second opens a step down and to the right of the first, so neither hides the
+  // other (they opened exactly one over the other: a question waited unseen behind another window).
+  const CASCADE_STEP = 28;
   function put(modal) {
-    const at = spot(modal);
+    const corner = spot(modal);
+    let at = corner;
+    const taken = () => [...onSpot].some((other) => other !== modal && other.isConnected && other.style.left === `${at.left}px` && other.style.top === `${at.top}px`);
+    for (let step = 1; step <= 6 && taken(); step += 1) at = clamp(corner.left + step * CASCADE_STEP, corner.top + step * CASCADE_STEP, modal);
     modal.style.left = `${at.left}px`;
     modal.style.top = `${at.top}px`;
     modal.dataset.popupSpot = `${at.left},${at.top}`;

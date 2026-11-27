@@ -102,6 +102,24 @@ test('a window on the spot follows it until it is dragged', () => {
   assert.equal(question.style.left, '1px');
 });
 
+test('a second question open at the same time steps aside, so neither hides the other', () => {
+  const vars = { '--vtt-free-left': '424px', '--vtt-free-right': '330px', '--vtt-covered-left': '45px', '--vtt-board-top': '107px', '--vtt-panel-edge': '424px' };
+  const page = fakePage(vars);
+  const spot = mountPopupSpot(page.doc);
+  const first = fakeWindow(420, 170), second = fakeWindow(380, 175), third = fakeWindow(300, 192);
+  spot.place(first);
+  spot.place(second);
+  spot.place(third);
+  assert.deepEqual([first.style.left, first.style.top], ['436px', '225px']);
+  assert.deepEqual([second.style.left, second.style.top], ['464px', '253px']);
+  assert.deepEqual([third.style.left, third.style.top], ['492px', '281px']);
+  // The first is answered: the next question opens on the spot again.
+  first.isConnected = false;
+  const next = fakeWindow(420, 170);
+  spot.place(next);
+  assert.deepEqual([next.style.left, next.style.top], ['436px', '225px']);
+});
+
 test('every kind of question is put on the one spot', () => {
   const board = read('../board-interactions.js');
   assert.match(board, /function positionAutomationPopup\(modal\) \{\s*if \(!\(modal instanceof HTMLElement\)\) return;\s*popupSpotApi\(\)\.place\(modal\);/, 'resource questions, the target picker, the damage type');

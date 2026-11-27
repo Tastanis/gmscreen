@@ -2640,6 +2640,8 @@
         return applyLandEffect(state, effect, targets);
       case "breakTerrain":
         return applyBreakTerrainEffect(state, effect);
+      case "raiseTerrain":
+        return applyRaiseTerrainEffect(state, effect, targets);
       case "useAbility":
         return applyUseAbilityEffect(state, effect, targets);
       case "counter":
@@ -4361,6 +4363,33 @@
       : result?.broke ? `destroys ${result.summary || "part of the map"}.`
       : "nothing was destroyed.";
     await postChat(state.context, { message: `${state.heroName} - ${label}: ${said}` });
+  }
+
+  // ---------- raiseTerrain ----------
+  //
+  // "A pillar of earth rises out of the ground in that square." The board makes it of the blocks a summoned wall is
+  // made of (each one breakable, with a top to stand on) and lifts whoever stands in the square onto it.
+  async function applyRaiseTerrainEffect(state, effect, targets) {
+    const label = state.action.name || "Ability";
+    const height = Math.max(1, Math.min(10, asInt(effect.height, 0) + (effect.attribute ? resolveAttributeBonusForDamage(state, effect.attribute) : 0)));
+    if (typeof state.context.raiseTerrain !== "function") {
+      await postChat(state.context, { message: `${state.heroName} - ${label}: a pillar ${height} high rises (by hand: the wall template tool).` });
+      return;
+    }
+    const payload = { sourceId: state.sourcePlacement?.id || "", height, material: effect.material || "stone" };
+    if (effect.at === "self") payload.placementIds = [state.sourcePlacement?.id].filter(Boolean);
+    else if (effect.at === "target") payload.placementIds = (targets || []).map((target) => target?.id).filter(Boolean);
+    else {
+      const area = state.areas?.[effect.at]?.template || null;
+      if (!area) {
+        await postChat(state.context, { message: `${state.heroName} - ${label}: no square was chosen, so no pillar rose.` });
+        return;
+      }
+      payload.area = area;
+    }
+    const result = await state.context.raiseTerrain(payload);
+    const lifted = Array.isArray(result?.lifted) && result.lifted.length ? ` ${result.lifted.join(", ")} ${result.lifted.length > 1 ? "rise" : "rises"} with it.` : "";
+    await postChat(state.context, { message: `${state.heroName} - ${label}: ${result?.raised ? `a pillar ${height} high rises.${lifted}` : "no pillar could rise there."}` });
   }
 
   async function applyLandEffect(state, effect, targets) {

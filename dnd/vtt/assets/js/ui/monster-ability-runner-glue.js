@@ -300,6 +300,7 @@
             getAbility: board.getAbility,
             landToken: board.landToken,
             breakTerrain: board.breakTerrain,
+            raiseTerrain: board.raiseTerrain,
             getSpeed: board.getSpeed,
             requestHeroMove: board.requestHeroMove,
             changeCounter: board.changeCounter,

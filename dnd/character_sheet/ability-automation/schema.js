@@ -983,6 +983,22 @@
         if (extras) effect._extra = extras;
         return effect;
       }
+      case "raiseTerrain": {
+        // "A pillar of earth rises out of the ground in that square, with a height in squares up to your Reason score."
+        // `at`: "self" (under the user), "target" (under each target) or the name of an area target card (every
+        // square of the placed area). `height` blocks, plus the user's characteristic when `attribute` is given.
+        // `material`: stone, dirt, metal or ice (what it is made of says how hard it is to break).
+        const known = new Set(["kind", "height", "attribute", "at", "material", "label"]);
+        const effect = { kind: "raiseTerrain", height: Math.max(0, asInt(input.height, input.attribute ? 0 : 1)), at: asTrimmedString(input.at) || "self",
+          material: pickKnownLoose(input.material, ["stone", "dirt", "metal", "ice"], "stone") };
+        if (input.attribute) effect.attribute = P.normalizeAttributeOrList ? P.normalizeAttributeOrList(input.attribute) : P.normalizeAttribute(input.attribute);
+        if (!effect.height && !effect.attribute) effect.height = 1;
+        const label = asTrimmedString(input.label);
+        if (label) effect.label = label;
+        const extras = pickExtras(input, known);
+        if (extras) effect._extra = extras;
+        return effect;
+      }
       case "breakTerrain": {
         // The user destroys pieces of the map: `count` of them picked within `within` squares of the user, or (with
         // `area`: the name of an area target card) everything breakable in that area with nothing to pick. `what`:

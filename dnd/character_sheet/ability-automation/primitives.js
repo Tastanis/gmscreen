@@ -51,6 +51,8 @@
     "land",
     // The user destroys pieces of the map picked on the board: breakable walls, floor squares, cubes of summoned walls.
     "breakTerrain",
+    // A pillar: stacked blocks of a summoned wall rise in a square and lift whoever stands there.
+    "raiseTerrain",
     "useAbility",
     "setScopedFlag",
     "applyMark",
@@ -694,6 +696,8 @@
         return `grant ${effect.grant || "an action"}`;
       case "land":
         return "stops flying and falls";
+      case "raiseTerrain":
+        return `raises a pillar ${effect.height || 1}${effect.attribute ? ` + ${Array.isArray(effect.attribute) ? effect.attribute.join("/") : effect.attribute}` : ""} high ${effect.at === "self" ? "under the user" : effect.at === "target" ? "under each target" : "in the chosen square"}`;
       case "breakTerrain":
         return effect.area ? `destroys the ${effect.what === "wall" ? "walls" : effect.what === "floor" ? "floor" : "breakable pieces"} in the area`
           : `destroys ${effect.count === "all" ? "every" : `up to ${effect.count || 1}`} breakable ${effect.what === "floor" ? "floor square" : effect.what === "wall" ? "wall" : "piece"}${effect.count === 1 ? "" : "s"} within ${effect.within || 1}`;

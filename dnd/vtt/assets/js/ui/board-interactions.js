@@ -2816,6 +2816,50 @@ export function mountBoardInteractions(store, routes = {}) {
     }
   }
   // Stops flying: the server records the fall from its height and the fall review settles it.
+  // An ability raises a pillar: `height` blocks of a summoned wall in each square named (under the creatures in
+  // `placementIds`, or every square of `area`), each block breakable with a top to stand on. Whoever stands in a
+  // square, on the ground, is lifted onto the top: set there, then landed, as a creature dropped through a floor is.
+  async function raiseTerrainForAbility(payload = {}) {
+    const sceneId = getActiveSceneId();
+    const height = Math.max(1, Math.min(10, Number.parseInt(payload.height, 10) || 1));
+    const squares = [];
+    const addBox = (box) => {
+      const left = Math.floor(Number(box.column) || 0), top = Math.floor(Number(box.row) || 0);
+      const wide = Math.max(1, Math.round(Number(box.width) || 1)), tall = Math.max(1, Math.round(Number(box.height) || 1));
+      for (let row = top; row < top + tall; row += 1) for (let column = left; column < left + wide; column += 1) {
+        if (!squares.some((square) => square.column === column && square.row === row)) squares.push({ column, row });
+      }
+    };
+    let levelId = null;
+    if (payload.area && Number.isFinite(Number(payload.area.column))) addBox(payload.area);
+    (Array.isArray(payload.placementIds) ? payload.placementIds : []).forEach((id) => {
+      const placement = getPlacementFromStore(id);
+      if (placement) { addBox(placement); levelId = levelId || resolvePlacementLevelId(placement); }
+    });
+    if (!sceneId || !squares.length || squares.length > 36 || typeof templateTool?.createWallOfCubes !== 'function') return { raised: false };
+    levelId = levelId || resolvePlacementLevelId(getPlacementFromStore(payload.sourceId || '')) || null;
+    const standing = getActiveScenePlacements(boardApi.getState?.() ?? {}).filter((placement) => {
+      if (!placement?.id || ['fly', 'hover'].includes(placement.movementMode)) return false;
+      if (levelId && resolvePlacementLevelId(placement) !== levelId) return false;
+      const left = Number(placement.column) || 0, top = Number(placement.row) || 0, wide = Math.max(1, Number(placement.width) || 1), tall = Math.max(1, Number(placement.height) || 1);
+      return squares.some((square) => square.column < left + wide - 1e-7 && square.column + 1 > left + 1e-7 && square.row < top + tall - 1e-7 && square.row + 1 > top + 1e-7);
+    });
+    // Where each stands now: the pillar's top is that much higher.
+    const tops = new Map(standing.map((placement) => [placement.id, (Number(window.terrainPrototype?.groundFor?.(placement)) || 0) + height]));
+    const cubes = squares.flatMap((square) => Array.from({ length: height }, (_, elevation) => ({ ...square, ...(elevation ? { elevation } : {}) })));
+    const wall = templateTool.createWallOfCubes(cubes, payload.material || 'stone', {}, levelId);
+    if (!wall) return { raised: false };
+    const lifted = [];
+    for (const placement of standing) {
+      try {
+        await tokenMovementRuntime.submitPlacementOps([{ type: 'placement.update', sceneId, placementId: placement.id, patch: { movementMode: 'hover', flightHeight: tops.get(placement.id) } }]);
+        await tokenMovementRuntime.submitPlacementOps([{ type: 'placement.update', sceneId, placementId: placement.id, patch: { movementMode: 'ground', flightHeight: null } }]);
+        lifted.push(tokenLabel(placement));
+      } catch (error) { console.warn('[VTT] lifting a creature onto a pillar', error); }
+    }
+    return { raised: true, squares: squares.length, height, lifted };
+  }
+
   // An ability destroys pieces of the map: what can break in reach is outlined, the user picks, the server breaks
   // them (ability-break-picker.mjs). With `area` (the placed area's squares) everything breakable in it breaks and
   // nothing is asked. Creatures on a broken floor square drop on the Director's page (wall-prototype.js).
@@ -15644,6 +15688,8 @@ export function mountBoardInteractions(store, routes = {}) {
     landToken: function (payload) { return landToken(payload?.placementId); },
     // An ability destroys pieces of the map (ability-break-picker.mjs).
     breakTerrain: function (payload) { return breakTerrainForAbility(payload); },
+    // An ability raises a pillar (blocks of a summoned wall) and lifts whoever stands there.
+    raiseTerrain: function (payload) { return raiseTerrainForAbility(payload); },
     // Moving other creatures: is it a hero (it moves itself), its speed, and asking heroes to move.
     isHeroPlacement: function (placementId) { return isPlayerCharacterPlacement(getPlacementFromStore(placementId)); },
     getSpeed: function (placementId) { return speedForPlacement(placementId); },
@@ -29038,6 +29084,8 @@ function createTemplateTool() {
     handleKeydown,
     clearSelection,
     startWallPlacementForAutomation,
+    // A wall made of these cubes at once, with no placing by hand (an ability's pillar).
+    createWallOfCubes: createPermanentWallFromSquares,
   };
 }
 
