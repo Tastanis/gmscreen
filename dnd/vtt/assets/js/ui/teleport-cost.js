@@ -46,8 +46,26 @@ export function teleportCost(distance, freeDistance, price) {
   return { extra, spend, short: Math.max(0, spend - normal.maxSpend) };
 }
 
-function squaresFrom(origin, cell) {
+// From one square, or from the nearest of several (a teleport "at any point during the move": every square walked).
+export function squaresFrom(origin, cell) {
+  if (Array.isArray(origin)) return origin.length ? Math.min(...origin.map((one) => squaresFrom(one, cell))) : 0;
   return Math.max(Math.abs(whole(cell?.column) - whole(origin?.column)), Math.abs(whole(cell?.row) - whole(origin?.row)));
+}
+
+// Every square of a move from corner to corner ([{column,row}, ...], the start first), one step at a time.
+export function squaresWalked(stops) {
+  const list = (Array.isArray(stops) ? stops : []).filter((stop) => Number.isFinite(Number(stop?.column)) && Number.isFinite(Number(stop?.row)))
+    .map((stop) => ({ column: whole(stop.column), row: whole(stop.row) }));
+  const walked = list.slice(0, 1);
+  for (let index = 1; index < list.length; index += 1) {
+    let { column, row } = walked[walked.length - 1];
+    const to = list[index];
+    for (let guard = 0; guard < 200 && (column !== to.column || row !== to.row); guard += 1) {
+      column += Math.sign(to.column - column); row += Math.sign(to.row - row);
+      walked.push({ column, row });
+    }
+  }
+  return walked;
 }
 
 // The offered squares sorted by what they cost: `free`, then one band for each price (1, 2, 3 ...), nearest first.

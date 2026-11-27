@@ -28,3 +28,13 @@ test('rehydrating display conditions preserves persistent rider identity and han
   assert.deepEqual(first[0].riderExecutions,source[0].riderExecutions);
   assert.deepEqual(ensurePlacementConditions(first),first);
 });
+
+// November 27, 2026: "the potency is reduced by 1 for the target" needs to know what a condition was resisted against.
+test('a condition keeps the potency it came from, and one without it gains none', () => {
+  const [slowed, prone] = ensurePlacementConditions([
+    { name: 'Slowed', duration: { type: 'save-ends' }, sourceId: 'goblin', potency: { attribute: 'Might', threshold: 2, score: 1, actionId: 'spear', extra: 'dropped' } },
+    { name: 'Prone', potency: { attribute: 'Might' } },
+  ]);
+  assert.deepEqual(slowed.potency, { attribute: 'Might', threshold: 2, score: 1, actionId: 'spear' });
+  assert.equal(prone.potency, undefined, 'no numbers: not a record');
+});

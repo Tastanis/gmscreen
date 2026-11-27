@@ -504,7 +504,7 @@ async function mount(){
   // The offered squares are drawn again only when they change, not on every move of the pointer.
   if(guide.kind==='move'){const reach=JSON.stringify([guide.legalCells||[],guide.freeDistance??null,guide.price||null]);if(reach!==reachSignature){reachSignature=reach;
     // A teleport that goes farther for a price: the free squares as always, each price a band of its own.
-    const priced=guide.price&&Number.isFinite(guide.freeDistance)?teleportCostBands(guide.legalCells||[],guide.target,guide.freeDistance,guide.price):null;
+    const priced=guide.price&&Number.isFinite(guide.freeDistance)?teleportCostBands(guide.legalCells||[],guide.origins||guide.target,guide.freeDistance,guide.price):null;
     view.setReachable((priced?priced.free:(guide.legalCells||[])).map(at));
     view.setReachablePaid?.((priced?priced.bands:[]).filter(b=>b.spend%2===1).flatMap(b=>b.cells).map(at),(priced?priced.bands:[]).filter(b=>b.spend%2===0).flatMap(b=>b.cells).map(at));}view.setPath([]);
    const target=guide.target,land=guide.landing;

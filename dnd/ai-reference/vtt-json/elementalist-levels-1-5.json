@@ -1176,8 +1176,9 @@
             "prompt": "Spend 1 Essence: a potency that came with this damage is 1 lower for the target?",
             "effects": [
               {
-                "kind": "note",
-                "text": "The potency that came with this damage is 1 lower for the target. If the target now resists it, take off the condition it put on them."
+                "kind": "potencyReduce",
+                "amount": 1,
+                "target": "eventTarget"
               }
             ]
           }
@@ -1234,6 +1235,7 @@
         "effects": [
           {
             "kind": "teleport",
+            "duringMove": true,
             "distance": {
               "source": "attribute",
               "name": "Reason"
@@ -1245,10 +1247,6 @@
               "perAttribute": "Reason",
               "prompt": "Spend 1 Essence: teleport the target up to twice your Reason instead?"
             }
-          },
-          {
-            "kind": "note",
-            "text": "If the target moved to set this off, the teleport can come at any point of that move: undo the rest of the move if it comes sooner."
           }
         ]
       }
@@ -1304,7 +1302,8 @@
       {
         "kind": "movement",
         "label": "Enchantment of Celerity",
-        "speedBonus": 1
+        "speedBonus": 1,
+        "disengageBonus": 1
       }
     ]
   },
@@ -1948,7 +1947,48 @@
         "effects": [
           {
             "kind": "note",
-            "text": "You and your allies have concealment while in the area (strikes against you take a bane). While maintained you can move the area up to 5 squares, and as a maneuver make the power roll again."
+            "text": "You and your allies have concealment while in the area (strikes against you take a bane). While maintained you can move the area up to 5 squares (Storm of Sands: move the area), and as a maneuver make the power roll again."
+          }
+        ]
+      }
+    ]
+  },
+  "Storm of Sands (move the area)": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "cards": [
+      {
+        "type": "effect",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "moveArea",
+            "distance": 5,
+            "ability": "Storm of Sands"
+          }
+        ]
+      }
+    ]
+  },
+  "Disciple of Fire (trigger)": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "cards": [
+      {
+        "type": "trigger",
+        "match": {
+          "event": "combatStart",
+          "filter": {}
+        },
+        "resolve": "auto",
+        "effectTarget": "self",
+        "condition": "A combat encounter starts.",
+        "effects": [
+          {
+            "kind": "surgeGain",
+            "amount": {
+              "source": "victories"
+            }
           }
         ]
       }

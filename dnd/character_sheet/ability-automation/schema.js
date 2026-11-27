@@ -666,8 +666,10 @@
         return effect;
       }
       case "teleport": {
-        const known = new Set(["kind", "distance", "spend", "rangeOrigin", "previewTargets"]);
+        const known = new Set(["kind", "distance", "spend", "rangeOrigin", "previewTargets", "duringMove"]);
         const effect = { kind: "teleport", distance: normalizeActionNumber(input.distance, warnings, path + ".distance") };
+        // In a trigger on a move: the creature may leave from any square of the move that set it off.
+        if (input.duringMove === true) effect.duringMove = true;
         if (asTrimmedString(input.rangeOrigin)) effect.rangeOrigin = asTrimmedString(input.rangeOrigin);
         if (input.previewTargets && typeof input.previewTargets === "object") {
           effect.previewTargets = { within: asNonNegInt(input.previewTargets.within, 1), predicate: P.normalizeTargetPredicate(input.previewTargets.predicate || "creature") };
@@ -717,9 +719,10 @@
       }
       case "surgeGain": {
         const known = new Set(["kind", "amount"]);
+        // A number, or one read when it happens ({ "source": "victories" }: Disciple of Fire).
         const effect = {
           kind: "surgeGain",
-          amount: asInt(input.amount, 0),
+          amount: input.amount && typeof input.amount === "object" ? normalizeActionNumber(input.amount, warnings, `${path}.amount`) : asInt(input.amount, 0),
         };
         if (!effect.amount) warnings.push(`${path}: surgeGain amount is 0.`);
         const extras = pickExtras(input, known);
@@ -1232,6 +1235,25 @@
           target: asTrimmedString(input.target),
           text: asTrimmedString(input.text),
         };
+        const extras = pickExtras(input, known);
+        if (extras) effect._extra = extras;
+        return effect;
+      }
+      case "moveArea": {
+        // Moves an area this creature placed earlier ("you can move it up to 5 squares": Storm of Sands). `ability`
+        // names the ability that placed it, when it is not this one.
+        const known = new Set(["kind", "distance", "ability"]);
+        const effect = { kind: "moveArea", distance: asNonNegInt(input.distance, 0) };
+        if (asTrimmedString(input.ability)) effect.ability = asTrimmedString(input.ability);
+        const extras = pickExtras(input, known);
+        if (extras) effect._extra = extras;
+        return effect;
+      }
+      case "potencyReduce": {
+        // In a trigger on damage: the potency of that damage is `amount` lower for the target. Conditions the target
+        // got from it that it would now have resisted are ended.
+        const known = new Set(["kind", "amount"]);
+        const effect = { kind: "potencyReduce", amount: Math.max(1, asInt(input.amount, 1)) };
         const extras = pickExtras(input, known);
         if (extras) effect._extra = extras;
         return effect;
@@ -2729,6 +2751,9 @@
   function normalizeMovementFields(input, into) {
     const speedBonus = asInt(input.speedBonus, 0);
     if (speedBonus) into.speedBonus = speedBonus;
+    // Squares added to the shift of the Disengage move action (Enchantment of Celerity).
+    const disengageBonus = asInt(input.disengageBonus, 0);
+    if (disengageBonus) into.disengageBonus = disengageBonus;
     MOVEMENT_FLAGS.forEach((flag) => { if (input[flag] === true) into[flag] = true; });
     // How many creatures it can have grabbed at once (default 1; more only warns).
     const grabLimit = asNonNegInt(input.grabLimit, 0);
@@ -2743,8 +2768,8 @@
     const selfCondition = normalizeWordList(raw.selfCondition);
     if (selfCondition.length) when.selfCondition = selfCondition;
     if (Object.keys(when).length) passive.when = when;
-    if (!passive.speedBonus && !passive.grabLimit && !MOVEMENT_FLAGS.some((flag) => passive[flag])) warnings.push(`${path}: movement passive changes nothing.`);
-    const extras = pickExtras(input, new Set(["kind", "type", "passive", "id", "label", "name", "speedBonus", "grabLimit", ...MOVEMENT_FLAGS, "when"]));
+    if (!passive.speedBonus && !passive.disengageBonus && !passive.grabLimit && !MOVEMENT_FLAGS.some((flag) => passive[flag])) warnings.push(`${path}: movement passive changes nothing.`);
+    const extras = pickExtras(input, new Set(["kind", "type", "passive", "id", "label", "name", "speedBonus", "disengageBonus", "grabLimit", ...MOVEMENT_FLAGS, "when"]));
     if (extras) passive._extra = extras;
     return passive;
   }

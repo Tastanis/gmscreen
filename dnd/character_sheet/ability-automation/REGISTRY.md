@@ -1054,3 +1054,14 @@ for GM review, never automatic replay. No new ability JSON fields were introduce
 - A `buff` sent to a picked group with nobody in it goes to nobody (runner `applyEffects`); it used to land on the user.
 - Aura triggers: `whose` is read back from its saved place beside `filter` (it was lost on the second read, becoming `occupant`); `whose: "self"` matches an ability its owner used (board `automationAuraTriggerMatches`, the event's `actorId`).
 - A `persistent` card that is only terrain (`tickAt: "never"`, no triggers) no longer warns.
+
+### Sixth round - November 27, 2026
+
+- `potencyReduce` effect; a condition's `potency` record (token-conditions.js `normalizeConditionPotency`, runner `applyPotencyEffect`, board `handleAutomationReducePotencyRequest`, callback `reducePotency`).
+- `surgeGain.amount` may be a number reference (board `actionNumberForPlacement`). The fight's start waits for authored triggers to be registered (`fireCombatStartBoundaries`).
+- Disengage: `disengageBonus` on a movement rule, board `disengageSquaresFor`, controller option `getDisengage` and `formatDisengageSummary`.
+- Teleport `duringMove`: the `move` event carries `squares`; teleport-cost.js `squaresWalked`, `squaresFrom` (nearest of several); the picker's `origins`.
+- `moveArea` effect; board callbacks `getPlacedArea`, `movePlacedArea`.
+- `getTeamForPlacementId` gives an object no side.
+- Recipes: 37 in the Elementalist library (`Disciple of Fire (trigger)`, `Storm of Sands (move the area)` added).
+- Not built: a surge's damage as fire (Disciple of Fire); giving back the movement after a mid-move teleport; concealment inside an area.

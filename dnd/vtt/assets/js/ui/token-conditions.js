@@ -126,6 +126,8 @@ export function normalizePlacementCondition(value) {
   if (typeof value.sourceAbility === 'string' && value.sourceAbility.trim()) {
     result.sourceAbility = value.sourceAbility.trim();
   }
+  const potency = normalizeConditionPotency(value.potency);
+  if (potency) result.potency = potency;
   const riders = normalizeStoredConditionRiders(value.riders);
   if (riders.length) {
     result.riders = riders;
@@ -192,6 +194,7 @@ export function ensurePlacementCondition(value) {
   if (typeof normalized.sourceAbility === 'string' && normalized.sourceAbility) {
     condition.sourceAbility = normalized.sourceAbility;
   }
+  if (normalized.potency) condition.potency = { ...normalized.potency };
   if (Array.isArray(normalized.riders) && normalized.riders.length) {
     condition.riders = JSON.parse(JSON.stringify(normalized.riders));
     condition.instanceId = normalized.instanceId || createConditionInstanceId(normalized);
@@ -201,6 +204,20 @@ export function ensurePlacementCondition(value) {
   }
 
   return condition;
+}
+
+/**
+ * The potency a condition came from ("M < 2 slowed": attribute M, threshold 2, and the score that failed it), kept on
+ * the condition so that a later "the potency is reduced by 1 for the target" (Skin Like Castle Walls) can go back and
+ * end it. Null when there is none.
+ */
+export function normalizeConditionPotency(value) {
+  if (!value || typeof value !== 'object') return null;
+  const threshold = Number(value.threshold), score = Number(value.score);
+  if (!Number.isFinite(threshold) || !Number.isFinite(score)) return null;
+  const potency = { attribute: typeof value.attribute === 'string' ? value.attribute.trim() : '', threshold: Math.trunc(threshold), score: Math.trunc(score) };
+  if (typeof value.actionId === 'string' && value.actionId) potency.actionId = value.actionId;
+  return potency;
 }
 
 export function normalizePlacementConditions(value) {

@@ -2660,6 +2660,10 @@
         return applyEndMarkEffect(state, effect, targets, ctx);
       case "halveTriggeringDamage":
         return applyHalveTriggeringDamageEffect(state, effect, targets, ctx);
+      case "potencyReduce":
+        return applyPotencyReduceEffect(state, effect, targets, ctx);
+      case "moveArea":
+        return applyMoveAreaEffect(state, effect);
       case "floatingText":
         return applyFloatingTextEffect(state, effect);
       case "startTurn":
@@ -2988,6 +2992,7 @@
       if (state.aborted) return;
       if (!target?.id) continue;
       const conditionPayload = { name, duration };
+      if (ctx?.potencyRecord) conditionPayload.potency = { ...ctx.potencyRecord };
       // Whose turn ends it: the bearer's (the book's EoT) unless the effect says the user's ("until the end of your
       // next turn"); "until the start of your next turn" is the user's unless it says the target's.
       if (effect.duration === "startOfTurn") {
@@ -3728,7 +3733,68 @@
         }
         continue;
       }
-      await applyPotencyBranch(state, [target], effect.onFail || [], ctx);
+      // (Chat lines about it say "under 2", never "<2": the chat reads a "<" as the start of markup and drops the rest.)
+      // What the target failed against rides on the conditions it now gets: a later "potency reduced by 1 for the
+      // target" (Skin Like Castle Walls) can go back and end them.
+      const record = Number.isFinite(Number(result?.threshold)) && Number.isFinite(Number(result?.attributeValue))
+        ? { attribute: effect.attribute || "", threshold: Number(result.threshold), score: Number(result.attributeValue), actionId: state.action?.id || "" }
+        : null;
+      await applyPotencyBranch(state, [target], effect.onFail || [], record ? { ...(ctx || {}), potencyRecord: record } : ctx);
+    }
+  }
+
+  // "You can move it up to 5 squares": the area this creature placed with the ability named is put down again with
+  // the board's own area picker, the same size, and its record goes to the new place.
+  async function applyMoveAreaEffect(state, effect) {
+    const label = `${state.heroName} - ${state.action.name || "Ability"}`;
+    const abilityName = effect.ability || state.action?.name || "";
+    const casterId = state.sourcePlacement?.id || "";
+    const area = typeof state.context.getPlacedArea === "function" ? await state.context.getPlacedArea({ casterId, abilityName }) : null;
+    if (!area?.template || typeof state.context.movePlacedArea !== "function" || typeof state.context.selectAreaTarget !== "function") {
+      await postChat(state.context, { message: area === null && typeof state.context.getPlacedArea === "function"
+        ? `${label}: ${abilityName || "that area"} is not on the map.`
+        : `${label}: move ${abilityName || "the area"}${effect.distance ? ` up to ${effect.distance} squares` : ""} (by hand).` });
+      return;
+    }
+    const picked = await state.context.selectAreaTarget({
+      mode: "area", shape: "rectangle", width: area.template.width, height: area.template.height,
+      predicate: area.affects || "creature", creature: area.affects || "creature", affects: area.affects || "creature",
+      sourcePlacement: null,
+      promptText: `Move ${area.abilityName || abilityName}${effect.distance ? ` up to ${effect.distance} squares` : ""}: place it, then click to confirm.`,
+    });
+    if (!picked?.template || picked.canceled || picked.skipped) {
+      await postChat(state.context, { message: `${label}: ${area.abilityName || abilityName} stays where it is.` });
+      return;
+    }
+    const result = await state.context.movePlacedArea({ zoneId: area.id, casterId, template: picked.template, maxDistance: effect.distance || 0 });
+    await postChat(state.context, { message: result?.moved
+      ? `${label}: ${result.name || abilityName} moved ${result.squares} square${result.squares === 1 ? "" : "s"}${result.over ? ` (${result.over} past its ${effect.distance})` : ""}.`
+      : `${label}: ${result?.name || abilityName} stays where it is.` });
+  }
+
+  // "If the damage has any potency effects associated with it, the potency is reduced by 1 for the target": the board
+  // looks at the conditions the target got from that creature's potencies and ends those it would now have resisted.
+  async function applyPotencyReduceEffect(state, effect, targets, _ctx) {
+    const payload = state.triggerPayload?.payload && typeof state.triggerPayload.payload === "object" ? state.triggerPayload.payload : state.triggerPayload || {};
+    const amount = Math.max(1, asInt(effect.amount, 1));
+    const label = `${state.heroName} - ${state.action.name || "Ability"}`;
+    for (const target of targets) {
+      if (!target?.id) continue;
+      const name = target.name || "the target";
+      const result = typeof state.context.reducePotency === "function"
+        ? await state.context.reducePotency({ placementId: target.id, sourceId: payload?.sourceId || "", actionId: payload?.actionId || "", amount, abilityName: state.action.name || "Ability" })
+        : null;
+      if (!result) {
+        await postChat(state.context, { message: `${label}: any potency of that damage is ${amount} lower for ${name} (apply by hand).` });
+        continue;
+      }
+      const lines = [];
+      (result.ended || []).forEach((item) => lines.push(`${item.name} ended: it caught ${item.attribute} under ${item.from}, now under ${item.to}, and ${result.name || name} has ${item.score}.`));
+      (result.kept || []).forEach((item) => lines.push(`${item.name} stays: it now catches ${item.attribute} under ${item.to}, and ${result.name || name} has ${item.score}.`));
+      await postChat(state.context, {
+        message: lines.length ? `${label}: potency ${amount} lower for ${result.name || name}.\n${lines.join("\n")}`
+          : `${label}: no condition on ${result.name || name} came from a potency of that damage. If it had another potency effect, it is ${amount} lower (apply by hand).`,
+      });
     }
   }
 
@@ -5102,8 +5168,8 @@
   }
 
   async function applySurgeGainEffect(state, effect, targets, _ctx) {
-    const amount = asInt(effect.amount, 0);
-    if (!amount) return;
+    const amount = effect.amount && typeof effect.amount === "object" ? (await readActionNumber(state, effect.amount, "Surges")).value : asInt(effect.amount, 0);
+    if (state.aborted || !amount) return;
     if (!targets.length) {
       await postChat(state.context, {
         message: `${state.heroName} - ${state.action.name || "Ability"}: ${P.describeEffect(effect)} (no target).`,
@@ -5176,6 +5242,16 @@
     return Math.max(1, asInt(spend?.perAmount, 1));
   }
 
+  // The squares of the move that set this trigger off, when it was this creature's move.
+  function moveSquaresOfTrigger(state, targetId) {
+    const event = state.triggerPayload || null;
+    const payload = event?.payload && typeof event.payload === "object" ? event.payload : event;
+    const type = String(event?.type || event?.eventType || payload?.eventType || "").toLowerCase();
+    if (type && type !== "move") return null;
+    if (!payload || payload.placementId !== targetId || !Array.isArray(payload.squares) || payload.squares.length < 2) return null;
+    return payload.squares.map((square) => ({ column: asInt(square?.column, 0), row: asInt(square?.row, 0) }));
+  }
+
   async function applyTeleportEffect(state, effect, targets, _ctx) {
     state.lastTeleport = null;
     const effectHasExplicitTarget = effect?.target !== undefined
@@ -5234,8 +5310,11 @@
       // Sharon's teleporting causing fire damage... When she teleported away from a creature."
       const before = await readTokenFootprint(state, target.id);
       const rangeOrigin = effect.rangeOrigin ? getRangeOriginPlacement(state, effect) : null;
+      // "You can teleport them at any point during the move": the squares of the move that set this off.
+      const walked = effect.duringMove && !rangeOrigin ? moveSquaresOfTrigger(state, target.id) : null;
       const result = await state.context.applyTeleport({
         ...(rangeOrigin ? { rangeOrigin } : {}),
+        ...(walked ? { origins: walked } : {}),
         ...(effect.previewTargets ? { previewTargets: effect.previewTargets } : {}),
         placementId: target.id,
         distance,
@@ -5278,8 +5357,9 @@
       if (before && after && (before.column !== after.column || before.row !== after.row || before.levelId !== after.levelId || before.flightHeight !== after.flightHeight)) {
         state.lastTeleport = { id: target.id, name: result.name || target.name || "", from: before, to: after };
       }
-      const moved = Number.isFinite(result.movedDistance) ? result.movedDistance : distance;
-      lines.push(`${result.name || target.name || "Target"} teleports ${moved} square${moved === 1 ? "" : "s"}.`);
+      const left = result.leftFrom && result.leftFrom.index >= 0 && result.leftFrom.index < result.leftFrom.of ? result.leftFrom : null;
+      const moved = left ? left.squares : Number.isFinite(result.movedDistance) ? result.movedDistance : distance;
+      lines.push(`${result.name || target.name || "Target"} teleports ${moved} square${moved === 1 ? "" : "s"}${left ? ` from ${left.index ? `square ${left.index} of its ${left.of}-square move` : "where its move began"}; the ${left.of - left.index} square${left.of - left.index === 1 ? "" : "s"} after that were not walked` : ""}.`);
     }
     if (lines.length) {
       await postChat(state.context, {

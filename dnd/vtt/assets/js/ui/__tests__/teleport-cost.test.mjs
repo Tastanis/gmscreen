@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeTeleportPrice, teleportReach, teleportCost, teleportCostBands, teleportCostLabel, teleportCostQuestion } from '../teleport-cost.js';
+import { normalizeTeleportPrice, teleportReach, teleportCost, teleportCostBands, teleportCostLabel, teleportCostQuestion, squaresFrom, squaresWalked } from '../teleport-cost.js';
 
 // Brandon, November 25, 2026, of a teleport that goes farther for Insight: show the free squares, show what one and
 // two squares past them cost, ask before it is spent, and say what was spent.
@@ -71,4 +71,18 @@ test('the label beside the landing', () => {
   assert.equal(teleportCostLabel(2, insight(5)), '2 Insight');
   assert.equal(teleportCostLabel(0, insight(5)), '');
   assert.equal(teleportCostLabel(2, null), '');
+});
+
+// Brandon, November 27, 2026, of Subtle Relocation ("you can teleport them at any point during the move"): the
+// teleport may leave from any square the creature walked, so a landing is counted from the nearest of them.
+test('a move is every square walked, corner to corner, and a landing is counted from the nearest of them', () => {
+  const walked = squaresWalked([{ column: 2, row: 5 }, { column: 5, row: 5 }, { column: 6, row: 7 }]);
+  assert.deepEqual(walked.map((square) => [square.column, square.row]), [[2, 5], [3, 5], [4, 5], [5, 5], [6, 6], [6, 7]]);
+  assert.equal(squaresFrom(walked, { column: 2, row: 2 }), 3, 'three above where the move began');
+  assert.equal(squaresFrom(walked, { column: 9, row: 7 }), 3, 'three past where it ended');
+  assert.equal(squaresFrom({ column: 6, row: 7 }, { column: 2, row: 2 }), 5, 'from the end alone it would have been five');
+  const essence = { resource: 'Essence', squaresPer: 2, have: 8, maxSpend: 1 };
+  const bands = teleportCostBands([{ column: 2, row: 3 }, { column: 2, row: 1 }], walked, 2, essence);
+  assert.deepEqual([bands.free.length, bands.bands.map((band) => [band.spend, band.cells.length])], [1, [[1, 1]]], 'free and paid squares are drawn from the whole path');
+  assert.deepEqual(squaresWalked([]), []);
 });

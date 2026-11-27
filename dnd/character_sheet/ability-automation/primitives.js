@@ -58,6 +58,8 @@
     "applyMark",
     "endMark",
     "halveTriggeringDamage",
+    "potencyReduce",
+    "moveArea",
     "floatingText",
     "startTurn",
     "aura",
@@ -637,6 +639,7 @@
         return `${sign}${amount} ${effect.resource || "resource"}`;
       }
       case "surgeGain": {
+        if (effect.amount && typeof effect.amount === "object") return `surges equal to ${effect.amount.source === "attribute" ? effect.amount.name : effect.amount.source}`;
         const amount = effect.amount || 0;
         const sign = amount >= 0 ? "+" : "";
         return `${sign}${amount} surge${Math.abs(amount) === 1 ? "" : "s"}`;
@@ -771,6 +774,10 @@
         return `end ${effect.markType || "mark"}`;
       case "halveTriggeringDamage":
         return "halve the triggering damage";
+      case "moveArea":
+        return `move ${effect.ability || "the area"}${effect.distance ? ` up to ${effect.distance}` : ""}`;
+      case "potencyReduce":
+        return `the potency of that damage is ${effect.amount || 1} lower for the target`;
       case "floatingText":
         return `floating text: ${effect.text || "message"}`;
       case "startTurn":

@@ -14,7 +14,7 @@ test('every recipe reads clean, and the same the second time', async () => {
   const harness = await createAbilityAutomationHarness({});
   try {
     const names = Object.keys(library);
-    assert.ok(names.length >= 35, `${names.length} recipes`);
+    assert.ok(names.length >= 37, `${names.length} recipes`);
     for (const name of names) {
       const first = harness.validateAutomation(library[name], { strict: false });
       assert.deepEqual(first.issues, [], `${name}: ${first.issues.join(' | ')}`);
@@ -179,7 +179,7 @@ test('the features: bonuses on the right abilities, and the ward gives its surge
   assert.deepEqual(library['Acolyte of the Mystery (feature)'].modifiers[0], { label: 'Acolyte of the Mystery', match: { keywordsAll: ['Magic', 'Ranged', 'Void'] }, apply: { rangeBonus: 2 } });
   assert.deepEqual(library['Enchantment of Distance (feature)'].modifiers[0].apply, { rangeBonus: 2 });
   assert.deepEqual(library['Enchantment of Destruction (feature)'].modifiers[0], { label: 'Enchantment of Destruction', match: { keywordsAll: ['Magic'] }, apply: { damageBonus: 1 } });
-  assert.deepEqual(library['Enchantment of Celerity (feature)'].passives[0], { kind: 'movement', label: 'Enchantment of Celerity', speedBonus: 1 });
+  assert.deepEqual(library['Enchantment of Celerity (feature)'].passives[0], { kind: 'movement', label: 'Enchantment of Celerity', speedBonus: 1, disengageBonus: 1 });
   const ward = library['Ward of Delightful Consequences (trigger)'];
   assert.deepEqual(ward.usageLimit, { scope: 'round', key: 'ward-of-delightful-consequences', target: 'self' });
   assert.deepEqual([ward.cards[0].resolve, ward.cards[0].effectTarget, ward.cards[0].effects], ['auto', 'self', [{ kind: 'surgeGain', amount: 1 }]]);
@@ -211,4 +211,77 @@ test('an aura trigger keeps whose event it is when read back, and "self" counts 
   } finally { harness.close(); }
   const board = readFileSync(new URL('../../../vtt/assets/js/ui/board-interactions.js', import.meta.url), 'utf8');
   assert.match(board, /const eventOf = payload\?\.placementId \|\| payload\?\.actorId \|\| '';\s*if \(whose === 'self'\) return Boolean\(owner\?\.id && eventOf === owner\.id\);/);
+});
+
+// ---- November 27, 2026: the parts that were still by hand ----
+test('Skin Like Castle Walls: 1 Essence lowers the potency of that damage, and the board is asked about the creature that dealt it', async () => {
+  const { result, chat } = await run('Skin Like Castle Walls', {
+    triggerPayload: { type: 'damage', payload: { placementId: 'sharon', targetId: 'sharon', sourceId: 'goblin', actionId: 'spear', amount: 8 } },
+    spendHeroicResourceResults: [{ spent: 1, resource: 'Essence' }],
+    reducePotencyResults: [{ name: 'Sharon', ended: [{ name: 'Slowed', attribute: 'Might', from: 2, to: 1, score: 1 }], kept: [] }],
+  });
+  assert.deepEqual(result.calls.reducePotency, [{ placementId: 'sharon', sourceId: 'goblin', actionId: 'spear', amount: 1, abilityName: 'Skin Like Castle Walls' }]);
+  assert.ok(chat.some((line) => /Slowed ended: it caught Might under 2, now under 1, and Sharon has 1/.test(line)), chat.join(' | '));
+  const none = await run('Skin Like Castle Walls', {
+    triggerPayload: { type: 'damage', payload: { placementId: 'sharon', targetId: 'sharon', sourceId: 'goblin', amount: 8 } }, spendHeroicResourceResults: [{ canceled: true }],
+  });
+  assert.equal(none.result.calls.reducePotency.length, 0, 'not paid for: nothing lowered');
+});
+
+test('a condition put on by a failed potency carries the potency it came from', async () => {
+  const harness = await createAbilityAutomationHarness({});
+  try {
+    const automation = { schema: 'ability-automation/v3', cards: [
+      { type: 'target', name: 'target', mode: 'token', predicate: 'enemy', count: 1, distance: { form: 'ranged', value: 10 } },
+      { type: 'effect', target: 'target', effects: [{ kind: 'potency', attribute: 'Might', level: 'average', onFail: [{ kind: 'condition', name: 'slowed', duration: 'saveEnds' }] },
+        { kind: 'condition', name: 'bleeding', duration: 'saveEnds' }] }] };
+    assert.deepEqual(harness.validateAutomation(automation, { strict: false }).issues, []);
+    const result = await harness.runAutomation({ automation, action: { id: 'spear', name: 'Spear' }, hero: zepha, heroName: 'Zepha', sourcePlacement: { id: 'zepha', name: 'Zepha' },
+      targetSelections: [guard('goblin')], checkPotencyResults: [{ passes: true, threshold: 2, attributeValue: 1 }] });
+    const [slowed, bleeding] = result.calls.applyCondition.map((call) => call.condition);
+    assert.deepEqual(slowed.potency, { attribute: 'Might', threshold: 2, score: 1, actionId: 'spear' });
+    assert.equal(bleeding.potency, undefined, 'the condition beside it, not gated by the potency, carries none');
+  } finally { harness.close(); }
+});
+
+test('Disciple of Fire: surges equal to Victories when the fight starts, by itself', async () => {
+  const [card] = library['Disciple of Fire (trigger)'].cards;
+  assert.deepEqual([card.match.event, card.resolve, card.effectTarget], ['combatStart', 'auto', 'self']);
+  assert.deepEqual(card.effects, [{ kind: 'surgeGain', amount: { source: 'victories' } }]);
+  const { result } = await run('Disciple of Fire (trigger)', { hero: { ...zepha, victories: 3 }, triggerPayload: { type: 'combatStart', payload: { round: 1 } } });
+  assert.deepEqual([result.calls.applySurgeGain[0].placementId, result.calls.applySurgeGain[0].amount], ['zepha', 3]);
+});
+
+test('Subtle Relocation leaves from any square of the move that set it off', async () => {
+  const squares = [{ column: 2, row: 5 }, { column: 3, row: 5 }, { column: 4, row: 5 }, { column: 5, row: 5 }];
+  const moved = await run('Subtle Relocation', { triggerPayload: { type: 'move', payload: { placementId: 'sharon', squares } }, spendHeroicResourceResults: [{ canceled: true }] });
+  assert.deepEqual(moved.result.calls.applyTeleport[0].origins, squares);
+  const turn = await run('Subtle Relocation', { triggerPayload: { type: 'turnStart', payload: { placementId: 'sharon' } }, spendHeroicResourceResults: [{ canceled: true }] });
+  assert.equal(turn.result.calls.applyTeleport[0].origins, undefined, 'a turn start has no move to leave from');
+});
+
+test('Storm of Sands (move the area): the same size put down again, and the record told where', async () => {
+  const placedArea = { id: 'zone_1', template: { column: 4, row: 4, width: 4, height: 4 }, shape: 'cube', affects: 'enemy', abilityName: 'Storm of Sands' };
+  const { result, chat } = await run('Storm of Sands (move the area)', { placedArea, areaSelections: [{ template: { column: 7, row: 6, width: 4, height: 4 }, targets: [] }] });
+  assert.deepEqual(result.calls.getPlacedArea[0], { casterId: 'zepha', abilityName: 'Storm of Sands' });
+  const asked = result.calls.selectAreaTarget[0];
+  assert.deepEqual([asked.shape, asked.width, asked.height], ['rectangle', 4, 4]);
+  assert.match(asked.promptText, /Move Storm of Sands up to 5 squares/);
+  assert.deepEqual(result.calls.movePlacedArea[0], { zoneId: 'zone_1', casterId: 'zepha', template: { column: 7, row: 6, width: 4, height: 4 }, maxDistance: 5 });
+  assert.ok(chat.some((line) => /Storm of Sands moved 3 squares/.test(line)), chat.join(' | '));
+  const gone = await run('Storm of Sands (move the area)', {});
+  assert.ok(gone.chat.some((line) => /Storm of Sands is not on the map/.test(line)));
+  assert.equal(gone.result.calls.selectAreaTarget.length, 0);
+});
+
+test('the board: an object is on nobody\'s side, a shift on your turn is the Disengage, and a lowered potency ends what it would not have put on', () => {
+  const board = readFileSync(new URL('../../../vtt/assets/js/ui/board-interactions.js', import.meta.url), 'utf8');
+  assert.match(board, /function getTeamForPlacementId\(placementId\) \{[\s\S]{0,700}objectRulesFor\(placement\)\) return null;/);
+  assert.match(board, /function disengageSquaresFor\(placement\)[\s\S]{0,600}vitals\?\.disengage[\s\S]{0,300}disengageBonus/);
+  assert.match(board, /if \(condition\.potency\.score >= to\) \{ ended\.push/);
+  assert.match(board, /squares: squaresWalked\(stops\)/, 'a move tells its triggers every square it walked');
+  // A trigger of the fight's start is listening before the start is fired, and its number is read from a fresh sheet.
+  assert.match(board, /registerAuthoredTriggersForActiveScene\(\)\.catch[\s\S]{0,400}fireTimingBoundary\('combatStart'/);
+  assert.match(board, /if \(amount == null\) \{ await getAutomationSheetForPlacement\(sourceId\);/);
+  assert.deepEqual(library['Enchantment of Celerity (feature)'].passives[0], { kind: 'movement', label: 'Enchantment of Celerity', speedBonus: 1, disengageBonus: 1 });
 });

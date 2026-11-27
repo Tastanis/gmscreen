@@ -387,6 +387,9 @@ function createRecorder() {
     getRecoveryValueForTarget: [],
     spendRecoveryForTarget: [],
     checkPotency: [],
+    reducePotency: [],
+    getPlacedArea: [],
+    movePlacedArea: [],
     checkMark: [],
     checkScopedFlag: [],
     setScopedFlag: [],
@@ -545,6 +548,8 @@ export async function createAbilityAutomationHarness(options = {}) {
       recoveryValueResults: [...(runOptions.recoveryValueResults || options.recoveryValueResults || [])],
       spendRecoveryResults: [...(runOptions.spendRecoveryResults || options.spendRecoveryResults || [])],
       checkPotencyResults: [...(runOptions.checkPotencyResults || options.checkPotencyResults || [])],
+      reducePotencyResults: [...(runOptions.reducePotencyResults || options.reducePotencyResults || [])],
+      placedArea: runOptions.placedArea ?? options.placedArea ?? null,
       checkMarkResults: [...(runOptions.checkMarkResults || options.checkMarkResults || [])],
       checkScopedFlagResults: [...(runOptions.checkScopedFlagResults || options.checkScopedFlagResults || [])],
     };
@@ -740,6 +745,20 @@ export async function createAbilityAutomationHarness(options = {}) {
       checkPotency(payload) {
         recorder.record('checkPotency', payload);
         return clone(script.checkPotencyResults.shift() || { passes: false });
+      },
+      getPlacedArea(payload) {
+        recorder.record('getPlacedArea', payload);
+        return clone(script.placedArea ?? null);
+      },
+      movePlacedArea(payload) {
+        recorder.record('movePlacedArea', payload);
+        const from = script.placedArea?.template || { column: 0, row: 0 };
+        const squares = Math.max(Math.abs(payload.template.column - from.column), Math.abs(payload.template.row - from.row));
+        return { moved: squares > 0, squares, name: script.placedArea?.abilityName || '', over: payload.maxDistance && squares > payload.maxDistance ? squares - payload.maxDistance : 0 };
+      },
+      reducePotency(payload) {
+        recorder.record('reducePotency', payload);
+        return clone((script.reducePotencyResults || []).shift() || { name: payload.placementId, ended: [], kept: [] });
       },
       checkMark(payload) {
         recorder.record('checkMark', payload);

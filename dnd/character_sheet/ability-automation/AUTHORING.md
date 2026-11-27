@@ -2657,3 +2657,27 @@ An aura trigger with a `filter` keeps `whose` inside it. `"target": "occupants"`
 ```
 
 That is Smoldering Step: each enemy adjacent to you takes fire damage whenever you use a Fire ability.
+
+### Lowering the potency of damage already taken
+
+In a trigger on `damage`: `{ "kind": "potencyReduce", "amount": 1, "target": "eventTarget" }` (Skin Like Castle Walls: "the potency is reduced by 1 for the target"). A condition put on by a failed potency remembers what it was resisted against. The board goes back to the ones the target got from the creature that dealt the damage: one the target would have resisted at the lower number is ended, one it still fails stays. Only conditions can be taken back; a potency that pushed farther or hurt more is said in chat, to be put right by hand. Chat lines about it say "under 2", never "<2": the chat reads a "<" as markup and drops the rest of the line.
+
+### A number read when it happens
+
+`surgeGain` takes a reference as well as a number: `{ "kind": "surgeGain", "amount": { "source": "victories" } }`. With a trigger on `combatStart` that resolves itself, that is Disciple of Fire ("at the start of a combat encounter, you gain a number of surges equal to your Victories"). It runs on the Director's page, after every hero's surges are put to 0.
+
+### Disengage
+
+A shift dragged by hand (Shift held) on a creature's own turn is its Disengage move action: the count beside the ruler reads "Disengage: shift 1 / 2", and on the flat board the ring is that many squares. The number is the sheet's Disengage (1 when blank; it already holds the kit's bonus), plus `"disengageBonus"` on a feature's movement rule (`{ "kind": "movement", "speedBonus": 1, "disengageBonus": 1 }`: Enchantment of Celerity). Nothing is refused.
+
+### A teleport at any point of a move
+
+`"duringMove": true` on a `teleport` in a trigger on `move` (Subtle Relocation): the creature may leave from any square of the move that set the trigger off. The map offers every square in reach of any of them, the free squares and the paid band counted from the nearest, and the chat says which square it left from. The squares it walked after that one are not given back to its movement count (that count lives on its player's page).
+
+### Moving a placed area
+
+`{ "kind": "moveArea", "distance": 5, "ability": "Storm of Sands" }`, on an entry of its own with no keywords (moving it is not using the ability again). The area that creature placed with the ability named is put down again with the area picker, the same size; its squares all take the same step. Past the distance is a warning that can be gone past. Nothing happens to a creature because the area came to it.
+
+### Objects are on nobody's side
+
+An object's token (a monster record with the Object role) is nobody's ally and nobody's enemy: "an ally takes damage" does not hear a crate, and an aura that affects enemies leaves it alone. Targeting is not changed by this.
