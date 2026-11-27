@@ -18,6 +18,7 @@ import {heroUniversalActions, universalActionsData} from './universal-actions.js
 // A test dummy's panel goes by its own id (test-dummy.mjs): what it spends and takes stays on the dummy token.
 import {isDummyId} from './test-dummy.mjs';
 import {mountPopupSpot} from './popup-spot.js';
+import {statBonusesOf} from './stat-bonuses.mjs';
 // Every player on the site's list, on or off (window.vttConfig.playerRoster); the four when it is missing.
 const PC_CHARACTER_IDS = new Set(Array.isArray(globalThis.vttConfig?.playerRoster) ? globalThis.vttConfig.playerRoster : ['cal', 'sharon', 'indigo', 'zepha']);
 
@@ -2363,7 +2364,9 @@ function renderCharacterCard(sheet, { characterId, token, standFirm = null, tab 
   const vitals = hero.vitals && typeof hero.vitals === 'object' ? hero.vitals : {};
   const conditions = normalizeConditions(token?.conditions ?? token?.condition ?? []);
   const imageUrl = typeof token?.imageUrl === 'string' ? token.imageUrl : '';
-  const stabilityBonus = standFirm?.active ? Math.max(0, numberLike(standFirm.stabilityBonus, 0)) : 0;
+  // Stand Firm, and timed bonuses on the token (stat-bonuses.mjs).
+  const stabilityBonus = (standFirm?.active ? Math.max(0, numberLike(standFirm.stabilityBonus, 0)) : 0)
+    + statBonusesOf(token?.conditions).stability;
   const base = Number.parseInt(vitals.stability, 10);
   const stabilityText = stabilityBonus > 0 && Number.isFinite(base) ? `${base}+${stabilityBonus}=${base + stabilityBonus}` : undefined;
   // The token's conditions while one is shown (the truth on the map); with no token, the sheet's own list.

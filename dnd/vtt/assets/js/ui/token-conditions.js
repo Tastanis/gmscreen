@@ -79,6 +79,9 @@ export function normalizePlacementCondition(value) {
     if (targetTokenName) {
       duration.targetTokenName = targetTokenName;
     }
+    // "Until the start of your next turn"; "until the end of your next turn" put on during that turn.
+    if (durationSource?.at === 'start') duration.at = 'start';
+    if (durationSource?.skipTurn === true) duration.skipTurn = true;
   }
 
   // Numeric riders for damageWeakness / damageImmunity. Preserve through
@@ -152,6 +155,8 @@ export function ensurePlacementCondition(value) {
     if (normalized.duration.targetTokenName) {
       condition.duration.targetTokenName = normalized.duration.targetTokenName;
     }
+    if (normalized.duration.at === 'start') condition.duration.at = 'start';
+    if (normalized.duration.skipTurn === true) condition.duration.skipTurn = true;
   } else {
     condition.duration = { type: 'save-ends' };
   }

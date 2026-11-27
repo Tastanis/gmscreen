@@ -269,6 +269,7 @@ import { squadForPlacement, squadPool, damageSquad, pickCaptain, livingCaptain, 
 import { lacksDefenses, monsterIdOf, restoredDefenses } from './monster-defense-repair.mjs';
 import { endEffectFor } from './end-effect.mjs';
 import { mountPopupSpot } from './popup-spot.js';
+import { statBonusesOf, statBonusNote } from './stat-bonuses.mjs';
 import { createTokenSpeedResolver } from '../token-system/speed-resolver.js';
 
 let trackerOverflowResizeListenerAttached = false;
@@ -1299,6 +1300,14 @@ export function mountBoardInteractions(store, routes = {}) {
       });
       runPersistentZoneBoundary(combatantId, 'startOfTurn');
       notifyConditionTurnStart(combatantId);
+      // "Until the start of your next turn": what this creature put on anyone ends now.
+      clearEndOfTurnConditionsForTarget(combatantId, 'start').forEach((entry) => {
+        const possessive = formatPossessiveName(entry?.tokenName ?? 'Token');
+        (Array.isArray(entry?.conditions) ? entry.conditions : []).forEach((condition) => {
+          const name = String(condition?.label || condition?.name || '').trim();
+          if (name && name !== 'hiddenEffect') showConditionBanner(`${possessive} ${name} has ended.`, { tone: 'reminder' });
+        });
+      });
       runConditionRidersAtBoundary(combatantId, 'turnStart', {
         turnLockId: `sync-v2:${combat?.sequence ?? 0}`,
       }).catch((error) => {
@@ -12987,6 +12996,11 @@ export function mountBoardInteractions(store, routes = {}) {
     const trackerElement = overlay.querySelector('[data-save-ends-tracker]');
     const descriptionElement = overlay.querySelector('[data-save-ends-description]');
     const bonusElement = overlay.querySelector('[data-save-ends-bonus]');
+    const saveBonus = statBonusesFor({ id: placementId });
+    if (bonusElement && saveBonus.save) {
+      bonusElement.textContent = `+${saveBonus.save}`;
+      bonusElement.title = statBonusNote(saveBonus, 'save');
+    }
     const resultElement = overlay.querySelector('[data-save-ends-result]');
     const endEffectButton = overlay.querySelector('[data-save-ends-end-effect]');
     // A solo or leader with End Effect may instead take N damage to end the effect (Monsters book).
@@ -13009,7 +13023,9 @@ export function mountBoardInteractions(store, routes = {}) {
       queue,
       index: 0,
       mode: 'roll',
-      modifier: 0,
+      // A timed bonus to saving throws on the token (a buff) is already in the bonus when the window opens.
+      modifier: saveBonus.save,
+      baseModifier: saveBonus.save,
       hasRolled: false,
       roll: null,
       rollButton,
@@ -13274,7 +13290,7 @@ export function mountBoardInteractions(store, routes = {}) {
     }
 
     state.mode = 'roll';
-    state.modifier = 0;
+    state.modifier = state.baseModifier || 0;
     state.hasRolled = false;
     state.roll = null;
     entry.successApplied = Boolean(entry.successApplied);
@@ -13299,7 +13315,7 @@ export function mountBoardInteractions(store, routes = {}) {
       state.descriptionElement.textContent = `${state.tokenName} is rolling to end ${entry.name}.`;
     }
     if (state.bonusElement) {
-      state.bonusElement.textContent = '+0';
+      state.bonusElement.textContent = `+${state.modifier}`;
     }
     if (state.resultElement) {
       state.resultElement.classList.remove('is-success', 'is-failure');
@@ -20375,10 +20391,17 @@ export function mountBoardInteractions(store, routes = {}) {
     }
     // (EoT) lasts until the end of the target's next turn, or of their current turn if imposed on it (Draw Steel,
     // End of Next Turn): the bearer's own turn ends it, as a condition added by hand names its token.
+    // "Until the end of YOUR next turn" and "until the start of your next turn" (turnOf: source) are linked to the
+    // creature that applied it. The end of its turn in progress is not its next turn's: that one is passed over once.
     if (duration === 'end-of-turn') {
-      condition.duration.targetTokenId = placementId;
-      const bearerName = tokenLabel(getPlacementFromStore(placementId));
-      if (bearerName) condition.duration.targetTokenName = bearerName;
+      const applierId = String(conditionPayload.sourceId || payload.sourceId || '');
+      const ofApplier = conditionPayload.turnOf === 'source' && applierId && getPlacementFromStore(applierId);
+      const linkedId = ofApplier ? applierId : placementId;
+      condition.duration.targetTokenId = linkedId;
+      const linkedName = tokenLabel(getPlacementFromStore(linkedId));
+      if (linkedName) condition.duration.targetTokenName = linkedName;
+      if (conditionPayload.durationAt === 'start') condition.duration.at = 'start';
+      else if (ofApplier && getActiveCombatantIdForAutomation() === linkedId) condition.duration.skipTurn = true;
     }
     const result = applyConditionToPlacement(placementId, condition, { returnSavePromise: true });
     try {
@@ -20441,8 +20464,11 @@ export function mountBoardInteractions(store, routes = {}) {
     // +potency from a buff ticked in the roll window; auras (the Null Field) change it too.
     const aura = automationAuraPotencyChange(payload.sourceId || '', placementId);
     const threshold = computeAutomationPotencyThreshold(sourceStats, payload.threshold) + (Number.parseInt(payload.thresholdBonus, 10) || 0) + aura.change;
-    const attributeValue = getAutomationStatValue(targetStats, payload.attribute);
+    // "Each characteristic treated as 1 higher for the purpose of resisting potencies" (a buff on the target).
+    const resist = statBonusesFor(placement);
+    const attributeValue = getAutomationStatValue(targetStats, payload.attribute) + resist.potencyResist;
     if (aura.notes.length) sayInChat(`${aura.notes.join('; ')}.`);
+    if (resist.potencyResist) sayInChat(`${tokenLabel(placement)} resists potencies at ${statBonusNote(resist, 'potencyResist')}.`);
     resolve?.({
       auraPotency: aura.change,
       passes: attributeValue < threshold,
@@ -21398,6 +21424,13 @@ export function mountBoardInteractions(store, routes = {}) {
     return null;
   }
 
+  // Timed changes to a creature's own numbers, from the buffs on its token (stat-bonuses.mjs).
+  function statBonusesFor(placementLike) {
+    const placement = placementLike?.id ? getPlacementFromStore(placementLike.id) || placementLike : placementLike;
+    return statBonusesOf(ensurePlacementConditions(placement?.conditions ?? placement?.condition ?? null));
+  }
+  if (typeof window !== 'undefined') window.vttStatBonusesFor = statBonusesFor;
+
   async function getAutomationTraitsForPlacement(placement) {
     const sheet = await getAutomationSheetForPlacement(placement?.id);
     const vitals = sheet?.hero?.vitals && typeof sheet.hero.vitals === 'object' ? sheet.hero.vitals : {};
@@ -21411,7 +21444,9 @@ export function mountBoardInteractions(store, routes = {}) {
       defenses.stability
     );
     const standFirm = await resolveStandFirmForPlacement(placement?.id, { sheet, monster });
-    const standFirmBonus = standFirm.active ? Math.max(0, Number.parseInt(standFirm.stabilityBonus, 10) || 0) : 0;
+    // Stand Firm (beside an ally), and timed bonuses on the token ("stability +1 until the start of your next turn").
+    const standFirmBonus = (standFirm.active ? Math.max(0, Number.parseInt(standFirm.stabilityBonus, 10) || 0) : 0)
+      + statBonusesFor(placement).stability;
     const stabilityWithBonus = standFirmBonus
       ? String((Number.parseInt(baseStability, 10) || 0) + standFirmBonus)
       : baseStability;
@@ -26306,7 +26341,14 @@ export function mountBoardInteractions(store, routes = {}) {
     }
   }
 
-  function clearEndOfTurnConditionsForTarget(targetTokenId) {
+  // Whose turn it is now, for a condition that lasts "until the end of your next turn".
+  function getActiveCombatantIdForAutomation() {
+    return String(activeCombatantId || '');
+  }
+
+  // `at`: 'end' (the end of that creature's turn) or 'start' (conditions that last "until the start of your next
+  // turn", cleared as its turn starts).
+  function clearEndOfTurnConditionsForTarget(targetTokenId, at = 'end') {
     if (!targetTokenId) {
       return [];
     }
@@ -26335,10 +26377,12 @@ export function mountBoardInteractions(store, routes = {}) {
 
       const cleanup = partitionEndOfTurnConditions(conditions, targetTokenId, {
         getDurationType: getConditionDurationType,
+        at,
       });
       const removed = cleanup.removed;
 
-      if (!removed.length) {
+      // Nothing ended, and none was passed over for its next turn (that one is written back without its mark).
+      if (!cleanup.changed) {
         return;
       }
 
@@ -26346,6 +26390,7 @@ export function mountBoardInteractions(store, routes = {}) {
         const current = ensurePlacementConditions(target?.conditions ?? target?.condition ?? null);
         const { remaining } = partitionEndOfTurnConditions(current, targetTokenId, {
           getDurationType: getConditionDurationType,
+          at,
         });
 
         if (remaining.length) {
@@ -26361,7 +26406,7 @@ export function mountBoardInteractions(store, routes = {}) {
         }
       });
 
-      if (updated) {
+      if (updated && removed.length) {
         cleared.push({
           placementId,
           tokenName: tokenLabel(placement),

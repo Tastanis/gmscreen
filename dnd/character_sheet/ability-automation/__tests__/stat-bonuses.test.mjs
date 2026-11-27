@@ -1,0 +1,74 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createAbilityAutomationHarness } from './support/automation-harness.mjs';
+import { statBonusesOf, statBonusNote } from '../../../vtt/assets/js/ui/stat-bonuses.mjs';
+
+// Timed changes to a creature's own numbers (November 26, 2026): Stability (Acolyte of Earth), saving throws and
+// resisting potencies (Swarm of Spirits). A `buff` carries them; they last the buff's duration and add up.
+
+async function run(effects, { attributes = { Reason: 2 } } = {}) {
+  const harness = await createAbilityAutomationHarness({});
+  try {
+    const automation = { schema: 'ability-automation/v3', keywords: ['Earth', 'Magic'], cards: [{ type: 'effect', target: 'self', effects }] };
+    const validation = harness.validateAutomation(automation, { strict: false });
+    const result = await harness.runAutomation({
+      automation, action: { id: 'a', name: 'Motivate Earth' }, hero: { name: 'Zepha', resource: { value: 0 }, stats: { reason: 2 } }, heroName: 'Zepha',
+      sourcePlacement: { id: 'zepha', name: 'Zepha' }, attributes,
+    });
+    return { result, issues: validation.issues, normalized: validation.normalized };
+  } finally { harness.close(); }
+}
+
+test('a buff can raise Stability, saves and potency resistance for its duration', async () => {
+  const { result, issues, normalized } = await run([
+    { kind: 'buff', label: 'Acolyte of Earth', stabilityBonus: 1, duration: 'startOfNextTurn' },
+    { kind: 'buff', label: 'Swarm of Spirits', saveBonus: 1, potencyResist: 1, duration: 'endOfTurn' },
+  ]);
+  assert.deepEqual(issues, []);
+  const [earth, swarm] = normalized.cards[0].effects;
+  assert.equal(earth.consume, 'duration', 'it lasts its duration, not one roll');
+  assert.equal(swarm.consume, 'duration');
+  const [first, second] = result.calls.applyCondition.map((call) => call.condition);
+  assert.equal(first.name, 'hiddenEffect');
+  assert.equal(first.label, 'Acolyte of Earth');
+  assert.equal(first.rider.stabilityBonus, 1);
+  assert.equal(first.consume, 'manual');
+  assert.equal(second.rider.saveBonus, 1);
+  assert.equal(second.rider.potencyResist, 1);
+});
+
+test('a bonus equal to a characteristic is the user\'s score when the buff is applied', async () => {
+  const { result, issues } = await run([{ kind: 'buff', label: 'Stone skin', stabilityBonus: 0, attribute: 'Reason', duration: 'endOfTurn' }], { attributes: { Reason: 3 } });
+  assert.deepEqual(issues, []);
+  assert.equal(result.calls.applyCondition[0].condition.rider.stabilityBonus, 3);
+  const plus = await run([{ kind: 'buff', label: 'Stone skin', stabilityBonus: 1, attribute: 'R', duration: 'endOfTurn' }], { attributes: { Reason: 3 } });
+  assert.equal(plus.result.calls.applyCondition[0].condition.rider.stabilityBonus, 4, '1 + Reason');
+});
+
+test('the board adds the bonuses on a token up, with what gave each', () => {
+  const conditions = [
+    { name: 'hiddenEffect', label: 'Acolyte of Earth', rider: { type: 'rollBuff', stabilityBonus: 1 } },
+    { name: 'hiddenEffect', label: 'Acolyte of Earth', rider: { type: 'rollBuff', stabilityBonus: 1 } },   // cumulative
+    { name: 'hiddenEffect', label: 'Swarm of Spirits', rider: { type: 'rollBuff', saveBonus: 1, potencyResist: 1 } },
+    { name: 'slowed' },
+    { name: 'hiddenEffect', label: 'Edge', rider: { type: 'rollBuff', modifier: 'edge' } },
+  ];
+  const bonuses = statBonusesOf(conditions);
+  assert.equal(bonuses.stability, 2);
+  assert.equal(bonuses.save, 1);
+  assert.equal(bonuses.potencyResist, 1);
+  assert.equal(statBonusNote(bonuses, 'stability'), '+2 (Acolyte of Earth)');
+  assert.equal(statBonusNote(bonuses, 'save'), '+1 (Swarm of Spirits)');
+  assert.equal(statBonusNote(statBonusesOf([]), 'save'), '');
+  assert.deepEqual(statBonusesOf(null).labels.stability, []);
+});
+
+test('Stability, the save window and the potency check all read them', () => {
+  const board = readFileSync(new URL('../../../vtt/assets/js/ui/board-interactions.js', import.meta.url), 'utf8');
+  assert.match(board, /\+ statBonusesFor\(placement\)\.stability;/, 'forced movement: Stability');
+  assert.match(board, /getAutomationStatValue\(targetStats, payload\.attribute\) \+ resist\.potencyResist;/, 'the potency check');
+  assert.match(board, /modifier: saveBonus\.save,\s*baseModifier: saveBonus\.save,/, 'the save window opens with the bonus in it');
+  assert.match(board, /state\.modifier = state\.baseModifier \|\| 0;/, 'and keeps it for the next condition');
+  assert.match(readFileSync(new URL('../../../vtt/assets/js/ui/character-summary-panel.js', import.meta.url), 'utf8'), /\+ statBonusesOf\(token\?\.conditions\)\.stability;/, 'the hero panel shows it');
+});

@@ -226,9 +226,13 @@
     return LIMIT_SCOPE_ALIASES[String(value == null ? "" : value).toLowerCase().replace(/[^a-z]/g, "")] || fallback || "";
   }
 
+  // "startOfTurn" is "until the start of your next turn" (the user's turn, unless the effect says "turnOf":
+  // "target"). "endOfTurn" is the bearer's turn (the book's EoT) unless the effect says "turnOf": "source"
+  // ("until the end of your next turn").
   const DURATIONS = [
     "instantaneous",
     "endOfTurn",
+    "startOfTurn",
     "saveEnds",
     "endOfEncounter",
     "untilDying",
@@ -351,6 +355,14 @@
       instant: "instantaneous",
       instantaneous: "instantaneous",
       endofturn_target: "endOfTurn",
+      "start of turn": "startOfTurn",
+      startofturn: "startOfTurn",
+      "start of next turn": "startOfTurn",
+      startofnextturn: "startOfTurn",
+      "start of your next turn": "startOfTurn",
+      sont: "startOfTurn",
+      "end of next turn": "endOfTurn",
+      endofnextturn: "endOfTurn",
     };
     const lower = raw.toLowerCase();
     if (map[lower]) return map[lower];

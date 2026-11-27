@@ -116,7 +116,8 @@
 
     function renderStats(attrs, monster, defenses, placement) {
         var standFirm = resolveMonsterStandFirmState(placement, monster);
-        var stabilityBonus = standFirm && standFirm.active ? Math.max(0, toNumber(standFirm.stabilityBonus, 0)) : 0;
+        var timed = typeof window !== 'undefined' && typeof window.vttStatBonusesFor === 'function' ? window.vttStatBonusesFor(placement) : null;
+        var stabilityBonus = (standFirm && standFirm.active ? Math.max(0, toNumber(standFirm.stabilityBonus, 0)) : 0) + (timed ? timed.stability : 0);
         return '<div class="vtt-character-stats">' +
             ATTRIBUTES.map(function (key) {
                 return renderStat(capitalize(key), attrs[key]);
@@ -124,7 +125,7 @@
             '</div>' +
             '<div class="vtt-character-vitals">' +
             renderVital('Speed', monster.speed ?? monster.movement, speedBonusFor(placement)) +
-            renderVital('Stability', monster.stability ?? defenses.stability, { bonus: stabilityBonus, source: standFirm?.labels?.[0] || 'Stand Firm' }) +
+            renderVital('Stability', monster.stability ?? defenses.stability, { bonus: stabilityBonus, source: (timed && timed.labels.stability[0]) || standFirm?.labels?.[0] || 'Stand Firm' }) +
             renderVital('Size', monster.size || monster.footprint) +
             '</div>';
     }

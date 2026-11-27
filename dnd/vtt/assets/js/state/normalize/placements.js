@@ -508,6 +508,9 @@ export function normalizePlacementCondition(value) {
     if (targetTokenName) {
       normalized.duration.targetTokenName = targetTokenName;
     }
+    // "Until the start of your next turn"; "until the end of your next turn" put on during that turn.
+    if (durationSource?.at === 'start') normalized.duration.at = 'start';
+    if (durationSource?.skipTurn === true) normalized.duration.skipTurn = true;
   }
   if (value.hidden || name.toLowerCase() === 'hiddeneffect') {
     normalized.hidden = true;

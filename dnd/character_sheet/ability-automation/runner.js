@@ -2980,6 +2980,14 @@
       if (state.aborted) return;
       if (!target?.id) continue;
       const conditionPayload = { name, duration };
+      // Whose turn ends it: the bearer's (the book's EoT) unless the effect says the user's ("until the end of your
+      // next turn"); "until the start of your next turn" is the user's unless it says the target's.
+      if (effect.duration === "startOfTurn") {
+        conditionPayload.durationAt = "start";
+        conditionPayload.turnOf = effect.turnOf === "target" ? "target" : "source";
+      } else if (effect.duration === "endOfTurn" && effect.turnOf === "source") {
+        conditionPayload.turnOf = "source";
+      }
       if (isNumeric) {
         // "Weakness equal to your Might score": this user's characteristic, now.
         conditionPayload.amount = effect.amount === "all" ? "all"
@@ -3231,6 +3239,8 @@
     switch (duration) {
       case "saveEnds": return "save-ends";
       case "endOfTurn": return "end-of-turn";
+      // Until the start of a turn: a turn-linked condition too; the payload says it ends at the start (durationAt).
+      case "startOfTurn": return "end-of-turn";
       case "endOfEncounter": return "end-of-encounter";
       case "untilDying": return "until-dying";
       default: return "instantaneous";
@@ -4428,15 +4438,29 @@
     return rider;
   }
 
+  // Stability, saving throws, resisting potencies (stat-bonuses.mjs): the number written, plus the user's
+  // characteristic when the recipe names one. Written into the rider as the buff is applied.
+  const STAT_BONUS_FIELDS = ["stabilityBonus", "saveBonus", "potencyResist"];
+
   async function applyBuffEffect(state, effect, targets, ctx) {
     const recipients = targets && targets.length ? targets : [state.sourcePlacement].filter((item) => item && item.id);
+    const statRider = {};
+    if (STAT_BONUS_FIELDS.some((field) => effect[field] !== undefined)) {
+      const own = effect.attribute ? resolveAttributeBonusForDamage(state, effect.attribute) : 0;
+      STAT_BONUS_FIELDS.forEach((field) => {
+        if (effect[field] === undefined) return;
+        const amount = (Number(effect[field]) || 0) + own;
+        if (amount) statRider[field] = amount;
+      });
+    }
     await applyConditionEffect(state, {
       kind: "condition",
       name: "hiddenEffect",
       shown: true,
       label: effect.label || "Buff",
       duration: effect.duration || "endOfTurn",
-      rider: buffRider(effect),
+      turnOf: effect.turnOf,
+      rider: { ...buffRider(effect), ...statRider },
       consume: effect.consume === "duration" ? "manual" : "nextMatchingRoll",
       sourceId: state.sourcePlacement?.id || "",
     }, recipients, ctx);

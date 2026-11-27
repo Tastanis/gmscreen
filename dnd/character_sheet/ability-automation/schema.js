@@ -522,6 +522,7 @@
           "sourceId",
           "sourceName",
           "sourceAbility",
+          "turnOf",
         ]);
         const rawName = asTrimmedString(input.name);
         const name = P.normalizeCondition(rawName) || "other";
@@ -530,6 +531,9 @@
           name,
           duration: P.normalizeDuration(input.duration || "instantaneous"),
         };
+        // Whose turn ends it: "source" = the user's ("until the end of your next turn"), "target" = the bearer's.
+        const conditionTurnOf = normalizeTurnOf(input.turnOf);
+        if (conditionTurnOf) effect.turnOf = conditionTurnOf;
         if (name === "other") effect.text = asTrimmedString(input.text || rawName);
         if (rawName && !P.CONDITIONS.find((c) => c.toLowerCase() === rawName.toLowerCase()) && name === "other" && !effect.text) {
           warnings.push(`${path}: condition "${rawName}" mapped to "other" with no description.`);
@@ -1032,7 +1036,7 @@
         return effect;
       }
       case "buff": {
-        const known = new Set(["kind", "label", "modifier", "damageBonus", "potencyBonus", "tier", "side", "appliesTo", "keywordsAny", "keywordsAll", "duration", "consume", "target", "speedBonus", "ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly"]);
+        const known = new Set(["kind", "label", "modifier", "damageBonus", "potencyBonus", "tier", "side", "appliesTo", "keywordsAny", "keywordsAll", "duration", "consume", "target", "speedBonus", "ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly", "stabilityBonus", "saveBonus", "potencyResist", "attribute", "turnOf"]);
         const effect = { kind: "buff", label: asTrimmedString(input.label) || "Buff" };
         if (input.modifier !== undefined && input.modifier !== null && input.modifier !== "") effect.modifier = pickKnownLoose(input.modifier, ["edge", "bane", "doubleEdge", "doubleBane"], "edge");
         const damageBonus = asInt(input.damageBonus, 0);
@@ -1050,9 +1054,20 @@
         const buffAll = normalizeTextList(input.keywordsAll);
         if (buffAll.length) effect.keywordsAll = buffAll;
         effect.duration = P.normalizeDuration ? P.normalizeDuration(input.duration || "endOfTurn") : (asTrimmedString(input.duration) || "endOfTurn");
+        const buffTurnOf = normalizeTurnOf(input.turnOf);
+        if (buffTurnOf) effect.turnOf = buffTurnOf;
         // Movement in a buff ("+2 speed until the end of your turn"): it lasts its duration, not one roll.
         normalizeMovementFields(input, effect);
-        const moves = Boolean(effect.speedBonus || MOVEMENT_FLAGS.some((flag) => effect[flag]));
+        // The creature's own numbers for a while: Stability ("your stability increases by 1 until the start of your
+        // next turn"), saving throws, and its characteristics for resisting potencies. They last their duration too.
+        // "attribute" adds the user's characteristic to each number written ("stability +Reason"): 0 + Reason.
+        STAT_BONUS_FIELDS.forEach((field) => {
+          const amount = asInt(input[field], 0);
+          if (amount || (input[field] !== undefined && input.attribute)) effect[field] = amount;
+        });
+        const buffAttribute = P.normalizeAttribute ? P.normalizeAttribute(input.attribute) : asTrimmedString(input.attribute);
+        if (buffAttribute && STAT_BONUS_FIELDS.some((field) => effect[field] !== undefined)) effect.attribute = buffAttribute;
+        const moves = Boolean(effect.speedBonus || MOVEMENT_FLAGS.some((flag) => effect[flag]) || STAT_BONUS_FIELDS.some((field) => effect[field] !== undefined));
         effect.consume = pickKnownLoose(input.consume, ["nextRoll", "duration"], moves && !effect.modifier && !effect.damageBonus && !effect.potencyBonus && !effect.tier ? "duration" : "nextRoll");
         if (!effect.modifier && !effect.damageBonus && !effect.potencyBonus && !effect.tier && !moves) warnings.push(`${path}: buff has no modifier, damageBonus, potencyBonus or tier.`);
         if (!asTrimmedString(input.label)) warnings.push(`${path}: buff has no label; the token and roll window will say "Buff".`);
@@ -2651,6 +2666,15 @@
   // through creatures"; with gates like an edge/bane trait (winded, its own conditions).
   // `fly` on a buff: the creature flies while the buff lasts (and falls when it ends).
   const MOVEMENT_FLAGS = ["ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly"];
+  // A buff's timed changes to the creature's own numbers (vtt/assets/js/ui/stat-bonuses.mjs reads them).
+  const STAT_BONUS_FIELDS = ["stabilityBonus", "saveBonus", "potencyResist"];
+  // "turnOf" on a condition or buff: whose turn its duration counts ("source", "target"; anything else: the default).
+  function normalizeTurnOf(value) {
+    const word = asTrimmedString(value).toLowerCase();
+    if (["source", "self", "caster", "user", "yours", "your"].includes(word)) return "source";
+    if (["target", "bearer", "theirs", "their"].includes(word)) return "target";
+    return "";
+  }
   function normalizeMovementFields(input, into) {
     const speedBonus = asInt(input.speedBonus, 0);
     if (speedBonus) into.speedBonus = speedBonus;
