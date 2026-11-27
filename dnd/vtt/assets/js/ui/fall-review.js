@@ -118,11 +118,14 @@ export function mountFallReview({context,placement,traits,damage,prone,climbing=
    // Middle-right of the screen, where it is seen and settled (Brandon, October 19, 2026): its middle at about
    // 62% across and halfway down, below the top bar. Not beside the fallen token, where it covered the squares
    // being clicked (October 16), and not docked at the far right. The fallen token is named in the panel.
+   // "Across" and "the screen" are the uncovered board (popup-spot.js): with the chat or a Table drawer out on the
+   // right, 62% of the whole window put the review underneath it (November 26, 2026).
    const dock=()=>{if(disposed||!panel.isConnected)return;const box=panel.getBoundingClientRect(),bar=document.querySelector('.vtt-board__toolbar, .vtt-toolbar, .vtt-board__header')?.getBoundingClientRect?.();
-    const below=(bar&&bar.bottom>0&&bar.bottom<innerHeight/2?bar.bottom:0)+12;
+    const board=globalThis.vttPopupSpot?.area?.()||{left:0,right:innerWidth,top:0,bottom:innerHeight};
+    const below=Math.max(bar&&bar.bottom>0&&bar.bottom<innerHeight/2?bar.bottom:0,board.top)+12;
     const top=Math.max(below,Math.min(innerHeight-box.height-12,(innerHeight-box.height)/2));
-    panel.style.left=Math.max(12,Math.min(innerWidth-box.width-12,innerWidth*.62-box.width/2))+'px';panel.style.top=top+'px';};
-   dock();addEventListener('resize',dock);
+    panel.style.left=Math.max(board.left+12,Math.min(board.right-box.width-12,board.left+(board.right-board.left)*.62-box.width/2))+'px';panel.style.top=top+'px';};
+   dock();addEventListener('resize',dock);document.addEventListener('vtt:free-area',dock);
   }catch(error){console.error('Fall review unavailable',error);}finally{busy=false;schedule(wakePending&&!popup?0:4000);}
  };
  const visible=()=>{if(!document.hidden)wake();};

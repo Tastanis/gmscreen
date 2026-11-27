@@ -3697,6 +3697,15 @@
   z-index: 70;
 }
 
+/* The notices sit across the top of the uncovered board (board-free-area.js), not of the whole board: with the chat
+   or a Table drawer out they ran underneath it. No wider than leaves the End Turn buttons clear beside them. */
+html.vtt-free-area .vtt-board__condition-banner-region {
+  position: fixed;
+  top: calc(var(--vtt-board-top, 0px) + 0.75rem);
+  left: calc(var(--vtt-free-left, 0px) + (100vw - var(--vtt-free-left, 0px) - var(--vtt-free-right, 0px)) / 2);
+  width: clamp(280px, calc(100vw - var(--vtt-free-left, 0px) - var(--vtt-free-right, 0px) - 480px), 540px);
+}
+
 .vtt-condition-banner {
   display: flex;
   align-items: flex-start;
@@ -4007,6 +4016,15 @@
   background: rgba(47, 36, 23, 0.68);
   backdrop-filter: blur(2px);
   z-index: 1200;
+}
+
+/* The save opens at the one spot every question opens at (ui/popup-spot.js), over the hero panel and the notices
+   across the top (it was under both). */
+html.vtt-free-area .vtt-save-ends-overlay {
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: var(--vtt-popup-top, 25vh) calc(var(--vtt-free-right, 0px) + 12px) 12px var(--vtt-popup-left, 1.5rem);
+  z-index: 1600;
 }
 
 .vtt-save-ends-dialog {
@@ -4562,6 +4580,13 @@
 
 .dice-modal-overlay--vtt .dice-modal {
   pointer-events: auto;
+}
+
+/* The dice window's own corner (top right) is the corner of the uncovered board: not under the chat or a Table
+   drawer, not under the bars across the top (board-free-area.js). */
+html.vtt-free-area .dice-modal-overlay--vtt {
+  padding-top: calc(var(--vtt-board-top, 0px) + 1.5rem);
+  padding-right: calc(var(--vtt-free-right, 0px) + 1.5rem);
 }
 
 .dice-modal--vtt {
@@ -5657,6 +5682,15 @@
   bottom: calc(96px + env(safe-area-inset-bottom, 0px));
   z-index: calc(var(--z-modal, 1000) + 900);
   font-size: 13px;
+}
+
+/* Both stay on the uncovered board (board-free-area.js): the waiting line sat under the chat or a Table drawer. */
+html.vtt-free-area .vtt-hero-move-stack {
+  left: calc(var(--vtt-free-left, 0px) + (100vw - var(--vtt-free-left, 0px) - var(--vtt-free-right, 0px)) / 2);
+}
+
+html.vtt-free-area .vtt-hero-move-waiting {
+  right: calc(var(--vtt-free-right, 0px) + 16px);
 }
 
 .vtt-hero-move-waiting button {

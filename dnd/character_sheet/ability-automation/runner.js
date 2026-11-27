@@ -65,6 +65,8 @@
   }
 
   function getVttAutomationInitialPosition(modal) {
+    // On the board: the one spot every window that asks something opens at (vtt/assets/js/ui/popup-spot.js).
+    if (window.vttPopupSpot?.spot) return window.vttPopupSpot.spot(modal);
     const styles = document.body ? window.getComputedStyle(document.body) : null;
     const panelWidth = parseFloat(styles?.getPropertyValue("--vtt-character-panel-width")) || 380;
     const panelOffset = parseFloat(styles?.getPropertyValue("--vtt-character-panel-offset")) || 16;
@@ -106,6 +108,7 @@
   }
 
   function constrainRunnerPosition(left, top, modal) {
+    if (window.vttPopupSpot?.clamp && isVttAutomationContext()) return window.vttPopupSpot.clamp(left, top, modal);
     const rect = modal?.getBoundingClientRect();
     const width = rect?.width || 360;
     const height = rect?.height || 220;
@@ -122,6 +125,12 @@
   function positionRunnerWindow(host, variant, anchor = null) {
     const modal = host.querySelector(".power-roll-runner__modal");
     if (!(modal instanceof HTMLElement)) return;
+    // On the board the window is put on the spot at once and follows it until it is dragged (a drawer sliding out
+    // moves the question out with it). It used to wait a frame, and was seen in the corner of the page first.
+    if (window.vttPopupSpot?.place && isVttAutomationContext()) {
+      window.vttPopupSpot.place(modal);
+      return;
+    }
     requestAnimationFrame(() => {
       const position = getRunnerDefaultPosition(modal, variant, anchor);
       modal.style.left = `${position.left}px`;

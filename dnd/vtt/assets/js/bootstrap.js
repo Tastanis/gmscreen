@@ -18,6 +18,7 @@ import { mountChatPanel } from './ui/chat-panel.js';
 import { mountBoardInteractions } from './ui/board-interactions.js';
 import { mountDragRuler } from './ui/drag-ruler.js';
 import { mountBoardFreeArea } from './ui/board-free-area.js';
+import { mountPopupSpot } from './ui/popup-spot.js';
 import { mountDrawingTool } from './ui/drawing-tool.js';
 import { mountDiceRoller } from './ui/dice-roller.js';
 import { mountMemoryMonitor } from './ui/memory-monitor.js'; // [REMOVABLE] Memory monitor widget
@@ -75,6 +76,8 @@ async function bootstrap() {
   mountDragRuler();
   // The uncovered part of the board, for the ability trays (the Table adds its drawers: vtt-embed.js setInsets).
   window.vttBoardFreeArea = mountBoardFreeArea();
+  // The one spot every window that asks something opens at, in that uncovered part (ui/popup-spot.js).
+  if (!window.vttPopupSpot) window.vttPopupSpot = mountPopupSpot();
   mountDrawingTool({
     onDrawingChange: (edits, context) => storeApi.commitDrawingChanges(context.sceneId, edits),
     getContext: () => storeApi.getDrawingContext(),

@@ -265,6 +265,13 @@ and `saveEnds`.
 - **Notices cost nothing.** "X's Slowed has ended." and the list of conditions at the start of a turn are also shown on
   the page of the creature's own player. Nothing is sent for them: every page already sees the change.
 
+
+### Where a question opens
+
+Every window that asks something on the board opens at one spot (`vtt/assets/js/ui/popup-spot.js`): a quarter of the way down the screen, just right of where the hero panel sits, on the part of the board nothing covers. That covers the ability windows (confirm, targets, the roll), the spend window, resource questions, the damage type, the confirm windows and the save. It is never under the chat or a Table drawer, and a window follows the spot while nobody has dragged it. The notices across the top, the waiting line and the dice window keep their own places, moved onto the uncovered board. The fall review keeps its own place too (about 62% across), measured on the uncovered board.
+
+A new kind of question calls `window.vttPopupSpot.place(modal)` (and `.clamp(left, top, modal)` while dragging) rather than working out a place of its own.
+
 ## Known gaps (deferred to later phases)
 
 - Trigger listeners auto-mark the watcher's blue `!`; they do not mutate a triggering roll that has already been accepted. Roll-changing reactions still need player/GM resolution from the ready trigger. (A forced move CAN be added to after it is made: `amendForcedMovement`. Damage is given back by `halveTriggeringDamage`. A roll has no such record yet.)

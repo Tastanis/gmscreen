@@ -17,6 +17,7 @@ import {PASSIVE_TRAY_CATEGORY, heroPassives} from './hero-passives.js';
 import {heroUniversalActions, universalActionsData} from './universal-actions.js';
 // A test dummy's panel goes by its own id (test-dummy.mjs): what it spends and takes stays on the dummy token.
 import {isDummyId} from './test-dummy.mjs';
+import {mountPopupSpot} from './popup-spot.js';
 // Every player on the site's list, on or off (window.vttConfig.playerRoster); the four when it is missing.
 const PC_CHARACTER_IDS = new Set(Array.isArray(globalThis.vttConfig?.playerRoster) ? globalThis.vttConfig.playerRoster : ['cal', 'sharon', 'indigo', 'zepha']);
 
@@ -3578,47 +3579,20 @@ function requestAutomationConsumeTriggeredAction(payload) {
   });
 }
 
-// When the right-side chat panel is open it overlays the right edge of the
-// viewport. Reserve that width so anchored automation dialogs never slide
-// underneath it. Returns 0 when the chat is closed.
-function getChatPanelReservedWidth() {
-  if (typeof document === 'undefined' || !document.body) return 0;
-  if (!document.body.classList.contains('chat-panel-is-open')) return 0;
-  const styles = window.getComputedStyle(document.body);
-  const width = parseFloat(styles.getPropertyValue('--chat-panel-width')) || 360;
-  const offset = parseFloat(styles.getPropertyValue('--chat-panel-offset')) || 20;
-  return width + offset + 8;
+// The one spot every window that asks something opens at (popup-spot.js): on the uncovered board, clear of this
+// panel, the chat and the Table's drawers.
+function popupSpotApi() {
+  if (!window.vttPopupSpot) window.vttPopupSpot = mountPopupSpot();
+  return window.vttPopupSpot;
 }
 
 function clampAutomationDialogPosition(left, top, modal) {
-  const rect = modal?.getBoundingClientRect?.() || {};
-  const width = rect.width || 360;
-  const height = rect.height || 190;
-  const padding = 12;
-  const reservedRight = getChatPanelReservedWidth();
-  return {
-    left: Math.min(Math.max(padding, left), Math.max(padding, window.innerWidth - reservedRight - width - padding)),
-    top: Math.min(Math.max(padding, top), Math.max(padding, window.innerHeight - height - padding)),
-  };
-}
-
-function getAutomationDialogInitialPosition(modal) {
-  const styles = document.body ? window.getComputedStyle(document.body) : null;
-  const panelWidth = parseFloat(styles?.getPropertyValue('--vtt-character-panel-width')) || 380;
-  const panelOffset = parseFloat(styles?.getPropertyValue('--vtt-character-panel-offset')) || 16;
-  const effectiveWidth = Math.min(panelWidth, Math.max(0, window.innerWidth - panelOffset * 2));
-  const left = effectiveWidth + panelOffset;
-  const top = Math.max(96, Math.round(window.innerHeight * 0.25));
-  return clampAutomationDialogPosition(left, top, modal);
+  return popupSpotApi().clamp(left, top, modal);
 }
 
 function positionAutomationDialog(modal) {
   if (!(modal instanceof HTMLElement)) return;
-  window.requestAnimationFrame(() => {
-    const pos = getAutomationDialogInitialPosition(modal);
-    modal.style.left = `${pos.left}px`;
-    modal.style.top = `${pos.top}px`;
-  });
+  popupSpotApi().place(modal);
 }
 
 function makeAutomationDialogDraggable(host) {

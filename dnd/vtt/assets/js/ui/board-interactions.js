@@ -268,6 +268,7 @@ import {
 import { squadForPlacement, squadPool, damageSquad, pickCaptain, livingCaptain, captainBonusFor, captainFeature, captainAction, squadBadge, describeCaptainBonus } from './minion-squads.mjs';
 import { lacksDefenses, monsterIdOf, restoredDefenses } from './monster-defense-repair.mjs';
 import { endEffectFor } from './end-effect.mjs';
+import { mountPopupSpot } from './popup-spot.js';
 import { createTokenSpeedResolver } from '../token-system/speed-resolver.js';
 
 let trackerOverflowResizeListenerAttached = false;
@@ -19543,46 +19544,20 @@ export function mountBoardInteractions(store, routes = {}) {
     });
   }
 
-  // When the right-side chat panel is open it overlays the right edge of the
-  // viewport. Reserve that width so anchored automation popups never slide
-  // underneath it. Returns 0 when the chat is closed.
-  function getChatPanelReservedWidth() {
-    if (!document.body || !document.body.classList.contains('chat-panel-is-open')) return 0;
-    const styles = window.getComputedStyle(document.body);
-    const width = parseFloat(styles.getPropertyValue('--chat-panel-width')) || 360;
-    const offset = parseFloat(styles.getPropertyValue('--chat-panel-offset')) || 20;
-    return width + offset + 8;
+  // Every window that asks something opens at the one spot (popup-spot.js): on the uncovered board, clear of the hero
+  // panel, the chat and the Table's drawers, and it follows that spot until it is dragged.
+  function popupSpotApi() {
+    if (!window.vttPopupSpot) window.vttPopupSpot = mountPopupSpot();
+    return window.vttPopupSpot;
   }
 
   function clampAutomationPopupPosition(left, top, modal) {
-    const rect = modal?.getBoundingClientRect?.() || {};
-    const width = rect.width || 360;
-    const height = rect.height || 190;
-    const padding = 12;
-    const reservedRight = getChatPanelReservedWidth();
-    return {
-      left: Math.min(Math.max(padding, left), Math.max(padding, window.innerWidth - reservedRight - width - padding)),
-      top: Math.min(Math.max(padding, top), Math.max(padding, window.innerHeight - height - padding)),
-    };
-  }
-
-  function getAutomationPopupInitialPosition(modal) {
-    const styles = document.body ? window.getComputedStyle(document.body) : null;
-    const panelWidth = parseFloat(styles?.getPropertyValue('--vtt-character-panel-width')) || 380;
-    const panelOffset = parseFloat(styles?.getPropertyValue('--vtt-character-panel-offset')) || 16;
-    const effectiveWidth = Math.min(panelWidth, Math.max(0, window.innerWidth - panelOffset * 2));
-    const left = effectiveWidth + panelOffset;
-    const top = Math.max(96, Math.round(window.innerHeight * 0.25));
-    return clampAutomationPopupPosition(left, top, modal);
+    return popupSpotApi().clamp(left, top, modal);
   }
 
   function positionAutomationPopup(modal) {
     if (!(modal instanceof HTMLElement)) return;
-    requestAnimationFrame(() => {
-      const pos = getAutomationPopupInitialPosition(modal);
-      modal.style.left = `${pos.left}px`;
-      modal.style.top = `${pos.top}px`;
-    });
+    popupSpotApi().place(modal);
   }
 
   function positionAutomationTargetPrompt(modal) {

@@ -34,6 +34,19 @@ body.vtt-body .uik-overlay {
   z-index: calc(var(--z-modal-child, 1100) + 850);
 }
 
+/* On the board a confirm window opens at the one spot every question opens at (ui/popup-spot.js, written on <html>
+   by board-free-area.js), not in the middle of the whole window: there it could open under the chat or a Table
+   drawer, and each kind of question was somewhere else. */
+html.vtt-free-area body.vtt-body .uik-overlay {
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: var(--vtt-popup-top, 25vh) calc(var(--vtt-free-right, 0px) + 12px) 12px var(--vtt-popup-left, 16px);
+}
+
+html.vtt-free-area body.vtt-body .uik-overlay .uik-modal {
+  max-height: calc(100vh - var(--vtt-popup-top, 25vh) - 12px);
+}
+
 #vtt-main {
   box-shadow: 0 10px 24px rgba(10, 6, 4, 0.3);
   --turn-flash-color-rgb: 250, 204, 21;
