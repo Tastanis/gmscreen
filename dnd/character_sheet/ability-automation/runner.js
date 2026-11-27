@@ -2581,6 +2581,9 @@
         ? effect.target
         : targetGroupName;
       const targets = ctx.tierTarget && effectTarget === ctx.tierGroup ? [ctx.tierTarget] : getTargetGroup(state, effectTarget);
+      // A buff sent to a group a card of this run picked, with nobody in it ("each ally in the area", and there is
+      // none): nobody gets it. Without this it would land on the user, as a buff with no target does.
+      if (effect?.kind === "buff" && !targets.length && typeof effectTarget === "string" && Array.isArray(state.groups?.[effectTarget])) continue;
       await applyEffect(state, effect, targets, ctx);
     }
   }
@@ -4991,8 +4994,26 @@
       if (reachedPreRoll) state.preRollSpends.set(preRollKey, outcome || { spent: 0 });
       if (rollKey) ctx.rollSpends.set(rollKey, outcome || { spent: 0 });
     }
-    if (!outcome?.spent) return;
-    await applyEffects(state, effect.effects || [], effect.target || null, ctx);
+    // "Spend 1 Essence: twice your Reason instead": `else` is what happens when nothing is spent.
+    if (!outcome?.spent) {
+      if (Array.isArray(effect.else) && effect.else.length) await applyEffects(state, effect.else, effect.target || null, ctx);
+      return;
+    }
+    // "For each essence spent" (`perSpent`): the effects are written for one; N spent multiplies their numbers.
+    const times = effect.perSpent ? Math.max(1, Math.floor(asInt(outcome.spent, 1) / Math.max(1, asInt(effect.amount, 1)))) : 1;
+    await applyEffects(state, effectsTimes(effect.effects || [], times), effect.target || null, ctx);
+  }
+
+  const PER_SPENT_FIELDS = { heal: ["recoveries", "amount"], damage: ["amount"], temporaryStamina: ["amount"], surgeGain: ["amount"], teleport: ["distance"], forcedMovement: ["distance"], shift: ["distance"] };
+  function effectsTimes(effects, times) {
+    if (!(times > 1)) return effects;
+    return effects.map((inner) => {
+      const fields = PER_SPENT_FIELDS[inner?.kind];
+      if (!fields) return inner;
+      const copy = { ...inner };
+      for (const field of fields) if (typeof copy[field] === "number" && copy[field]) copy[field] *= times;
+      return copy;
+    });
   }
 
   // Asks for a spend and takes it: { spent, resource } when spent, { spent: 0 } when declined or not possible.
@@ -5149,6 +5170,12 @@
     return Math.max(dx, dy);
   }
 
+  // How many more squares each point spent on a teleport buys: a number, or the user's characteristic.
+  function teleportSquaresPer(state, spend) {
+    if (spend?.perAttribute) return Math.max(1, asInt(resolveAttribute(state, spend.perAttribute)?.bonus, 1));
+    return Math.max(1, asInt(spend?.perAmount, 1));
+  }
+
   async function applyTeleportEffect(state, effect, targets, _ctx) {
     state.lastTeleport = null;
     const effectHasExplicitTarget = effect?.target !== undefined
@@ -5182,7 +5209,7 @@
       });
       const declared = spendResult?.overrideAmount ?? spendResult?.spent;
       if (declared) {
-        distance += declared * (effect.spend.perAmount || 1);
+        distance += declared * teleportSquaresPer(state, effect.spend);
         await postChat(state.context, {
           message: `${state.heroName} - ${state.action.name || "Ability"}: ${spendResult.overrideAmount ? "declared " + declared + " by override" : "spent " + declared} ${spendResult.resource || effect.spend.resource || "resource"} to increase teleport to ${distance}.`,
         });
@@ -5277,7 +5304,7 @@
     const cap = asked === "available" || !asInt(spend.maxAmount, 0) ? capacity : Math.min(capacity, asInt(spend.maxAmount, 0));
     return {
       resource: peek.resource || spend.resource || "resource",
-      squaresPer: Math.max(1, asInt(spend.perAmount, 1)),
+      squaresPer: teleportSquaresPer(state, spend),
       maxSpend: cap,
       have: Math.max(0, asInt(peek.current, 0)),
     };

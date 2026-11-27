@@ -787,7 +787,7 @@
         return effect;
       }
       case "spend": {
-        const known = new Set(["kind", "resource", "amount", "maxAmount", "timing", "effects", "prompt"]);
+        const known = new Set(["kind", "resource", "amount", "maxAmount", "timing", "effects", "prompt", "else", "perSpent"]);
         const effect = {
           kind: "spend",
           resource: asTrimmedString(input.resource),
@@ -797,6 +797,9 @@
           prompt: asTrimmedString(input.prompt),
           effects: normalizeEffectList(input.effects || [], warnings, `${path}.effects`),
         };
+        // "... instead": what happens when nothing is spent. "For each one spent": the numbers are for one.
+        if (Array.isArray(input.else) && input.else.length) effect.else = normalizeEffectList(input.else, warnings, `${path}.else`);
+        if (input.perSpent === true) effect.perSpent = true;
 
         if (!effect.resource) warnings.push(`${path}: spend missing resource name.`);
         const extras = pickExtras(input, known);
@@ -1346,6 +1349,9 @@
       prompt: asTrimmedString(input.prompt),
     };
     if (input.allowOverride === true) config.allowOverride = true;
+    // Squares for each point spent equal to a characteristic ("twice your Reason instead": Reason more for 1).
+    const perAttribute = input.perAttribute ? P.normalizeAttribute(input.perAttribute) : "";
+    if (perAttribute) config.perAttribute = perAttribute;
     if (!config.resource) warnings.push(`${path}: spend missing resource name.`);
     return config;
   }
@@ -2002,7 +2008,8 @@
     const filterInput = input.filter && typeof input.filter === "object" ? input.filter : input;
     const target = asTrimmedString(input.target || input.effectTarget || input.resolveTarget);
     if (target) trigger.target = target;
-    const whoseRaw = asTrimmedString(filterInput.whose || input.on || "");
+    // Read back from its own saved form, `whose` sits beside `filter`, not in it.
+    const whoseRaw = asTrimmedString(filterInput.whose || input.whose || input.on || "");
     if (event === "enter" || event === "occupantTurnStart" || event === "occupantTurnEnd") {
       trigger.whose = "occupant";
       return trigger;
@@ -2222,7 +2229,8 @@
     // When its time is up the Director is asked before it goes; false removes it straight away.
     if (input.askBeforeEnd === false) block.askBeforeEnd = false;
     if (input.note) block.note = asTrimmedString(input.note);
-    if (!block.cost && !block.triggers.length) {
+    // An area that only is terrain (tickAt "never", nothing to set off) is as written: nothing to warn about.
+    if (!block.cost && !block.triggers.length && block.tickAt !== "never") {
       warnings.push(`${path}: persistent has cost 0 with no triggers; reads as "always-on at owner turn".`);
     }
     const extras = pickExtras(input, known);

@@ -2632,3 +2632,28 @@ A trigger that resolves by itself, an aura and an area can apply a `buff` too (`
 ### Bonuses that take off
 
 Every number a `buff` carries may be negative: `"stabilityBonus": -1`, `"saveBonus": -2`, `"potencyResist": -1`, `"potencyBonus": -1`, `"damageBonus": -2`, `"speedBonus": -2`. A bonus and a penalty on the same creature are added up; the save window, the panels and the roll window show the sign.
+
+### Spending for more, or instead
+
+On a `spend` rider:
+
+- `"else": [ ... ]` is what happens when nothing is spent ("Spend 1 Essence: twice your Reason instead": the plain effect goes in `else`).
+- `"perSpent": true` with `"maxAmount"` ("for each essence spent"): the effects are written for one point, and their numbers (`recoveries`, `amount`, `distance`) are multiplied by how many were spent.
+
+Effects inside a `spend` go to the targets picked last, not to the card's own `target`. Inside a trigger's effect card on `eventTarget`, give each inner effect its own `"target": "eventTarget"`.
+
+A teleport that goes farther for a price can price it by a characteristic: `"spend": { "resource": "Essence", "amount": 1, "maxAmount": 1, "perAttribute": "Reason" }` on a teleport of `Reason` squares is "twice your Reason for 1 Essence". The map shows the free squares and the paid band, and nothing is asked first.
+
+### Where a hero's passive trigger goes
+
+The board listens for a hero's triggers only in the sheet's **Triggers** list. A feature that reacts to something ("whenever you use an Earth ability...", "the first time each round that you take damage...") is a Triggers entry labelled `Free Triggered Action`, with `"resolve": "auto"` when there is no choice to make. A feature card's own Automate takes bonuses (`modifiers`) and standing rules (`passives`) only.
+
+### An aura that answers its owner's own events
+
+An aura trigger with a `filter` keeps `whose` inside it. `"target": "occupants"` sends the effects to everyone in the aura that it `affects`, not to the creature the event is about:
+
+```json
+{ "event": "actionUsed", "target": "occupants", "filter": { "whose": "self", "keywordsAny": ["Fire"] } }
+```
+
+That is Smoldering Step: each enemy adjacent to you takes fire damage whenever you use a Fire ability.

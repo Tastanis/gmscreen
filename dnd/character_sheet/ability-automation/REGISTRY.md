@@ -1039,10 +1039,18 @@ for GM review, never automatic replay. No new ability JSON fields were introduce
 - `raiseTerrain` (`height`, `attribute`, `at`, `material`): context `raiseTerrain` -> `VTTBoardCallbacks.raiseTerrain` (`templateTool.createWallOfCubes`, then each occupant is set on top and landed).
 - Area `effects` damage: `perSquare` (`persistent-zone-geometry.js` `countPersistentZoneSquares`). `persistent.terrainFor`: `enemies` / `allies` (`terrain-zones.mjs` `zoneCostFor(zone, waiver, mover)`).
 - Every window that asks something opens at one spot (`vtt/assets/js/ui/popup-spot.js`); a second one open at the same time steps aside.
-- Recipes: `ai-reference/vtt-json/elementalist-levels-1-3.json` (15 Elementalist abilities, levels 1 to 3).
+- Recipes: `ai-reference/vtt-json/elementalist-levels-1-5.json` (it was `elementalist-levels-1-3.json`, with 15).
 
 ### Fourth round - November 26, 2026
 
 - `ownerQuestionRoute({ ranTheTurn })`: the user who held the turn keeps what its end asks. Board: `thisUserRanTheTurn` (set in `runAcceptedCombatTransitionEffects` from `interactionOwnerId` / `previousInteractionOwnerId`). Server: `resolvePromptRecipient(..., $fallbackFirst)` gives a turn's start to whoever started it when the hero's own player is away.
 - `popup-attention.js` `mountPopupAttention().hold({ target, ms })` (`window.vttPopupAttention`): a one-second shield over the page and a ring on the question. Called by `holdClicksFor` in `runPendingHeroResourcePrompt` and for a handed move (`pendingMove.by` is who asked).
 - A buff's numbers may be negative; `stat-bonuses.mjs` `signed()`.
+
+### Fifth round - November 26, 2026
+
+- Recipes: `ai-reference/vtt-json/elementalist-levels-1-5.json`, 35 Elementalist abilities and features of levels 1 to 5. The name's suffix says where it goes: `(trigger)` a Triggers entry, `(feature)` the feature card, `(aura)` a no-action maneuver.
+- `spend` rider: `else` (nothing spent) and `perSpent` (runner `effectsTimes`). Teleport `spend.perAttribute` (runner `teleportSquaresPer`).
+- A `buff` sent to a picked group with nobody in it goes to nobody (runner `applyEffects`); it used to land on the user.
+- Aura triggers: `whose` is read back from its saved place beside `filter` (it was lost on the second read, becoming `occupant`); `whose: "self"` matches an ability its owner used (board `automationAuraTriggerMatches`, the event's `actorId`).
+- A `persistent` card that is only terrain (`tickAt: "never"`, no triggers) no longer warns.

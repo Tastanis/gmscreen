@@ -981,7 +981,7 @@
       }
     ]
   },
-  "Acolyte of Earth (feature)": {
+  "Acolyte of Earth (trigger)": {
     "schema": "ability-automation/v3",
     "version": 3,
     "cards": [
@@ -1005,6 +1005,950 @@
             "stabilityBonus": 1,
             "stacks": true,
             "duration": "startOfTurn"
+          }
+        ]
+      }
+    ]
+  },
+  "Acolyte of the Green (trigger)": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Green",
+      "Magic"
+    ],
+    "cards": [
+      {
+        "type": "trigger",
+        "match": {
+          "event": "powerRoll",
+          "filter": {
+            "whose": "self",
+            "keywordsAny": [
+              "Green"
+            ],
+            "costIncludes": "Essence"
+          }
+        },
+        "resolve": "popup",
+        "condition": "You deal damage with a Green ability that costs essence."
+      },
+      {
+        "type": "target",
+        "name": "friend",
+        "mode": "token",
+        "predicate": "creature",
+        "count": {
+          "value": 1,
+          "mode": "exact"
+        },
+        "distance": {
+          "form": "ranged",
+          "value": 10
+        },
+        "promptTitle": "Acolyte of the Green",
+        "promptText": "You or one creature within 10 squares gains temporary Stamina equal to your Reason."
+      },
+      {
+        "type": "effect",
+        "target": "friend",
+        "effects": [
+          {
+            "kind": "temporaryStamina",
+            "amount": 0,
+            "attribute": "Reason"
+          }
+        ]
+      }
+    ]
+  },
+  "Acolyte of the Mystery (feature)": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "cards": [],
+    "modifiers": [
+      {
+        "label": "Acolyte of the Mystery",
+        "match": {
+          "keywordsAll": [
+            "Magic",
+            "Ranged",
+            "Void"
+          ]
+        },
+        "apply": {
+          "rangeBonus": 2
+        }
+      }
+    ]
+  },
+  "Breath of Dawn Remembered": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Green",
+      "Magic",
+      "Ranged"
+    ],
+    "cards": [
+      {
+        "type": "trigger",
+        "match": {
+          "event": "turnStart",
+          "filter": {
+            "whose": "ally",
+            "withinSquares": 10
+          }
+        },
+        "condition": "You or an ally within 10 squares starts their turn."
+      },
+      {
+        "type": "trigger",
+        "match": {
+          "event": "damage",
+          "filter": {
+            "whose": "ally",
+            "withinSquares": 10,
+            "minAmount": 1
+          }
+        },
+        "condition": "You or an ally within 10 squares takes damage."
+      },
+      {
+        "type": "effect",
+        "target": "eventTarget",
+        "effects": [
+          {
+            "kind": "heal",
+            "recoveries": 1
+          },
+          {
+            "kind": "spend",
+            "resource": "Essence",
+            "amount": 1,
+            "maxAmount": "available",
+            "perSpent": true,
+            "prompt": "Spend Essence: the target can spend one more Recovery for each.",
+            "effects": [
+              {
+                "kind": "heal",
+                "recoveries": 1,
+                "target": "eventTarget"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "Skin Like Castle Walls": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Earth",
+      "Magic",
+      "Ranged"
+    ],
+    "cards": [
+      {
+        "type": "trigger",
+        "match": {
+          "event": "damage",
+          "filter": {
+            "whose": "ally",
+            "withinSquares": 10,
+            "minAmount": 1
+          }
+        },
+        "condition": "You or an ally within 10 squares takes damage."
+      },
+      {
+        "type": "effect",
+        "target": "eventTarget",
+        "effects": [
+          {
+            "kind": "halveTriggeringDamage"
+          },
+          {
+            "kind": "spend",
+            "resource": "Essence",
+            "amount": 1,
+            "prompt": "Spend 1 Essence: a potency that came with this damage is 1 lower for the target?",
+            "effects": [
+              {
+                "kind": "note",
+                "text": "The potency that came with this damage is 1 lower for the target. If the target now resists it, take off the condition it put on them."
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "Subtle Relocation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Magic",
+      "Ranged",
+      "Void"
+    ],
+    "cards": [
+      {
+        "type": "trigger",
+        "match": {
+          "event": "turnStart",
+          "filter": {
+            "whose": "ally",
+            "withinSquares": 10
+          }
+        },
+        "condition": "You or an ally within 10 squares starts their turn."
+      },
+      {
+        "type": "trigger",
+        "match": {
+          "event": "move",
+          "filter": {
+            "whose": "ally",
+            "withinSquares": 10,
+            "minDistance": 1
+          }
+        },
+        "condition": "You or an ally within 10 squares moves."
+      },
+      {
+        "type": "trigger",
+        "match": {
+          "event": "forcedMovement",
+          "filter": {
+            "whose": "ally",
+            "withinSquares": 10
+          }
+        },
+        "condition": "You or an ally within 10 squares is force moved."
+      },
+      {
+        "type": "effect",
+        "target": "eventTarget",
+        "effects": [
+          {
+            "kind": "teleport",
+            "distance": {
+              "source": "attribute",
+              "name": "Reason"
+            },
+            "spend": {
+              "resource": "Essence",
+              "amount": 1,
+              "maxAmount": 1,
+              "perAttribute": "Reason",
+              "prompt": "Spend 1 Essence: teleport the target up to twice your Reason instead?"
+            }
+          },
+          {
+            "kind": "note",
+            "text": "If the target moved to set this off, the teleport can come at any point of that move: undo the rest of the move if it comes sooner."
+          }
+        ]
+      }
+    ]
+  },
+  "Shared Void Sense": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Magic",
+      "Ranged",
+      "Void"
+    ],
+    "cards": [
+      {
+        "type": "target",
+        "name": "seers",
+        "mode": "token",
+        "predicate": "creature",
+        "count": {
+          "value": {
+            "source": "victories"
+          },
+          "mode": "upTo"
+        },
+        "distance": {
+          "form": "ranged",
+          "value": 10
+        },
+        "promptTitle": "Shared Void Sense",
+        "promptText": "One creature for each Victory you have."
+      },
+      {
+        "type": "effect",
+        "target": "seers",
+        "effects": [
+          {
+            "kind": "condition",
+            "name": "other",
+            "text": "A Beyonding of Vision: sees through illusions, sees invisible creatures, knows what is magical",
+            "duration": "endOfTurn",
+            "turnOf": "source"
+          }
+        ]
+      }
+    ]
+  },
+  "Enchantment of Celerity (feature)": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "cards": [],
+    "passives": [
+      {
+        "kind": "movement",
+        "label": "Enchantment of Celerity",
+        "speedBonus": 1
+      }
+    ]
+  },
+  "Enchantment of Destruction (feature)": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "cards": [],
+    "modifiers": [
+      {
+        "label": "Enchantment of Destruction",
+        "match": {
+          "keywordsAll": [
+            "Magic"
+          ]
+        },
+        "apply": {
+          "damageBonus": 1
+        }
+      }
+    ]
+  },
+  "Enchantment of Distance (feature)": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "cards": [],
+    "modifiers": [
+      {
+        "label": "Enchantment of Distance",
+        "match": {
+          "keywordsAll": [
+            "Magic",
+            "Ranged"
+          ]
+        },
+        "apply": {
+          "rangeBonus": 2
+        }
+      }
+    ]
+  },
+  "Enchantment of Battle (feature)": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "cards": [],
+    "modifiers": [
+      {
+        "label": "Enchantment of Battle",
+        "match": {
+          "keywordsAll": [
+            "Weapon"
+          ]
+        },
+        "apply": {
+          "damageBonus": 1
+        }
+      }
+    ]
+  },
+  "Ward of Delightful Consequences (trigger)": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "usageLimit": {
+      "scope": "round",
+      "key": "ward-of-delightful-consequences",
+      "target": "self"
+    },
+    "cards": [
+      {
+        "type": "trigger",
+        "match": {
+          "event": "damage",
+          "filter": {
+            "whose": "self",
+            "minAmount": 1
+          }
+        },
+        "resolve": "auto",
+        "effectTarget": "self",
+        "condition": "The first time each round that you take damage.",
+        "effects": [
+          {
+            "kind": "surgeGain",
+            "amount": 1
+          }
+        ]
+      }
+    ]
+  },
+  "Subvert the Green Within": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Green",
+      "Magic",
+      "Ranged",
+      "Strike",
+      "Void"
+    ],
+    "cards": [
+      {
+        "type": "target",
+        "name": "target",
+        "mode": "token",
+        "predicate": "creature",
+        "count": {
+          "value": 1,
+          "mode": "exact"
+        },
+        "distance": {
+          "form": "ranged",
+          "value": 10
+        }
+      },
+      {
+        "type": "effect",
+        "target": "target",
+        "effects": [
+          {
+            "kind": "useAbility",
+            "ability": "signature",
+            "who": "target"
+          }
+        ]
+      },
+      {
+        "type": "powerRoll",
+        "target": "target",
+        "attribute": "Reason",
+        "targetTiers": true,
+        "tiers": {
+          "tier1": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 5,
+                "damageType": "poison",
+                "attribute": "Reason"
+              }
+            ]
+          },
+          "tier2": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 9,
+                "damageType": "poison",
+                "attribute": "Reason"
+              }
+            ]
+          },
+          "tier3": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 12,
+                "damageType": "poison",
+                "attribute": "Reason"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "Swarm of Spirits": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Area",
+      "Green",
+      "Magic"
+    ],
+    "maintenance": {
+      "cost": 1,
+      "mode": "repeat",
+      "action": "free",
+      "breakOnTurnDamage": {
+        "source": "attribute",
+        "name": "Reason",
+        "multiply": 5,
+        "min": 1
+      }
+    },
+    "cards": [
+      {
+        "type": "target",
+        "name": "area",
+        "mode": "area",
+        "predicate": "enemy",
+        "shape": "aura",
+        "size": 3,
+        "distance": {
+          "form": "aura",
+          "value": 3
+        }
+      },
+      {
+        "type": "powerRoll",
+        "target": "area",
+        "attribute": "Reason",
+        "targetTiers": true,
+        "tiers": {
+          "tier1": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 3
+              }
+            ]
+          },
+          "tier2": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 6
+              }
+            ]
+          },
+          "tier3": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 9
+              }
+            ]
+          }
+        }
+      },
+      {
+        "type": "target",
+        "name": "allies",
+        "mode": "token",
+        "predicate": "ally",
+        "count": "all",
+        "near": {
+          "group": "self",
+          "within": 3,
+          "confirm": false
+        }
+      },
+      {
+        "type": "effect",
+        "target": "allies",
+        "effects": [
+          {
+            "kind": "buff",
+            "label": "Swarm of Spirits",
+            "potencyResist": 1,
+            "saveBonus": 1,
+            "duration": "endOfTurn",
+            "turnOf": "source"
+          }
+        ]
+      }
+    ]
+  },
+  "Flowering Bed (aura)": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "cards": [
+      {
+        "type": "effect",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "aura",
+            "radius": "Reason",
+            "toggle": true,
+            "color": "#4ade80",
+            "affects": "ally",
+            "requires": {
+              "resourceMin": 3,
+              "notDying": true
+            },
+            "triggers": [
+              {
+                "event": "turnEnd",
+                "whose": "self"
+              }
+            ],
+            "effects": [
+              {
+                "kind": "temporaryStamina",
+                "amount": 0,
+                "attribute": "Reason"
+              }
+            ],
+            "expires": {
+              "event": "combatEnd",
+              "whose": "any"
+            },
+            "text": "Each ally in the aura gains temporary Stamina equal to your Reason at the end of each of your turns, while you have 3+ essence and are not dying."
+          }
+        ]
+      }
+    ]
+  },
+  "Quaking Earth (aura)": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "cards": [
+      {
+        "type": "effect",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "aura",
+            "radius": "Reason",
+            "toggle": true,
+            "color": "#a16207",
+            "affects": "enemy",
+            "requires": {
+              "resourceMin": 3,
+              "notDying": true
+            },
+            "triggers": [
+              {
+                "event": "turnEnd",
+                "whose": "self"
+              }
+            ],
+            "effects": [
+              {
+                "kind": "forcedMovement",
+                "verb": "push",
+                "distance": 0,
+                "attribute": "Reason",
+                "upTo": true
+              }
+            ],
+            "expires": {
+              "event": "combatEnd",
+              "whose": "any"
+            },
+            "text": "At the end of each of your turns you can push each enemy in the aura up to your Reason, while you have 3+ essence and are not dying."
+          }
+        ]
+      }
+    ]
+  },
+  "Pierce the Veil of Substance (trigger)": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Magic",
+      "Void"
+    ],
+    "cards": [
+      {
+        "type": "trigger",
+        "match": {
+          "event": "actionUsed",
+          "filter": {
+            "whose": "self",
+            "keywordsAny": [
+              "Void"
+            ]
+          }
+        },
+        "resolve": "popup",
+        "condition": "You use a Void ability."
+      },
+      {
+        "type": "target",
+        "name": "friend",
+        "mode": "token",
+        "predicate": "selfOrAlly",
+        "count": {
+          "value": 1,
+          "mode": "exact"
+        },
+        "distance": {
+          "form": "ranged",
+          "value": 10
+        },
+        "promptTitle": "Pierce the Veil of Substance",
+        "promptText": "You or one ally within the distance of the ability you used can teleport up to your Reason."
+      },
+      {
+        "type": "effect",
+        "target": "friend",
+        "effects": [
+          {
+            "kind": "teleport",
+            "distance": {
+              "source": "attribute",
+              "name": "Reason"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "Smoldering Step": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Fire",
+      "Magic"
+    ],
+    "cards": [
+      {
+        "type": "effect",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "teleport",
+            "target": "self",
+            "distance": 10
+          },
+          {
+            "kind": "note",
+            "text": "Costs 1 square of movement. From an area of fire your size or larger to another within 10 squares of it."
+          }
+        ]
+      }
+    ]
+  },
+  "Smoldering Step (aura)": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Fire",
+      "Magic"
+    ],
+    "cards": [
+      {
+        "type": "effect",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "aura",
+            "radius": 1,
+            "toggle": true,
+            "autoOn": "combatStart",
+            "color": "#ef4444",
+            "affects": "enemy",
+            "triggers": [
+              {
+                "event": "actionUsed",
+                "target": "occupants",
+                "filter": {
+                  "whose": "self",
+                  "keywordsAny": [
+                    "Fire"
+                  ]
+                }
+              },
+              {
+                "event": "damage",
+                "target": "occupants",
+                "filter": {
+                  "whose": "self",
+                  "damageType": "fire"
+                }
+              }
+            ],
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 0,
+                "attribute": "Reason",
+                "damageType": "fire",
+                "ignoreImmunity": true
+              }
+            ],
+            "text": "Each enemy adjacent to you takes fire damage equal to your Reason when you use a Fire ability or fire damage reaches you."
+          }
+        ]
+      }
+    ]
+  },
+  "Subverted Perception of Space": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Magic",
+      "Ranged",
+      "Strike",
+      "Void"
+    ],
+    "maintenance": {
+      "cost": 1,
+      "mode": "extend",
+      "action": "free",
+      "breakOnTurnDamage": {
+        "source": "attribute",
+        "name": "Reason",
+        "multiply": 5,
+        "min": 1
+      }
+    },
+    "cards": [
+      {
+        "type": "target",
+        "name": "target",
+        "mode": "token",
+        "predicate": "creatureOrObject",
+        "count": {
+          "value": 1,
+          "mode": "exact"
+        },
+        "distance": {
+          "form": "ranged",
+          "value": 10
+        }
+      },
+      {
+        "type": "powerRoll",
+        "target": "target",
+        "attribute": "Reason",
+        "targetTiers": true,
+        "tiers": {
+          "tier1": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 9,
+                "damageType": "corruption",
+                "attribute": "Reason"
+              }
+            ]
+          },
+          "tier2": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 10,
+                "damageType": "corruption",
+                "attribute": "Reason"
+              },
+              {
+                "kind": "condition",
+                "name": "other",
+                "text": "Line of effect only to creatures and objects within 4 squares",
+                "duration": "startOfTurn"
+              }
+            ]
+          },
+          "tier3": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 15,
+                "damageType": "corruption",
+                "attribute": "Reason"
+              },
+              {
+                "kind": "condition",
+                "name": "other",
+                "text": "Line of effect only to adjacent creatures and objects",
+                "duration": "startOfTurn"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "Storm of Sands": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Area",
+      "Earth",
+      "Magic",
+      "Ranged"
+    ],
+    "maintenance": {
+      "cost": 1,
+      "mode": "extend",
+      "action": "free",
+      "breakOnTurnDamage": {
+        "source": "attribute",
+        "name": "Reason",
+        "multiply": 5,
+        "min": 1
+      }
+    },
+    "cards": [
+      {
+        "type": "target",
+        "name": "area",
+        "mode": "area",
+        "predicate": "enemy",
+        "shape": "cube",
+        "size": 4,
+        "distance": {
+          "form": "cube",
+          "value": 4,
+          "within": 10
+        }
+      },
+      {
+        "type": "powerRoll",
+        "target": "area",
+        "attribute": "Reason",
+        "targetTiers": true,
+        "tiers": {
+          "tier1": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 2
+              }
+            ]
+          },
+          "tier2": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 5
+              }
+            ]
+          },
+          "tier3": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 7
+              }
+            ]
+          }
+        }
+      },
+      {
+        "type": "persistent",
+        "target": "area",
+        "label": "Storm of Sands",
+        "cost": 0,
+        "tickAt": "never",
+        "expiresAt": "startOfTurn",
+        "difficultTerrain": true,
+        "terrainFor": "enemies",
+        "tag": "sand",
+        "effects": []
+      },
+      {
+        "type": "effect",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "note",
+            "text": "You and your allies have concealment while in the area (strikes against you take a bane). While maintained you can move the area up to 5 squares, and as a maneuver make the power roll again."
           }
         ]
       }

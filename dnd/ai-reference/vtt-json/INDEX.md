@@ -7,6 +7,8 @@ This project has two related JSON surfaces:
 
 Ten Elementalist examples show how to read action values, combine target rules, apply a shared roll by target, and maintain a cast. Each named entry contains one complete v3 automation. [Elementalist recipes](elementalist-shared-hooks.json)
 
+Thirty-five more cover the rest of the Elementalist's levels 1 to 5: [Elementalist library](elementalist-levels-1-5.json). Each entry is one automation, named for its ability. A suffix says where it goes on the sheet: `(trigger)` is a new entry in the Triggers list labelled Free Triggered Action, `(feature)` is the feature's own Automate button, `(aura)` is a maneuver labelled "Maneuver (no action required)" that switches the aura on and off. No suffix: the ability of that name.
+
 ## Canonical Files
 
 | Surface | Canonical docs/code |

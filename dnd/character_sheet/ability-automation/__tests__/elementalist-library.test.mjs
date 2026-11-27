@@ -3,18 +3,18 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createAbilityAutomationHarness } from './support/automation-harness.mjs';
 
-// Recipes for Elementalist abilities of levels 1 to 3 that had none (ai-reference/vtt-json/elementalist-levels-1-3.json,
+// Recipes for Elementalist abilities of levels 1 to 5 that had none (ai-reference/vtt-json/elementalist-levels-1-5.json,
 // November 26, 2026). Every one must read clean, and read the same when read twice (what a sheet saves is read again
 // each time it is used). A few are run, the ones that lean on what was built for them.
 
-const library = JSON.parse(readFileSync(new URL('../../../ai-reference/vtt-json/elementalist-levels-1-3.json', import.meta.url), 'utf8'));
+const library = JSON.parse(readFileSync(new URL('../../../ai-reference/vtt-json/elementalist-levels-1-5.json', import.meta.url), 'utf8'));
 const guard = (id) => ({ id, name: id, placement: { id, name: id } });
 
 test('every recipe reads clean, and the same the second time', async () => {
   const harness = await createAbilityAutomationHarness({});
   try {
     const names = Object.keys(library);
-    assert.ok(names.length >= 15, `${names.length} recipes`);
+    assert.ok(names.length >= 35, `${names.length} recipes`);
     for (const name of names) {
       const first = harness.validateAutomation(library[name], { strict: false });
       assert.deepEqual(first.issues, [], `${name}: ${first.issues.join(' | ')}`);
@@ -80,9 +80,135 @@ test('Wall of Fire: fire damage equal to Reason for each square, on entering or 
 });
 
 test('Acolyte of Earth: Stability +1 until the start of the user\'s next turn, by itself, each time an Earth ability is used', () => {
-  const [card] = library['Acolyte of Earth (feature)'].cards;
+  const [card] = library['Acolyte of Earth (trigger)'].cards;
   assert.deepEqual(card.match, { event: 'actionUsed', filter: { whose: 'self', keywordsAny: ['Earth'] } });
   assert.equal(card.resolve, 'auto');
   assert.equal(card.effectTarget, 'self');
   assert.deepEqual(card.effects[0], { kind: 'buff', label: 'Acolyte of Earth', stabilityBonus: 1, stacks: true, duration: 'startOfTurn' }, 'cumulative');
+});
+
+// ---- levels 1 to 5: what needed nothing new built (November 26, 2026) ----
+const zepha = { name: 'Zepha', resource: { value: 9 }, stats: { reason: 2 }, victories: 2 };
+
+test('Breath of Dawn Remembered: a Recovery for whoever it happened to, and one more for each Essence spent', async () => {
+  const { result } = await run('Breath of Dawn Remembered', {
+    triggerPayload: { type: 'turnStart', payload: { placementId: 'sharon' } }, spendHeroicResourceResults: [{ spent: 2, resource: 'Essence' }],
+  });
+  assert.deepEqual(result.calls.spendRecoveryForTarget.map((call) => [call.placementId, call.recoveries]), [['sharon', 1], ['sharon', 2]]);
+  const triggers = library['Breath of Dawn Remembered'].cards.filter((card) => card.type === 'trigger');
+  assert.deepEqual(triggers.map((card) => card.match.event), ['turnStart', 'damage'], 'either sets it off');
+  assert.ok(triggers.every((card) => card.resolve === undefined), 'the "!" lights; no popup at every ally turn');
+});
+
+test('Skin Like Castle Walls: half the damage back, and the Essence question can be declined', async () => {
+  const { result, chat } = await run('Skin Like Castle Walls', {
+    triggerPayload: { type: 'damage', payload: { placementId: 'sharon', targetId: 'sharon', sourceId: 'goblin', amount: 8, damageType: 'fire' } },
+    spendHeroicResourceResults: [{ canceled: true }],
+  });
+  assert.deepEqual([result.calls.applyHeal[0].placementId, result.calls.applyHeal[0].amount], ['sharon', 4]);
+  assert.ok(chat.some((line) => /sharon takes 4 of 8/.test(line)));
+});
+
+test('Subtle Relocation: Reason squares, and Reason more for 1 Essence', async () => {
+  const paid = await run('Subtle Relocation', { triggerPayload: { type: 'move', payload: { placementId: 'sharon' } }, spendHeroicResourceResults: [{ spent: 1, resource: 'Essence' }] });
+  assert.deepEqual([paid.result.calls.applyTeleport[0].placementId, paid.result.calls.applyTeleport[0].distance], ['sharon', 4], 'twice Reason 2');
+  const free = await run('Subtle Relocation', { triggerPayload: { type: 'forcedMovement', payload: { targetIds: ['frunk'] } }, spendHeroicResourceResults: [{ canceled: true }] });
+  assert.deepEqual([free.result.calls.applyTeleport[0].placementId, free.result.calls.applyTeleport[0].distance], ['frunk', 2]);
+  const { spend } = library['Subtle Relocation'].cards.at(-1).effects[0];
+  assert.deepEqual([spend.amount, spend.maxAmount, spend.perAttribute], [1, 1, 'Reason'], 'the map can show it as a paid band: nothing asked first');
+});
+
+test('Acolyte of the Green: offered after a Green ability that costs essence; temporary Stamina equal to Reason', async () => {
+  const [card] = library['Acolyte of the Green (trigger)'].cards;
+  assert.deepEqual(card.match, { event: 'powerRoll', filter: { whose: 'self', keywordsAny: ['Green'], costIncludes: 'Essence' } });
+  assert.equal(card.resolve, 'popup');
+  const { result } = await run('Acolyte of the Green (trigger)', { triggerPayload: { type: 'powerRoll', payload: { placementId: 'zepha' } }, targetSelections: [guard('sharon')] });
+  assert.deepEqual([result.calls.applyHeal[0].placementId, result.calls.applyHeal[0].amount, result.calls.applyHeal[0].allowTempHp], ['sharon', 2, true]);
+});
+
+test('Shared Void Sense: one creature for each Victory, marked until the end of the next turn of whoever used it', async () => {
+  const { result } = await run('Shared Void Sense', { hero: zepha, targetSelections: [guard('sharon'), guard('frunk')] });
+  assert.deepEqual(result.calls.applyCondition.map((call) => [call.placementId, call.condition.turnOf]), [['sharon', 'source'], ['frunk', 'source']]);
+  assert.equal(result.calls.selectTarget[0].pickTotal, 2);
+});
+
+test('Swarm of Spirits: the roll on enemies in the aura; allies within 3 get the two bonuses, and with no ally there nobody does', async () => {
+  const { result, chat } = await run('Swarm of Spirits', { areaSelections: [{ template: { column: 1, row: 1, width: 7, height: 7 }, targets: [guard('goblin')] }], powerRollTiers: ['tier3'] });
+  assert.equal(result.calls.applyDamage[0].amount, 9);
+  assert.equal(result.calls.applyCondition.length, 0, 'not on whoever used it: "each ally in the area"');
+  assert.ok(chat.some((line) => /nobody fits near Zepha/.test(line)));
+  const cards = library['Swarm of Spirits'].cards;
+  assert.deepEqual(cards[2].near, { group: 'self', within: 3, confirm: false });
+  assert.deepEqual(cards[3].effects[0], { kind: 'buff', label: 'Swarm of Spirits', potencyResist: 1, saveBonus: 1, duration: 'endOfTurn', turnOf: 'source' });
+  assert.equal(library['Swarm of Spirits'].maintenance.mode, 'repeat');
+});
+
+test('the Mantle auras: Reason squares, on and off at will, only with 3 essence and not dying', async () => {
+  const bed = await run('Flowering Bed (aura)');
+  const aura = bed.result.calls.setAura[0];
+  assert.deepEqual([aura.radius, aura.toggle, aura.automation.affects, aura.automation.requires], [2, true, 'ally', { resourceMin: 3, notDying: true }]);
+  assert.deepEqual(aura.automation.effects, [{ kind: 'temporaryStamina', amount: 0, attribute: 'Reason' }]);
+  const quake = await run('Quaking Earth (aura)');
+  assert.equal(quake.result.calls.setAura[0].automation.affects, 'enemy');
+  assert.equal(quake.result.calls.setAura[0].automation.effects[0].kind, 'forcedMovement');
+});
+
+test('Smoldering Step: the 1-square aura goes off on a Fire ability of its owner and on fire damage to its owner', async () => {
+  const { result } = await run('Smoldering Step (aura)');
+  const { automation, radius } = result.calls.setAura[0];
+  assert.equal(radius, 1);
+  assert.equal(automation.autoOn, 'combatStart');
+  assert.deepEqual(automation.triggers, [
+    { event: 'actionUsed', target: 'occupants', whose: 'self', filter: { keywordsAny: ['Fire'] } },
+    { event: 'damage', target: 'occupants', whose: 'self', filter: { damageType: ['fire'] } },
+  ], 'the owner is the one it happens to; every enemy in the square around them is hit');
+  assert.equal(automation.effects[0].ignoreImmunity, true);
+});
+
+test('Subverted Perception of Space names the limit on the creature; Pierce the Veil teleports Reason squares', async () => {
+  const hit = await run('Subverted Perception of Space', { targetSelections: [guard('goblin')], powerRollTiers: ['tier3'] });
+  assert.equal(hit.result.calls.applyDamage[0].amount, 17);
+  assert.deepEqual([hit.result.calls.applyCondition[0].condition.name, hit.result.calls.applyCondition[0].condition.durationAt], ['Line of effect only to adjacent creatures and objects', 'start']);
+  const miss = await run('Subverted Perception of Space', { targetSelections: [guard('goblin')], powerRollTiers: ['tier1'] });
+  assert.equal(miss.result.calls.applyCondition.length, 0);
+  const veil = await run('Pierce the Veil of Substance (trigger)', { triggerPayload: { type: 'actionUsed', payload: { placementId: 'zepha' } }, targetSelections: [guard('sharon')] });
+  assert.deepEqual([veil.result.calls.applyTeleport[0].placementId, veil.result.calls.applyTeleport[0].distance], ['sharon', 2]);
+});
+
+test('the features: bonuses on the right abilities, and the ward gives its surge once a round by itself', () => {
+  assert.deepEqual(library['Acolyte of the Mystery (feature)'].modifiers[0], { label: 'Acolyte of the Mystery', match: { keywordsAll: ['Magic', 'Ranged', 'Void'] }, apply: { rangeBonus: 2 } });
+  assert.deepEqual(library['Enchantment of Distance (feature)'].modifiers[0].apply, { rangeBonus: 2 });
+  assert.deepEqual(library['Enchantment of Destruction (feature)'].modifiers[0], { label: 'Enchantment of Destruction', match: { keywordsAll: ['Magic'] }, apply: { damageBonus: 1 } });
+  assert.deepEqual(library['Enchantment of Celerity (feature)'].passives[0], { kind: 'movement', label: 'Enchantment of Celerity', speedBonus: 1 });
+  const ward = library['Ward of Delightful Consequences (trigger)'];
+  assert.deepEqual(ward.usageLimit, { scope: 'round', key: 'ward-of-delightful-consequences', target: 'self' });
+  assert.deepEqual([ward.cards[0].resolve, ward.cards[0].effectTarget, ward.cards[0].effects], ['auto', 'self', [{ kind: 'surgeGain', amount: 1 }]]);
+});
+
+test('a spend rider: `else` when nothing is spent, `perSpent` multiplies by what was spent', async () => {
+  const harness = await createAbilityAutomationHarness({});
+  try {
+    const automation = { schema: 'ability-automation/v3', cards: [{ type: 'effect', target: 'self', effects: [
+      { kind: 'spend', resource: 'Essence', amount: 1, maxAmount: 'available', perSpent: true, effects: [{ kind: 'temporaryStamina', amount: 3, target: 'self' }], else: [{ kind: 'temporaryStamina', amount: 1, target: 'self' }] }] }] };
+    assert.deepEqual(harness.validateAutomation(automation, { strict: false }).issues, []);
+    const base = { automation, action: { id: 'a', name: 'Test' }, hero: zepha, heroName: 'Zepha', sourcePlacement: { id: 'zepha', name: 'Zepha' }, attributes: { Reason: 2 } };
+    const three = await harness.runAutomation({ ...base, spendHeroicResourceResults: [{ spent: 3, resource: 'Essence' }] });
+    assert.equal(three.calls.applyHeal[0].amount, 9, '3 for each of 3 spent');
+    const second = await createAbilityAutomationHarness({});
+    try {
+      const none = await second.runAutomation({ ...base, spendHeroicResourceResults: [{ canceled: true }] });
+      assert.equal(none.calls.applyHeal[0].amount, 1, 'nothing spent: the "otherwise"');
+    } finally { second.close(); }
+  } finally { harness.close(); }
+});
+
+test('an aura trigger keeps whose event it is when read back, and "self" counts an ability its owner used', async () => {
+  const harness = await createAbilityAutomationHarness({});
+  try {
+    const once = harness.validateAutomation(library['Smoldering Step (aura)'], { strict: false }).normalized;
+    const twice = harness.validateAutomation(once, { strict: false }).normalized;
+    assert.deepEqual(twice.cards[0].effects[0].triggers.map((trigger) => trigger.whose), ['self', 'self']);
+  } finally { harness.close(); }
+  const board = readFileSync(new URL('../../../vtt/assets/js/ui/board-interactions.js', import.meta.url), 'utf8');
+  assert.match(board, /const eventOf = payload\?\.placementId \|\| payload\?\.actorId \|\| '';\s*if \(whose === 'self'\) return Boolean\(owner\?\.id && eventOf === owner\.id\);/);
 });

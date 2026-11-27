@@ -5969,10 +5969,13 @@ export function mountBoardInteractions(store, routes = {}) {
     if (!trigger || trigger.event !== eventType) return false;
     const whose = String(trigger.whose || 'self').trim();
     if (whose === 'any') return true;
-    if (whose === 'self') return Boolean(owner?.id && payload?.placementId === owner.id);
+    // Whose event it is: the creature it happened to (damage, a turn), or, where the event names only who did it
+    // (an ability used), that creature.
+    const eventOf = payload?.placementId || payload?.actorId || '';
+    if (whose === 'self') return Boolean(owner?.id && eventOf === owner.id);
     if (whose === 'ally' || whose === 'enemy') {
       const ownerTeam = getTeamForPlacementId(owner?.id);
-      const otherTeam = payload?.team || getTeamForPlacementId(payload?.placementId);
+      const otherTeam = payload?.team || getTeamForPlacementId(eventOf);
       if (!ownerTeam || !otherTeam) return false;
       return whose === 'ally' ? ownerTeam === otherTeam : ownerTeam !== otherTeam;
     }

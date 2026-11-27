@@ -663,7 +663,8 @@
       }
       case "spend": {
         const inner = (effect.effects || []).map(describeEffect).filter(Boolean).join(", ");
-        return `Spend ${effect.amount || 1} ${effect.resource || ""}: ${inner}`;
+        const otherwise = (effect.else || []).map(describeEffect).filter(Boolean).join(", ");
+        return `Spend ${effect.amount || 1} ${effect.resource || ""}: ${inner}${effect.perSpent ? " for each one spent" : ""}${otherwise ? ` (otherwise ${otherwise})` : ""}`;
       }
       case "ifStrained": {
         const thenText = (effect.then || []).map(describeEffect).filter(Boolean).join(", ");
