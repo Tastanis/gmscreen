@@ -20,6 +20,28 @@ export function doesPersistentZoneOverlapPlacement(zone,placement) {
     width:Number(template.width),height:Number(template.height)});
 }
 
+/**
+ * How many squares of the area the creature stands in ("fire damage equal to your Reason score for each square of the
+ * area they start their turn in or enter": Wall of Fire). At least 1 for a creature the area is acting on: one that
+ * passed through and ended outside entered a square of it.
+ */
+export function countPersistentZoneSquares(zone,placement) {
+  if(!zone || !placement || resolvePersistentZoneLevelId(zone)!==resolvePlacementLevelId(placement))return 1;
+  const left=Number(placement.column),top=Number(placement.row);
+  const right=left+Math.max(1,Number(placement.width)||1),bottom=top+Math.max(1,Number(placement.height)||1);
+  if(!Number.isFinite(left)||!Number.isFinite(top))return 1;
+  const inSquare=(c,r)=>c<right-1e-7&&c+1>left+1e-7&&r<bottom-1e-7&&r+1>top+1e-7;
+  let count=0;
+  if(Array.isArray(zone.squares)&&zone.squares.length) {
+    for(const square of zone.squares)if(inSquare(Number(square?.column),Number(square?.row)))count+=1;
+  } else if(zone.template) {
+    const c0=Math.floor(Number(zone.template.column)),r0=Math.floor(Number(zone.template.row));
+    const w=Math.max(0,Math.round(Number(zone.template.width)||0)),h=Math.max(0,Math.round(Number(zone.template.height)||0));
+    for(let r=r0;r<r0+h;r++)for(let c=c0;c<c0+w;c++)if(inSquare(c,r))count+=1;
+  }
+  return Math.max(1,count);
+}
+
 /** Detect entry along a confirmed straight movement segment, including pass-through. */
 export function doesPersistentZoneMovementEnter(zone,from,to,movementKind='walk') {
   if(!zone||!from||!to||doesPersistentZoneOverlapPlacement(zone,from))return false;

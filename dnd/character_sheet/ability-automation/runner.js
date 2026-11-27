@@ -2539,6 +2539,7 @@
           note: block.note || "",
           ...(block.label ? { label: block.label } : {}),
           ...(block.terrainCost ? { terrainCost: block.terrainCost } : {}),
+          ...(block.terrainFor ? { terrainFor: block.terrainFor } : {}),
           ...(block.tag ? { tag: block.tag } : {}),
           ...(block.expires ? { expires: block.expires } : {}),
           ...(block.askBeforeEnd === false ? { askBeforeEnd: false } : {}),
@@ -2548,7 +2549,7 @@
         lines.push(`Cost ${block.cost || 0}${block.resource ? ` ${block.resource}` : ""} at ${block.tickAt || "startOfTurn"}.`);
         if (block.expiresAt && block.expiresAt !== "never") lines.push(`Expires at owner's ${block.expiresAt}.`);
         if (block.expires) lines.push(`Lasts until ${block.expires.event === "combatEnd" ? "the end of the encounter" : block.expires.event === "roundEnd" ? `the end of the round${block.expires.count > 1 ? ` (${block.expires.count} rounds)` : ""}` : block.expires.event}.`);
-        if (block.terrainCost) lines.push(`Difficult terrain${block.terrainCost !== 2 ? ` (×${block.terrainCost})` : ""}.`);
+        if (block.terrainCost) lines.push(`Difficult terrain${block.terrainFor ? ` for ${block.terrainFor}` : ""}${block.terrainCost !== 2 ? ` (×${block.terrainCost})` : ""}.`);
         if (inner) lines.push(`Each tick: ${inner}`);
         if (block.note) lines.push(block.note);
         await postChat(ctx, { message: lines.join("\n") });

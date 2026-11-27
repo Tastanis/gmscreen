@@ -69,7 +69,8 @@
         "cost": 0,
         "tickAt": "never",
         "difficultTerrain": true,
-        "expires": "endOfEncounter"
+        "expires": "endOfEncounter",
+        "terrainFor": "enemies"
       }
     ]
   }

@@ -75,7 +75,7 @@ function stepMultiplier(actor, column, row, rawHeight) {
   let cost = 1;
   // A swimmer, or a creature that walks on the liquid, is in the zone but pays nothing extra for it.
   const waiver = movementWaiver(actor);
-  for (const zone of zonesForFootprint(index, mover, feet, (id) => floors.get(id) ?? 0, {onPlate: !airborne && onPlate(mover, feet, c)})) cost = Math.max(cost, zoneCostFor(zone, waiver));
+  for (const zone of zonesForFootprint(index, mover, feet, (id) => floors.get(id) ?? 0, {onPlate: !airborne && onPlate(mover, feet, c)})) cost = Math.max(cost, zoneCostFor(zone, waiver, actor));
   return Math.max(cost, enemy) + crawl;
 }
 function moverFor(c) {

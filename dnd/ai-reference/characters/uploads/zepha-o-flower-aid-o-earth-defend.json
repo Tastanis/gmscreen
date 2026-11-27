@@ -92,7 +92,8 @@
             "amount": 0,
             "attribute": "Reason"
           }
-        ]
+        ],
+        "terrainFor": "enemies"
       },
       {
         "type": "effect",

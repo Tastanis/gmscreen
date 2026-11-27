@@ -360,7 +360,7 @@
     }
     switch (kind) {
       case "damage": {
-        const known = new Set(["kind", "amount", "amountDice", "markBonusDice", "markPredicate", "attribute", "multiplier", "damageType", "damageTypeOptions", "raw", "amountFrom", "ignoreImmunity"]);
+        const known = new Set(["kind", "amount", "amountDice", "markBonusDice", "markPredicate", "attribute", "multiplier", "damageType", "damageTypeOptions", "raw", "amountFrom", "ignoreImmunity", "perSquare"]);
         const attribute = input.attribute !== undefined && input.attribute !== null
           ? (P.normalizeAttributeOrList ? P.normalizeAttributeOrList(input.attribute) : P.normalizeAttribute(input.attribute))
           : "";
@@ -407,6 +407,8 @@
         // self-inflicted strained backlash should not be boosted by the same
         // augmentation that buffs the attack). Preserved only when truthy.
         if (input.raw) effect.raw = true;
+        // In an area's effects: the damage is for each square of the area the creature stands in (Wall of Fire).
+        if (input.perSquare === true) effect.perSquare = true;
         const ignoreImmunity = normalizeIgnoredResistance(input.ignoreImmunity, warnings, `${path}.ignoreImmunity`);
         if (ignoreImmunity !== undefined) effect.ignoreImmunity = ignoreImmunity;
         if (input.amountFrom !== undefined && input.amountFrom !== null) {
@@ -2155,7 +2157,7 @@
   }
 
   function normalizePersistentBlock(input, warnings, path) {
-    const known = new Set(["type", "id", "cost", "resource", "tickAt", "expiresAt", "triggers", "effects", "note", "target", "label", "difficultTerrain", "terrainCost", "tag", "expires", "askBeforeEnd"]);
+    const known = new Set(["type", "id", "cost", "resource", "tickAt", "expiresAt", "triggers", "effects", "note", "target", "label", "difficultTerrain", "terrainCost", "terrainFor", "tag", "expires", "askBeforeEnd"]);
     const validTriggers = new Set(["onEnter", "onOccupantTurnStart", "onOccupantTurnEnd"]);
     // "enter" and "occupantTurnStart" (an aura's words) are read as "onEnter" and "onOccupantTurnStart", and
     // "turnStart" / "turnEnd" as "startOfTurn" / "endOfTurn": one vocabulary (primitives.js).
@@ -2193,6 +2195,10 @@
     if (terrainIn !== undefined && terrainIn !== false && terrainIn !== null) {
       const cost = terrainIn === true ? 2 : Math.min(10, asNonNegInt(terrainIn, 2));
       if (cost > 1) block.terrainCost = cost;
+      // "The area is difficult terrain for enemies": only that side pays ("enemies" or "allies" of the user).
+      const terrainFor = asTrimmedString(input.terrainFor).toLowerCase();
+      if (cost > 1 && ["enemies", "enemy", "foes"].includes(terrainFor)) block.terrainFor = "enemies";
+      else if (cost > 1 && ["allies", "ally", "friends"].includes(terrainFor)) block.terrainFor = "allies";
     }
     // A terrain word for `ifZone` ("fire", "web").
     const tag = asTrimmedString(input.tag).toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32);

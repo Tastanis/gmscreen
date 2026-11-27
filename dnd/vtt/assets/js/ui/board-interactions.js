@@ -39,7 +39,7 @@ import {spendZoneUpkeep} from '../services/zone-upkeep.js';
 import {runZoneBoundary} from '../services/zone-boundary.js';
 import {executeClaimedZoneEntry,assertZoneEntryOutcomesConfirmed} from '../services/zone-entry-claims.js';
 import {assertPersistentZoneStillActive} from './persistent-zone-lifecycle.js';
-import {resolvePersistentZoneLevelId,doesPersistentZoneOverlapPlacement,doesPersistentZoneMovementEnter} from './persistent-zone-geometry.js';
+import {resolvePersistentZoneLevelId,doesPersistentZoneOverlapPlacement,doesPersistentZoneMovementEnter,countPersistentZoneSquares} from './persistent-zone-geometry.js';
 import {normalizeAutomationAuraId,createAutomationAuraId,cloneAutomationAuraRecord,getAutomationAuraRecords,getRenderableAurasForPlacement} from './token-aura-records.js';
 import {normalizePlacementForRender,toBoolean} from './token-render-normalize.js';
 import {normalizePlacementCondition,ensurePlacementCondition,normalizePlacementConditions,ensurePlacementConditions,buildConditionKey,normalizeConditionDurationValue} from './token-conditions.js';
@@ -6342,6 +6342,8 @@ export function mountBoardInteractions(store, routes = {}) {
       note: payload.note || '',
       ...(payload.label ? { label: String(payload.label) } : {}),
       ...(Number(payload.terrainCost) > 1 ? { terrainCost: Math.min(10, Math.trunc(Number(payload.terrainCost))) } : {}),
+      // "Difficult terrain for enemies" (of whoever made the area): the others walk it at no extra cost.
+      ...(payload.terrainFor === 'enemies' || payload.terrainFor === 'allies' ? { terrainFor: payload.terrainFor } : {}),
       ...(payload.tag ? { tag: String(payload.tag) } : {}),
       ...(payload.expires && typeof payload.expires === 'object' ? { expires: { ...payload.expires } } : {}),
       ...(payload.askBeforeEnd === false ? { askBeforeEnd: false } : {}),
@@ -6671,6 +6673,8 @@ export function mountBoardInteractions(store, routes = {}) {
       dispatch: dispatchEffect,
       damageDetails: {},
       afterDamage: strict ? (target) => flushPendingPlacementSheetSync(target.id, sceneId) : null,
+      // "For each square of the area" (a damage effect with perSquare): the squares of it this creature stands in.
+      squaresFor: (target) => countPersistentZoneSquares(zone, getPlacementFromStore(target.id) || target),
     });
     announceZoneTick(zone, placements, result?.detail || 'effects applied', reason);
   }
@@ -6690,6 +6694,7 @@ export function mountBoardInteractions(store, routes = {}) {
     dispatch = null,
     damageDetails = null,
     afterDamage = null,
+    squaresFor = null,
   } = {}) {
     const targets = Array.isArray(placements) ? placements.filter((target) => target?.id) : [];
     const detailLines = [];
@@ -6756,6 +6761,7 @@ export function mountBoardInteractions(store, routes = {}) {
             sourceId,
             targetId: target.id,
             markPredicate,
+            squares: effect.perSquare && typeof squaresFor === 'function' ? squaresFor(target) : 1,
           });
           if (amount <= 0) continue;
           const result = await send('vtt:automation-apply-damage', {
@@ -6898,7 +6904,9 @@ export function mountBoardInteractions(store, routes = {}) {
     })
       ? rollAutomationDiceFormula(effect.markBonusDice)
       : 0;
-    return Math.max(0, baseAmount + diceAmount + (attrBonus * multiplier) + markBonus);
+    // "For each square of the area": the whole of it, times the squares of the area the target stands in.
+    const squares = effect.perSquare ? Math.max(1, Math.trunc(Number(markContext.squares) || 1)) : 1;
+    return Math.max(0, (baseAmount + diceAmount + (attrBonus * multiplier) + markBonus) * squares);
   }
 
   function dispatchAutomationBoardEvent(eventName, payload) {

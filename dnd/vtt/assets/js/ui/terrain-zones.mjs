@@ -45,6 +45,12 @@ export function zonesHiddenFromPlayers(field) {
   return value?.shownToPlayers !== true;
 }
 
+/** Which side a token is on: 'enemy' for the Director's monsters, 'ally' for heroes and their friends. */
+export function sideOf(placement) {
+  const team = String(placement?.team || placement?.combatTeam || '').toLowerCase();
+  return team === 'enemy' || team === 'enemies' ? 'enemy' : 'ally';
+}
+
 /** Zones of one scene from the board state (sceneState keyed by scene id). */
 /** Ability zones (`persistentZones` on tokens) that change the ground: difficult terrain (`terrainCost`) or a tag. */
 export function abilityTerrainZones(placements) {
@@ -64,7 +70,9 @@ export function abilityTerrainZones(placements) {
             return list;
           })();
       if (!squares.length) continue;
-      zones.push({ id: `ability:${record.id}`, tag, label: record.label || record.abilityName || '', levelId: typeof record.levelId === 'string' && record.levelId ? record.levelId : BASE_LEVEL_ID, surfaceHeight: null, cost, gmOnly: false, squares, fromAbility: true });
+      // "Difficult terrain for enemies": only the side named pays, judged against the side of whoever made the area.
+      const onlyFor = record.terrainFor === 'enemies' || record.terrainFor === 'allies' ? { side: record.terrainFor, team: sideOf(placement) } : null;
+      zones.push({ ...(onlyFor ? { onlyFor } : {}), id: `ability:${record.id}`, tag, label: record.label || record.abilityName || '', levelId: typeof record.levelId === 'string' && record.levelId ? record.levelId : BASE_LEVEL_ID, surfaceHeight: null, cost, gmOnly: false, squares, fromAbility: true });
     }
   }
   return zones;
@@ -293,7 +301,13 @@ export function movementWaiver(placement) {
   return waiver;
 }
 /** The movement multiplier this zone charges this mover: 1 when its movement waives the zone. */
-export function zoneCostFor(zone, waiver = null) {
+export function zoneCostFor(zone, waiver = null, mover = null) {
+  // An ability's "difficult terrain for enemies" (or allies): the other side walks it as plain ground. With no
+  // mover to judge, it costs (the safe reading for a route preview).
+  if (zone.onlyFor && mover) {
+    const foe = sideOf(mover) !== zone.onlyFor.team;
+    if (zone.onlyFor.side === 'enemies' ? !foe : foe) return 1;
+  }
   return waiver && (waiver.all || (waiver.liquids && (isLiquidTag(zone.tag) || zone.kind === 'water')) || waiver.tags?.has(zone.tag)) ? 1 : zone.cost;
 }
 
