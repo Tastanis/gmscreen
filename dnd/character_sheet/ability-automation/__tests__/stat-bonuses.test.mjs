@@ -64,6 +64,18 @@ test('the board adds the bonuses on a token up, with what gave each', () => {
   assert.deepEqual(statBonusesOf(null).labels.stability, []);
 });
 
+test('a cumulative buff says so, and the board adds its numbers to the one already there', async () => {
+  const { result, issues, normalized } = await run([{ kind: 'buff', label: 'Acolyte of Earth', stabilityBonus: 1, stacks: true, duration: 'startOfTurn' }]);
+  assert.deepEqual(issues, []);
+  assert.equal(normalized.cards[0].effects[0].stacks, true);
+  assert.equal(result.calls.applyCondition[0].condition.stacks, true);
+  const plain = await run([{ kind: 'buff', label: 'Stone skin', stabilityBonus: 1, duration: 'startOfTurn' }]);
+  assert.equal(plain.result.calls.applyCondition[0].condition.stacks, undefined, 'unsaid: a second one changes nothing');
+  const board = readFileSync(new URL('../../../vtt/assets/js/ui/board-interactions.js', import.meta.url), 'utf8');
+  assert.match(board, /const stacked = conditionPayload\.stacks === true && condition\.rider \? stackBuffOnPlacement\(placementId, condition\) : null;/);
+  assert.match(board, /if \(add\) \{ rider\[field\] = \(Number\.parseInt\(rider\[field\], 10\) \|\| 0\) \+ add; didChange = true; \}/);
+});
+
 test('Stability, the save window and the potency check all read them', () => {
   const board = readFileSync(new URL('../../../vtt/assets/js/ui/board-interactions.js', import.meta.url), 'utf8');
   assert.match(board, /\+ statBonusesFor\(placement\)\.stability;/, 'forced movement: Stability');

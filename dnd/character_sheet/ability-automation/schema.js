@@ -1070,7 +1070,7 @@
         return effect;
       }
       case "buff": {
-        const known = new Set(["kind", "label", "modifier", "damageBonus", "potencyBonus", "tier", "side", "appliesTo", "keywordsAny", "keywordsAll", "duration", "consume", "target", "speedBonus", "ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly", "moveThroughWalls", "stabilityBonus", "saveBonus", "potencyResist", "attribute", "turnOf"]);
+        const known = new Set(["kind", "label", "modifier", "damageBonus", "potencyBonus", "tier", "side", "appliesTo", "keywordsAny", "keywordsAll", "duration", "consume", "target", "speedBonus", "ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly", "moveThroughWalls", "stabilityBonus", "saveBonus", "potencyResist", "attribute", "turnOf", "stacks"]);
         const effect = { kind: "buff", label: asTrimmedString(input.label) || "Buff" };
         if (input.modifier !== undefined && input.modifier !== null && input.modifier !== "") effect.modifier = pickKnownLoose(input.modifier, ["edge", "bane", "doubleEdge", "doubleBane"], "edge");
         const damageBonus = asInt(input.damageBonus, 0);
@@ -1090,6 +1090,9 @@
         effect.duration = P.normalizeDuration ? P.normalizeDuration(input.duration || "endOfTurn") : (asTrimmedString(input.duration) || "endOfTurn");
         const buffTurnOf = normalizeTurnOf(input.turnOf);
         if (buffTurnOf) effect.turnOf = buffTurnOf;
+        // "This benefit is cumulative": a second one of the same name from the same creature adds its numbers to the
+        // first. Unsaid, a second one changes nothing while the first lasts.
+        if (input.stacks === true) effect.stacks = true;
         // Movement in a buff ("+2 speed until the end of your turn"): it lasts its duration, not one roll.
         normalizeMovementFields(input, effect);
         // The creature's own numbers for a while: Stability ("your stability increases by 1 until the start of your

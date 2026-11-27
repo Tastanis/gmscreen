@@ -193,7 +193,31 @@
   // Effects that run with nobody at the controls: an aura's, an area's, a condition rider's, a trigger that resolves
   // itself. One list, because one piece of board code runs them all (applyOngoingAutomationEffects).
   const ONGOING_EFFECT_KINDS = ["damage", "heal", "temporaryStamina", "surgeGain", "condition", "forcedMovement",
-    "counter", "maliceGain", "ifMark", "floatingText", "note", "other"];
+    "counter", "maliceGain", "ifMark", "floatingText", "note", "other", "buff"];
+
+  // What a `buff` puts in the rider of the shown hidden effect it becomes: which rolls it is for and what it adds.
+  // One copy, for the runner (an ability that buffs) and the board (a trigger, aura or area that does so by itself).
+  // A buff's timed numbers (Stability, saves, resisting potencies) are added by whoever applies it, who knows the
+  // user's characteristics.
+  function buffRider(effect) {
+    const appliesTo = {};
+    if (effect.appliesTo === "strikes") appliesTo.keywordsAll = ["Strike"];
+    else if (effect.appliesTo === "melee") appliesTo.keywordsAny = ["Melee"];
+    else if (effect.appliesTo === "ranged") appliesTo.keywordsAny = ["Ranged"];
+    else if (effect.appliesTo === "tests") appliesTo.rollEvent = "abilityTest";
+    else appliesTo.rollEvent = "powerRoll";
+    if (Array.isArray(effect.keywordsAny) && effect.keywordsAny.length) appliesTo.keywordsAny = [...(appliesTo.keywordsAny || []), ...effect.keywordsAny];
+    if (Array.isArray(effect.keywordsAll) && effect.keywordsAll.length) appliesTo.keywordsAll = [...(appliesTo.keywordsAll || []), ...effect.keywordsAll];
+    const rider = { type: "rollBuff", appliesTo, consume: effect.consume === "duration" ? "manual" : "nextMatchingRoll" };
+    if (effect.modifier) rider.modifier = effect.modifier;
+    if (effect.damageBonus) rider.damageBonus = effect.damageBonus;
+    if (effect.speedBonus) rider.speedBonus = effect.speedBonus;
+    ["ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly", "moveThroughWalls"].forEach((flag) => { if (effect[flag]) rider[flag] = true; });
+    if (effect.potencyBonus) rider.potencyBonus = effect.potencyBonus;
+    if (effect.tier) rider.tier = effect.tier;
+    if (effect.side === "against") rider.side = "against";
+    return rider;
+  }
 
   // A moment in a fight.
   const MOMENTS = ["turnStart", "turnEnd", "roundStart", "roundEnd", "combatStart", "combatEnd"];
@@ -859,6 +883,7 @@
     BLOCK_TYPES,
     EFFECT_KINDS,
     ONGOING_EFFECT_KINDS,
+    buffRider,
     MOMENTS,
     MOMENT_ALIASES,
     normalizeMoment,

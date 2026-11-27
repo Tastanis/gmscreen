@@ -68,8 +68,13 @@
         "target": "self",
         "effects": [
           {
+            "kind": "breakTerrain",
+            "area": "area",
+            "what": "floor"
+          },
+          {
             "kind": "note",
-            "text": "The ground in or directly beneath the area drops 3 squares. The Director lowers it on the map and settles the fall of whoever stood there."
+            "text": "The ground in or directly beneath the area drops 3 squares. Where the floor could break it has; on solid ground the Director lowers it on the map."
           }
         ]
       }

@@ -13,7 +13,7 @@ function compact(value) {
 // Effects that run with nobody at the controls: an aura's, an area's, a condition rider's, a trigger that resolves
 // itself. One piece of board code runs them all (applyOngoingAutomationEffects in board-interactions.js).
 export const ONGOING_EFFECT_KINDS = ['damage', 'heal', 'temporaryStamina', 'surgeGain', 'condition', 'forcedMovement',
-  'counter', 'maliceGain', 'ifMark', 'floatingText', 'note', 'other'];
+  'counter', 'maliceGain', 'ifMark', 'floatingText', 'note', 'other', 'buff'];
 
 // A moment in a fight.
 export const MOMENTS = ['turnStart', 'turnEnd', 'roundStart', 'roundEnd', 'combatStart', 'combatEnd'];

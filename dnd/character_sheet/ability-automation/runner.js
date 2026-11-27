@@ -3010,6 +3010,8 @@
           conditionPayload.rider = JSON.parse(JSON.stringify(effect.rider));
         }
         if (effect.consume) conditionPayload.consume = effect.consume;
+        // A cumulative buff: its numbers are added to the one of the same name already there.
+        if (effect.stacks === true) conditionPayload.stacks = true;
         if (effect.sourceId) conditionPayload.sourceId = effect.sourceId;
         conditionPayload.sourceName = effect.sourceName || state.heroName || "";
         conditionPayload.sourceAbility = effect.sourceAbility || state.action?.name || "";
@@ -4477,24 +4479,9 @@
   // have an edge against this target until...". A label on the token with an x; ticked in the roll window; used up
   // after the next matching roll unless `consume: "duration"`.
 
+  // The rider itself is the primitives' (one copy, shared with the board: a trigger, aura or area can buff too).
   function buffRider(effect) {
-    const appliesTo = {};
-    if (effect.appliesTo === "strikes") appliesTo.keywordsAll = ["Strike"];
-    else if (effect.appliesTo === "melee") appliesTo.keywordsAny = ["Melee"];
-    else if (effect.appliesTo === "ranged") appliesTo.keywordsAny = ["Ranged"];
-    else if (effect.appliesTo === "tests") appliesTo.rollEvent = "abilityTest";
-    else appliesTo.rollEvent = "powerRoll";
-    if (Array.isArray(effect.keywordsAny) && effect.keywordsAny.length) appliesTo.keywordsAny = [...(appliesTo.keywordsAny || []), ...effect.keywordsAny];
-    if (Array.isArray(effect.keywordsAll) && effect.keywordsAll.length) appliesTo.keywordsAll = [...(appliesTo.keywordsAll || []), ...effect.keywordsAll];
-    const rider = { type: "rollBuff", appliesTo, consume: effect.consume === "duration" ? "manual" : "nextMatchingRoll" };
-    if (effect.modifier) rider.modifier = effect.modifier;
-    if (effect.damageBonus) rider.damageBonus = effect.damageBonus;
-    if (effect.speedBonus) rider.speedBonus = effect.speedBonus;
-    ["ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly", "moveThroughWalls"].forEach((flag) => { if (effect[flag]) rider[flag] = true; });
-    if (effect.potencyBonus) rider.potencyBonus = effect.potencyBonus;
-    if (effect.tier) rider.tier = effect.tier;
-    if (effect.side === "against") rider.side = "against";
-    return rider;
+    return P.buffRider(effect);
   }
 
   // Stability, saving throws, resisting potencies (stat-bonuses.mjs): the number written, plus the user's
@@ -4519,6 +4506,7 @@
       label: effect.label || "Buff",
       duration: effect.duration || "endOfTurn",
       turnOf: effect.turnOf,
+      stacks: effect.stacks === true,
       rider: { ...buffRider(effect), ...statRider },
       consume: effect.consume === "duration" ? "manual" : "nextMatchingRoll",
       sourceId: state.sourcePlacement?.id || "",

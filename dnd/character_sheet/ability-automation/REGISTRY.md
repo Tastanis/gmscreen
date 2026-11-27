@@ -1030,3 +1030,13 @@ for GM review, never automatic replay. No new ability JSON fields were introduce
 - "Once a ..." marks are one store: `placement.scopedFlags` (`scoped-flags.js`). A heroic resource rule's `limit` is a mark with `resource:` in front of its key; `placement.resourceLimits` is no longer written. Round and turn marks name their fight (`round:3@<fight id>`).
 - `persistent.terrainCost` is read back as well as `difficultTerrain` (a saved area lost its difficult terrain).
 - Chat: an area's line says why it went off; a feature modifier is announced only when it changed the ability.
+
+### Third round - November 26, 2026
+
+- `buff`: `stabilityBonus`, `saveBonus`, `potencyResist` (+ `attribute`); `moveThroughWalls`; `turnOf`. Read by `vtt/assets/js/ui/stat-bonuses.mjs` (forced-movement Stability, the save window's bonus, the potency check) and `movementRulesFor`. `buff` is one of `ONGOING_EFFECT_KINDS`: the rider is built by `AbilityAutomationPrimitives.buffRider` for the runner and the board.
+- `condition` / `buff` `duration`: `startOfTurn`; `turnOf` (`source`, `target`). On the token: `duration: { type: 'end-of-turn', targetTokenId, at: 'start' }` and `skipTurn: true` (`combat-effects.js` `partitionEndOfTurnConditions(..., { at })`; cleared at the turn-start boundary).
+- `breakTerrain` (`count`, `within`, `what`, `area`, `label`): context `breakTerrain` -> `VTTBoardCallbacks.breakTerrain` -> `ability-break-picker.mjs` -> `api/v2/ability-break.php` (`SyncV2Store::abilityBreakOffer`, `abilityBreak`). The Director's page drops whoever stood on a floor square a confirmed change broke (`dropOnNewlyBrokenFloor`).
+- `raiseTerrain` (`height`, `attribute`, `at`, `material`): context `raiseTerrain` -> `VTTBoardCallbacks.raiseTerrain` (`templateTool.createWallOfCubes`, then each occupant is set on top and landed).
+- Area `effects` damage: `perSquare` (`persistent-zone-geometry.js` `countPersistentZoneSquares`). `persistent.terrainFor`: `enemies` / `allies` (`terrain-zones.mjs` `zoneCostFor(zone, waiver, mover)`).
+- Every window that asks something opens at one spot (`vtt/assets/js/ui/popup-spot.js`); a second one open at the same time steps aside.
+- Recipes: `ai-reference/vtt-json/elementalist-levels-1-3.json` (15 Elementalist abilities, levels 1 to 3).

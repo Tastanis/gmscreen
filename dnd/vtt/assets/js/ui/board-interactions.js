@@ -6853,6 +6853,38 @@ export function mountBoardInteractions(store, routes = {}) {
         }
         continue;
       }
+      // A buff applied by itself ("whenever you use an Earth ability, your stability increases by 1 until the start
+      // of your next turn": Acolyte of Earth). The same shown hidden effect an ability's buff becomes; the rider is
+      // built by the one function the runner uses (primitives.js buffRider).
+      if (effect.kind === 'buff') {
+        const build = typeof window !== 'undefined' ? window.AbilityAutomationPrimitives?.buffRider : null;
+        const bearers = targets.length ? targets : [getPlacementFromStore(sourceId)].filter(Boolean);
+        if (typeof build !== 'function') { detailLines.push(`${effect.label || 'Buff'}: apply by hand`); continue; }
+        const rider = build(effect);
+        ['stabilityBonus', 'saveBonus', 'potencyResist'].forEach((field) => {
+          if (effect[field] === undefined) return;
+          const amount = (Number.parseInt(effect[field], 10) || 0)
+            + (effect.attribute ? resolveOngoingEffectAmount({ amount: 0, attribute: effect.attribute }, attributeBonuses, {}) : 0);
+          if (amount) rider[field] = amount;
+        });
+        const untilStart = effect.duration === 'startOfTurn';
+        for (const target of bearers) {
+          const result = await send('vtt:automation-apply-condition', {
+            placementId: target.id,
+            sourceId,
+            sourceName,
+            condition: {
+              name: 'hiddenEffect', shown: true, label: effect.label || 'Buff', rider, sourceId,
+              duration: untilStart ? 'end-of-turn' : boardConditionDuration(effect.duration || 'endOfTurn', 'end-of-turn'),
+              consume: effect.consume === 'duration' ? 'manual' : 'nextMatchingRoll',
+              ...(effect.stacks === true ? { stacks: true } : {}),
+              ...(untilStart ? { durationAt: 'start', turnOf: effect.turnOf === 'target' ? 'target' : 'source' } : effect.turnOf === 'source' ? { turnOf: 'source' } : {}),
+            },
+          });
+          if (result?.applied) detailLines.push(`${tokenLabel(target)} gains ${effect.label || 'a buff'}`);
+        }
+        continue;
+      }
       if (effect.kind === 'floatingText') {
         await dispatchAutomationBoardEvent('vtt:automation-floating-text', {
           text: effect.text || '',
@@ -20518,7 +20550,10 @@ export function mountBoardInteractions(store, routes = {}) {
       if (conditionPayload.durationAt === 'start') condition.duration.at = 'start';
       else if (ofApplier && getActiveCombatantIdForAutomation() === linkedId) condition.duration.skipTurn = true;
     }
-    const result = applyConditionToPlacement(placementId, condition, { returnSavePromise: true });
+    // A cumulative buff ("this benefit is cumulative": Acolyte of Earth): a second one of the same name from the same
+    // creature adds its numbers to the first, which keeps its own duration. Any other repeat changes nothing.
+    const stacked = conditionPayload.stacks === true && condition.rider ? stackBuffOnPlacement(placementId, condition) : null;
+    const result = stacked || applyConditionToPlacement(placementId, condition, { returnSavePromise: true });
     try {
       await awaitSuccessfulPlacementSave(result);
     } catch (error) {
@@ -20537,6 +20572,33 @@ export function mountBoardInteractions(store, routes = {}) {
       updateStatus(`${tokenLabel(placement)} gains ${name}.`);
     }
     resolve?.({ applied: true, name, hidden: isAutomationPlacementHidden(placement) });
+  }
+
+  // Adds a buff's numbers to the one of the same name the same creature already put on this token. Null when there
+  // is none (the buff is then put on as any other).
+  const STACKING_BUFF_NUMBERS = ['stabilityBonus', 'saveBonus', 'potencyResist', 'speedBonus', 'damageBonus', 'potencyBonus'];
+  function stackBuffOnPlacement(placementId, condition) {
+    const same = (existing) => existing?.name === condition.name && existing?.rider && typeof existing.rider === 'object'
+      && String(existing.label || '') === String(condition.label || '') && String(existing.sourceId || '') === String(condition.sourceId || '');
+    const current = ensurePlacementConditions(getPlacementFromStore(placementId)?.conditions ?? null);
+    if (!current.some(same)) return null;
+    let didChange = false;
+    const result = updatePlacementById(placementId, (target) => {
+      const conditions = ensurePlacementConditions(target?.conditions ?? target?.condition ?? null);
+      const index = conditions.findIndex(same);
+      if (index < 0) return;
+      const rider = { ...conditions[index].rider };
+      STACKING_BUFF_NUMBERS.forEach((field) => {
+        const add = Number.parseInt(condition.rider[field], 10) || 0;
+        if (add) { rider[field] = (Number.parseInt(rider[field], 10) || 0) + add; didChange = true; }
+      });
+      if (!didChange) return;
+      conditions[index] = { ...conditions[index], rider };
+      target.conditions = conditions;
+      target.condition = conditions[0];
+    }, { returnSavePromise: true });
+    if (result?.updated && didChange) { refreshTokenSettings(); syncConditionsAfterMutation(true); }
+    return result?.updated && didChange ? result : null;
   }
 
   async function maybeWarnStandFirmCondition(placementId, condition) {

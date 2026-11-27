@@ -2597,3 +2597,34 @@ Wherever the book says "equal to your Might score", write the characteristic, no
 
 - `move`: `"teleport": true` makes a teleport count as a move for this watch.
 - `damage` / `damageDealt`: `"includesSurge": true` (or `false`) keeps only damage that has (has not) a surge in it.
+
+### A creature's own numbers for a while
+
+A `buff` can change the bearer's own numbers for its duration: `"stabilityBonus": 1`, `"saveBonus": 1` (saving throws), `"potencyResist": 1` (each characteristic counts 1 higher for resisting potencies). `"attribute": "Reason"` adds the user's characteristic to each number written. They last the buff's duration (not one roll) and several add up ("this benefit is cumulative").
+
+```json
+{ "kind": "buff", "label": "Acolyte of Earth", "stabilityBonus": 1, "duration": "startOfTurn" }
+```
+
+A trigger that resolves by itself, an aura and an area can apply a `buff` too (`"resolve": "auto"`, `"effectTarget": "self"`).
+
+### Whose turn a duration counts
+
+- `"duration": "endOfTurn"` is the book's EoT: the end of the BEARER's next turn.
+- `"duration": "endOfTurn", "turnOf": "source"` is "until the end of YOUR next turn". Put on during the user's own turn, the end of that turn is passed over once.
+- `"duration": "startOfTurn"` is "until the start of your next turn" (the user's; `"turnOf": "target"` for the bearer's). Also written `"start of next turn"`.
+
+### Moving through solid matter
+
+`"moveThroughWalls": true` on a `buff` (with `ignoreDifficultTerrain`, `noOpportunityAttacks` as the ability says): a walk with a wall on the straight line there goes through it.
+
+### Changing the map
+
+- **Destroy pieces of it**: `{ "kind": "breakTerrain", "count": 2, "within": 10, "what": "floor" }`. The board outlines what can break within `within` squares of the user (`what`: `"any"`, `"wall"` for walls, objects and blocks of summoned walls, `"floor"` for squares of a breakable floor), the user picks up to `count` (`"all"` for every one), and they break. Whoever stands on a broken floor square falls. With `"area": "<area card name>"` everything of that kind in the placed area breaks and nothing is asked. Only what the map marks as breakable can break; with nothing in reach chat says so.
+- **Raise a pillar**: `{ "kind": "raiseTerrain", "attribute": "Reason", "at": "pillar", "material": "stone" }`. `height` blocks (plus the characteristic) of a summoned wall rise `"at"`: `"self"`, `"target"` (under each target) or the name of an area card (every square of it). Whoever stands there on the ground is lifted onto the top. Each block breaks like any summoned wall.
+- **A wall** is still an area card with `"shape": "wall"` (`"structure": true` for one that stays).
+
+### Areas
+
+- `"perSquare": true` on a damage effect in an area's `effects`: the amount for each square of the area the creature stands in ("for each square of the area they start their turn in or enter").
+- `"terrainFor": "enemies"` beside `"difficultTerrain"` on a `persistent` card: only the enemies of whoever made the area pay for it (`"allies"` for the other way round).

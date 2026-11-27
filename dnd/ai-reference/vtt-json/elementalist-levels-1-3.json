@@ -1,0 +1,1013 @@
+{
+  "Meteoric Introduction": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Earth",
+      "Magic",
+      "Melee",
+      "Strike"
+    ],
+    "cards": [
+      {
+        "type": "target",
+        "name": "target",
+        "mode": "token",
+        "predicate": "creatureOrObject",
+        "count": {
+          "value": 1,
+          "mode": "exact"
+        },
+        "distance": {
+          "form": "melee",
+          "value": 1
+        }
+      },
+      {
+        "type": "powerRoll",
+        "target": "target",
+        "attribute": "Reason",
+        "targetTiers": true,
+        "tiers": {
+          "tier1": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 3,
+                "attribute": "Reason"
+              },
+              {
+                "kind": "forcedMovement",
+                "verb": "push",
+                "distance": 2
+              }
+            ]
+          },
+          "tier2": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 5,
+                "attribute": "Reason"
+              },
+              {
+                "kind": "forcedMovement",
+                "verb": "push",
+                "distance": 3
+              }
+            ]
+          },
+          "tier3": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 8,
+                "attribute": "Reason"
+              },
+              {
+                "kind": "forcedMovement",
+                "verb": "push",
+                "distance": 4
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "Viscous Fire": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Fire",
+      "Magic",
+      "Ranged",
+      "Strike"
+    ],
+    "cards": [
+      {
+        "type": "target",
+        "name": "target",
+        "mode": "token",
+        "predicate": "creatureOrObject",
+        "count": {
+          "value": 1,
+          "mode": "exact"
+        },
+        "distance": {
+          "form": "ranged",
+          "value": 10
+        }
+      },
+      {
+        "type": "powerRoll",
+        "target": "target",
+        "attribute": "Reason",
+        "targetTiers": true,
+        "tiers": {
+          "tier1": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 2,
+                "damageType": "fire",
+                "attribute": "Reason"
+              },
+              {
+                "kind": "forcedMovement",
+                "verb": "push",
+                "distance": 2
+              }
+            ]
+          },
+          "tier2": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 5,
+                "damageType": "fire",
+                "attribute": "Reason"
+              },
+              {
+                "kind": "forcedMovement",
+                "verb": "push",
+                "distance": 3
+              }
+            ]
+          },
+          "tier3": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 7,
+                "damageType": "fire",
+                "attribute": "Reason"
+              },
+              {
+                "kind": "forcedMovement",
+                "verb": "push",
+                "distance": 4
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "Ray of Agonizing Self-Reflection": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Magic",
+      "Ranged",
+      "Strike",
+      "Void"
+    ],
+    "cards": [
+      {
+        "type": "target",
+        "name": "target",
+        "mode": "token",
+        "predicate": "creatureOrObject",
+        "count": {
+          "value": 1,
+          "mode": "exact"
+        },
+        "distance": {
+          "form": "ranged",
+          "value": 10
+        }
+      },
+      {
+        "type": "powerRoll",
+        "target": "target",
+        "attribute": "Reason",
+        "targetTiers": true,
+        "tiers": {
+          "tier1": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 2,
+                "damageType": "corruption",
+                "attribute": "Reason"
+              },
+              {
+                "kind": "potency",
+                "attribute": "Reason",
+                "level": "weak",
+                "onFail": [
+                  {
+                    "kind": "condition",
+                    "name": "slowed",
+                    "duration": "saveEnds"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier2": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 4,
+                "damageType": "corruption",
+                "attribute": "Reason"
+              },
+              {
+                "kind": "potency",
+                "attribute": "Reason",
+                "level": "average",
+                "onFail": [
+                  {
+                    "kind": "condition",
+                    "name": "slowed",
+                    "duration": "saveEnds"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier3": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 6,
+                "damageType": "corruption",
+                "attribute": "Reason"
+              },
+              {
+                "kind": "potency",
+                "attribute": "Reason",
+                "level": "strong",
+                "onFail": [
+                  {
+                    "kind": "condition",
+                    "name": "slowed",
+                    "duration": "saveEnds"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "Afflict a Bountiful Decay": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Green",
+      "Magic",
+      "Ranged",
+      "Rot",
+      "Strike"
+    ],
+    "cards": [
+      {
+        "type": "target",
+        "name": "target",
+        "mode": "token",
+        "predicate": "creature",
+        "count": {
+          "value": 1,
+          "mode": "exact"
+        },
+        "distance": {
+          "form": "ranged",
+          "value": 10
+        }
+      },
+      {
+        "type": "powerRoll",
+        "target": "target",
+        "attribute": "Reason",
+        "targetTiers": true,
+        "tiers": {
+          "tier1": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 2,
+                "damageType": "corruption",
+                "attribute": "Reason"
+              }
+            ]
+          },
+          "tier2": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 4,
+                "damageType": "corruption",
+                "attribute": "Reason"
+              }
+            ]
+          },
+          "tier3": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 6,
+                "damageType": "corruption",
+                "attribute": "Reason"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "type": "target",
+        "name": "friend",
+        "mode": "token",
+        "predicate": "selfOrAlly",
+        "count": {
+          "value": 1,
+          "mode": "exact"
+        },
+        "distance": {
+          "form": "ranged",
+          "value": 10
+        }
+      },
+      {
+        "type": "effect",
+        "target": "friend",
+        "effects": [
+          {
+            "kind": "endConditionChoice"
+          }
+        ]
+      }
+    ]
+  },
+  "The Green Within, the Green Without": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Green",
+      "Magic",
+      "Ranged",
+      "Strike"
+    ],
+    "cards": [
+      {
+        "type": "target",
+        "name": "target",
+        "mode": "token",
+        "predicate": "creature",
+        "count": {
+          "value": 1,
+          "mode": "exact"
+        },
+        "distance": {
+          "form": "ranged",
+          "value": 10
+        }
+      },
+      {
+        "type": "powerRoll",
+        "target": "target",
+        "attribute": "Reason",
+        "targetTiers": true,
+        "tiers": {
+          "tier1": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 2,
+                "attribute": "Reason"
+              }
+            ]
+          },
+          "tier2": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 5,
+                "attribute": "Reason"
+              }
+            ]
+          },
+          "tier3": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 7,
+                "attribute": "Reason"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "type": "target",
+        "name": "other",
+        "mode": "token",
+        "predicate": "creature",
+        "count": {
+          "value": 1,
+          "mode": "exact"
+        },
+        "distance": {
+          "form": "ranged",
+          "value": 10
+        },
+        "rangeOrigin": "target"
+      },
+      {
+        "type": "effect",
+        "target": "other",
+        "effects": [
+          {
+            "kind": "forcedMovement",
+            "verb": "slide",
+            "distance": 2,
+            "upTo": true
+          }
+        ]
+      }
+    ]
+  },
+  "Ripples in the Earth": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Area",
+      "Earth",
+      "Magic"
+    ],
+    "cards": [
+      {
+        "type": "target",
+        "name": "area",
+        "mode": "area",
+        "predicate": "enemy",
+        "shape": "burst",
+        "size": 2,
+        "distance": {
+          "form": "burst",
+          "value": 2
+        }
+      },
+      {
+        "type": "powerRoll",
+        "target": "area",
+        "attribute": "Reason",
+        "targetTiers": true,
+        "tiers": {
+          "tier1": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 3
+              }
+            ]
+          },
+          "tier2": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 5
+              }
+            ]
+          },
+          "tier3": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 8
+              },
+              {
+                "kind": "potency",
+                "attribute": "Might",
+                "level": "strong",
+                "onFail": [
+                  {
+                    "kind": "condition",
+                    "name": "prone",
+                    "duration": "saveEnds"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "type": "target",
+        "name": "pillar",
+        "mode": "area",
+        "predicate": "selfOrAlly",
+        "shape": "cube",
+        "size": 1,
+        "distance": {
+          "form": "cube",
+          "value": 1,
+          "within": 2
+        }
+      },
+      {
+        "type": "effect",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "raiseTerrain",
+            "attribute": "Reason",
+            "at": "pillar",
+            "material": "stone"
+          }
+        ]
+      }
+    ]
+  },
+  "Instantaneous Excavation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Earth",
+      "Magic",
+      "Ranged"
+    ],
+    "maintenance": {
+      "cost": 1,
+      "mode": "repeat",
+      "action": "free",
+      "breakOnTurnDamage": {
+        "source": "attribute",
+        "name": "Reason",
+        "multiply": 5,
+        "min": 1
+      }
+    },
+    "cards": [
+      {
+        "type": "effect",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "breakTerrain",
+            "count": 2,
+            "within": 10,
+            "what": "floor",
+            "label": "Open the ground"
+          },
+          {
+            "kind": "note",
+            "text": "Each creature over a hole: power roll + Reason. 11 or lower: it can shift 1 square from the edge to the nearest open space. 12 to 16: it falls in. 17+: it falls in and cannot reduce the height of the fall. A hole opens where the map has a floor that can break."
+          }
+        ]
+      }
+    ]
+  },
+  "No More Than a Breeze": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Magic",
+      "Ranged",
+      "Void"
+    ],
+    "maintenance": {
+      "cost": 1,
+      "mode": "extend",
+      "action": "free",
+      "breakOnTurnDamage": {
+        "source": "attribute",
+        "name": "Reason",
+        "multiply": 5,
+        "min": 1
+      }
+    },
+    "cards": [
+      {
+        "type": "target",
+        "name": "target",
+        "mode": "token",
+        "predicate": "selfOrAlly",
+        "count": {
+          "value": 1,
+          "mode": "exact"
+        },
+        "distance": {
+          "form": "ranged",
+          "value": 10
+        }
+      },
+      {
+        "type": "effect",
+        "target": "target",
+        "effects": [
+          {
+            "kind": "buff",
+            "label": "No More Than a Breeze",
+            "moveThroughWalls": true,
+            "ignoreDifficultTerrain": true,
+            "noOpportunityAttacks": true,
+            "duration": "startOfTurn"
+          },
+          {
+            "kind": "note",
+            "text": "If the target ends their turn inside solid matter, they are forced out into the space where they entered it and this effect ends."
+          }
+        ]
+      }
+    ]
+  },
+  "Volcano's Embrace": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Earth",
+      "Fire",
+      "Magic",
+      "Ranged",
+      "Strike"
+    ],
+    "cards": [
+      {
+        "type": "target",
+        "name": "target",
+        "mode": "token",
+        "predicate": "creature",
+        "count": {
+          "value": 1,
+          "mode": "exact"
+        },
+        "distance": {
+          "form": "ranged",
+          "value": 10
+        }
+      },
+      {
+        "type": "powerRoll",
+        "target": "target",
+        "attribute": "Reason",
+        "targetTiers": true,
+        "tiers": {
+          "tier1": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 5,
+                "damageType": "fire",
+                "attribute": "Reason"
+              },
+              {
+                "kind": "potency",
+                "attribute": "Agility",
+                "level": "weak",
+                "onFail": [
+                  {
+                    "kind": "condition",
+                    "name": "restrained",
+                    "duration": "saveEnds"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier2": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 9,
+                "damageType": "fire",
+                "attribute": "Reason"
+              },
+              {
+                "kind": "potency",
+                "attribute": "Agility",
+                "level": "average",
+                "onFail": [
+                  {
+                    "kind": "condition",
+                    "name": "restrained",
+                    "duration": "saveEnds"
+                  }
+                ]
+              }
+            ]
+          },
+          "tier3": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 12,
+                "damageType": "fire",
+                "attribute": "Reason"
+              },
+              {
+                "kind": "potency",
+                "attribute": "Agility",
+                "level": "strong",
+                "onFail": [
+                  {
+                    "kind": "condition",
+                    "name": "restrained",
+                    "duration": "saveEnds"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "Test of Rain": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Area",
+      "Green",
+      "Magic",
+      "Ranged"
+    ],
+    "cards": [
+      {
+        "type": "target",
+        "name": "area",
+        "mode": "area",
+        "predicate": "enemy",
+        "shape": "cube",
+        "size": 3,
+        "distance": {
+          "form": "cube",
+          "value": 3,
+          "within": 10
+        }
+      },
+      {
+        "type": "powerRoll",
+        "target": "area",
+        "attribute": "Reason",
+        "targetTiers": true,
+        "tiers": {
+          "tier1": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 4,
+                "damageType": "acid"
+              }
+            ]
+          },
+          "tier2": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 6,
+                "damageType": "acid"
+              }
+            ]
+          },
+          "tier3": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 10,
+                "damageType": "acid"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "type": "effect",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "endConditionChoice"
+          },
+          {
+            "kind": "note",
+            "text": "Each ally in the area can also end one effect on them that is ended by a saving throw or that ends at the end of their turn."
+          }
+        ]
+      }
+    ]
+  },
+  "Wall of Fire": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Area",
+      "Fire",
+      "Magic",
+      "Ranged"
+    ],
+    "maintenance": {
+      "cost": 1,
+      "mode": "extend",
+      "action": "free",
+      "breakOnTurnDamage": {
+        "source": "attribute",
+        "name": "Reason",
+        "multiply": 5,
+        "min": 1
+      }
+    },
+    "cards": [
+      {
+        "type": "target",
+        "name": "wall",
+        "mode": "area",
+        "shape": "wall",
+        "length": 10,
+        "wallColor": "fire",
+        "distance": {
+          "form": "wall",
+          "value": 10,
+          "within": 10
+        },
+        "predicate": "enemy"
+      },
+      {
+        "type": "persistent",
+        "target": "wall",
+        "label": "Wall of Fire",
+        "cost": 0,
+        "tickAt": "never",
+        "expiresAt": "startOfTurn",
+        "triggers": [
+          "onEnter",
+          "onOccupantTurnStart"
+        ],
+        "effects": [
+          {
+            "kind": "damage",
+            "amount": 0,
+            "attribute": "Reason",
+            "damageType": "fire",
+            "perSquare": true
+          }
+        ]
+      },
+      {
+        "type": "effect",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "note",
+            "text": "Creatures can enter and pass through the wall. While maintained you can add squares to it equal to your Reason score: place them with the wall template tool."
+          }
+        ]
+      }
+    ]
+  },
+  "Maw of Earth": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Area",
+      "Earth",
+      "Magic",
+      "Ranged"
+    ],
+    "cards": [
+      {
+        "type": "target",
+        "name": "area",
+        "mode": "area",
+        "predicate": "enemy",
+        "shape": "cube",
+        "size": 3,
+        "distance": {
+          "form": "cube",
+          "value": 3,
+          "within": 10
+        }
+      },
+      {
+        "type": "powerRoll",
+        "target": "area",
+        "attribute": "Reason",
+        "targetTiers": true,
+        "tiers": {
+          "tier1": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 5
+              }
+            ]
+          },
+          "tier2": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 9
+              }
+            ]
+          },
+          "tier3": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 12
+              }
+            ]
+          }
+        }
+      },
+      {
+        "type": "effect",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "breakTerrain",
+            "area": "area",
+            "what": "floor"
+          },
+          {
+            "kind": "note",
+            "text": "The ground in or directly beneath the area drops 3 squares. Where the floor could break it has; on solid ground the Director lowers it on the map."
+          }
+        ]
+      }
+    ]
+  },
+  "Return to Formlessness": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Fire",
+      "Magic",
+      "Melee"
+    ],
+    "cards": [
+      {
+        "type": "effect",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "breakTerrain",
+            "count": 1,
+            "within": 1,
+            "what": "any",
+            "label": "Return to Formlessness"
+          },
+          {
+            "kind": "note",
+            "text": "A mundane object the map does not mark as breakable: the Director removes it."
+          }
+        ]
+      }
+    ]
+  },
+  "Motivate Earth (open a structure)": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Earth",
+      "Magic",
+      "Melee"
+    ],
+    "cards": [
+      {
+        "type": "effect",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "breakTerrain",
+            "count": 1,
+            "within": 1,
+            "what": "wall",
+            "label": "Open a 1-square opening"
+          }
+        ]
+      }
+    ]
+  },
+  "Acolyte of Earth (feature)": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "cards": [
+      {
+        "type": "trigger",
+        "resolve": "auto",
+        "effectTarget": "self",
+        "match": {
+          "event": "actionUsed",
+          "filter": {
+            "whose": "self",
+            "keywordsAny": [
+              "Earth"
+            ]
+          }
+        },
+        "effects": [
+          {
+            "kind": "buff",
+            "label": "Acolyte of Earth",
+            "stabilityBonus": 1,
+            "stacks": true,
+            "duration": "startOfTurn"
+          }
+        ]
+      }
+    ]
+  }
+}
