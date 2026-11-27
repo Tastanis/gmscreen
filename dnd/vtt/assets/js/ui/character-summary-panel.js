@@ -2368,7 +2368,8 @@ function renderCharacterCard(sheet, { characterId, token, standFirm = null, tab 
   const stabilityBonus = (standFirm?.active ? Math.max(0, numberLike(standFirm.stabilityBonus, 0)) : 0)
     + statBonusesOf(token?.conditions).stability;
   const base = Number.parseInt(vitals.stability, 10);
-  const stabilityText = stabilityBonus > 0 && Number.isFinite(base) ? `${base}+${stabilityBonus}=${base + stabilityBonus}` : undefined;
+  // A penalty shows too ("2-1=1").
+  const stabilityText = stabilityBonus !== 0 && Number.isFinite(base) ? `${base}${stabilityBonus < 0 ? '-' : '+'}${Math.abs(stabilityBonus)}=${base + stabilityBonus}` : undefined;
   // The token's conditions while one is shown (the truth on the map); with no token, the sheet's own list.
   const conditionsHtml = token?.id
     ? `${conditionChipsHtml(conditions.map((condition) => tokenConditionChip(condition, token.id)), { emptyText: 'No conditions' })}${conditionPickerHtml({ title: 'Add a condition to this token' })}`

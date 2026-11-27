@@ -1040,3 +1040,9 @@ for GM review, never automatic replay. No new ability JSON fields were introduce
 - Area `effects` damage: `perSquare` (`persistent-zone-geometry.js` `countPersistentZoneSquares`). `persistent.terrainFor`: `enemies` / `allies` (`terrain-zones.mjs` `zoneCostFor(zone, waiver, mover)`).
 - Every window that asks something opens at one spot (`vtt/assets/js/ui/popup-spot.js`); a second one open at the same time steps aside.
 - Recipes: `ai-reference/vtt-json/elementalist-levels-1-3.json` (15 Elementalist abilities, levels 1 to 3).
+
+### Fourth round - November 26, 2026
+
+- `ownerQuestionRoute({ ranTheTurn })`: the user who held the turn keeps what its end asks. Board: `thisUserRanTheTurn` (set in `runAcceptedCombatTransitionEffects` from `interactionOwnerId` / `previousInteractionOwnerId`). Server: `resolvePromptRecipient(..., $fallbackFirst)` gives a turn's start to whoever started it when the hero's own player is away.
+- `popup-attention.js` `mountPopupAttention().hold({ target, ms })` (`window.vttPopupAttention`): a one-second shield over the page and a ring on the question. Called by `holdClicksFor` in `runPendingHeroResourcePrompt` and for a handed move (`pendingMove.by` is who asked).
+- A buff's numbers may be negative; `stat-bonuses.mjs` `signed()`.

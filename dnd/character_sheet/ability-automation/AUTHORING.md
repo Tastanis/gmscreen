@@ -2628,3 +2628,7 @@ A trigger that resolves by itself, an aura and an area can apply a `buff` too (`
 
 - `"perSquare": true` on a damage effect in an area's `effects`: the amount for each square of the area the creature stands in ("for each square of the area they start their turn in or enter").
 - `"terrainFor": "enemies"` beside `"difficultTerrain"` on a `persistent` card: only the enemies of whoever made the area pay for it (`"allies"` for the other way round).
+
+### Bonuses that take off
+
+Every number a `buff` carries may be negative: `"stabilityBonus": -1`, `"saveBonus": -2`, `"potencyResist": -1`, `"potencyBonus": -1`, `"damageBonus": -2`, `"speedBonus": -2`. A bonus and a penalty on the same creature are added up; the save window, the panels and the roll window show the sign.

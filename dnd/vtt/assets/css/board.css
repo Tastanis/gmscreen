@@ -5507,6 +5507,57 @@ html.vtt-free-area .dice-modal-overlay--vtt {
   width: min(320px, calc(100vw - 32px));
 }
 
+/* A question handed to this player by somebody else's action (popup-attention.js): for a second a shield over the
+   whole page takes every click, the rest of the page dims, and a ring closes in on the window that opened. */
+.vtt-attention-shield {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483600;
+  cursor: progress;
+  background: transparent;
+  overflow: hidden;
+}
+
+.vtt-attention-ring {
+  position: fixed;
+  border: 3px solid #f5c542;
+  border-radius: 12px;
+  /* The huge spread is the dimming: everything but the inside of the ring. */
+  box-shadow: 0 0 0 200vmax rgba(20, 14, 8, 0.45), 0 0 26px 6px rgba(245, 197, 66, 0.65), inset 0 0 18px 2px rgba(245, 197, 66, 0.35);
+  pointer-events: none;
+  transform-origin: center;
+  animation: vtt-attention-ring 1s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+.vtt-attention-ring[hidden] {
+  display: none;
+}
+
+@keyframes vtt-attention-ring {
+  0% { transform: scale(2.4); opacity: 0; }
+  25% { opacity: 1; }
+  60% { transform: scale(1); opacity: 1; }
+  82% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(1); opacity: 0; }
+}
+
+.vtt-popup-attention {
+  animation: vtt-popup-attention 1s ease-out;
+}
+
+@keyframes vtt-popup-attention {
+  0% { transform: scale(1); }
+  55% { transform: scale(1); }
+  70% { transform: scale(1.035); }
+  100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vtt-attention-ring { animation: vtt-attention-ring-still 1s linear forwards; }
+  .vtt-popup-attention { animation: none; }
+  @keyframes vtt-attention-ring-still { 0% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
+}
+
 /* The pieces an ability may destroy, as a list to click (ability-break-picker.mjs): the only way on the flat board. */
 .vtt-ability-break__list {
   display: flex;

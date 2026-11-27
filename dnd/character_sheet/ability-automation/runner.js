@@ -1508,9 +1508,9 @@
       const icon = suggestion.kind === "tier"
         ? `Tier ${asInt(suggestion.amount, 3)}`
         : suggestion.kind === "damage"
-        ? `+${asInt(suggestion.amount, 0)} dmg`
+        ? `${asInt(suggestion.amount, 0) < 0 ? "-" : "+"}${Math.abs(asInt(suggestion.amount, 0))} dmg`
         : suggestion.kind === "potency"
-          ? `+${asInt(suggestion.amount, 0)} potency`
+          ? `${asInt(suggestion.amount, 0) < 0 ? "-" : "+"}${Math.abs(asInt(suggestion.amount, 0))} potency`
           : suggestion.kind === "edge"
             ? (count > 1 ? "▲▲" : "▲")
             : (count > 1 ? "▼▼" : "▼");

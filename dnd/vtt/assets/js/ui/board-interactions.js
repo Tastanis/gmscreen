@@ -269,7 +269,8 @@ import { squadForPlacement, squadPool, damageSquad, pickCaptain, livingCaptain, 
 import { lacksDefenses, monsterIdOf, restoredDefenses } from './monster-defense-repair.mjs';
 import { endEffectFor } from './end-effect.mjs';
 import { mountPopupSpot } from './popup-spot.js';
-import { statBonusesOf, statBonusNote } from './stat-bonuses.mjs';
+import { mountPopupAttention } from './popup-attention.js';
+import { statBonusesOf, statBonusNote, signed } from './stat-bonuses.mjs';
 import { breakOffer, breakPieces, breakIds, brokenSummary, openBreakPicker } from './ability-break-picker.mjs';
 import { createTokenSpeedResolver } from '../token-system/speed-resolver.js';
 
@@ -1263,6 +1264,9 @@ export function mountBoardInteractions(store, routes = {}) {
     }
   }
 
+  // Set as each turn boundary is worked through on this page (runAcceptedCombatTransitionEffects): true when this
+  // user was taking that turn. What a turn's end or start asks then stays with them (owner-question.js ranTheTurn).
+  let thisUserRanTheTurn = false;
   function runAcceptedCombatTransitionEffects(transition, combat, { boundary = 'transition' } = {}) {
     if (
       !combatV2Enabled
@@ -1274,6 +1278,14 @@ export function mountBoardInteractions(store, routes = {}) {
     const combatantId = transition.combatantId || null;
     const previousCombatantId = transition.previousCombatantId || null;
     const previousRound = Number(transition.previousRound) || 0;
+    // Was this page's user the one taking the turn being worked through? For a turn's start: they started it. For a
+    // turn's end: they were holding it (they started it earlier; `previousInteractionOwnerId` is who held the turn
+    // before this change). Ending someone's turn by starting your own is not taking it.
+    {
+      const me = normalizeProfileId(getCurrentUserId());
+      const holder = normalizeProfileId(boundary === 'turn-start' ? transition.interactionOwnerId : transition.previousInteractionOwnerId);
+      thisUserRanTheTurn = Boolean(me && holder && me === holder);
+    }
 
     const runTurnEnd = (finishedId) => {
       if (!finishedId) return;
@@ -5317,7 +5329,25 @@ export function mountBoardInteractions(store, routes = {}) {
     }, 6000);
   }
 
+  // A question handed to this player by somebody else's action: one second in which their clicks and keys do nothing,
+  // and a ring closes in on the window (popup-attention.js). Once for each thing handed over.
+  const attentionGivenFor = new Set();
+  function holdClicksFor(id, target = null) {
+    const key = String(id || '');
+    if (key) {
+      if (attentionGivenFor.has(key)) return;
+      if (attentionGivenFor.size > 400) attentionGivenFor.clear();
+      attentionGivenFor.add(key);
+    }
+    if (typeof window === 'undefined' || typeof document === 'undefined' || !document.body) return;
+    if (!window.vttPopupAttention) window.vttPopupAttention = mountPopupAttention();
+    window.vttPopupAttention.hold({ target });
+  }
+
   async function runPendingHeroResourcePrompt(placementId, record) {
+    // Everything that comes through here was written on the token by another page (or left for the Director): it
+    // arrives unasked, so the player gets a second to see it before a click can land on it.
+    holdClicksFor(record?.id || `${placementId}:${record?.eventType || ''}:${record?.createdAt || ''}`);
     // A yes/no from another page's ability: the answer and the question's removal are one change.
     if (record?.eventType === 'ownerQuestion') { await answerOwnerQuestion(placementId, record); return; }
     try {
@@ -7594,7 +7624,8 @@ export function mountBoardInteractions(store, routes = {}) {
   // player has not answered after a while (not at the table), the Director is asked after all.
   function zoneEndAsker(casterId) {
     const running = normalizeProfileId(getCurrentUserId());
-    if (isGmUser()) return running;
+    // The Director, or a player who was taking this turn, is asked; otherwise the caster's own player.
+    if (isGmUser() || thisUserRanTheTurn) return running;
     return getLinkedProfileUserIdForPlacement(casterId) || running;
   }
   async function endPersistentZonesByTime(zones, reason) {
@@ -13141,7 +13172,7 @@ export function mountBoardInteractions(store, routes = {}) {
     const bonusElement = overlay.querySelector('[data-save-ends-bonus]');
     const saveBonus = statBonusesFor({ id: placementId });
     if (bonusElement && saveBonus.save) {
-      bonusElement.textContent = `+${saveBonus.save}`;
+      bonusElement.textContent = signed(saveBonus.save);
       bonusElement.title = statBonusNote(saveBonus, 'save');
     }
     const resultElement = overlay.querySelector('[data-save-ends-result]');
@@ -13251,7 +13282,7 @@ export function mountBoardInteractions(store, routes = {}) {
 
       state.modifier += 1;
       if (state.bonusElement) {
-        state.bonusElement.textContent = `+${state.modifier}`;
+        state.bonusElement.textContent = signed(state.modifier);
       }
 
       const entry = state.queue[state.index];
@@ -13344,7 +13375,8 @@ export function mountBoardInteractions(store, routes = {}) {
   // of to who they should"). A turn's end runs on the page of whoever ended it: a player who started their own turn
   // while another hero's was still open got that hero's saves. Now: the creature's own player rolls them, on their
   // own page; a monster's are the Director's; and the Director, ending a turn from the Director's page, keeps them
-  // (the rule for an area whose time is up: "It's only mine if I was taking her turn").
+  // (the rule for an area whose time is up: "It's only mine if I was taking her turn"). A player who was taking
+  // another hero's turn (they started it) keeps them the same way (November 26, 2026).
   function askSaveEnds(placementId) {
     const placement = getPlacementFromStore(placementId);
     const conditions = saveEndsConditionsOf(placement);
@@ -13353,7 +13385,7 @@ export function mountBoardInteractions(store, routes = {}) {
     const names = conditions.map((condition) => String(condition?.name || '').trim()).filter(Boolean);
     const route = ownerQuestionRoute({
       ownerUserId: getLinkedProfileUserIdForPlacement(placementId), currentUserId: getCurrentUserId(),
-      isDirector: isGmUser(), directorKeeps: true,
+      isDirector: isGmUser(), directorKeeps: true, ranTheTurn: thisUserRanTheTurn,
     });
     const sent = route.where !== 'here' && routeHeroicResourcePromptToOwner({
       eventType: 'saveEnds', payload: {}, placement, profileId: route.userId, recipientUserId: route.userId,
@@ -13458,7 +13490,7 @@ export function mountBoardInteractions(store, routes = {}) {
       state.descriptionElement.textContent = `${state.tokenName} is rolling to end ${entry.name}.`;
     }
     if (state.bonusElement) {
-      state.bonusElement.textContent = `+${state.modifier}`;
+      state.bonusElement.textContent = signed(state.modifier);
     }
     if (state.resultElement) {
       state.resultElement.classList.remove('is-success', 'is-failure');
@@ -13500,8 +13532,9 @@ export function mountBoardInteractions(store, routes = {}) {
       const instructions = document.createElement('div');
       instructions.className = 'vtt-save-ends-dialog__result-summary';
       let text = 'Roll a d10. A 6 or higher ends the condition.';
-      if (state.modifier > 0) {
-        text += ` Current bonus: +${state.modifier}.`;
+      // A penalty to saving throws (a negative saveBonus on a buff) is said too.
+      if (state.modifier !== 0) {
+        text += ` Current ${state.modifier < 0 ? 'penalty' : 'bonus'}: ${signed(state.modifier)}.`;
       }
       instructions.textContent = text;
       element.appendChild(instructions);
@@ -13513,8 +13546,8 @@ export function mountBoardInteractions(store, routes = {}) {
     const summary = document.createElement('div');
     summary.className = 'vtt-save-ends-dialog__result-summary';
     summary.textContent =
-      state.modifier > 0
-        ? `Result: ${state.roll} + ${state.modifier} = ${total}`
+      state.modifier !== 0
+        ? `Result: ${state.roll} ${state.modifier < 0 ? '-' : '+'} ${Math.abs(state.modifier)} = ${total}`
         : `Result: ${state.roll}`;
 
     const outcome = document.createElement('div');
@@ -17807,7 +17840,7 @@ export function mountBoardInteractions(store, routes = {}) {
     const batch = `move-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
     jobs.forEach((move) => {
       updatePlacementById(move.placementId, (target) => {
-        target.pendingMove = { id: `${batch}-${move.placementId}`, distance: Math.max(0, Number(move.distance) || 0), verb: move.verb === 'move' ? 'move' : 'shift', label: abilityName, from: sourceName, at: Date.now() };
+        target.pendingMove = { id: `${batch}-${move.placementId}`, distance: Math.max(0, Number(move.distance) || 0), verb: move.verb === 'move' ? 'move' : 'shift', label: abilityName, from: sourceName, at: Date.now(), by: normalizeProfileId(getCurrentUserId()) || '' };
       });
     });
     redrawAfterRuleChange();
@@ -17857,6 +17890,9 @@ export function mountBoardInteractions(store, routes = {}) {
     const stack = document.querySelector('.vtt-hero-move-stack') || (() => { const el = document.createElement('div'); el.className = 'vtt-hero-move-stack'; document.body.appendChild(el); return el; })();
     stack.appendChild(popup);
     heroMovePopups.set(pending.id, popup);
+    // A move an ability gave this player's hero ("you get to shift 2"): it arrives unasked too. Not on the page of
+    // whoever used the ability: they asked for it by their own click.
+    if (!pending.by || pending.by !== normalizeProfileId(getCurrentUserId())) holdClicksFor(`move:${pending.id}`, popup);
     const answer = (moved) => {
       popup.remove();
       heroMovePopups.delete(pending.id);

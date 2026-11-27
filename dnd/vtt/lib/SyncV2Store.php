@@ -1282,12 +1282,14 @@ final class SyncV2Store
                 $transition['combatantId'] = $combatantId;
                 $transition['interactionOwnerId'] = $actorId;
                 // Only the boundary winner runs the rules. The hero's connected player gets the decision,
-                // or the Director can answer immediately when running that hero alone.
+                // or whoever started the turn can answer at once when running that hero alone: the Director, or
+                // another player taking the turn (Brandon, November 26, 2026: "I do want players to be able to
+                // take other players turns sometimes").
                 $profile = $this->linkedPlayerProfileForPlacement($placement);
                 if ($profile !== null) {
                     $transition['turnStartResourceRecipientId'] = $profile === strtolower($actorId)
                         ? $profile
-                        : $this->resolvePromptRecipient($profile, $isGm ? strtolower($actorId) : $profile);
+                        : $this->resolvePromptRecipient($profile, strtolower($actorId), !$isGm);
                 }
                 if ($activeId !== null) {
                     $transition['turnEndInteractionOwnerId'] = $actorId;
@@ -3803,7 +3805,11 @@ final class SyncV2Store
         return $result;
     }
 
-    private function resolvePromptRecipient(string $desiredRecipient, string $fallbackRecipient): string
+    /**
+     * `$fallbackFirst`: when the wanted seat is away the fallback gets it at once, before a present Director (a
+     * player who started another hero's turn is taking it, and answers for it).
+     */
+    private function resolvePromptRecipient(string $desiredRecipient, string $fallbackRecipient, bool $fallbackFirst = false): string
     {
         $cutoff = $this->nowMilliseconds() - 5000;
         if ($desiredRecipient !== '' && $desiredRecipient !== '__gm__') {
@@ -3820,6 +3826,7 @@ final class SyncV2Store
                 return $desiredRecipient;
             }
         }
+        if ($fallbackFirst) return $fallbackRecipient;
         $gm = $this->pdo->prepare(
             'SELECT user_id FROM vtt_presence
              WHERE world_id = :world_id AND is_gm = 1 AND last_seen >= :cutoff

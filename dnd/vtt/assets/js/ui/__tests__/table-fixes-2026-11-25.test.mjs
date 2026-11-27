@@ -111,11 +111,14 @@ test('12b. two weaknesses to the same damage: both stay on the token, the larger
 
 test("8. an area's time is up: the question goes to whoever is running the turn's hero, the Director only for the Director's own", () => {
   const asker = (deps) => new Function('deps', `with (deps) { ${section(board, '  function zoneEndAsker(casterId) {', '  async function endPersistentZonesByTime(')}; return zoneEndAsker; }`)(deps);
-  const base = { normalizeProfileId: (v) => (typeof v === 'string' && v.trim() ? v.trim().toLowerCase() : null) };
+  const base = { normalizeProfileId: (v) => (typeof v === 'string' && v.trim() ? v.trim().toLowerCase() : null), thisUserRanTheTurn: false };
   const linked = (id) => ({ 'indigo-token': 'indigo' }[id] || '');
   assert.equal(asker({ ...base, getCurrentUserId: () => 'GM', isGmUser: () => true, getLinkedProfileUserIdForPlacement: linked })('indigo-token'), 'gm', 'the Director is taking her turn: the Director');
   assert.equal(asker({ ...base, getCurrentUserId: () => 'indigo', isGmUser: () => false, getLinkedProfileUserIdForPlacement: linked })('indigo-token'), 'indigo', 'she started her own turn: hers');
-  assert.equal(asker({ ...base, getCurrentUserId: () => 'cal', isGmUser: () => false, getLinkedProfileUserIdForPlacement: linked })('indigo-token'), 'indigo', "another player started her turn: still hers");
+  assert.equal(asker({ ...base, getCurrentUserId: () => 'cal', isGmUser: () => false, getLinkedProfileUserIdForPlacement: linked })('indigo-token'), 'indigo', "another player only ended her turn by starting his own: still hers");
+  // November 26, 2026 (Brandon: "I do want players to be able to take other players turns sometimes ... should also do
+  // the same for other players"): a player who was taking her turn (he started it) is asked, as the Director is.
+  assert.equal(asker({ ...base, thisUserRanTheTurn: true, getCurrentUserId: () => 'cal', isGmUser: () => false, getLinkedProfileUserIdForPlacement: linked })('indigo-token'), 'cal', 'another player was taking her turn: his');
   assert.equal(asker({ ...base, getCurrentUserId: () => 'cal', isGmUser: () => false, getLinkedProfileUserIdForPlacement: linked })('summoned-thing'), 'cal', 'no player of its own: whoever is running it');
 
   // Who shows the popup.

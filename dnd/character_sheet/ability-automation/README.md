@@ -266,6 +266,18 @@ and `saveEnds`.
   the page of the creature's own player. Nothing is sent for them: every page already sees the change.
 
 
+### Taking someone else's turn
+
+Whoever was taking a creature's turn keeps what that turn asks (Brandon, November 26, 2026: "I do want players to be able to take other players turns sometimes"). "Taking it" means they started it, Director or player:
+
+- **Its start**: the hero's own player gets the question if they are at the table; if not, whoever started the turn does (`SyncV2Store` `turnStartResourceRecipientId`).
+- **Its end** (saving throws, an area whose time is up): whoever was holding the turn keeps them (`thisUserRanTheTurn`, from the transition's `previousInteractionOwnerId`; `owner-question.js` `ranTheTurn`). The Director ending a turn from the Director's page keeps them as before.
+- A player who only ended another hero's turn by starting their own was not taking it: that hero's questions go to its own player.
+
+### A second to see it
+
+A question that arrives unasked (one another page sent here, a move an ability hands this player's hero) freezes this page's clicks and keys for one second while a ring closes in on the window (`vtt/assets/js/ui/popup-attention.js`). A click already on its way to the map cannot land on the new question, or on a creature while a target is being asked for. Never for what a player opened by their own click, and not on the page of whoever used the ability.
+
 ### Where a question opens
 
 Every window that asks something on the board opens at one spot (`vtt/assets/js/ui/popup-spot.js`): a quarter of the way down the screen, just right of where the hero panel sits, on the part of the board nothing covers. That covers the ability windows (confirm, targets, the roll), the spend window, resource questions, the damage type, the confirm windows and the save. It is never under the chat or a Table drawer, and a window follows the spot while nobody has dragged it. The notices across the top, the waiting line and the dice window keep their own places, moved onto the uncovered board. The fall review keeps its own place too (about 62% across), measured on the uncovered board.

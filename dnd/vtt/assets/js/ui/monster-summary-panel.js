@@ -278,16 +278,17 @@
 
     function renderVital(label, value, options) {
         options = options || {};
-        var bonus = Math.max(0, toNumber(options.bonus, 0));
+        // A timed bonus may be a penalty (a buff with a negative number): shown with its sign.
+        var bonus = Math.trunc(toNumber(options.bonus, 0)) || 0;
         var base = Number.parseInt(value, 10);
         var boostedValue = Number.isFinite(base) ? base + bonus : bonus;
-        var title = bonus > 0 ? ' title="' + escapeAttribute((options.source || 'Stand Firm') + ' adds ' + bonus) + '"' : '';
-        var valueHtml = bonus > 0
+        var title = bonus !== 0 ? ' title="' + escapeAttribute((options.source || 'Stand Firm') + (bonus < 0 ? ' takes off ' : ' adds ') + Math.abs(bonus)) + '"' : '';
+        var valueHtml = bonus !== 0
             ? '<span class="vtt-character-vital__base">' + escapeHtml(valueOrDash(value)) + '</span>' +
-                '<span class="vtt-character-vital__bonus">+' + escapeHtml(bonus) + '</span>' +
+                '<span class="vtt-character-vital__bonus">' + (bonus < 0 ? '-' : '+') + escapeHtml(Math.abs(bonus)) + '</span>' +
                 '<span class="vtt-character-vital__total">=' + escapeHtml(boostedValue) + '</span>'
             : escapeHtml(valueOrDash(value));
-        return '<div class="vtt-character-vital ' + (bonus > 0 ? 'vtt-character-vital--boosted' : '') + '"' + title + '>' +
+        return '<div class="vtt-character-vital ' + (bonus !== 0 ? 'vtt-character-vital--boosted' : '') + '"' + title + '>' +
             '<div class="vtt-character-vital__label">' + escapeHtml(label) + '</div>' +
             '<div class="vtt-character-vital__value">' + valueHtml + '</div>' +
             '</div>';

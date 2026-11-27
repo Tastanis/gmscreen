@@ -31,6 +31,12 @@ export function statBonusesOf(conditions) {
   return out;
 }
 
+/** A number with its sign, as a bonus or a penalty is written: "+2", "-1", "+0". */
+export function signed(value) {
+  const amount = Number.parseInt(value, 10) || 0;
+  return `${amount < 0 ? '-' : '+'}${Math.abs(amount)}`;
+}
+
 /** "+1 (Swarm of Spirits)" for a chat line or a panel. Empty when there is no bonus. */
 export function statBonusNote(bonuses, key) {
   const amount = bonuses?.[key] || 0;

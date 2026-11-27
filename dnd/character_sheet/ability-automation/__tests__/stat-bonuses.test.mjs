@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createAbilityAutomationHarness } from './support/automation-harness.mjs';
-import { statBonusesOf, statBonusNote } from '../../../vtt/assets/js/ui/stat-bonuses.mjs';
+import { statBonusesOf, statBonusNote, signed } from '../../../vtt/assets/js/ui/stat-bonuses.mjs';
 
 // Timed changes to a creature's own numbers (November 26, 2026): Stability (Acolyte of Earth), saving throws and
 // resisting potencies (Swarm of Spirits). A `buff` carries them; they last the buff's duration and add up.
@@ -74,6 +74,24 @@ test('a cumulative buff says so, and the board adds its numbers to the one alrea
   const board = readFileSync(new URL('../../../vtt/assets/js/ui/board-interactions.js', import.meta.url), 'utf8');
   assert.match(board, /const stacked = conditionPayload\.stacks === true && condition\.rider \? stackBuffOnPlacement\(placementId, condition\) : null;/);
   assert.match(board, /if \(add\) \{ rider\[field\] = \(Number\.parseInt\(rider\[field\], 10\) \|\| 0\) \+ add; didChange = true; \}/);
+});
+
+test('every one of them can be a penalty: a negative number takes off', async () => {
+  const { result, issues } = await run([
+    { kind: 'buff', label: 'Shaken', stabilityBonus: -1, saveBonus: -2, potencyResist: -1, duration: 'endOfTurn' },
+    { kind: 'buff', label: 'Sapped', potencyBonus: -1, damageBonus: -2, duration: 'endOfTurn' },
+  ]);
+  assert.deepEqual(issues, []);
+  const [shaken, sapped] = result.calls.applyCondition.map((call) => call.condition.rider);
+  assert.deepEqual([shaken.stabilityBonus, shaken.saveBonus, shaken.potencyResist], [-1, -2, -1]);
+  assert.deepEqual([sapped.potencyBonus, sapped.damageBonus], [-1, -2]);
+  const bonuses = statBonusesOf([{ label: 'Shaken', rider: shaken }, { label: 'Acolyte of Earth', rider: { stabilityBonus: 2 } }]);
+  assert.deepEqual([bonuses.stability, bonuses.save, bonuses.potencyResist], [1, -2, -1], 'a bonus and a penalty are added up');
+  assert.equal(statBonusNote(bonuses, 'save'), '-2 (Shaken)');
+  assert.deepEqual([signed(-2), signed(3), signed(0)], ['-2', '+3', '+0']);
+  const board = readFileSync(new URL('../../../vtt/assets/js/ui/board-interactions.js', import.meta.url), 'utf8');
+  assert.match(board, /text \+= ` Current \$\{state\.modifier < 0 \? 'penalty' : 'bonus'\}: \$\{signed\(state\.modifier\)\}\.`;/, 'the save window says a penalty');
+  assert.match(board, /`Result: \$\{state\.roll\} \$\{state\.modifier < 0 \? '-' : '\+'\} \$\{Math\.abs\(state\.modifier\)\} = \$\{total\}`/);
 });
 
 test('Stability, the save window and the potency check all read them', () => {

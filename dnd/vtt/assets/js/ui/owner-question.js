@@ -36,9 +36,14 @@ export const QUESTIONS_KEPT_AT_ROUND_START = ['ownerQuestion', 'saveEnds'];
  * `directorKeeps`: on the Director's page the question stays with the Director, whoever owns the token (Brandon,
  * November 25, 2026, about an area's "time is up": "It should be hers if she cast it. It's only mine if I was taking
  * her turn"). Used for what happens at a turn's end or start, which runs on the page of whoever ran that turn.
+ *
+ * `ranTheTurn`: this user was taking the creature's turn (they started it), so its questions stay with them, Director
+ * or player (Brandon, November 26, 2026: "I do want players to be able to take other players turns sometimes. So it
+ * says if the director took their turn but should also do the same for other players"). A player who only ended
+ * another hero's turn by starting their own did not run it: that hero's questions still go to its own player.
  */
-export function ownerQuestionRoute({ ownerUserId = '', currentUserId = '', isDirector = false, directorKeeps = false } = {}) {
-  if (directorKeeps && isDirector) return { where: 'here' };
+export function ownerQuestionRoute({ ownerUserId = '', currentUserId = '', isDirector = false, directorKeeps = false, ranTheTurn = false } = {}) {
+  if ((directorKeeps && isDirector) || ranTheTurn) return { where: 'here' };
   const owner = text(ownerUserId, 120).toLowerCase();
   const me = text(currentUserId, 120).toLowerCase();
   if (owner) return owner === me ? { where: 'here' } : { where: 'owner', userId: owner };
