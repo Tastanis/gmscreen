@@ -5507,6 +5507,32 @@ html.vtt-free-area .dice-modal-overlay--vtt {
   width: min(320px, calc(100vw - 32px));
 }
 
+/* The pieces an ability may destroy, as a list to click (ability-break-picker.mjs): the only way on the flat board. */
+.vtt-ability-break__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 148px;
+  overflow: auto;
+  margin: 6px 0 10px;
+}
+
+.vtt-ability-break__list button {
+  padding: 3px 8px;
+  border: 1px solid var(--dice-border, #a08a68);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.vtt-ability-break__list button[aria-pressed="true"] {
+  background: #2f6b3d;
+  border-color: #4ade80;
+  color: #fff;
+}
+
 .vtt-automation-picker-prompt__modal.is-dragging {
   cursor: grabbing;
 }

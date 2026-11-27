@@ -299,6 +299,7 @@
             getTargetFacts: board.getTargetFacts,
             getAbility: board.getAbility,
             landToken: board.landToken,
+            breakTerrain: board.breakTerrain,
             getSpeed: board.getSpeed,
             requestHeroMove: board.requestHeroMove,
             changeCounter: board.changeCounter,

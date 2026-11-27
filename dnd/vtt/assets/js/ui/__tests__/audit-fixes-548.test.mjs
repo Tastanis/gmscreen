@@ -27,7 +27,9 @@ test('durations: each kind an ability sends is kept as itself', () => {
 });
 
 test('an ability-applied (EoT) condition names its bearer, whose turn ending clears it', () => {
-  assert.match(board, /if \(duration === 'end-of-turn'\) \{\s*condition\.duration\.targetTokenId = placementId;/);
+  // The bearer, unless the recipe says the user's turn ("until the end of your next turn": turnOf source, November 26, 2026).
+  assert.match(board, /const linkedId = ofApplier \? applierId : placementId;\s*condition\.duration\.targetTokenId = linkedId;/);
+  assert.match(board, /const ofApplier = conditionPayload\.turnOf === 'source' && applierId/);
   assert.doesNotMatch(board, /condition\.endsOn = /, 'the old caster-keyed field nothing read is gone');
   const slowed = { name: 'slowed', duration: { type: 'end-of-turn', targetTokenId: 'goblin' } };
   const encounter = { name: 'weakened', duration: { type: 'end-of-encounter' } };

@@ -270,6 +270,7 @@ import { lacksDefenses, monsterIdOf, restoredDefenses } from './monster-defense-
 import { endEffectFor } from './end-effect.mjs';
 import { mountPopupSpot } from './popup-spot.js';
 import { statBonusesOf, statBonusNote } from './stat-bonuses.mjs';
+import { breakOffer, breakPieces, breakIds, brokenSummary, openBreakPicker } from './ability-break-picker.mjs';
 import { createTokenSpeedResolver } from '../token-system/speed-resolver.js';
 
 let trackerOverflowResizeListenerAttached = false;
@@ -782,6 +783,9 @@ export function mountBoardInteractions(store, routes = {}) {
     },
   };
 
+  // Who is being dropped right now, so the same broken square told twice (the page that broke it, and the change
+  // arriving from the server) does not drop a creature twice.
+  const droppingThroughFloor = new Set();
   window.vttDropFromBrokenFloor = async (names, sceneId) => {
     if (!isGmUser() || !sceneId || sceneId !== getActiveSceneId() || !Array.isArray(names) || !names.length) return;
     const state = boardApi.getState?.() ?? {}, design = state.boardState?.sceneState?.[sceneId]?.environment?.walls?.value || {}, roofs = design.roofs || [];
@@ -800,12 +804,35 @@ export function mountBoardInteractions(store, routes = {}) {
       // named here as well as the plate's own list, as the page may not have the saved holes yet.
       const holed = resolveSupportSurfaces({ nodes: design.nodes, roofs: [{ ...roof, broken: [...new Set([...(roof.broken || []), ...squares])] }] })[0];
       if (holed && intersectsFloor(placement, holed)) continue;
+      const dropKey = `${sceneId}|${placement.id}|${placement._supportSurfaceId}`;
+      if (droppingThroughFloor.has(dropKey)) continue;
+      droppingThroughFloor.add(dropKey);
+      setTimeout(() => droppingThroughFloor.delete(dropKey), 8000);
       try {
         await tokenMovementRuntime.submitPlacementOps([{ type: 'placement.update', sceneId, placementId: placement.id, patch: { movementMode: 'hover', flightHeight: height } }]);
         await tokenMovementRuntime.submitPlacementOps([{ type: 'placement.update', sceneId, placementId: placement.id, patch: { movementMode: 'ground', flightHeight: null } }]);
       } catch (error) { console.error('[VTT] dropping a creature through a broken floor', error); }
     }
   };
+  // Floor squares broken by a change that came from the server (a player's ability, ability-break-picker.mjs): on the
+  // Director's page whoever still stands on them drops. Called as each confirmed map change is applied
+  // (applyConfirmedBoardDomain), not from the drawing loop, so it happens while the Director's window is behind
+  // another one too. `noteOnly` (before the change is applied): remember the floor as it is, drop nobody.
+  let brokenFloorSeen = null;
+  function dropOnNewlyBrokenFloor({ noteOnly = false } = {}) {
+    if (!isGmUser()) return;
+    const state = boardApi.getState?.() ?? {}, sceneId = state.boardState?.activeSceneId;
+    const walls = sceneId ? state.boardState?.sceneState?.[sceneId]?.environment?.walls : null;
+    if (!walls) { brokenFloorSeen = null; return; }
+    if (brokenFloorSeen?.sceneId === sceneId && brokenFloorSeen.revision === walls.revision) return;
+    const now = new Set();
+    for (const roof of walls.value?.roofs || []) for (const key of roof?.broken || []) now.add(`${roof.id}@${key}`);
+    const before = brokenFloorSeen?.sceneId === sceneId ? brokenFloorSeen.squares : null;
+    brokenFloorSeen = { sceneId, revision: walls.revision, squares: now };
+    if (!before || noteOnly) return;
+    const fresh = [...now].filter((name) => !before.has(name));
+    if (fresh.length) window.vttDropFromBrokenFloor(fresh, sceneId).catch((error) => console.error('[VTT] dropping after a floor broke', error));
+  }
   // The heroes with a token on the map being viewed. The Director's "ask for a test" form (js/ask-test.js)
   // starts with these lit when it is opened from the map.
   window.vttHeroesOnMap = () => [...new Set(getActiveScenePlacements(boardApi.getState?.() ?? {}).map((placement) => getCharacterSheetProfileIdForPlacement(placement)).filter(Boolean))];
@@ -1415,12 +1442,15 @@ export function mountBoardInteractions(store, routes = {}) {
 
   function applyConfirmedBoardDomain(snapshot, changeSet, context = {}) {
     notifyCoordinateView();
+    // The floor as it was before this change, so the squares this change broke can be told (dropOnNewlyBrokenFloor).
+    if (changeSet.environment) dropOnNewlyBrokenFloor({ noteOnly: true });
     boardApi.updateStateSilently?.((draft) => {
       tokenMovementRuntime?.overlayBoardState(draft.boardState);
       if (changeSet.grid || changeSet.sceneRouting) syncConfirmedSceneGrid(draft, snapshot);
     });
     const state = boardApi.getState?.() ?? {};
     const activeSceneId = state.boardState?.activeSceneId ?? null;
+    if (changeSet.environment) dropOnNewlyBrokenFloor();
     if (changeSet.sceneRouting) {
       // A route change is one of the explicitly permitted full scene mounts. Opening a scene sends nothing: no
       // Stamina or conditions read onto its tokens (Brandon, late October 2026: "If a map just gets turned on and
@@ -2786,6 +2816,35 @@ export function mountBoardInteractions(store, routes = {}) {
     }
   }
   // Stops flying: the server records the fall from its height and the fall review settles it.
+  // An ability destroys pieces of the map: what can break in reach is outlined, the user picks, the server breaks
+  // them (ability-break-picker.mjs). With `area` (the placed area's squares) everything breakable in it breaks and
+  // nothing is asked. Creatures on a broken floor square drop on the Director's page (wall-prototype.js).
+  async function breakTerrainForAbility(payload = {}) {
+    const sceneId = getActiveSceneId();
+    const source = getPlacementFromStore(payload.sourceId || '');
+    const area = payload.area && Number.isFinite(Number(payload.area.column)) && Number.isFinite(Number(payload.area.row)) ? payload.area : null;
+    const origin = area
+      ? { column: Number(area.column), row: Number(area.row), width: Math.max(1, Number(area.width) || 1), height: Math.max(1, Number(area.height) || 1) }
+      : source ? { column: Number(source.column) || 0, row: Number(source.row) || 0, width: Math.max(1, Number(source.width) || 1), height: Math.max(1, Number(source.height) || 1) } : null;
+    if (!sceneId || !origin) return { none: true };
+    try {
+      let things = await breakOffer({ sceneId, origin, within: area ? 0 : Math.max(0, Number.parseInt(payload.within, 10) || 0), what: payload.what || 'any' });
+      // In an area: only what lies inside it (a piece touching its edge from outside is not in it).
+      if (area) things = things.filter((thing) => thing.box.right > origin.column + 1e-7 && thing.box.left < origin.column + origin.width - 1e-7 && thing.box.bottom > origin.row + 1e-7 && thing.box.top < origin.row + origin.height - 1e-7);
+      if (!things.length) return { none: true };
+      const picked = area ? things.map((thing) => thing.key) : await openBreakPicker({ things, count: payload.count, title: payload.title || 'Destroy' });
+      if (!picked) return { cancelled: true };
+      if (!picked.length) return { broke: false };
+      const ids = breakIds(things, picked);
+      const result = await breakPieces({ sceneId, ids, operationId: `ability-break-${globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`}` });
+      return { broke: Boolean(result?.broke), count: picked.length, summary: brokenSummary(things, picked) };
+    } catch (error) {
+      console.warn('[VTT] ability break failed', error);
+      updateStatus('The map could not be changed. Nothing was destroyed.');
+      return { broke: false, error: true };
+    }
+  }
+
   async function landToken(placementId) {
     const placement = getPlacementFromStore(placementId);
     if (!placement || !['fly', 'hover'].includes(placement.movementMode)) return { landed: false };
@@ -15583,6 +15642,8 @@ export function mountBoardInteractions(store, routes = {}) {
     },
     getMovementRules: function (placementId) { return movementRulesFor(getPlacementFromStore(placementId)); },
     landToken: function (payload) { return landToken(payload?.placementId); },
+    // An ability destroys pieces of the map (ability-break-picker.mjs).
+    breakTerrain: function (payload) { return breakTerrainForAbility(payload); },
     // Moving other creatures: is it a hero (it moves itself), its speed, and asking heroes to move.
     isHeroPlacement: function (placementId) { return isPlayerCharacterPlacement(getPlacementFromStore(placementId)); },
     getSpeed: function (placementId) { return speedForPlacement(placementId); },
@@ -29303,6 +29364,7 @@ function createTemplateTool() {
     },
   };
   boardApi.subscribe?.(notifyCoordinateView);
+
 
   return {
     coordinateBridge,

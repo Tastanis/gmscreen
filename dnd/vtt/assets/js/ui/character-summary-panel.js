@@ -3150,6 +3150,11 @@ function startAbilityAutomation(sheet, action, categoryKey, sourceToken = null, 
         ? window.VTTBoardCallbacks.landToken(payload)
         : null
     ),
+    breakTerrain: (payload) => (
+      window.VTTBoardCallbacks && typeof window.VTTBoardCallbacks.breakTerrain === 'function'
+        ? window.VTTBoardCallbacks.breakTerrain(payload)
+        : null
+    ),
     getSpeed: (placementId) => (
       window.VTTBoardCallbacks && typeof window.VTTBoardCallbacks.getSpeed === 'function'
         ? window.VTTBoardCallbacks.getSpeed(placementId)

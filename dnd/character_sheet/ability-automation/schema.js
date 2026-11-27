@@ -983,6 +983,22 @@
         if (extras) effect._extra = extras;
         return effect;
       }
+      case "breakTerrain": {
+        // The user destroys pieces of the map: `count` of them picked within `within` squares of the user, or (with
+        // `area`: the name of an area target card) everything breakable in that area with nothing to pick. `what`:
+        // "any", "wall" (walls, objects, cubes of summoned walls) or "floor" (squares of a breakable floor).
+        const known = new Set(["kind", "count", "within", "what", "area", "label"]);
+        const all = asTrimmedString(input.count).toLowerCase() === "all";
+        const effect = { kind: "breakTerrain", count: all ? "all" : Math.max(1, asInt(input.count, 1)), within: Math.max(0, asInt(input.within, 1)),
+          what: pickKnownLoose(input.what, ["any", "wall", "floor"], "any") };
+        const area = asTrimmedString(input.area);
+        if (area) { effect.area = area; effect.count = "all"; effect.within = 0; }
+        const label = asTrimmedString(input.label);
+        if (label) effect.label = label;
+        const extras = pickExtras(input, known);
+        if (extras) effect._extra = extras;
+        return effect;
+      }
       case "land": {
         const effect = { kind: "land" };
         const target = asTrimmedString(input.target);

@@ -49,6 +49,8 @@
     "grantAction",
     // Phase 6: the target stops flying and falls ("knocked out of the sky", "loses its flight").
     "land",
+    // The user destroys pieces of the map picked on the board: breakable walls, floor squares, cubes of summoned walls.
+    "breakTerrain",
     "useAbility",
     "setScopedFlag",
     "applyMark",
@@ -692,6 +694,9 @@
         return `grant ${effect.grant || "an action"}`;
       case "land":
         return "stops flying and falls";
+      case "breakTerrain":
+        return effect.area ? `destroys the ${effect.what === "wall" ? "walls" : effect.what === "floor" ? "floor" : "breakable pieces"} in the area`
+          : `destroys ${effect.count === "all" ? "every" : `up to ${effect.count || 1}`} breakable ${effect.what === "floor" ? "floor square" : effect.what === "wall" ? "wall" : "piece"}${effect.count === 1 ? "" : "s"} within ${effect.within || 1}`;
       case "useAbility":
         return `${effect.who === "target" ? "target uses" : "use"} ${effect.ability || "an ability"}${effect.times > 1 ? ` ×${effect.times}` : ""}`;
       case "counter": {

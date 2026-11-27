@@ -2638,6 +2638,8 @@
         return applyGrantActionEffect(state, effect, targets);
       case "land":
         return applyLandEffect(state, effect, targets);
+      case "breakTerrain":
+        return applyBreakTerrainEffect(state, effect);
       case "useAbility":
         return applyUseAbilityEffect(state, effect, targets);
       case "counter":
@@ -4334,6 +4336,33 @@
 
   // "An ally gets a main action" / "uses its signature ability": a chat reminder (Brandon: "Chat reminder only").
   // "Knocked out of the sky": each flying target stops flying; the board's fall review settles the fall.
+  // ---------- breakTerrain ----------
+  //
+  // "You heat the target and cause it to melt or combust, destroying it", "open a 1-square opening in the structure",
+  // "you open up two holes". The board shows what can break in reach and breaks what is picked; with `area` it breaks
+  // everything breakable in the placed area. Nothing in reach is said in chat, never an error.
+  async function applyBreakTerrainEffect(state, effect) {
+    const label = state.action.name || "Ability";
+    if (typeof state.context.breakTerrain !== "function") {
+      await postChat(state.context, { message: `${state.heroName} - ${label}: ${P.describeEffect ? P.describeEffect(effect) : "destroys part of the map"} (by hand: the Director's Break tool).` });
+      return;
+    }
+    const area = effect.area ? state.areas?.[effect.area]?.template || null : null;
+    if (effect.area && !area) {
+      await postChat(state.context, { message: `${state.heroName} - ${label}: no area was placed, so nothing was destroyed.` });
+      return;
+    }
+    const result = await state.context.breakTerrain({
+      sourceId: state.sourcePlacement?.id || "", count: effect.count, within: effect.within, what: effect.what,
+      title: effect.label || label, ...(area ? { area } : {}),
+    });
+    const said = result?.cancelled ? "nothing was destroyed."
+      : result?.none ? `nothing ${area ? "in the area" : "in reach"} can be destroyed.`
+      : result?.broke ? `destroys ${result.summary || "part of the map"}.`
+      : "nothing was destroyed.";
+    await postChat(state.context, { message: `${state.heroName} - ${label}: ${said}` });
+  }
+
   async function applyLandEffect(state, effect, targets) {
     const label = state.action.name || "Ability";
     const landed = [];
