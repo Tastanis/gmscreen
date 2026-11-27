@@ -563,14 +563,20 @@
         return `${effect.amount || 0}${attr}${describeTriggerValue(effect.amountFrom)} temporary Stamina`;
       }
       case "condition": {
-        const dur = effect.duration && effect.duration !== "instantaneous" ? ` (${effect.duration})` : "";
+        // The two durations that count the user's turn are said in words; the others keep their short names.
+        const dur = effect.duration === "startOfTurn" ? ` (until the start of ${effect.turnOf === "target" ? "its" : "the user's"} next turn)`
+          : effect.duration === "endOfTurn" && effect.turnOf === "source" ? " (until the end of the user's next turn)"
+          : effect.duration && effect.duration !== "instantaneous" ? ` (${effect.duration})` : "";
         if (effect.name === "damageWeakness" || effect.name === "damageImmunity") {
           const verb = effect.name === "damageWeakness" ? "weakness" : "immunity";
           const amount = effect.amount || 0;
           const type = effect.damageType && effect.damageType !== "untyped" ? ` ${effect.damageType}` : "";
           return `${verb} ${amount}${type}${dur}`;
         }
-        const name = effect.name === "other" && effect.text ? effect.text : effect.name || "condition";
+        // A buff is a hidden effect with a label: it is said by its label ("No More Than a Breeze"), not "hiddenEffect".
+        const name = effect.name === "other" && effect.text ? effect.text
+          : effect.name === "hiddenEffect" && effect.label ? effect.label
+          : effect.name || "condition";
         return `${name}${dur}`;
       }
       case "amendForcedMovement": {

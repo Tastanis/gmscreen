@@ -4490,7 +4490,7 @@
     if (effect.modifier) rider.modifier = effect.modifier;
     if (effect.damageBonus) rider.damageBonus = effect.damageBonus;
     if (effect.speedBonus) rider.speedBonus = effect.speedBonus;
-    ["ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly"].forEach((flag) => { if (effect[flag]) rider[flag] = true; });
+    ["ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly", "moveThroughWalls"].forEach((flag) => { if (effect[flag]) rider[flag] = true; });
     if (effect.potencyBonus) rider.potencyBonus = effect.potencyBonus;
     if (effect.tier) rider.tier = effect.tier;
     if (effect.side === "against") rider.side = "against";

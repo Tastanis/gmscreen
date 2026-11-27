@@ -1070,7 +1070,7 @@
         return effect;
       }
       case "buff": {
-        const known = new Set(["kind", "label", "modifier", "damageBonus", "potencyBonus", "tier", "side", "appliesTo", "keywordsAny", "keywordsAll", "duration", "consume", "target", "speedBonus", "ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly", "stabilityBonus", "saveBonus", "potencyResist", "attribute", "turnOf"]);
+        const known = new Set(["kind", "label", "modifier", "damageBonus", "potencyBonus", "tier", "side", "appliesTo", "keywordsAny", "keywordsAll", "duration", "consume", "target", "speedBonus", "ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly", "moveThroughWalls", "stabilityBonus", "saveBonus", "potencyResist", "attribute", "turnOf"]);
         const effect = { kind: "buff", label: asTrimmedString(input.label) || "Buff" };
         if (input.modifier !== undefined && input.modifier !== null && input.modifier !== "") effect.modifier = pickKnownLoose(input.modifier, ["edge", "bane", "doubleEdge", "doubleBane"], "edge");
         const damageBonus = asInt(input.damageBonus, 0);
@@ -2703,7 +2703,9 @@
   // Movement rules: "+2 speed", "ignores difficult terrain", "moving doesn't provoke opportunity attacks", "can move
   // through creatures"; with gates like an edge/bane trait (winded, its own conditions).
   // `fly` on a buff: the creature flies while the buff lasts (and falls when it ends).
-  const MOVEMENT_FLAGS = ["ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly"];
+  // moveThroughWalls: "can move through solid matter" (No More Than a Breeze): a walk a wall is in the way of goes
+  // straight through it.
+  const MOVEMENT_FLAGS = ["ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly", "moveThroughWalls"];
   // A buff's timed changes to the creature's own numbers (vtt/assets/js/ui/stat-bonuses.mjs reads them).
   const STAT_BONUS_FIELDS = ["stabilityBonus", "saveBonus", "potencyResist"];
   // "turnOf" on a condition or buff: whose turn its duration counts ("source", "target"; anything else: the default).

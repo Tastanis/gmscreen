@@ -17676,12 +17676,12 @@ export function mountBoardInteractions(store, routes = {}) {
   // movement passives whose gates pass (monster stat block, hero features) and movement on buffs it carries.
   function movementRulesFor(placementLike) {
     const placement = placementLike?.id ? getPlacementFromStore(placementLike.id) || placementLike : placementLike;
-    const rules = { speedBonus: 0, ignoreDifficultTerrain: false, noOpportunityAttacks: false, moveThroughCreatures: false, grabLimit: 1, labels: [] };
+    const rules = { speedBonus: 0, ignoreDifficultTerrain: false, noOpportunityAttacks: false, moveThroughCreatures: false, moveThroughWalls: false, grabLimit: 1, labels: [] };
     if (!placement) return rules;
     const take = (source, label) => {
       rules.speedBonus += Number.parseInt(source.speedBonus, 10) || 0;
       if (Number.parseInt(source.grabLimit, 10) > rules.grabLimit) rules.grabLimit = Number.parseInt(source.grabLimit, 10);
-      ['ignoreDifficultTerrain', 'noOpportunityAttacks', 'moveThroughCreatures'].forEach((flag) => { if (source[flag] === true) rules[flag] = true; });
+      ['ignoreDifficultTerrain', 'noOpportunityAttacks', 'moveThroughCreatures', 'moveThroughWalls'].forEach((flag) => { if (source[flag] === true) rules[flag] = true; });
       if (label && !rules.labels.includes(label)) rules.labels.push(label);
     };
     const stamina = ensurePlacementHitPoints(placement.hp);
@@ -17706,7 +17706,7 @@ export function mountBoardInteractions(store, routes = {}) {
     passives.forEach((passive) => { if (gatePasses(passive.when)) take(passive, passive.label); });
     conditions.forEach((condition) => {
       const rider = condition?.rider;
-      if (rider && typeof rider === 'object' && (rider.speedBonus || rider.ignoreDifficultTerrain || rider.noOpportunityAttacks || rider.moveThroughCreatures)) take(rider, condition.label || '');
+      if (rider && typeof rider === 'object' && (rider.speedBonus || rider.ignoreDifficultTerrain || rider.noOpportunityAttacks || rider.moveThroughCreatures || rider.moveThroughWalls)) take(rider, condition.label || '');
     });
     return rules;
   }
@@ -29236,7 +29236,8 @@ function createTemplateTool() {
       else if(!isGmUser()){
         const to={column:destination.column,row:destination.row,path:intent?.waypoints||[]};
         const met=window.wallPrototype?.wallMet?.(original,to);
-        if(met&&!window.wallPrototype?.lowBarrier?.(original,to))blocked=blockedText(met.edge,true);
+        // "Can move through solid matter" (a buff): the wall is not in its way.
+        if(met&&!window.wallPrototype?.lowBarrier?.(original,to)&&!movementRulesFor(original).moveThroughWalls)blocked=blockedText(met.edge,true);
       }
     }
     return { route: getCurrentMeasurementPresentation(),...intent,predictedLanding,validSurface,blocked };
@@ -29273,7 +29274,11 @@ function createTemplateTool() {
     const changingTeleportSurface=movementKind==='teleport'&&Number.isFinite(surfaceElevation)
       && (Math.abs(surfaceElevation-(window.terrainPrototype?.groundFor?.(original)??0))>.01 || (typeof levelId==='string'&&levelId!==(original.levelId||BASE_MAP_LEVEL_ID)));
     if (destination.column === original.column && destination.row === original.row&&!changingTeleportSurface) return { accepted: false, reason: 'unchanged' };
-    if(!waypoints.length&&['walk','shift'].includes(movementKind)){
+    // "Can move through solid matter" (No More Than a Breeze): with a wall on the straight line there, the creature
+    // goes through it and not round it. The move is then made as a put is (below), which walls do not stop.
+    const throughWalls=['walk','shift'].includes(movementKind)&&movementRulesFor(original).moveThroughWalls===true
+      &&Boolean(window.wallPrototype?.wallMet?.(original,{column:destination.column,row:destination.row,path:waypoints}));
+    if(!waypoints.length&&['walk','shift'].includes(movementKind)&&!throughWalls){
       const start=measurementPointFromToken(original),end=measurementPointFromToken({...original,...destination});
       if(end){end.surfaceElevation=surfaceElevation;end.levelId=levelId;end.surfaceId=surfaceId;end.rampId=rampId;}
       // The 3D board's route planner already chose this route for the preview; a
@@ -29312,6 +29317,10 @@ function createTemplateTool() {
         movementKind='teleport';waypoints=[];ruler.splice(1,ruler.length-2);
         updateStatus('Can’t walk there: put there instead.');
       }
+    }
+    if(throughWalls&&['walk','shift'].includes(movementKind)){
+      movementKind='teleport';waypoints=[];ruler.splice(1,ruler.length-2);
+      updateStatus(`${tokenLabel(original)} passes through solid matter.`);
     }
     if(movementKind==='teleport'&&Number.isFinite(surfaceElevation))moves.find(p=>p.placementId===placementId).pickedSurface={surfaceElevation,levelId:typeof levelId==='string'?levelId:null,surfaceId:typeof surfaceId==='string'?surfaceId:null};
     coordinateMovePending = true; coordinateMovementRuler = ruler;
