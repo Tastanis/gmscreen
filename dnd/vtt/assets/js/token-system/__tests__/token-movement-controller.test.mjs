@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createTokenMovementController } from '../token-movement-controller.js';
+import { createTokenMovementController, formatDisengageSummary } from '../token-movement-controller.js';
 
 function harness({ measureRoute, getSpeedBonus } = {}) {
   const shown = [];
@@ -106,4 +106,29 @@ test('a speed bonus that comes and goes (a captain leading a minion) is asked fo
     assert.equal(harness({ getSpeedBonus: () => value }).controller.getMovementLeft('hero').speed, speed);
   }
   assert.equal(harness({ getSpeedBonus: () => { throw new Error('no'); } }).controller.getMovementLeft('hero').speed, 6);
+});
+
+// Brandon, November 27, 2026: a shift on your turn is the Disengage move action, and it shows its own squares
+// (1, a kit's bonus, Enchantment of Celerity), not the speed.
+test('a shift dragged on the token\'s turn is counted against its Disengage, a walk against its speed', () => {
+  const shown = [];
+  let kind = 'shift';
+  const controller = createTokenMovementController({
+    mapTransform: null,
+    getCombatContext: () => ({ active: true, sceneId: 'scene', round: 1, activeCombatantId: 'hero' }),
+    getPlacementById: (id) => ({ id, column: 2, row: 2, width: 1, height: 1, speed: 6 }),
+    setRulerSupplement: (text) => shown.push(text),
+    getDragMovementKind: () => kind,
+    getDisengage: (id) => (id === 'hero' ? 2 : null),
+  });
+  controller.syncCombatTurn();
+  start(controller);
+  controller.handleDragMove({ preview: new Map([['hero', { column: 4, row: 2 }]]) });
+  assert.equal(shown.at(-1), 'Disengage: shift 2 / 2');
+  controller.handleDragMove({ preview: new Map([['hero', { column: 5, row: 2 }]]) });
+  assert.equal(shown.at(-1), 'Disengage: shift 3 / 2 - 1 over', 'said, never refused');
+  kind = 'walk';
+  controller.handleDragMove({ preview: new Map([['hero', { column: 5, row: 2 }]]) });
+  assert.match(shown.at(-1), /^Moved 3 \/ /);
+  assert.equal(formatDisengageSummary({ dragCost: 0, squares: 1 }), 'Disengage: shift 0 / 1');
 });

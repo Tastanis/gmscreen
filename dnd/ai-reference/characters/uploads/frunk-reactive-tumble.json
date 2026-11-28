@@ -1,0 +1,40 @@
+{
+  "fields": {
+    "name": "Reactive Tumble",
+    "actionLabel": "Free Triggered Action",
+    "range": "Self",
+    "target": "Self",
+    "trigger": "You are force moved.",
+    "description": "Effect: You shift 1 square after the forced movement is resolved."
+  },
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [],
+    "cards": [
+      {
+        "type": "trigger",
+        "condition": "You are force moved.",
+        "match": {
+          "event": "forcedMovement",
+          "filter": {
+            "whose": "self",
+            "minDistance": 1
+          }
+        },
+        "resolve": "popup"
+      },
+      {
+        "type": "effect",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "shift",
+            "distance": 1,
+            "label": "Shift 1 square after the forced movement is resolved."
+          }
+        ]
+      }
+    ]
+  }
+}

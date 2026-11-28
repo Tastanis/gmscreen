@@ -1,0 +1,123 @@
+{
+  "profile": "frunk",
+  "automation": {
+    "schema": "heroic-resource/v1",
+    "rules": [
+      {
+        "id": "fury-combat-start",
+        "event": "combatStart",
+        "filter": {},
+        "effect": {
+          "kind": "set",
+          "amount": {
+            "from": "victories"
+          }
+        },
+        "limit": null,
+        "autoApply": true,
+        "enabled": true,
+        "prompt": "Set {resource} to {amount}: combat start from Victories."
+      },
+      {
+        "id": "fury-turn",
+        "event": "turnStart",
+        "filter": {
+          "whose": "self"
+        },
+        "effect": {
+          "kind": "gain",
+          "amount": {
+            "dice": "1d3",
+            "bonus": 0
+          }
+        },
+        "limit": null,
+        "autoApply": false,
+        "enabled": true,
+        "prompt": "Gain {amount} {resource}: start of your turn."
+      },
+      {
+        "id": "fury-first-damage",
+        "event": "damage",
+        "filter": {
+          "whose": "self",
+          "minAmount": 1
+        },
+        "effect": {
+          "kind": "gain",
+          "amount": {
+            "amount": 1
+          }
+        },
+        "limit": {
+          "scope": "round",
+          "key": "fury-first-damage",
+          "target": "self",
+          "markOn": "offered"
+        },
+        "autoApply": false,
+        "enabled": true,
+        "prompt": "Gain {amount} {resource}: first time this round you take damage."
+      },
+      {
+        "id": "fury-winded",
+        "event": "winded",
+        "filter": {
+          "whose": "self"
+        },
+        "effect": {
+          "kind": "gain",
+          "amount": {
+            "dice": "1d3"
+          }
+        },
+        "limit": {
+          "scope": "encounter",
+          "key": "fury-first-winded-or-dying",
+          "target": "self",
+          "markOn": "offered"
+        },
+        "autoApply": false,
+        "enabled": true,
+        "prompt": "Gain {amount} {resource}: first time this encounter you are winded or dying."
+      },
+      {
+        "id": "fury-dying",
+        "event": "dying",
+        "filter": {
+          "whose": "self"
+        },
+        "effect": {
+          "kind": "gain",
+          "amount": {
+            "dice": "1d3"
+          }
+        },
+        "limit": {
+          "scope": "encounter",
+          "key": "fury-first-winded-or-dying",
+          "target": "self",
+          "markOn": "offered"
+        },
+        "autoApply": false,
+        "enabled": true,
+        "prompt": "Gain {amount} {resource}: first time this encounter you are winded or dying."
+      },
+      {
+        "id": "fury-combat-end",
+        "event": "combatEnd",
+        "filter": {},
+        "effect": {
+          "kind": "set",
+          "amount": {
+            "amount": 0
+          }
+        },
+        "limit": null,
+        "autoApply": true,
+        "enabled": true,
+        "prompt": "Reset {resource} to 0: combat ended."
+      }
+    ]
+  }
+}

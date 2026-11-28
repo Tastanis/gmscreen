@@ -45,7 +45,7 @@ test('an ability\'s cost or gain is sent as the amount of the change, and the sh
   const gain = await posted(() => __testing.saveCharacterHeroicResource({ hero: { resource: { value: 6 } } }, { characterId: 'sharon', before: 4 }));
   assert.equal(gain.bodies[0].get('delta'), '2');
   const panel = readFileSync(new URL('../character-summary-panel.js', import.meta.url), 'utf8');
-  assert.equal(panel.match(/await saveCharacterHeroicResource\(sheet, \{ \.\.\.options, before: current \}\);/g)?.length, 3, 'the cost, the rider\'s spend and the gain all say what the number was');
+  assert.equal(panel.match(/await saveCharacterHeroicResource\(sheet, \{ \.\.\.options, before: current \}\);/g)?.length, 4, 'the cost, the rider\'s spend, an amount agreed to elsewhere (a teleport\'s price) and the gain all say what the number was');
   assert.doesNotMatch(panel, /await saveCharacterHeroicResource\(sheet, options\);/);
 });
 

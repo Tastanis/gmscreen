@@ -1,0 +1,158 @@
+{
+  "fields": {
+    "name": "Practical Magic",
+    "actionLabel": "Maneuver",
+    "keywords": "Magic",
+    "range": "Self; see below",
+    "target": "Self",
+    "description": "Your mastery of elemental power lets you customize your conjurations. Choose one of the following effects:\n\n• You use the Knockback maneuver, but its distance becomes the range of your Hurl Element ability, and you use Reason instead of Might for the power roll.\n\n• You choose a creature within the distance of your Hurl Element ability and choose acid, cold, corruption, fire, lightning, poison, or sonic. That creature takes damage of the chosen type equal to your Reason score.\n\n• You teleport up to a number of squares equal to your Reason score. If you choose this option, you can spend Essence to teleport 1 additional square for each Essence spent."
+  },
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Magic"
+    ],
+    "cards": [
+      {
+        "type": "choice",
+        "name": "practical",
+        "prompt": "Which effect?",
+        "options": [
+          {
+            "id": "knockback",
+            "label": "Knockback",
+            "cards": [
+              {
+                "type": "target",
+                "name": "subject",
+                "mode": "token",
+                "predicate": "creature",
+                "distance": {
+                  "form": "ranged",
+                  "value": {
+                    "source": "abilityRange",
+                    "name": "Hurl Element"
+                  }
+                },
+                "eligible": [
+                  {
+                    "casterSizeOrSmaller": true
+                  },
+                  {
+                    "maxSizeFrom": {
+                      "attribute": "Might",
+                      "minimum": 2
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "powerRoll",
+                "target": "subject",
+                "attribute": "Reason",
+                "targetTiers": true,
+                "allowCritical": false,
+                "tiers": {
+                  "tier1": {
+                    "effects": [
+                      {
+                        "kind": "forcedMovement",
+                        "verb": "push",
+                        "distance": 1
+                      }
+                    ]
+                  },
+                  "tier2": {
+                    "effects": [
+                      {
+                        "kind": "forcedMovement",
+                        "verb": "push",
+                        "distance": 2
+                      }
+                    ]
+                  },
+                  "tier3": {
+                    "effects": [
+                      {
+                        "kind": "forcedMovement",
+                        "verb": "push",
+                        "distance": 3
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "id": "damage",
+            "label": "Elemental damage",
+            "cards": [
+              {
+                "type": "target",
+                "name": "subject",
+                "mode": "token",
+                "predicate": "creature",
+                "distance": {
+                  "form": "ranged",
+                  "value": {
+                    "source": "abilityRange",
+                    "name": "Hurl Element"
+                  }
+                }
+              },
+              {
+                "type": "effect",
+                "target": "subject",
+                "effects": [
+                  {
+                    "kind": "damage",
+                    "amount": 0,
+                    "attribute": "Reason",
+                    "damageTypeOptions": [
+                      "acid",
+                      "cold",
+                      "corruption",
+                      "fire",
+                      "lightning",
+                      "poison",
+                      "sonic"
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "teleport",
+            "label": "Teleport",
+            "cards": [
+              {
+                "type": "effect",
+                "target": "self",
+                "effects": [
+                  {
+                    "kind": "teleport",
+                    "target": "self",
+                    "distance": {
+                      "source": "attribute",
+                      "name": "Reason"
+                    },
+                    "spend": {
+                      "resource": "Essence",
+                      "amount": 1,
+                      "maxAmount": "available",
+                      "perAmount": 1,
+                      "prompt": "Spend Essence to teleport 1 extra square per Essence?"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -102,6 +102,8 @@ test('Burning Ash: the one enemy she lands next to is pre-picked', async () => {
   const ctx = overrides({ column: 10, row: 5 });
   const scene = ctx.getActiveScenePlacements().filter((token) => token.id !== 'gob');
   const result = await run(blackAshTeleport, { targetSelections: [{ done: true }], contextOverrides: { ...ctx, getActiveScenePlacements: () => scene } });
+  // Asked even when only one fits (Brandon, November 26, 2026: it nearly always asks, so not asking in the rare
+  // case would look as if it had not worked).
   assert.deepEqual(result.calls.selectTarget.at(-1).preselectedIds, ['orc']);
   assert.deepEqual(burns(result), [['orc', 3]]);
 });

@@ -1,0 +1,60 @@
+{
+  "fields": {
+    "name": "Judgment - Wrath: Stop Shift",
+    "actionLabel": "Free Triggered Action",
+    "keywords": "FreeTriggered",
+    "cost": "1 Wrath",
+    "trigger": "An adjacent creature judged by you starts to shift.",
+    "description": "When an adjacent creature judged by you starts to shift, you make a melee free strike against them and their speed becomes 0 until the end of the current turn, preventing them from shifting."
+  },
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "FreeTriggered"
+    ],
+    "cards": [
+      {
+        "type": "trigger",
+        "condition": "An adjacent creature judged by you starts to shift.",
+        "match": {
+          "event": "move",
+          "filter": {
+            "whose": "judgedTarget",
+            "leavesAdjacency": true,
+            "verb": "shift"
+          }
+        }
+      },
+      {
+        "type": "effect",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "freeStrike",
+            "asPowerRoll": true,
+            "autoTarget": "eventSource",
+            "against": "enemy",
+            "text": "Stop Shift: melee free strike against the judged creature that started to shift."
+          }
+        ]
+      },
+      {
+        "type": "effect",
+        "target": "eventSource",
+        "effects": [
+          {
+            "kind": "condition",
+            "name": "other",
+            "text": "Speed 0 (Stop Shift)",
+            "duration": "endOfTurn"
+          },
+          {
+            "kind": "note",
+            "text": "Stop Shift: the judged creature's speed is 0 until the end of this turn, so the shift does not happen. Put it back where it started (Undo Move)."
+          }
+        ]
+      }
+    ]
+  }
+}

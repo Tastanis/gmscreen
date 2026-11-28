@@ -1,15 +1,14 @@
+import { ONGOING_EFFECT_KINDS, normalizeMoment } from './automation-words.js';
+
 const RIDER_TIMINGS = new Set(['turnStart', 'turnEnd']);
 const RIDER_TARGETS = new Set(['bearer', 'source']);
-const SUPPORTED_EFFECT_KINDS = new Set([
-  'damage',
-  'heal',
-  'temporaryStamina',
-  'surgeGain',
-  'condition',
-  'floatingText',
-  'note',
-  'other',
-]);
+// The effects a rider can run: the one list of effects that run with nobody at the controls.
+const SUPPORTED_EFFECT_KINDS = new Set(ONGOING_EFFECT_KINDS);
+// "startOfTurn" is read as "turnStart": one vocabulary (automation-words.js).
+function riderTiming(value) {
+  const moment = normalizeMoment(value);
+  return RIDER_TIMINGS.has(moment) ? moment : '';
+}
 
 function clone(value) {
   return JSON.parse(JSON.stringify(value));
@@ -77,7 +76,7 @@ export function normalizeStoredConditionRiders(value) {
   const output = [];
   value.forEach((raw, index) => {
     if (!raw || typeof raw !== 'object') return;
-    const when = RIDER_TIMINGS.has(raw.when) ? raw.when : '';
+    const when = riderTiming(raw.when);
     const effects = Array.isArray(raw.effects)
       ? raw.effects.filter((effect) => (
         effect
@@ -95,6 +94,7 @@ export function normalizeStoredConditionRiders(value) {
     if (seen.has(id)) return;
     seen.add(id);
     const rider = { id, when, target, effects };
+    if (raw.whose === 'source') rider.whose = 'source';
     if (typeof raw.label === 'string' && raw.label.trim()) rider.label = raw.label.trim();
     const zone = normalizeRiderZone(raw.zone);
     if (zone) rider.zone = zone;
@@ -160,10 +160,18 @@ export function buildConditionRiderBoundaryKey({
   ].join('|');
 }
 
-export function getPendingConditionRiders(condition, when, boundaryKey) {
+// `turn` says whose turn it is that starts or ends: { bearerId, turnOf }. A rider runs on its bearer's turns, or, with
+// "whose": "source", on the turns of the creature that applied the condition. Without `turn`: the bearer's, as before.
+export function getPendingConditionRiders(condition, when, boundaryKey, turn = null) {
   const riders = normalizeStoredConditionRiders(condition?.riders);
   const executions = normalizeRiderExecutions(condition?.riderExecutions, riders.map((rider) => rider.id));
-  return riders.filter((rider) => rider.when === when && executions[rider.id] !== boundaryKey);
+  const due = (rider) => {
+    if (!turn) return rider.whose !== 'source';
+    return rider.whose === 'source'
+      ? Boolean(turn.turnOf) && String(condition?.sourceId || '') === turn.turnOf
+      : turn.turnOf === turn.bearerId;
+  };
+  return riders.filter((rider) => rider.when === when && due(rider) && executions[rider.id] !== boundaryKey);
 }
 
 export function markConditionRiderExecuted(condition, riderId, boundaryKey) {

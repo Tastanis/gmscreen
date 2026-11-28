@@ -40,10 +40,14 @@ function checkDelivery(SyncV2Store $store, string $actor, ?string $recipient, st
 command($store, 'combat.start', 'GM', ['startingTeam' => 'ally']);
 checkDelivery($store, 'GM', 'gm');         // A solo Director starts a player's turn.
 checkDelivery($store, 'zepha', 'zepha');   // Starting one's own turn establishes presence for this decision.
-checkDelivery($store, 'cal', 'zepha');     // A teammate cannot collect the hero's offer when both seats are away.
+// Brandon, November 26, 2026: "I do want players to be able to take other players turns sometimes. So it says if the
+// director took their turn but should also do the same for other players." A teammate who starts an absent hero's
+// turn is taking it, and answers for it (it used to stay with the absent seat, or go to a present Director).
+checkDelivery($store, 'cal', 'cal');       // A teammate takes the turn while both other seats are away.
 $store->touchPresence('GM', true);
-checkDelivery($store, 'cal', 'gm');        // A teammate starts the turn while only the Director is present.
+checkDelivery($store, 'cal', 'cal');       // ...and while only the Director is present: still the one taking the turn.
 $store->touchPresence('Zepha', false);
 checkDelivery($store, 'GM', 'zepha');      // A connected player takes precedence over the Director.
+checkDelivery($store, 'cal', 'zepha');     // ...and over a teammate who started their turn for them.
 checkDelivery($store, 'GM', null, 'practice-dummy');
-echo "Turn start routed to the intended seat in all six cases.\n";
+echo "Turn start routed to the intended seat in all seven cases.\n";

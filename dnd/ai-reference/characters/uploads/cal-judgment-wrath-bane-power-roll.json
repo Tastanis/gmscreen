@@ -1,0 +1,40 @@
+{
+  "fields": {
+    "name": "Judgment - Wrath: Bane Power Roll",
+    "actionLabel": "Free Triggered Action",
+    "keywords": "FreeTriggered",
+    "cost": "1 Wrath",
+    "trigger": "A creature judged by you within 10 squares makes a power roll.",
+    "description": "When a creature judged by you within 10 squares makes a power roll, you cause them to take a bane on the roll."
+  },
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "FreeTriggered"
+    ],
+    "cards": [
+      {
+        "type": "trigger",
+        "condition": "A creature judged by you within 10 squares makes a power roll.",
+        "match": {
+          "event": "powerRoll",
+          "filter": {
+            "whose": "judgedTarget",
+            "withinSquares": 10
+          }
+        }
+      },
+      {
+        "type": "effect",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "note",
+            "text": "Bane Power Roll: the judged creature takes a bane on the power roll that set this off. Take 2 off its total (or cancel one edge) and correct the result by hand if the tier changes."
+          }
+        ]
+      }
+    ]
+  }
+}

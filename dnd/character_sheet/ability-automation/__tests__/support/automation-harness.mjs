@@ -369,8 +369,13 @@ function createRecorder() {
     applyHeal: [],
     applyCondition: [],
     forceMove: [],
+    amendForcedMove: [],
+    askTokenOwner: [],
+    recordAbilityUse: [],
     applyTeleport: [],
     spendHeroicResource: [],
+    peekHeroicResource: [],
+    showTokenNotice: [],
     spendResource: [],
     registerTrigger: [],
     fireTriggerEvent: [],
@@ -382,6 +387,9 @@ function createRecorder() {
     getRecoveryValueForTarget: [],
     spendRecoveryForTarget: [],
     checkPotency: [],
+    reducePotency: [],
+    getPlacedArea: [],
+    movePlacedArea: [],
     checkMark: [],
     checkScopedFlag: [],
     setScopedFlag: [],
@@ -533,12 +541,15 @@ export async function createAbilityAutomationHarness(options = {}) {
       powerRollSurges: [...(runOptions.powerRollSurges || options.powerRollSurges || [])],
       randomValues: [...(runOptions.randomValues || options.randomValues || [0.45, 0.45])],
       spendHeroicResourceResults: [...(runOptions.spendHeroicResourceResults || options.spendHeroicResourceResults || [])],
+      peekHeroicResourceResult: runOptions.peekHeroicResourceResult ?? options.peekHeroicResourceResult ?? null,
       spendResourceResults: [...(runOptions.spendResourceResults || options.spendResourceResults || [])],
       resourceGainResults: [...(runOptions.resourceGainResults || options.resourceGainResults || [])],
       getSurgesResults: [...(runOptions.getSurgesResults || options.getSurgesResults || [])],
       recoveryValueResults: [...(runOptions.recoveryValueResults || options.recoveryValueResults || [])],
       spendRecoveryResults: [...(runOptions.spendRecoveryResults || options.spendRecoveryResults || [])],
       checkPotencyResults: [...(runOptions.checkPotencyResults || options.checkPotencyResults || [])],
+      reducePotencyResults: [...(runOptions.reducePotencyResults || options.reducePotencyResults || [])],
+      placedArea: runOptions.placedArea ?? options.placedArea ?? null,
       checkMarkResults: [...(runOptions.checkMarkResults || options.checkMarkResults || [])],
       checkScopedFlagResults: [...(runOptions.checkScopedFlagResults || options.checkScopedFlagResults || [])],
     };
@@ -619,6 +630,10 @@ export async function createAbilityAutomationHarness(options = {}) {
       applyTeleport(payload) {
         recorder.record('applyTeleport', payload);
         return { name: payload.placementId, movedDistance: payload.distance };
+      },
+      peekHeroicResource(payload) {
+        recorder.record('peekHeroicResource', payload);
+        return clone(script.peekHeroicResourceResult ?? { skipped: true, reason: 'missing-sheet' });
       },
       spendHeroicResource(payload) {
         recorder.record('spendHeroicResource', payload);
@@ -731,6 +746,20 @@ export async function createAbilityAutomationHarness(options = {}) {
         recorder.record('checkPotency', payload);
         return clone(script.checkPotencyResults.shift() || { passes: false });
       },
+      getPlacedArea(payload) {
+        recorder.record('getPlacedArea', payload);
+        return clone(script.placedArea ?? null);
+      },
+      movePlacedArea(payload) {
+        recorder.record('movePlacedArea', payload);
+        const from = script.placedArea?.template || { column: 0, row: 0 };
+        const squares = Math.max(Math.abs(payload.template.column - from.column), Math.abs(payload.template.row - from.row));
+        return { moved: squares > 0, squares, name: script.placedArea?.abilityName || '', over: payload.maxDistance && squares > payload.maxDistance ? squares - payload.maxDistance : 0 };
+      },
+      reducePotency(payload) {
+        recorder.record('reducePotency', payload);
+        return clone((script.reducePotencyResults || []).shift() || { name: payload.placementId, ended: [], kept: [] });
+      },
       checkMark(payload) {
         recorder.record('checkMark', payload);
         return clone(script.checkMarkResults.shift() || { matched: false });
@@ -764,6 +793,12 @@ export async function createAbilityAutomationHarness(options = {}) {
       setAura(payload) {
         recorder.record('setAura', payload);
         return { applied: true, enabled: payload.enabled, radius: payload.radius };
+      },
+      recordAbilityUse(payload) {
+        recorder.record('recordAbilityUse', payload);
+      },
+      showTokenNotice(payload) {
+        recorder.record('showTokenNotice', payload);
       },
       showFloatingText(payload) {
         recorder.record('showFloatingText', payload);

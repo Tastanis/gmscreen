@@ -1,4 +1,6 @@
-const LIFETIME_EVENTS = new Set(['turnStart', 'turnEnd', 'roundStart', 'roundEnd', 'combatStart', 'combatEnd']);
+import { MOMENTS, normalizeMoment } from '../state/normalize/automation-words.js';
+
+const LIFETIME_EVENTS = new Set(MOMENTS);
 
 function normalizeString(value) {
   return typeof value === 'string' ? value.trim() : '';
@@ -6,7 +8,7 @@ function normalizeString(value) {
 
 export function normalizeTriggerLifetime(input = {}) {
   if (!input || typeof input !== 'object') return null;
-  const event = normalizeString(input.event);
+  const event = normalizeMoment(input.event) || normalizeString(input.event);
   if (!LIFETIME_EVENTS.has(event)) return null;
   const whose = normalizeString(input.whose) || 'any';
   const count = Math.max(1, Math.trunc(Number(input.count) || 1));

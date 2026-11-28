@@ -96,7 +96,7 @@ test('object tokens: told by organization or passive; out of the tracker; enteri
   assert.deepEqual(entryGaps(plate, { column: 0, row: 0 }, [], { column: 8, row: 0 }), { startGap: 4, nearestGap: -1 }, 'walked over it');
   const along = creaturesAlong({ column: 0, row: 0 }, [], { column: 6, row: 0 }, [{ id: 'a', column: 3, row: 0 }, { id: 'b', column: 4, row: 1 }, { id: 'c', column: 9, row: 9 }]);
   assert.deepEqual(along, { throughIds: ['a'], adjacentIds: ['b'] });
-  assert.match(board, /if \(!objectToken \|\| objectToken\.inTracker\) trackerEntries\.push\(normalized\);/);
+  assert.match(board, /if \(\(!objectToken \|\| objectToken\.inTracker\) && normalized\.dead !== true\) trackerEntries\.push\(normalized\);/);
   assert.match(board, /&& !objectRulesFor\(watcher\) && !objectRulesFor\(movingPlacement\)\)/, 'no opportunity attacks');
 });
 

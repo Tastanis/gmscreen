@@ -1,0 +1,92 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  ownerQuestionRoute, newOwnerQuestion, ownerQuestionText, ownerQuestionWaitingText, withOwnerAnswer, readOwnerAnswer,
+  OWNER_ANSWERS_KEEP, OWNER_ANSWER_MAX_AGE_MS, DIRECTOR_AFTER_MS, questionIsForThisPage, questionsKeptAtRoundStart,
+} from '../owner-question.js';
+
+// Brandon, November 25, 2026: questions "often get attributed to the wrong player instead of to who they should".
+// A question about a token goes to the player who owns that token.
+
+test('whose page asks', () => {
+  assert.deepEqual(ownerQuestionRoute({ ownerUserId: 'Sharon', currentUserId: 'sharon' }), { where: 'here' }, 'her own token: asked here');
+  assert.deepEqual(ownerQuestionRoute({ ownerUserId: 'sharon', currentUserId: 'zepha' }), { where: 'owner', userId: 'sharon' });
+  assert.deepEqual(ownerQuestionRoute({ ownerUserId: 'sharon', currentUserId: 'gm', isDirector: true }), { where: 'owner', userId: 'sharon' }, 'the Director is not asked about a player\'s hero');
+  assert.deepEqual(ownerQuestionRoute({ ownerUserId: '', currentUserId: 'gm', isDirector: true }), { where: 'here' }, 'a monster is the Director\'s');
+  assert.deepEqual(ownerQuestionRoute({ ownerUserId: '', currentUserId: 'zepha' }), { where: 'director', userId: 'gm' }, 'a monster, asked from a player\'s page');
+});
+
+test('the question as it is written on the token', () => {
+  const q = newOwnerQuestion({ question: ' Spend a Recovery? ', title: 'Healing Grace', askedBy: 'cal-token', askedByName: 'Cal', tokenId: 'sharon-token', tokenName: 'Sharon' }, { now: 1000 });
+  assert.match(q.id, /^oq_/);
+  assert.deepEqual({ ...q, id: '' }, {
+    id: '', question: 'Spend a Recovery?', yesLabel: 'Yes', noLabel: 'No', title: 'Healing Grace',
+    askedBy: 'cal-token', askedByName: 'Cal', tokenId: 'sharon-token', tokenName: 'Sharon', at: 1000,
+  });
+  assert.equal(newOwnerQuestion({ question: '  ' }), null, 'nothing to ask');
+});
+
+test('what each side reads', () => {
+  const q = newOwnerQuestion({ question: 'Spend a Recovery?', title: 'Healing Grace', askedByName: 'Cal', tokenName: 'Sharon' });
+  assert.equal(ownerQuestionText(q), 'Cal - Healing Grace. Sharon: Spend a Recovery?');
+  assert.equal(ownerQuestionText({ ...q, question: 'Does Sharon spend a Recovery?' }), 'Cal - Healing Grace. Does Sharon spend a Recovery?', 'not named twice');
+  assert.equal(ownerQuestionWaitingText(q, { where: 'owner', userId: 'sharon' }), "Waiting for Sharon's player: Spend a Recovery?");
+  assert.equal(ownerQuestionWaitingText(q, { where: 'director', userId: 'gm' }), 'Waiting for the Director: Spend a Recovery?');
+});
+
+test('an answer is read only once it is there', () => {
+  assert.equal(readOwnerAnswer(null, 'q1'), null);
+  assert.equal(readOwnerAnswer({ q1: { at: 5 } }, 'q1'), null, 'no yes or no yet');
+  const answers = withOwnerAnswer({}, 'q1', { answer: false, by: 'Sharon' }, { now: 10 });
+  assert.deepEqual(readOwnerAnswer(answers, 'q1'), { answer: false, by: 'sharon' });
+  assert.equal(readOwnerAnswer(answers, 'q2'), null);
+});
+
+test('old answers go as new ones are written', () => {
+  let answers = {};
+  for (let i = 0; i < OWNER_ANSWERS_KEEP + 4; i++) answers = withOwnerAnswer(answers, `q${i}`, { answer: true }, { now: 1000 + i });
+  assert.equal(Object.keys(answers).length, OWNER_ANSWERS_KEEP);
+  assert.ok(answers[`q${OWNER_ANSWERS_KEEP + 3}`], 'the newest is kept');
+  assert.equal(answers.q0, undefined);
+  const later = withOwnerAnswer(answers, 'fresh', { answer: true }, { now: 2000 + OWNER_ANSWER_MAX_AGE_MS });
+  assert.deepEqual(Object.keys(later), ['fresh'], 'anything older than a few minutes is dropped');
+});
+
+// One rule for every question that is sent to somebody: a token's open questions, an area whose time is up, a
+// trigger's offer. They had a 25-second constant each.
+test('whose page shows a question that was sent to somebody', () => {
+  const at = 100000;
+  const ask = (over, now = at + 1000) => questionIsForThisPage({ askedUserId: 'sharon', askedAt: at, currentUserId: 'zepha', ...over }, { now });
+  assert.equal(ask({ currentUserId: 'Sharon' }).show, true, 'the user it was sent to');
+  assert.equal(ask({}).show, false, 'another player never');
+  assert.deepEqual(ask({ currentUserId: 'gm', isDirector: true }), { show: false, takeover: false, waitMs: DIRECTOR_AFTER_MS - 1000 }, 'the Director waits');
+  assert.deepEqual(ask({ currentUserId: 'gm', isDirector: true }, at + DIRECTOR_AFTER_MS), { show: true, takeover: true, waitMs: null }, 'then takes it');
+  assert.equal(ask({ currentUserId: 'gm', isDirector: true, claimedBy: 'sharon' }, at + 10 * DIRECTOR_AFTER_MS).show, false, 'taken up by its player: left alone');
+  assert.equal(ask({ currentUserId: 'sharon', claimedBy: 'sharon' }).show, true, 'shown again after a reload');
+  assert.equal(ask({ currentUserId: 'sharon', claimedBy: 'gm' }).show, false, 'the Director took it: its player no longer');
+  assert.equal(ask({ askedUserId: 'gm', currentUserId: 'gm', isDirector: true }).show, true, 'sent to the Director');
+  assert.equal(ask({ askedUserId: '', currentUserId: 'gm', isDirector: true }).show, true, 'sent to nobody in particular: the Director');
+  assert.equal(ask({ askedUserId: '', currentUserId: 'zepha' }).show, false);
+  assert.equal(ask({ currentUserId: '' }).show, false);
+});
+
+test("at a turn's end or start the Director keeps what the Director ran", () => {
+  assert.deepEqual(ownerQuestionRoute({ ownerUserId: 'sharon', currentUserId: 'gm', isDirector: true, directorKeeps: true }), { where: 'here' });
+  assert.deepEqual(ownerQuestionRoute({ ownerUserId: 'sharon', currentUserId: 'zepha', directorKeeps: true }), { where: 'owner', userId: 'sharon' }, "a player ended another hero's turn: that hero's player");
+  assert.deepEqual(ownerQuestionRoute({ ownerUserId: '', currentUserId: 'zepha', directorKeeps: true }), { where: 'director', userId: 'gm' }, "a monster's, from a player's page");
+  assert.deepEqual(ownerQuestionRoute({ ownerUserId: 'zepha', currentUserId: 'zepha', directorKeeps: true }), { where: 'here' });
+});
+
+test('a new round keeps the questions that are still wanted', () => {
+  const now = 1000000;
+  const records = [
+    { id: 'a', eventType: 'turnStart', createdAt: now - 1000 },
+    { id: 'b', eventType: 'ownerQuestion', createdAt: now - 1000 },
+    { id: 'c', eventType: 'saveEnds', createdAt: now - 2000 },
+    { id: 'd', eventType: 'saveEnds', createdAt: now - OWNER_ANSWER_MAX_AGE_MS - 1 },
+    { id: 'e', eventType: 'auraForcedMove', createdAt: now - 1000 },
+  ];
+  assert.deepEqual(questionsKeptAtRoundStart(records, { now }).map((record) => record.id), ['b', 'c']);
+  assert.equal(questionsKeptAtRoundStart([records[0]], { now }), null);
+  assert.equal(questionsKeptAtRoundStart(null, { now }), null);
+});

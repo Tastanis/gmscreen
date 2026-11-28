@@ -1,0 +1,124 @@
+{
+  "fields": {
+    "name": "Weakening Brand",
+    "actionLabel": "Main Action",
+    "keywords": "Magic, Melee, Strike, Weapon",
+    "range": "Melee 1",
+    "target": "One creature or object",
+    "description": "Warrior Priest kit signature ability. Its damage already includes the kit bonus.",
+    "testLabel": "Power Roll + Might, Reason, Intuition, or Presence",
+    "testRollMod": "Might",
+    "tier1Damage": "3 + M, R, I, or P",
+    "tier1DamageType": "holy",
+    "tier2Damage": "5 + M, R, I, or P",
+    "tier2DamageType": "holy",
+    "tier3Damage": "8 + M, R, I, or P",
+    "tier3DamageType": "holy",
+    "testAdditionalEffect": "Until the end of the target's next turn, they have damage weakness equal to the characteristic score used for this ability's power roll."
+  },
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Magic",
+      "Melee",
+      "Strike",
+      "Weapon"
+    ],
+    "cards": [
+      {
+        "type": "target",
+        "name": "target",
+        "mode": "token",
+        "predicate": "creatureOrObject",
+        "count": {
+          "value": 1,
+          "mode": "exact"
+        },
+        "optional": false,
+        "distance": {
+          "form": "melee",
+          "value": 1
+        }
+      },
+      {
+        "type": "powerRoll",
+        "attribute": [
+          "Might",
+          "Reason",
+          "Intuition",
+          "Presence"
+        ],
+        "target": "target",
+        "tiers": {
+          "tier1": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 3,
+                "attribute": [
+                  "Might",
+                  "Reason",
+                  "Intuition",
+                  "Presence"
+                ],
+                "damageType": "holy",
+                "raw": true
+              }
+            ]
+          },
+          "tier2": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 5,
+                "attribute": [
+                  "Might",
+                  "Reason",
+                  "Intuition",
+                  "Presence"
+                ],
+                "damageType": "holy",
+                "raw": true
+              }
+            ]
+          },
+          "tier3": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 8,
+                "attribute": [
+                  "Might",
+                  "Reason",
+                  "Intuition",
+                  "Presence"
+                ],
+                "damageType": "holy",
+                "raw": true
+              }
+            ]
+          }
+        }
+      },
+      {
+        "type": "effect",
+        "target": "target",
+        "effects": [
+          {
+            "kind": "condition",
+            "name": "damageWeakness",
+            "amount": 0,
+            "duration": "endOfTurn",
+            "attribute": [
+              "Might",
+              "Reason",
+              "Intuition",
+              "Presence"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

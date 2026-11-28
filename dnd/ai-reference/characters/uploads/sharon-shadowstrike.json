@@ -1,0 +1,74 @@
+{
+  "fields": {
+    "name": "Shadowstrike",
+    "actionLabel": "Main Action",
+    "keywords": "Magic, Melee, Ranged",
+    "range": "Self",
+    "target": "Self",
+    "cost": "5 Insight",
+    "description": "They have no idea what the college taught you.\n\nEffect: You use a strike signature ability twice."
+  },
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Magic",
+      "Melee",
+      "Ranged"
+    ],
+    "cards": [
+      {
+        "type": "choice",
+        "name": "signature",
+        "prompt": "Which signature strike, twice?",
+        "options": [
+          {
+            "id": "i-work-better-alone",
+            "label": "I Work Better Alone",
+            "keywords": [
+              "Melee",
+              "Ranged",
+              "Strike",
+              "Weapon"
+            ],
+            "cards": [
+              {
+                "type": "effect",
+                "target": "self",
+                "effects": [
+                  {
+                    "kind": "useAbility",
+                    "ability": "I Work Better Alone",
+                    "times": 2
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "extension-of-my-arm",
+            "label": "Extension of My Arm",
+            "keywords": [
+              "Melee",
+              "Strike",
+              "Weapon"
+            ],
+            "cards": [
+              {
+                "type": "effect",
+                "target": "self",
+                "effects": [
+                  {
+                    "kind": "useAbility",
+                    "ability": "Extension of My Arm",
+                    "times": 2
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1462,6 +1462,8 @@ test('runner applies numeric damage weakness from a failed potency rider', async
           duration: 'save-ends',
           amount: 3,
           damageType: 'fire',
+          // What it was resisted against, for a later "the potency is reduced by 1 for the target".
+          potency: { attribute: 'Might', threshold: 1, score: 0, actionId: 'purifying-fire' },
         },
         sourceId: 'caster-1',
         sourceName: 'Cal',

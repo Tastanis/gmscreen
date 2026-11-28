@@ -1735,6 +1735,17 @@ class DashboardDiceRoller {
         const modalWidth = widthOverride || this.modal.offsetWidth;
         const modalHeight = heightOverride || this.modal.offsetHeight;
 
+        // On the board: not under the chat, the Table's drawers or the bars across the top (vtt popup-spot.js).
+        const board = window.vttPopupSpot?.area?.();
+        if (board) {
+            const maxBoardLeft = Math.max(board.coveredLeft, board.right - modalWidth);
+            const maxBoardTop = Math.max(board.top, board.bottom - modalHeight);
+            return {
+                left: Math.min(Math.max(left, board.coveredLeft), maxBoardLeft),
+                top: Math.min(Math.max(top, board.top), maxBoardTop)
+            };
+        }
+
         const reservedRight = this.getChatPanelReservedWidth();
         const maxLeft = Math.max(window.innerWidth - reservedRight - modalWidth, 0);
         const maxTop = Math.max(window.innerHeight - modalHeight, 0);

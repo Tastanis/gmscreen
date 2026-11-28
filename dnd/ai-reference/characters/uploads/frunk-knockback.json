@@ -1,0 +1,185 @@
+{
+  "fields": {
+    "name": "Knockback",
+    "actionLabel": "Maneuver",
+    "keywords": "Melee, Weapon",
+    "range": "Melee 1",
+    "target": "One creature",
+    "description": "Effect: You can usually target only creatures of your size or smaller. If your Might score is 2 or higher, you can target any creature with a size equal to or less than your Might score.\n\nPrimordial Cunning: whenever you would push a target, you can slide them instead (this card slides).\nFury 2+: the forced movement distance gains a bonus equal to your Agility score.\nFury 4+: the first time you slide a creature on a turn, you gain 1 surge (Primordial Cunning: surge).\nFury 6+: you gain an edge on the Knockback maneuver (this card adds +2 to the roll).",
+    "testLabel": "Power Roll + Might",
+    "testRollMod": "Might",
+    "tier1Notes": "Push or slide 1",
+    "tier2Notes": "Push or slide 2",
+    "tier3Notes": "Push or slide 3"
+  },
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Melee",
+      "Weapon"
+    ],
+    "cards": [
+      {
+        "type": "target",
+        "name": "target",
+        "mode": "token",
+        "predicate": "creature",
+        "count": {
+          "value": 1,
+          "mode": "exact"
+        },
+        "optional": false,
+        "distance": {
+          "form": "melee",
+          "value": 1
+        },
+        "promptTitle": "Knockback",
+        "promptText": "Choose one adjacent creature to push or slide (your size or smaller, or up to size 2 with Might 2)."
+      },
+      {
+        "type": "branch",
+        "condition": {
+          "kind": "resource",
+          "min": 6
+        },
+        "then": [
+          {
+            "type": "powerRoll",
+            "attribute": "Might",
+            "bonus": 0,
+            "target": "target",
+            "tiers": {
+              "tier1": {
+                "effects": [
+                  {
+                    "kind": "forcedMovement",
+                    "verb": "slide",
+                    "distance": 1,
+                    "upTo": false,
+                    "attribute": "Agility"
+                  }
+                ]
+              },
+              "tier2": {
+                "effects": [
+                  {
+                    "kind": "forcedMovement",
+                    "verb": "slide",
+                    "distance": 2,
+                    "upTo": false,
+                    "attribute": "Agility"
+                  }
+                ]
+              },
+              "tier3": {
+                "effects": [
+                  {
+                    "kind": "forcedMovement",
+                    "verb": "slide",
+                    "distance": 3,
+                    "upTo": false,
+                    "attribute": "Agility"
+                  }
+                ]
+              }
+            },
+            "edge": 1
+          }
+        ],
+        "else": [
+          {
+            "type": "branch",
+            "condition": {
+              "kind": "resource",
+              "min": 2
+            },
+            "then": [
+              {
+                "type": "powerRoll",
+                "attribute": "Might",
+                "bonus": 0,
+                "target": "target",
+                "tiers": {
+                  "tier1": {
+                    "effects": [
+                      {
+                        "kind": "forcedMovement",
+                        "verb": "slide",
+                        "distance": 1,
+                        "upTo": false,
+                        "attribute": "Agility"
+                      }
+                    ]
+                  },
+                  "tier2": {
+                    "effects": [
+                      {
+                        "kind": "forcedMovement",
+                        "verb": "slide",
+                        "distance": 2,
+                        "upTo": false,
+                        "attribute": "Agility"
+                      }
+                    ]
+                  },
+                  "tier3": {
+                    "effects": [
+                      {
+                        "kind": "forcedMovement",
+                        "verb": "slide",
+                        "distance": 3,
+                        "upTo": false,
+                        "attribute": "Agility"
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "else": [
+              {
+                "type": "powerRoll",
+                "attribute": "Might",
+                "bonus": 0,
+                "target": "target",
+                "tiers": {
+                  "tier1": {
+                    "effects": [
+                      {
+                        "kind": "forcedMovement",
+                        "verb": "slide",
+                        "distance": 1,
+                        "upTo": false
+                      }
+                    ]
+                  },
+                  "tier2": {
+                    "effects": [
+                      {
+                        "kind": "forcedMovement",
+                        "verb": "slide",
+                        "distance": 2,
+                        "upTo": false
+                      }
+                    ]
+                  },
+                  "tier3": {
+                    "effects": [
+                      {
+                        "kind": "forcedMovement",
+                        "verb": "slide",
+                        "distance": 3,
+                        "upTo": false
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

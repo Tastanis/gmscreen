@@ -234,7 +234,7 @@ Asks the player to pick a token (or place an area template) on the VTT board.
 | `count` | `{ value, mode }` | Token mode only. `"exact"` requires the first pick, then permits **Done** before a multi-target maximum is filled. `"upTo"` also permits **Done** before the first pick. |
 | `optional` | bool | If true, runtime shows a "Skip" button. The automation continues with an empty target group. |
 | `excludeGroups` | string array | Token mode only. Prevents selecting targets already in the named groups. Use for split-role target picks that must be different. |
-| `near` | `{ "group": "primary", "within": 1 }` | Token mode only. Splash: "each enemy adjacent to the target". Every creature that fits `predicate` within `within` squares of anyone in `group` is pre-picked and pulses on the board; the user clicks a token to take it out or add one, then Done. Nobody fits: no picker, a chat line. `includeSelf: true` lets the user of the ability count. `{ "teleport": true, "within": 1 }` instead of `group`: the creatures next to the square this ability's last `teleport` LEFT or the square it LANDED in (Burning Ash: "teleport away from or into a space adjacent to an enemy"; Brandon, November 10, 2026). No teleport made (skipped): nobody. `max` (default: no limit): at most that many; if more fit, none is pre-picked and the user picks (a click past the limit swaps out the first pick). Burning Ash uses `max: 1` ("that enemy"; Brandon, November 11, 2026). |
+| `near` | `{ "group": "primary", "within": 1 }` | Token mode only. Splash: "each enemy adjacent to the target". Every creature that fits `predicate` within `within` squares of anyone in `group` is pre-picked and pulses on the board; the user clicks a token to take it out or add one, then Done. Nobody fits: no picker, a chat line. `includeSelf: true` lets the user of the ability count. `{ "teleport": true, "within": 1 }` instead of `group`: the creatures next to the square this ability's last `teleport` LEFT or the square it LANDED in (Burning Ash: "teleport away from or into a space adjacent to an enemy"; Brandon, November 10, 2026). No teleport made (skipped): nobody. `max` (default: no limit): at most that many; if more fit, none is pre-picked and the user picks (a click past the limit swaps out the first pick). Burning Ash uses `max: 1` ("that enemy"; Brandon, November 11, 2026). `confirm: false`: when there is nothing to choose (no more fit than `max`), they are the targets with no confirm step; the effect that follows shows on the board and in chat. More fit than `max`: the user still picks. Use it when the rule gives no choice ("that enemy takes..."). |
 | `oncePer` | `{ "scope": "turn", "key": "burning-ash", "per": "user" }` | Token mode only. "The first time on a turn...": already used this `scope` (`turn` default, `round`, `encounter`): no pick, a chat line. Picking anyone uses it; picking nobody does not. `key` (default: the block's `name`) is shared by every ability that uses the same key. `per: "target"` instead: once for each creature, and one already hit is left out. |
 | `promptTitle` | string | Optional custom title for the target picker popup. |
 | `promptText` | string | Optional custom instructions for the target picker popup and board status. |
@@ -888,6 +888,46 @@ Add `ignoreStability` to forced movement when the rule bypasses some or all of t
 
 `ignoreRestrained: true` — for "a target restrained by this creature can be force moved by this ability". Without it, pushing a restrained creature shows a reminder that it normally can't be force moved; the move picker still opens and you can move it or skip. Nothing is ever blocked, and forced movement never ends restrained by itself.
 
+### `amendForcedMovement`
+
+Adds squares to **the forced move the target has just been given**, instead of starting a second move. For any
+"that forced movement gains a bonus" rule: Explosive Assistance ("the forced movement distance gains a bonus equal to
+your Reason score").
+
+```json
+{ "kind": "amendForcedMovement", "attribute": "Reason" }
+{ "kind": "amendForcedMovement", "distance": 2 }
+{ "kind": "amendForcedMovement", "attribute": "Reason",
+  "spend": { "resource": "Essence", "amount": 1, "multiplier": 2, "prompt": "Spend 1 Essence: twice your Reason instead?" } }
+```
+
+| Field | Values |
+|---|---|
+| `distance` | int squares added (flat) |
+| `attribute` / `multiplier` | as on `forcedMovement`: adds that characteristic's score (times `multiplier`) |
+| `spend` | optional `{ resource, amount, multiplier, prompt }`: asked once before anything is added. Spent, the squares are multiplied by `multiplier` (default and least 2). Declined, the plain amount is added. |
+| `fallbackVerb` | the verb the squares are placed with when there is no move to add to (default `"slide"`) |
+
+How it adds up (Brandon, November 25, 2026: "they all add together (push plus push plus push) - stability"):
+
+- When an ability force moves a creature, the board writes what the move was on that creature: the squares asked for,
+  the creature's Stability, where it started, and who moved it.
+- `amendForcedMovement` adds its squares to that total. **Stability comes off the total once.** What the creature
+  has already moved comes off what is left.
+- **Whoever made the move places the squares that are left**, in the move's own direction. On their own page the
+  picker opens at once. If the bonus came from somebody else's page, the question goes to the mover's page, and to the
+  Director's when nobody takes it up.
+- Push 3 against Stability 2 moved 1. Add 6: 3 + 6 = 9, less 2 = 7, 1 already moved: 6 more to place.
+- Push 1 against Stability 3 moved nothing. Add 6: 1 + 6 = 7, less 3 = 4 to place.
+
+Aim it at the creature that was moved. In a trigger on `forcedMovementDealt` or `forcedMovement` that is
+`"target": "eventTarget"`; nothing is picked by hand. Give the trigger `"includeResisted": true` so a move that
+Stability took all of still readies it.
+
+A move can be added to only in the turn it was made (with no fight running, for two minutes). When there is no such
+move (the creature was moved by hand, or in an earlier turn) the squares are placed as a move of their own with
+`fallbackVerb`, and the chat line says Stability was not taken off. Nothing is ever a dead end.
+
 ### `shift`
 
 Voluntary movement by the caster. Use this for "you shift" effects, including effects that split one movement pool before and after another card.
@@ -915,7 +955,17 @@ Opens a destination picker showing every cell within `distance` (Chebyshev). The
 
 Set `target: "self"` when the caster teleports. As a compatibility safeguard, an unscoped teleport on an action whose sheet target is `Self` also resolves to the caster instead of inheriting a triggering attacker.
 
-Optional heroic-resource spend can increase the picker distance before the picker opens:
+Optional heroic-resource spend lets the teleport go farther. **On the board, nothing is asked before the map**
+(November 25, 2026). The picker shows the free squares in the usual colour and every square the hero can pay for in
+bands, one band for each price; the label beside the landing says what it costs ("Teleport 7 · 2 Insight"). A landing
+that costs something asks first ("Teleport 7 squares: 5 free, 2 more for 2 Insight. You have 4 Insight."), and
+"Pick again" goes back to the map with nothing spent. What was agreed is spent after the landing, shown over the token
+("-2 Insight") and written in chat. A free landing asks nothing. A landing past what the hero can pay for is still
+allowed: it spends what there is and says how far short it was. Undoing the move in the same turn (Ctrl+Z) gives the
+resource back with it.
+
+This needs `amount: 1` (each point buys `perAmount` squares) and no `allowOverride`. A spend with a minimum above 1,
+a declared override, a monster, or a page that does not draw the price is asked before the map as before.
 
 ```json
 {
@@ -996,6 +1046,10 @@ For PC self-strikes that need the normal power-roll modal and roll riders, set
 `asPowerRoll: true`. This opens the standard power-roll UI, rolls `2d10 + Might
 or Agility`, applies tier damage, and lets normal roll suggestions/effects stack
 onto the strike.
+
+With `asPowerRoll`, `"autoTarget": "eventSource"` aims the strike at whoever caused the trigger being
+resolved ("a free strike against a creature who damaged you"), with no target to pick. When it cannot be told who
+that was, the target is picked as usual.
 
 ### `cascade`
 
@@ -1154,6 +1208,25 @@ Branches based on a player/GM yes-no answer. Use this when the current runtime c
 | `else` | effects applied when the player clicks no |
 
 Place `ifPrompt` before a `powerRoll` when the answer changes pre-roll state, such as gaining surges before making the roll.
+
+**Whose question is it? `"ask": "target"`.** Without `ask`, whoever clicked the ability answers. When the answer is the target's own to give ("the target can spend a Recovery", "the target can choose to fall prone"), add `"ask": "target"`:
+
+```json
+{
+  "kind": "ifPrompt",
+  "ask": "target",
+  "question": "Does {target} spend a Recovery?",
+  "yesLabel": "Spend a Recovery",
+  "noLabel": "No",
+  "then": [ { "kind": "heal", "recoveries": 1 } ]
+}
+```
+
+- Each target's own player is asked, on their own screen, with that target's name in `{target}`. A creature with no player (a monster, an object, a test dummy) is the Director's to answer.
+- A target that is the clicker's own is asked on the clicker's page, as before.
+- While it waits, the clicker sees "Waiting for Sharon's player: ..." with **Answer it myself**. Pressing it takes the question back and asks the clicker instead: an ability is never stuck on somebody who is away. A player who does not take the question up within about 25 seconds has it shown to the Director too.
+- Several targets are all asked at once, and `then` / `else` is applied to each target by its own answer (an effect inside with no `target` of its own lands on the one that answered).
+- Use it only for a choice the book gives to the target. A ruling about the board ("did it touch the center space?") stays with whoever clicked.
 
 ### `ifMark` (rider)
 
@@ -2443,5 +2516,172 @@ The potency surge option remains manual.
 - **`amountFrom: { "source": "pushedSquares" }`**: the squares this ability really force moved the creature (a wall or Stability can stop it short). Impart Force: 1 psychic damage per square. A scaled amount of 0 deals nothing.
 - **Forced movement events** now carry `movedDistance` (where it stands now), `requestedDistance`, `effectiveDistance` (after Stability), `squaresLeft`, `stoppedBy` (`wall` / `creature`), `collidedIds`, `slamDamage`, and `resisted` when Stability took all of it. A push all taken by Stability is said in chat and asks for no square.
 - **Passive `forcedMovementDamage`** on a hero feature or a stat block: `{ "kind": "forcedMovementDamage", "reduce": "level" }` (or a number) cuts the damage the creature being moved takes from slams (Inertial Sink).
-- **Hero triggers can ask**: a hero's trigger card with `"resolve": "popup"` asks the hero's player "Use it now?" (the Director when nobody takes it up within about 25 seconds); Use it runs it as the ready trigger. Add `"usesTriggeredAction": true` when it costs the triggered action (Inertial Shield).
+- **Hero triggers can ask**: a hero's trigger card with `"resolve": "popup"` offers it to the hero's player on their own page (the Director when nobody takes it up within about 25 seconds). It is a notice at the top of the board, not a window that must be answered: **Use it** runs it as the ready trigger; the × dismisses it, and the trigger stays ready in the triggers tray like any other, with nobody asked again, so it can still be clicked after the move is resolved; when the turn it was set in ends, or it is used from the tray meanwhile, the notice goes away by itself. Add `"usesTriggeredAction": true` when it costs the triggered action (Inertial Shield).
 - **Action labels**: `No action`, `Free Maneuver` and `Free Triggered Action` use neither the main action nor the maneuver.
+
+## One vocabulary (November 26, 2026)
+
+The same idea used to be spelled differently depending on where it was written. Each idea now has one name. Every older spelling is still read, wherever that idea is written, and means the same thing, so nothing saved needs changing.
+
+| Idea | The name | Also read |
+|---|---|---|
+| A moment in a fight | `turnStart`, `turnEnd`, `roundStart`, `roundEnd`, `combatStart`, `combatEnd` | `startOfTurn`, `endOfTurn`, `startOfRound`, `endOfRound`, `startOfCombat`, `endOfCombat`, `startOfEncounter`, `endOfEncounter`, `encounter`, `ownerTurnStart`, `selfTurnStart` (and their ends) |
+| What happens to a creature in an area (an aura or a `persistent` zone) | `enter`, `occupantTurnStart`, `occupantTurnEnd` | `onEnter`, `enters`, `onOccupantTurnStart`, `targetTurnStart` (and their ends) |
+| How long a "once a ..." mark lasts | `turn`, `round`, `encounter` | `combat`, `fight`, `perTurn`, `perRound` |
+
+So a `persistent` card takes `"tickAt": "turnStart"` and `"triggers": ["enter"]`, and a trigger's `match.event`, a lifetime's `expires.event`, a condition rider's `when` and a heroic resource rule's `event` take `"startOfTurn"` or `"endOfEncounter"`. (A condition's `duration` is its own word list: `saveEnds`, `endOfTurn`, `endOfEncounter`, `untilDying`.)
+
+**Effects that run by themselves.** An aura's `effects`, a `persistent` zone's `effects`, a condition's `riders[].effects` and a trigger with `"autoResolve": true` all run through one piece of board code, and take the same effects: `damage`, `heal`, `temporaryStamina`, `surgeGain`, `condition`, `forcedMovement`, `counter`, `maliceGain`, `ifMark`, `floatingText`, `note`, `other`. Exceptions: a self-resolving trigger does not take `forcedMovement` (somebody has to place a forced move), and a zone at a turn's start or end runs only `damage`, `condition` and notes (each step there must be confirmed). A zone's damage now adds its caster's characteristic however it is written (`"attribute": "Reason"` used to add nothing), and a zone's condition keeps its `amount`, `damageType` and `riders`.
+
+**Trigger events `winded`, `dying`, `maliceSpent`.** A trigger card or an aura can watch for Stamina first dropping to half or less, to 0 or less, and the Director spending Malice (heroic resource rules already could).
+
+### A roll's own edge, bane and bonuses
+
+A `powerRoll` card can start with edges or banes: `"edge": 1`, `"bane": 2` (0 to 2). Use this instead of `"bonus": 2` for "you gain an edge on this roll".
+
+`bonuses` are given only when something is true of the target (or of the user, with `"who": "self"`). `when` takes the facts `ifTarget` takes (`condition`, `stamina`, `sizeMax`, `keyword`, `nearby` and the rest); leave `when` out and the bonus is always given.
+
+```json
+{
+  "type": "powerRoll",
+  "attribute": "Might",
+  "target": "foe",
+  "bonuses": [
+    { "label": "Kick them when they are down", "when": { "condition": "prone" }, "modifier": "edge", "damage": 2 },
+    { "label": "Ganging up", "when": { "nearby": { "predicate": "ally", "within": 1, "around": "target" } }, "potency": 1 }
+  ],
+  "tiers": { "tier1": { "effects": [{ "kind": "damage", "amount": 3, "attribute": "Might" }] } }
+}
+```
+
+- Give one or more of `"modifier"` (`edge`, `bane`, `doubleEdge`, `doubleBane`), `"damage"` (added to the roll's damage as one hit, like a kit bonus), `"potency"` (added to the roll's potencies) and `"tier"` (the outcome is at least that tier).
+- Each shows in the roll window as a lit chip with its `label`; the user can switch it off. When the board cannot tell (a size it does not know), the chip is there unlit, to switch on. Nothing is asked.
+- With several targets, add `"targetTiers": true` so each target is judged on its own.
+
+### "The next roll is automatically a tier 3"
+
+`buff` (and a `hiddenEffect` rider of type `rollBuff`) takes `"tier": 1`, `2` or `3`: the roll it applies to obtains at least that tier, whatever the dice say. With `"consume": "nextRoll"` (the default) it is used up by that roll.
+
+```json
+{ "kind": "buff", "label": "Make Peace With Your God!", "tier": 3, "appliesTo": "abilityRolls", "duration": "endOfTurn" }
+```
+
+### A rider on the turns of whoever applied the condition
+
+A condition rider runs at its bearer's turn start or end. Add `"whose": "source"` for "at the end of each of YOUR turns":
+
+```json
+{ "kind": "condition", "name": "bleeding", "duration": "saveEnds",
+  "riders": [{ "id": "entrails", "when": "turnEnd", "whose": "source", "target": "bearer", "effects": [{ "kind": "damage", "amount": 2 }] }] }
+```
+
+### Used through another ability
+
+- `useAbility` runs the named ability as its own ability: its own keywords, and its user's kit and other features on it (Shadowstrike's two strikes each get the kit bonus).
+- A `freeStrike` with `"asPowerRoll": true` is a melee weapon free strike: the user's kit applies to it. `"autoTarget": "eventSource"` aims it at whoever set the trigger off.
+
+### Numbers equal to a characteristic
+
+Wherever the book says "equal to your Might score", write the characteristic, not the hero's number: the recipe then stays right as the hero grows.
+
+- **A weakness or immunity**: `{ "kind": "condition", "name": "damageWeakness", "duration": "endOfTurn", "amount": 0, "attribute": "Might" }`. The characteristic of whoever applies it is added to `amount` (`"multiplier": 2` for twice it). `attribute` takes a list for "the highest of": `["Might", "Reason", "Intuition", "Presence"]`.
+- **A condition rider's amount**: `"effects": [{ "kind": "damage", "amount": 0, "attribute": "Might" }]`. It is the applier's score when the condition is applied; the number is written into the rider then.
+- **A shift**: `{ "kind": "shift", "distance": 0, "attribute": "Agility" }` is "shift up to your Agility score"; `"distance": 1` with it is "1 + Agility".
+
+### Whose Recovery, whose free strike
+
+- **A Recovery is its creature's own to spend.** A `heal` with `recoveries` on another player's hero asks that player first, on their own page ("Does Sharon spend a Recovery to regain Stamina?"); whoever clicked sees "Waiting for Sharon's player" with **Answer it myself**. Nothing is asked for the clicker's own hero, for `"recoverySource": "self"` (the user's own Recovery), or when the recipe already put the question to that player with `ifPrompt` + `"ask": "target"`.
+- **A free strike another creature makes**: `{ "kind": "freeStrike", "ask": "target", "against": "enemy" }`. The creature that strikes is the effect's target, and with `"ask": "target"` its own player picks whom it strikes, on their page; whoever clicked sees "Waiting for ... makes a free strike" with **Do it myself**. Without `ask`, whoever clicked the ability picks (right for "the target makes a free strike against an enemy of YOUR choice").
+
+### Trigger filters
+
+- `move`: `"teleport": true` makes a teleport count as a move for this watch.
+- `damage` / `damageDealt`: `"includesSurge": true` (or `false`) keeps only damage that has (has not) a surge in it.
+
+### A creature's own numbers for a while
+
+A `buff` can change the bearer's own numbers for its duration: `"stabilityBonus": 1`, `"saveBonus": 1` (saving throws), `"potencyResist": 1` (each characteristic counts 1 higher for resisting potencies). `"attribute": "Reason"` adds the user's characteristic to each number written. They last the buff's duration (not one roll) and several add up ("this benefit is cumulative").
+
+```json
+{ "kind": "buff", "label": "Acolyte of Earth", "stabilityBonus": 1, "duration": "startOfTurn" }
+```
+
+A trigger that resolves by itself, an aura and an area can apply a `buff` too (`"resolve": "auto"`, `"effectTarget": "self"`).
+
+### Whose turn a duration counts
+
+- `"duration": "endOfTurn"` is the book's EoT: the end of the BEARER's next turn.
+- `"duration": "endOfTurn", "turnOf": "source"` is "until the end of YOUR next turn". Put on during the user's own turn, the end of that turn is passed over once.
+- `"duration": "startOfTurn"` is "until the start of your next turn" (the user's; `"turnOf": "target"` for the bearer's). Also written `"start of next turn"`.
+
+### Moving through solid matter
+
+`"moveThroughWalls": true` on a `buff` (with `ignoreDifficultTerrain`, `noOpportunityAttacks` as the ability says): a walk with a wall on the straight line there goes through it.
+
+### Changing the map
+
+- **Destroy pieces of it**: `{ "kind": "breakTerrain", "count": 2, "within": 10, "what": "floor" }`. The board outlines what can break within `within` squares of the user (`what`: `"any"`, `"wall"` for walls, objects and blocks of summoned walls, `"floor"` for squares of a breakable floor), the user picks up to `count` (`"all"` for every one), and they break. Whoever stands on a broken floor square falls. With `"area": "<area card name>"` everything of that kind in the placed area breaks and nothing is asked. Only what the map marks as breakable can break; with nothing in reach chat says so.
+- **Raise a pillar**: `{ "kind": "raiseTerrain", "attribute": "Reason", "at": "pillar", "material": "stone" }`. `height` blocks (plus the characteristic) of a summoned wall rise `"at"`: `"self"`, `"target"` (under each target) or the name of an area card (every square of it). Whoever stands there on the ground is lifted onto the top. Each block breaks like any summoned wall.
+- **A wall** is still an area card with `"shape": "wall"` (`"structure": true` for one that stays).
+
+### Areas
+
+- `"perSquare": true` on a damage effect in an area's `effects`: the amount for each square of the area the creature stands in ("for each square of the area they start their turn in or enter").
+- `"terrainFor": "enemies"` beside `"difficultTerrain"` on a `persistent` card: only the enemies of whoever made the area pay for it (`"allies"` for the other way round).
+
+### Bonuses that take off
+
+Every number a `buff` carries may be negative: `"stabilityBonus": -1`, `"saveBonus": -2`, `"potencyResist": -1`, `"potencyBonus": -1`, `"damageBonus": -2`, `"speedBonus": -2`. A bonus and a penalty on the same creature are added up; the save window, the panels and the roll window show the sign.
+
+### Spending for more, or instead
+
+On a `spend` rider:
+
+- `"else": [ ... ]` is what happens when nothing is spent ("Spend 1 Essence: twice your Reason instead": the plain effect goes in `else`).
+- `"perSpent": true` with `"maxAmount"` ("for each essence spent"): the effects are written for one point, and their numbers (`recoveries`, `amount`, `distance`) are multiplied by how many were spent.
+
+Effects inside a `spend` go to the targets picked last, not to the card's own `target`. Inside a trigger's effect card on `eventTarget`, give each inner effect its own `"target": "eventTarget"`.
+
+A teleport that goes farther for a price can price it by a characteristic: `"spend": { "resource": "Essence", "amount": 1, "maxAmount": 1, "perAttribute": "Reason" }` on a teleport of `Reason` squares is "twice your Reason for 1 Essence". The map shows the free squares and the paid band, and nothing is asked first.
+
+### Where a hero's passive trigger goes
+
+The board listens for a hero's triggers only in the sheet's **Triggers** list. A feature that reacts to something ("whenever you use an Earth ability...", "the first time each round that you take damage...") is a Triggers entry labelled `Free Triggered Action`, with `"resolve": "auto"` when there is no choice to make. A feature card's own Automate takes bonuses (`modifiers`) and standing rules (`passives`) only.
+
+### An aura that answers its owner's own events
+
+An aura trigger with a `filter` keeps `whose` inside it. `"target": "occupants"` sends the effects to everyone in the aura that it `affects`, not to the creature the event is about:
+
+```json
+{ "event": "actionUsed", "target": "occupants", "filter": { "whose": "self", "keywordsAny": ["Fire"] } }
+```
+
+That is Smoldering Step: each enemy adjacent to you takes fire damage whenever you use a Fire ability.
+
+### Lowering the potency of damage already taken
+
+In a trigger on `damage`: `{ "kind": "potencyReduce", "amount": 1, "target": "eventTarget" }` (Skin Like Castle Walls: "the potency is reduced by 1 for the target"). A condition put on by a failed potency remembers what it was resisted against. The board goes back to the ones the target got from the creature that dealt the damage: one the target would have resisted at the lower number is ended, one it still fails stays. Only conditions can be taken back; a potency that pushed farther or hurt more is said in chat, to be put right by hand. Chat lines about it say "under 2", never "<2": the chat reads a "<" as markup and drops the rest of the line.
+
+### A number read when it happens
+
+`surgeGain` takes a reference as well as a number: `{ "kind": "surgeGain", "amount": { "source": "victories" } }`. With a trigger on `combatStart` that resolves itself, that is Disciple of Fire ("at the start of a combat encounter, you gain a number of surges equal to your Victories"). It runs on the Director's page, after every hero's surges are put to 0.
+
+### Disengage
+
+A shift dragged by hand (Shift held) on a creature's own turn is its Disengage move action: the count beside the ruler reads "Disengage: shift 1 / 2", and on the flat board the ring is that many squares. The number is the sheet's Disengage (1 when blank; it already holds the kit's bonus), plus `"disengageBonus"` on a feature's movement rule (`{ "kind": "movement", "speedBonus": 1, "disengageBonus": 1 }`: Enchantment of Celerity). Nothing is refused.
+
+### A teleport at any point of a move
+
+`"duringMove": true` on a `teleport` in a trigger on `move` (Subtle Relocation): the creature may leave from any square of the move that set the trigger off. The map offers every square in reach of any of them, the free squares and the paid band counted from the nearest, and the chat says which square it left from. The squares it walked after that one are not given back to its movement count (that count lives on its player's page).
+
+### Moving a placed area
+
+`{ "kind": "moveArea", "distance": 5, "ability": "Storm of Sands" }`, on an entry of its own with no keywords (moving it is not using the ability again). The area that creature placed with the ability named is put down again with the area picker, the same size; its squares all take the same step. Past the distance is a warning that can be gone past. Nothing happens to a creature because the area came to it.
+
+### Objects are on nobody's side
+
+An object's token (a monster record with the Object role) is nobody's ally and nobody's enemy: "an ally takes damage" does not hear a crate, and an aura that affects enemies leaves it alone. Targeting is not changed by this.
+
+### The square opposite the user
+
+`{ "kind": "teleport", "to": "opposite" }`: the target goes to the one square adjacent to the user and opposite where it stands (Phase Inversion Strike). The map offers that square alone. When it is off the map or a creature stands in it there is no teleport. A push written after it with `"afterTeleport": true` then does not happen ("if the target can't be teleported this way, you can't push them").

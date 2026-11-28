@@ -1,0 +1,300 @@
+{
+  "fields": {
+    "name": "Smolder",
+    "actionLabel": "Main Action",
+    "keywords": "Psionic, Pyrokinesis, Ranged, Strike",
+    "range": "Ranged 10",
+    "target": "One creature",
+    "cost": "3 Clarity",
+    "description": "Smoke flows from your enemy like tears as their skin begins to blacken and flake.\n\nEffect: Choose the damage type and the weakness for this ability from acid, corruption, or fire. The target takes damage before this ability imposes any weakness."
+  },
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Psionic",
+      "Pyrokinesis",
+      "Ranged",
+      "Strike"
+    ],
+    "cards": [
+      {
+        "type": "target",
+        "name": "primary",
+        "mode": "token",
+        "predicate": "creature",
+        "count": {
+          "value": 1,
+          "mode": "exact"
+        },
+        "optional": false,
+        "distance": {
+          "form": "ranged",
+          "value": 10
+        }
+      },
+      {
+        "type": "choice",
+        "name": "element",
+        "prompt": "Damage and weakness type?",
+        "options": [
+          {
+            "id": "acid",
+            "label": "Acid",
+            "cards": [
+              {
+                "type": "powerRoll",
+                "attribute": "Reason",
+                "target": "primary",
+                "tiers": {
+                  "tier1": {
+                    "effects": [
+                      {
+                        "kind": "damage",
+                        "amount": 3,
+                        "attribute": "Reason",
+                        "damageType": "acid"
+                      },
+                      {
+                        "kind": "potency",
+                        "attribute": "R",
+                        "level": "weak",
+                        "onFail": [
+                          {
+                            "kind": "condition",
+                            "name": "damageWeakness",
+                            "amount": 5,
+                            "damageType": "acid",
+                            "duration": "saveEnds"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "tier2": {
+                    "effects": [
+                      {
+                        "kind": "damage",
+                        "amount": 6,
+                        "attribute": "Reason",
+                        "damageType": "acid"
+                      },
+                      {
+                        "kind": "potency",
+                        "attribute": "R",
+                        "level": "average",
+                        "onFail": [
+                          {
+                            "kind": "condition",
+                            "name": "damageWeakness",
+                            "amount": 5,
+                            "damageType": "acid",
+                            "duration": "saveEnds"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "tier3": {
+                    "effects": [
+                      {
+                        "kind": "damage",
+                        "amount": 9,
+                        "attribute": "Reason",
+                        "damageType": "acid"
+                      },
+                      {
+                        "kind": "potency",
+                        "attribute": "R",
+                        "level": "strong",
+                        "onFail": [
+                          {
+                            "kind": "condition",
+                            "name": "damageWeakness",
+                            "amount": 8,
+                            "damageType": "acid",
+                            "duration": "saveEnds"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "id": "corruption",
+            "label": "Corruption",
+            "cards": [
+              {
+                "type": "powerRoll",
+                "attribute": "Reason",
+                "target": "primary",
+                "tiers": {
+                  "tier1": {
+                    "effects": [
+                      {
+                        "kind": "damage",
+                        "amount": 3,
+                        "attribute": "Reason",
+                        "damageType": "corruption"
+                      },
+                      {
+                        "kind": "potency",
+                        "attribute": "R",
+                        "level": "weak",
+                        "onFail": [
+                          {
+                            "kind": "condition",
+                            "name": "damageWeakness",
+                            "amount": 5,
+                            "damageType": "corruption",
+                            "duration": "saveEnds"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "tier2": {
+                    "effects": [
+                      {
+                        "kind": "damage",
+                        "amount": 6,
+                        "attribute": "Reason",
+                        "damageType": "corruption"
+                      },
+                      {
+                        "kind": "potency",
+                        "attribute": "R",
+                        "level": "average",
+                        "onFail": [
+                          {
+                            "kind": "condition",
+                            "name": "damageWeakness",
+                            "amount": 5,
+                            "damageType": "corruption",
+                            "duration": "saveEnds"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "tier3": {
+                    "effects": [
+                      {
+                        "kind": "damage",
+                        "amount": 9,
+                        "attribute": "Reason",
+                        "damageType": "corruption"
+                      },
+                      {
+                        "kind": "potency",
+                        "attribute": "R",
+                        "level": "strong",
+                        "onFail": [
+                          {
+                            "kind": "condition",
+                            "name": "damageWeakness",
+                            "amount": 8,
+                            "damageType": "corruption",
+                            "duration": "saveEnds"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "id": "fire",
+            "label": "Fire",
+            "cards": [
+              {
+                "type": "powerRoll",
+                "attribute": "Reason",
+                "target": "primary",
+                "tiers": {
+                  "tier1": {
+                    "effects": [
+                      {
+                        "kind": "damage",
+                        "amount": 3,
+                        "attribute": "Reason",
+                        "damageType": "fire"
+                      },
+                      {
+                        "kind": "potency",
+                        "attribute": "R",
+                        "level": "weak",
+                        "onFail": [
+                          {
+                            "kind": "condition",
+                            "name": "damageWeakness",
+                            "amount": 5,
+                            "damageType": "fire",
+                            "duration": "saveEnds"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "tier2": {
+                    "effects": [
+                      {
+                        "kind": "damage",
+                        "amount": 6,
+                        "attribute": "Reason",
+                        "damageType": "fire"
+                      },
+                      {
+                        "kind": "potency",
+                        "attribute": "R",
+                        "level": "average",
+                        "onFail": [
+                          {
+                            "kind": "condition",
+                            "name": "damageWeakness",
+                            "amount": 5,
+                            "damageType": "fire",
+                            "duration": "saveEnds"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "tier3": {
+                    "effects": [
+                      {
+                        "kind": "damage",
+                        "amount": 9,
+                        "attribute": "Reason",
+                        "damageType": "fire"
+                      },
+                      {
+                        "kind": "potency",
+                        "attribute": "R",
+                        "level": "strong",
+                        "onFail": [
+                          {
+                            "kind": "condition",
+                            "name": "damageWeakness",
+                            "amount": 8,
+                            "damageType": "fire",
+                            "duration": "saveEnds"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

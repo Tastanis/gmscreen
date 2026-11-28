@@ -1,0 +1,104 @@
+{
+  "fields": {
+    "name": "Remote Assistance",
+    "actionLabel": "Maneuver",
+    "keywords": "Psionic, Ranged",
+    "range": "Ranged 10",
+    "target": "One creature or object",
+    "description": "An ally gains the benefit of your intellect.\n\nEffect: The next ability roll an ally makes against the target before the start of your next turn gains an edge.\nSpend 1 Clarity: You target one additional creature or object."
+  },
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Psionic",
+      "Ranged"
+    ],
+    "cards": [
+      {
+        "type": "effect",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "spend",
+            "resource": "Clarity",
+            "amount": 1,
+            "prompt": "Remote Assistance: spend 1 Clarity to target one additional creature or object?",
+            "effects": [
+              {
+                "kind": "setScopedFlag",
+                "scope": "turn",
+                "key": "remote-assistance-second-target",
+                "target": "target"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "branch",
+        "condition": {
+          "kind": "scopedFlag",
+          "scope": "turn",
+          "key": "remote-assistance-second-target",
+          "source": "self",
+          "target": "self",
+          "mode": "set"
+        },
+        "then": [
+          {
+            "type": "target",
+            "name": "assisted",
+            "mode": "token",
+            "predicate": "creatureOrObject",
+            "count": {
+              "value": 2,
+              "mode": "exact"
+            },
+            "optional": false,
+            "distance": {
+              "form": "ranged",
+              "value": 10
+            },
+            "promptTitle": "Remote Assistance",
+            "promptText": "Choose two creatures or objects within 10 squares."
+          }
+        ],
+        "else": [
+          {
+            "type": "target",
+            "name": "assisted",
+            "mode": "token",
+            "predicate": "creatureOrObject",
+            "count": {
+              "value": 1,
+              "mode": "exact"
+            },
+            "optional": false,
+            "distance": {
+              "form": "ranged",
+              "value": 10
+            },
+            "promptTitle": "Remote Assistance",
+            "promptText": "Choose one creature or object within 10 squares."
+          }
+        ]
+      },
+      {
+        "type": "effect",
+        "target": "assisted",
+        "effects": [
+          {
+            "kind": "buff",
+            "label": "Remote Assistance (an ally's next roll against this, until Indigo's next turn)",
+            "modifier": "edge",
+            "side": "against",
+            "appliesTo": "abilityRolls",
+            "duration": "endOfEncounter",
+            "consume": "nextRoll"
+          }
+        ]
+      }
+    ]
+  }
+}

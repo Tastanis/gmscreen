@@ -113,6 +113,8 @@ The monster ability tray + `window.MonsterAbilityRunner.start()` add the followi
 | `forcedMovement` (`pull`) | Full | Legal cells strictly nearer to caster, monotonic-toward-source path |
 | `forcedMovement` (`slide`) | Full | Any cell within Chebyshev distance, no source-distance constraint |
 | `forcedMovement` (`vertical*`) | Partial | Falls through to horizontal push/pull/slide. Z-axis not modeled |
+| `freeStrike` `autoTarget` | Full | With `asPowerRoll`: `"autoTarget": "eventSource"` aims the strike at whoever caused the trigger being resolved, with no target to pick ("a free strike against a creature who damaged you"). Falls back to the picker when it cannot be told who that was. |
+| `amendForcedMovement` | Full | Adds squares (`distance`, or `attribute` × `multiplier`) to the forced move the target was just given, as the board wrote it down on the creature (`placement.lastForcedMove`: squares asked for, Stability, start square, who moved it). One total, Stability taken off once, less what was already moved; whoever made the move places the rest (their page, else the Director's). Optional `spend { resource, amount, multiplier, prompt }` multiplies the squares. Only in the turn the move was made; with no move to add to, the squares are placed as their own `fallbackVerb` (slide) and the chat line says so. Explosive Assistance. |
 | `forcedMovement` attribute scaling | Full | Optional `attribute` (M/A/R/I/P or full name) + `multiplier` (default 1). Total distance = `distance` + (attribute bonus × multiplier), e.g. `{ distance:0, attribute:"Reason", multiplier:2 }` = twice Reason. Resolves to flat `distance` when no character context is bound. |
 | `shift` | Full | Voluntary caster movement. Opens a slide-style picker for the caster, supports `distance: "speed"` and shared `pool` keys so split shifts can spend from one total movement allowance. |
 | `potency` | Full | Calls `checkPotency`, runs `onFail` effects on failed targets. Use `level` (`weak`/`average`/`strong`) for caster-derived thresholds or numeric `threshold` for a literal monster stat-block value. |
@@ -128,7 +130,7 @@ The monster ability tray + `window.MonsterAbilityRunner.start()` add the followi
 | `surgeGain` | Full | Mutates `hero.surges` on each PC target's character sheet via VTT surge sync. Surges are separate from heroic resources. Floors at 0. **Monster behavior:** the monster context passes `applySurgeGain` through (phase 1, October 2026), so a monster or retainer ability gives the PC targets their surges. |
 | `ifKeyword` | Full | Branches based on ability's `keywords`. `then` runs on match, `else` on miss |
 | `ifStrained` | Full | Branches on whether the caster's heroic resource value is below 0. `then` runs when strained, `else` runs when not. |
-| `ifPrompt` | Full | Opens a yes-no VTT popup and runs `then` on yes or `else` on no. Supports `question`, optional `yesLabel`/`noLabel`, optional branch `target`, and `{target}` substitution from the current target group. Use when a rules condition cannot be inspected automatically. |
+| `ifPrompt` | Full | Opens a yes-no VTT popup and runs `then` on yes or `else` on no. Supports `question`, optional `yesLabel`/`noLabel`, optional branch `target`, and `{target}` substitution from the current target group. Use when a rules condition cannot be inspected automatically. `"ask": "target"` sends the question to each target's own player (the Director for a creature with no player) through the `askTokenOwner` host callback and applies the branch to each target by its own answer; the clicker sees a waiting notice with "Answer it myself". Without the callback, or without `ask`, the clicker is asked. |
 | `ifMark` | Full | Branches on Judgment/mark predicates such as `targetJudgedBySelf`, `targetJudgedByAny`, and `actorIsMyJudgedTarget`. |
 | `applyMark` | Full | Applies source-owned `judgment` marks. Recasting transfers the caster's mark; a newer censor judging the same target overwrites the old source. Current monster runner passes this hook through too, but monster authoring should usually prefer `note` unless intentionally using shared mark state. |
 | `endMark` | Full | Clears the caster's current mark or a mark on a target. Used for willingly ending Judgment. Current monster runner passes this hook through too, but monster authoring should usually prefer `note` unless intentionally using shared mark state. |
@@ -363,12 +365,16 @@ These are called by `runner.js` and dispatched as `vtt:automation-*` CustomEvent
 | `completeRequestedTests(requestIds)` | canonical request IDs whose tier effects finished | Removes completed canonical requests. |
 | `refundAbility(payload)` | tracked resource spend, triggered-action spend, action, and source placement | Restores exact tracked character resource or monster malice plus triggered-action availability after whole-batch cancellation. |
 | `clearScopedFlag(payload)` | `{ scope, key, sourceId, targetId }` | Removes the matching usage marker when a requested-test batch cancels before effects resolve. |
-| `spendHeroicResource(payload)` | `{ amount, maxAmount?, resource, abilityName, prompt }` | `{ spent, resource, current }`, `{ canceled }`, or `{ skipped, reason }` |
+| `spendHeroicResource(payload)` | `{ amount, maxAmount?, resource, abilityName, prompt, exact? }` (`exact: true`: an amount already agreed to elsewhere, taken with no question) | `{ spent, resource, current }`, `{ canceled }`, or `{ skipped, reason }` |
 | `getSurges(payload)` | `{ abilityName, actionId }` | `{ current }`; refreshes the caster's live sheet surge count immediately before a power-roll modal opens. |
 | `applySurgeGain(payload)` | `{ placementId, amount, abilityName }` | `{ applied, current, name }` or `{ skipped, reason }` |
 | `registerTrigger(entry)` | `{ casterId, abilityId, abilityName, match: { event, filter }, effects, targetGroup, targetIds, condition, note }` | `{ registered: bool, abilityId, eventType }` |
 | `applyResourceGain(payload)` | `{ amount, resource, abilityName }` | `{ applied, delta, resource, current }` or `{ skipped, reason }` |
-| `applyTeleport(payload)` | `{ placementId, distance, abilityName, sourcePlacement }` | `{ name, movedDistance }` or `{ skipped, reason }` |
+| `applyTeleport(payload)` | `{ placementId, distance, abilityName, sourcePlacement, paid? }` | `{ name, movedDistance, paid? }` or `{ skipped, reason }`. `paid` in: `{ resource, squaresPer, maxSpend, have }` (a teleport that goes farther for a price; the board draws the price on the map and asks at a landing that costs). `paid` out: `{ spend, squares, short, resource }`, what the landing cost. |
+| `peekHeroicResource(payload)` | `{ resource }` | `{ resource, current, capacity }` or `{ skipped, reason }`. Reads what the hero can spend; changes and asks nothing. PC only. |
+| `teleportPaysByDistance` | (a flag, not a function) | `true` on a board that draws a paid teleport's price on the map. The runner then asks nothing before the map and spends after the landing. |
+| `amendForcedMove(payload)` | `{ targetId, bonus, sourcePlacement, abilityName }` | `{ applied: true, name, total, allowed, moved, remaining, sentence, mover, placedBy: "here"\|"mover"\|"nobody", placed? }`, or `{ applied: false, reason }` when there is no move to add to (`none`, `earlier-turn`, `fight-over`, `too-long-ago`). |
+| `showTokenNotice(payload)` | `{ placementId, text, tone }` | Nothing. A few words over a token on this page, like a damage number ("-2 Insight"). |
 | `applySwap(payload)` | `{ targetId, sourcePlacement, abilityName }` | `{ name, sourceId, targetId }` or `{ skipped, reason }` |
 | `runFreeStrike(payload)` | `{ byCandidateIds, againstPredicate, text, abilityName, casterName }` | `{ skipped, byId, againstId, tier, damage, damageResult }` |
 | `getRecoveryValueForTarget(payload)` | `{ placementId }` | `{ recoveryValue, currentRecoveries }` - `recoveryValue` is null when unknown |
@@ -1000,3 +1006,81 @@ for GM review, never automatic replay. No new ability JSON fields were introduce
 - Surge damage uses the highest characteristic, at most three surges, on one chosen
   target of the first damage effect. Separate later damage effects and the two-surge
   potency option remain outside this automated selection; resolve those manually.
+
+### One vocabulary - November 26, 2026
+
+- `primitives.js` holds the one list of each: `ONGOING_EFFECT_KINDS`, `MOMENTS` + `MOMENT_ALIASES` (`normalizeMoment`), `AREA_HOOKS` + `AREA_HOOK_ALIASES` (`normalizeAreaHook`), `LIMIT_SCOPES` + `LIMIT_SCOPE_ALIASES` (`normalizeLimitScope`). The board's modules read the same tables from `vtt/assets/js/state/normalize/automation-words.js`; `__tests__/one-vocabulary.test.mjs` fails when the two differ.
+- Aliases are read at: `persistent` `tickAt` / `expiresAt` / `expires` / `triggers`; trigger `match.event`; lifetime `expires.event`; aura `triggers[].event`; condition rider `when`; `usageLimit.scope`, `oncePer.scope`, `setScopedFlag.scope`, `ifScopedFlag.scope`; heroic resource rule `event` and `limit.scope`. Stored values keep the form each reader always used.
+- `powerRoll.edge`, `powerRoll.bane` (0-2): kept by the schema (they were dropped into `_extra` and never read).
+- `powerRoll.bonuses[]`: `{ label, when (ifTarget facts), modifier, damage, potency, tier }`. Shown as roll-window chips by the runner (`cardRollBonusSuggestions`).
+- `buff.tier`, hiddenEffect rider `tier` (1-3): the roll's outcome is at least that tier (`suggestedMinimumTier` in the runner; a `tier` suggestion from `power-roll-suggestions.js`).
+- Condition rider `whose`: `bearer` (default) or `source` (runs at the turn start or end of the creature that applied the condition).
+- Trigger and aura events add `winded`, `dying`, `maliceSpent`.
+- Board: a `persistent` zone's effects run through `applyOngoingAutomationEffects` (the same code as auras, riders and self-resolving triggers). `boardConditionDuration` and `normalizeConditionDurationValue` live once, in `automation-words.js`.
+- Not merged: the three stores behind "once a ..." marks (scoped flags on the token, heroic resource rule limits, zone entries). They share their scope words only; a resource rule's limit and an ability's scoped flag still cannot see each other.
+
+### Second round - November 26, 2026
+
+- `condition` (`damageWeakness`, `damageImmunity`): `attribute` (one or a list) and `multiplier` are added to `amount` when applied.
+- Condition rider effects take `attribute` (and `multiplier`); the runner writes the number into the rider as the condition is applied. Auras and areas do the same from the caster's kept characteristics.
+- `shift.attribute`: added to `distance`.
+- `freeStrike.ask`: `"target"` sends the strike to the striking creature's own player (an owner question carrying a task, `owner-question.js`).
+- `heal.recoveries` on a creature that is not the clicker's own asks that creature's player first (`askTokenOwner`).
+- Trigger `match.filter`: `teleport` (move), `includesSurge` (damage, damageDealt).
+- "Once a ..." marks are one store: `placement.scopedFlags` (`scoped-flags.js`). A heroic resource rule's `limit` is a mark with `resource:` in front of its key; `placement.resourceLimits` is no longer written. Round and turn marks name their fight (`round:3@<fight id>`).
+- `persistent.terrainCost` is read back as well as `difficultTerrain` (a saved area lost its difficult terrain).
+- Chat: an area's line says why it went off; a feature modifier is announced only when it changed the ability.
+
+### Third round - November 26, 2026
+
+- `buff`: `stabilityBonus`, `saveBonus`, `potencyResist` (+ `attribute`); `moveThroughWalls`; `turnOf`. Read by `vtt/assets/js/ui/stat-bonuses.mjs` (forced-movement Stability, the save window's bonus, the potency check) and `movementRulesFor`. `buff` is one of `ONGOING_EFFECT_KINDS`: the rider is built by `AbilityAutomationPrimitives.buffRider` for the runner and the board.
+- `condition` / `buff` `duration`: `startOfTurn`; `turnOf` (`source`, `target`). On the token: `duration: { type: 'end-of-turn', targetTokenId, at: 'start' }` and `skipTurn: true` (`combat-effects.js` `partitionEndOfTurnConditions(..., { at })`; cleared at the turn-start boundary).
+- `breakTerrain` (`count`, `within`, `what`, `area`, `label`): context `breakTerrain` -> `VTTBoardCallbacks.breakTerrain` -> `ability-break-picker.mjs` -> `api/v2/ability-break.php` (`SyncV2Store::abilityBreakOffer`, `abilityBreak`). The Director's page drops whoever stood on a floor square a confirmed change broke (`dropOnNewlyBrokenFloor`).
+- `raiseTerrain` (`height`, `attribute`, `at`, `material`): context `raiseTerrain` -> `VTTBoardCallbacks.raiseTerrain` (`templateTool.createWallOfCubes`, then each occupant is set on top and landed).
+- Area `effects` damage: `perSquare` (`persistent-zone-geometry.js` `countPersistentZoneSquares`). `persistent.terrainFor`: `enemies` / `allies` (`terrain-zones.mjs` `zoneCostFor(zone, waiver, mover)`).
+- Every window that asks something opens at one spot (`vtt/assets/js/ui/popup-spot.js`); a second one open at the same time steps aside.
+- Recipes: `ai-reference/vtt-json/elementalist-levels-1-5.json` (it was `elementalist-levels-1-3.json`, with 15).
+
+### Fourth round - November 26, 2026
+
+- `ownerQuestionRoute({ ranTheTurn })`: the user who held the turn keeps what its end asks. Board: `thisUserRanTheTurn` (set in `runAcceptedCombatTransitionEffects` from `interactionOwnerId` / `previousInteractionOwnerId`). Server: `resolvePromptRecipient(..., $fallbackFirst)` gives a turn's start to whoever started it when the hero's own player is away.
+- `popup-attention.js` `mountPopupAttention().hold({ target, ms })` (`window.vttPopupAttention`): a one-second shield over the page and a ring on the question. Called by `holdClicksFor` in `runPendingHeroResourcePrompt` and for a handed move (`pendingMove.by` is who asked).
+- A buff's numbers may be negative; `stat-bonuses.mjs` `signed()`.
+
+### Fifth round - November 26, 2026
+
+- Recipes: `ai-reference/vtt-json/elementalist-levels-1-5.json`, 35 Elementalist abilities and features of levels 1 to 5. The name's suffix says where it goes: `(trigger)` a Triggers entry, `(feature)` the feature card, `(aura)` a no-action maneuver.
+- `spend` rider: `else` (nothing spent) and `perSpent` (runner `effectsTimes`). Teleport `spend.perAttribute` (runner `teleportSquaresPer`).
+- A `buff` sent to a picked group with nobody in it goes to nobody (runner `applyEffects`); it used to land on the user.
+- Aura triggers: `whose` is read back from its saved place beside `filter` (it was lost on the second read, becoming `occupant`); `whose: "self"` matches an ability its owner used (board `automationAuraTriggerMatches`, the event's `actorId`).
+- A `persistent` card that is only terrain (`tickAt: "never"`, no triggers) no longer warns.
+
+### Sixth round - November 27, 2026
+
+- `potencyReduce` effect; a condition's `potency` record (token-conditions.js `normalizeConditionPotency`, runner `applyPotencyEffect`, board `handleAutomationReducePotencyRequest`, callback `reducePotency`).
+- `surgeGain.amount` may be a number reference (board `actionNumberForPlacement`). The fight's start waits for authored triggers to be registered (`fireCombatStartBoundaries`).
+- Disengage: `disengageBonus` on a movement rule, board `disengageSquaresFor`, controller option `getDisengage` and `formatDisengageSummary`.
+- Teleport `duringMove`: the `move` event carries `squares`; teleport-cost.js `squaresWalked`, `squaresFrom` (nearest of several); the picker's `origins`.
+- `moveArea` effect; board callbacks `getPlacedArea`, `movePlacedArea`.
+- `getTeamForPlacementId` gives an object no side.
+- Recipes: 37 in the Elementalist library (`Disciple of Fire (trigger)`, `Storm of Sands (move the area)` added).
+- Not built: a surge's damage as fire (Disciple of Fire); giving back the movement after a mid-move teleport; concealment inside an area.
+
+### Seventh round - November 28, 2026 (Brandon's first evening on the real map)
+
+- Push preview: the number is the square asked for, "stops after N" beside it, and the squares past a wall on the push's line are offered in the second colour (board `predictAutomationMoveLanding` `asked`, guide `wallCells`, board3d `integration.mjs`).
+- Teleport `to: "opposite"` (board `onlyCells`), forced movement `afterTeleport` (runner `state.teleported`). Recipe: `ai-reference/characters/uploads/pippa-phase-inversion-strike.json`.
+- The hover highlight follows the pointer over a mini's own box too (`tokenLayer` pointermove).
+- Minion squads: one command for the whole squad (`writeSquadStateToMembers` uses `updatePlacementsByIds`); "Minions Drop" shows on the Director's page only (`watchSquadPoolsForDrops`).
+- "Universal" is a tab that starts shut, in both trays (universal-actions.js `universalHeading`, `universalOpen`); a sheet's own copy of a universal action is listed under it.
+- `moveArea` with nothing placed says so over the token.
+- The Smoldering Step aura's switch carries no keywords.
+
+### Eighth round - November 28, 2026 (later that evening)
+
+- Push label as tags: "Push 6 · wall 2 · damage 6" ("7/6" when past the push's distance).
+- The square opposite is never refused: with none usable nothing is highlighted and any square can be picked; `afterTeleport` only says what the book says.
+- A cancelled turn takes its start-of-turn gain back and returns the same amount when the turn starts again that round (board `noteTurnStartGain`, `moveTurnStartGains`; marks `resource-gained:` / `resource-back:` among the token's scoped flags; the Director's page does it).
+- "Dead (off the tracker)" in the Director's condition list sets the body mark (`placement.dead`, `setPlacementDead`); a dead creature is left out of the turn tracker's entries and the Table's foe list, and a group shows through another member (combat-renderer).
+- An entry labelled "no action" (an aura that is simply on) is listed under Passive in the hero tray; the sheet is not changed.
+- A sheet's own copy of a universal action with no automation of its own is not listed in the tray: the universal one is (universal-actions.js `heroUniversalNames`, the list's `formerly` names such as Knockback's "Push"; character-summary-panel.js `plainCopy`). One with a recipe of its own is kept. The sheet is not changed. Zepha's manifest no longer needs her four entries deleted for the tray to be right; deleting them only tidies the sheet.

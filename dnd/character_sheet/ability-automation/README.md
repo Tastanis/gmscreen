@@ -24,6 +24,12 @@ For LLM-friendly authoring docs, read [`AUTHORING.md`](AUTHORING.md). For the re
 - `../../vtt/assets/js/ui/automation-move-display.js` - Shared presentation helper for the final forced-movement or teleport range shown by the board picker.
 - `../../vtt/assets/js/ui/automation-resistance.js` - Pure resistance math for partial/all immunity and Stability bypass; imported by the board and covered by focused tests.
 - `../../vtt/assets/js/ui/automation-trigger-lifetime.js` - Shared authored-trigger lifetime helpers for turn, round, and combat boundary expiry.
+- `../../vtt/assets/js/ui/forced-move-record.js` - What a forced move was, kept on the creature it moved (`placement.lastForcedMove`), and the sums for adding to it: one total, Stability once (`amendForcedMovement`).
+- `../../vtt/assets/js/ui/ability-log.js` - What each ability did, kept on its user's token during a fight (`placement.abilityLog`).
+- `../../vtt/assets/js/ui/scoped-flags.js` - "Once a turn / round / fight" marks, written on the token during a fight (`placement.scopedFlags`) so every page knows.
+- `../../vtt/assets/js/ui/owner-question.js` - A yes/no put to the player who owns a token, on that player's screen (`ifPrompt` with `"ask": "target"`): whose page asks, the question as written on the token, and the answer (`placement.questionAnswers`).
+- `../../vtt/assets/js/state/normalize/automation-words.js` - The format's one vocabulary for the board's modules (moments, area hooks, "once a ..." scopes, the effects that run by themselves, duration words). The same tables as `primitives.js`; a test holds them together.
+- `../../vtt/assets/js/ui/teleport-cost.js` - The price of a teleport that goes farther for a spend: bands on the map, the question at a landing that costs.
 
 ## Integration points
 
@@ -218,10 +224,69 @@ The browser smoke fixture verifies the actual target picker HTML, power-roll mod
 - VTT board state changes propagate through the existing board state persistence/sync paths.
 - When adding a new effect kind, condition, etc.: update `primitives.js`, then `schema.js` normalizer, then `runner.js` dispatcher, then `AUTHORING.md` and `REGISTRY.md`.
 
+## What other pages know about an ability (November 25, 2026)
+
+An ability still runs in the browser of whoever clicked it, and its working state (targets, roll, tier) is that page's
+own. Four things are now written on tokens, where every page reads them:
+
+- `placement.lastForcedMove` on a creature that an ability force moved: the squares asked for, the size bonus, the
+  creature's Stability, where it started, who moved it and from whose page, the round and turn. It is written in the
+  same change as the move (or by itself when Stability took all of the move). `amendForcedMovement` adds to it.
+- `placement.abilityLog` on the ability's user, in a fight: the last six abilities that went off (name, kind,
+  keywords, targets, roll, damage in all and to each creature, squares each creature was moved, resource spent).
+  `VTTBoardCallbacks.getAbilityLog(placementId)` reads it. It costs one more board change for each ability used,
+  which is why it is written only while a fight is running.
+- `placement.scopedFlags` on the token a "once a turn / round / fight" mark belongs to, in a fight.
+- `placement.questionAnswers` on a token whose owner was asked a yes/no by another page's ability (`ifPrompt` with
+  `"ask": "target"`). The question travels as one of the token's open questions (`pendingHeroResourcePrompts`, event
+  type `ownerQuestion`), the same road as every question sent to a player, so there is no new feed and nothing new
+  for the host to answer while it waits: the asking page watches its own copy of the token. One routed question is
+  three board changes (asked, taken up, answered). Old answers are dropped as new ones are written.
+
+**A change an ability makes after its last awaited step must itself be awaited.** A board change belongs to the undo
+group that is open when it is SENT, not when it is asked for. The ability's record is its last change; sent after the
+runner had closed the group, it became a group of its own and the first Ctrl+Z took back only the record. The runner
+waits for it.
+
+## Who is asked (November 26, 2026)
+
+Every question that is sent to somebody follows one rule (`questionIsForThisPage` in `owner-question.js`): the user it
+was sent to shows it; a page that has taken it up keeps it, and shows it again after a reload; the Director's page
+shows anybody's once it has waited 25 seconds with nobody taking it up. A token's open questions
+(`pendingHeroResourcePrompts`), an area whose time is up and a trigger's offer each had their own copy of this.
+
+What travels as an open question on a token, by `eventType`: a heroic resource gain (the default), `ownerQuestion` (a
+yes/no for a target's own player), `saveEnds` (a creature's saving throws at the end of its turn), `auraForcedMove`,
+`forcedMoveAmend`, `persistentBreak`. A new round drops the ones that are no longer wanted and keeps `ownerQuestion`
+and `saveEnds`.
+
+- **Saving throws.** A turn's end runs on the page of whoever ended it. The creature's own player rolls its saves, on
+  their own page; a monster's are the Director's. The Director, ending a turn from the Director's page, keeps them.
+- **Notices cost nothing.** "X's Slowed has ended." and the list of conditions at the start of a turn are also shown on
+  the page of the creature's own player. Nothing is sent for them: every page already sees the change.
+
+
+### Taking someone else's turn
+
+Whoever was taking a creature's turn keeps what that turn asks (Brandon, November 26, 2026: "I do want players to be able to take other players turns sometimes"). "Taking it" means they started it, Director or player:
+
+- **Its start**: the hero's own player gets the question if they are at the table; if not, whoever started the turn does (`SyncV2Store` `turnStartResourceRecipientId`).
+- **Its end** (saving throws, an area whose time is up): whoever was holding the turn keeps them (`thisUserRanTheTurn`, from the transition's `previousInteractionOwnerId`; `owner-question.js` `ranTheTurn`). The Director ending a turn from the Director's page keeps them as before.
+- A player who only ended another hero's turn by starting their own was not taking it: that hero's questions go to its own player.
+
+### A second to see it
+
+A question that arrives unasked (one another page sent here, a move an ability hands this player's hero) freezes this page's clicks and keys for one second while a ring closes in on the window (`vtt/assets/js/ui/popup-attention.js`). A click already on its way to the map cannot land on the new question, or on a creature while a target is being asked for. Never for what a player opened by their own click, and not on the page of whoever used the ability.
+
+### Where a question opens
+
+Every window that asks something on the board opens at one spot (`vtt/assets/js/ui/popup-spot.js`): a quarter of the way down the screen, just right of where the hero panel sits, on the part of the board nothing covers. That covers the ability windows (confirm, targets, the roll), the spend window, resource questions, the damage type, the confirm windows and the save. It is never under the chat or a Table drawer, and a window follows the spot while nobody has dragged it. The notices across the top, the waiting line and the dice window keep their own places, moved onto the uncovered board. The fall review keeps its own place too (about 62% across), measured on the uncovered board.
+
+A new kind of question calls `window.vttPopupSpot.place(modal)` (and `.clamp(left, top, modal)` while dragging) rather than working out a place of its own.
+
 ## Known gaps (deferred to later phases)
 
-- Persistent zone **persistence across page reloads** + Pusher sync to other clients (Pass 1 is in-memory + GM-only).
-- Trigger listeners auto-mark the watcher's blue `!`; they do not mutate a triggering roll that has already been accepted. Roll-changing reactions still need player/GM resolution from the ready trigger.
+- Trigger listeners auto-mark the watcher's blue `!`; they do not mutate a triggering roll that has already been accepted. Roll-changing reactions still need player/GM resolution from the ready trigger. (A forced move CAN be added to after it is made: `amendForcedMovement`. Damage is given back by `halveTriggeringDamage`. A roll has no such record yet.)
 - Vertical forced movement (Z-axis); horizontal push/pull/slide are fully wired.
 - `cascade` effect kind — fires another ability as a free triggered action. Needs stable cross-ability identifiers and a recursive runner entry point. Phase D candidate.
 - Recovery-style heals now decrement the target PC's `currentRecoveries` through the VTT sheet save path. Non-PC targets or unresolved sheets still fall back to chat/no-op behavior.

@@ -1,0 +1,91 @@
+{
+  "fields": {
+    "name": "Range Free Strike",
+    "actionLabel": "Free Strike",
+    "keywords": "Ranged, Strike, Weapon",
+    "range": "Ranged 5",
+    "target": "One creature or object",
+    "description": "Ranged Weapon Free Strike.",
+    "testLabel": "Power Roll + Might or Agility",
+    "testRollMod": "Might or Agility",
+    "tier1Damage": "2 + M or A",
+    "tier2Damage": "4 + M or A",
+    "tier3Damage": "6 + M or A"
+  },
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Ranged",
+      "Strike",
+      "Weapon",
+      "FreeStrike"
+    ],
+    "cards": [
+      {
+        "type": "target",
+        "name": "target",
+        "mode": "token",
+        "predicate": "creatureOrObject",
+        "count": {
+          "value": 1,
+          "mode": "exact"
+        },
+        "optional": false,
+        "distance": {
+          "form": "ranged",
+          "value": 5
+        }
+      },
+      {
+        "type": "powerRoll",
+        "attribute": [
+          "Might",
+          "Agility"
+        ],
+        "target": "target",
+        "tiers": {
+          "tier1": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 2,
+                "attribute": [
+                  "Might",
+                  "Agility"
+                ],
+                "damageType": "untyped"
+              }
+            ]
+          },
+          "tier2": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 4,
+                "attribute": [
+                  "Might",
+                  "Agility"
+                ],
+                "damageType": "untyped"
+              }
+            ]
+          },
+          "tier3": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 6,
+                "attribute": [
+                  "Might",
+                  "Agility"
+                ],
+                "damageType": "untyped"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

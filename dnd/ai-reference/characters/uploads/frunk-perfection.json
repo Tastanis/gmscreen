@@ -1,0 +1,35 @@
+{
+  "fields": {
+    "name": "Perfection!",
+    "actionLabel": "Free Maneuver",
+    "range": "Self",
+    "target": "Self",
+    "cost": "5 Fury",
+    "description": "Book: Make Peace With Your God! (5 Ferocity, free maneuver).\n\nEffect: You gain 1 surge, and the next ability roll you make this turn automatically obtains a tier 3 outcome."
+  },
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [],
+    "cards": [
+      {
+        "type": "effect",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "surgeGain",
+            "amount": 1
+          },
+          {
+            "kind": "buff",
+            "label": "Perfection!",
+            "tier": 3,
+            "appliesTo": "abilityRolls",
+            "duration": "endOfTurn",
+            "consume": "nextRoll"
+          }
+        ]
+      }
+    ]
+  }
+}

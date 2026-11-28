@@ -120,7 +120,10 @@ function acquireChatRollDecisionLock($dataFile)
 
 function sanitizeMessage($message) {
     $clean = trim($message);
-    $clean = strip_tags($clean);
+    // Markup is taken out, but only what is markup: a "<" that opens a tag name. strip_tags() took "<2" for the start
+    // of a tag and dropped the rest of the line ("Guard resisted M<2." came out as "Guard resisted M"; Brandon,
+    // November 27, 2026). What is left is escaped below and shown as text, so a stray "<" can do no harm.
+    $clean = trim(preg_replace('/<\/?[a-zA-Z!][^<>]*>/', '', $clean) ?? $clean);
     if ($clean === '') {
         return '';
     }

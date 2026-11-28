@@ -23,4 +23,17 @@ test('the fall pop-up stands middle-right: its middle at about 62% across, halfw
   assert.equal(place({ width: 300, height: 400, panel: { width: 264, height: 380 } }).left, '24px', 'never off the screen');
   assert.equal(small.top, '72px', 'never under the top bar');
   assert.doesNotMatch(source, /innerWidth-box\.width-64/, 'no longer docked at the far right');
+  // November 26, 2026: "across" is across the uncovered board (popup-spot.js). With the hero panel out to 424 and the
+  // chat covering 330 on the right of a 1600 screen, 62% of the whole window ran under the chat on a narrower one.
+  globalThis.vttPopupSpot = { area: () => ({ left: 424, right: 1270, top: 107, bottom: 900 }) };
+  try {
+    const covered = place({ width: 1600, height: 900 });
+    assert.equal(covered.left, `${424 + (1270 - 424) * 0.62 - 132}px`, '62% across what is uncovered');
+    assert.ok(parseFloat(covered.left) + 264 <= 1270 - 12, 'never under the chat');
+    globalThis.vttPopupSpot = { area: () => ({ left: 424, right: 760, top: 107, bottom: 900 }) };
+    assert.equal(place({ width: 1600, height: 900 }).left, `${760 - 264 - 12}px`, 'a wide drawer: still on the uncovered board');
+    assert.equal(place({ width: 1600, height: 240, panel: { width: 264, height: 230 }, barBottom: 0 }).top, '119px', 'never under the bars across the top');
+  } finally {
+    delete globalThis.vttPopupSpot;
+  }
 });

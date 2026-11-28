@@ -142,6 +142,8 @@ export function buildAutomationTriggerPredicate(entry, env = {}) {
       const damageType = String(payload.damageType || '').toLowerCase();
       if (filter.minAmount && amount < filter.minAmount) return false;
       if (filter.maxAmount && amount > filter.maxAmount) return false;
+      if (filter.includesSurge !== undefined && filter.includesSurge !== null
+        && Boolean(payload.includesSurge || payload.surgeSpent || payload.surgeCount) !== Boolean(filter.includesSurge)) return false;
       if (Array.isArray(filter.damageType) && filter.damageType.length && !filter.damageType.includes(damageType)) return false;
       if (filter.actionKind && String(payload.actionKind || '').toLowerCase() !== String(filter.actionKind).toLowerCase()) return false;
       if (filter.costIncludes && !String(payload.cost || payload.resourceCost || '').toLowerCase().includes(String(filter.costIncludes).toLowerCase())) return false;

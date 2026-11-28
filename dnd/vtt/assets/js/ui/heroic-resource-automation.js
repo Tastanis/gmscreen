@@ -1,3 +1,4 @@
+import { LIMIT_SCOPES as LIMIT_SCOPE_WORDS, normalizeLimitScope, normalizeMoment } from '../state/normalize/automation-words.js';
 const SCHEMA_ID = 'heroic-resource/v1';
 
 const SUPPORTED_EVENTS = new Set([
@@ -22,7 +23,7 @@ const SUPPORTED_EVENTS = new Set([
   'maliceSpent',
 ]);
 
-const LIMIT_SCOPES = new Set(['round', 'turn', 'encounter']);
+const LIMIT_SCOPES = new Set(LIMIT_SCOPE_WORDS);
 
 function asObject(value) {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
@@ -63,7 +64,8 @@ function normalizeEventName(value) {
     abilitytest: 'abilityTest',
     abilityroll: 'abilityRoll',
   };
-  return aliases[raw.toLowerCase()] || raw;
+  // "startOfTurn", "endOfEncounter": every spelling of a moment the ability format reads (automation-words.js).
+  return aliases[raw.toLowerCase()] || normalizeMoment(raw) || raw;
 }
 
 function normalizeAmountSpec(input) {
@@ -158,7 +160,7 @@ function normalizeLimit(input, ruleId) {
   const source = asObject(input);
   if (!source) return null;
   const scopeRaw = asTrimmedString(source.scope || source.per || 'round').toLowerCase();
-  const scope = LIMIT_SCOPES.has(scopeRaw) ? scopeRaw : 'round';
+  const scope = normalizeLimitScope(scopeRaw) || (LIMIT_SCOPES.has(scopeRaw) ? scopeRaw : 'round');
   const key = asTrimmedString(source.key || source.id || ruleId);
   if (!key) return null;
   return {

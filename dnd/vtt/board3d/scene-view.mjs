@@ -780,7 +780,9 @@ export async function createSceneView({canvas,sceneData:d,groundPicture=null,isC
   });for(const mesh of [tokenBodies,tokenHeads,tokenBases,tokenRings]){mesh.count=visibleTokens.length;mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;}
  }
  const overlayGeo=new THREE.PlaneGeometry(.92,.92);overlayGeo.rotateX(-Math.PI/2);
- const overlays={};for(const [name,color,opacity] of [['reach','#5ce1cf',.24],['vision','#6cabe0',.105]]){
+ // 'reachPaid' and 'reachPaidAlt': squares a teleport reaches only for a price, in two shades so each price is a band
+ // of its own (odd prices in one, even in the other).
+ const overlays={};for(const [name,color,opacity] of [['reach','#5ce1cf',.24],['reachPaid','#f5b041',.34],['reachPaidAlt','#e8743b',.34],['vision','#6cabe0',.105]]){
   const mesh=new THREE.InstancedMesh(overlayGeo,new THREE.MeshBasicMaterial({color,transparent:true,opacity,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}),4096);mesh.count=0;mesh.frustumCulled=false;scene.add(mesh);overlays[name]=mesh;
  }
  function paintOverlay(name){const mesh=overlays[name];const list=(mesh.userData.nodes||[]).filter(p=>typeof p?.x==='number'&&(activeLevel<0||belongsToLevel(p)<=activeLevel));mesh.count=Math.min(4096,list.length);obj.rotation.set(0,0,0);obj.scale.set(1,1,1);list.slice(0,4096).forEach((p,i)=>{obj.position.set(p.x,(p.z||0)+.11,p.y);obj.updateMatrix();mesh.setMatrixAt(i,obj.matrix);});mesh.instanceMatrix.needsUpdate=true;}
@@ -907,7 +909,7 @@ export async function createSceneView({canvas,sceneData:d,groundPicture=null,isC
   removeLevelArt(object){root.remove(object);const i=props.indexOf(object);if(i>=0)props.splice(i,1);},
   setTokensWithoutBase(ids){const key=[...(ids||[])].sort().join(',');if(key===noBaseKey)return;noBaseKey=key;noBaseIds=new Set(ids||[]);if(tokenRecords.length)updateTokenMatrices();},
   setLevel(level){activeLevel=Number(level);updateLevels();},setTokenLevel(level){tokenLevel=Number.isFinite(Number(level))?Number(level):null;if(tokenRecords.length)updateTokenMatrices();},setGrid(value){gridOn=value;updateLevels();},setRoofs(value){roofsOn=value;updateLevels();},setDoors(value){doorsOpen=value;updateLevels();},
-  setReachable(nodes){setOverlay('reach',nodes);},setVision(nodes,enabled){overlays.vision.visible=!!enabled;setOverlay('vision',enabled?nodes:[]);},setPath,setMovementRoute:movementRoute.set,collapseMovementRoute:movementRoute.collapse,setTethers,tethers:()=>JSON.parse(tetherSignature||'[]'),
+  setReachable(nodes){setOverlay('reach',nodes);if(!nodes?.length){setOverlay('reachPaid',[]);setOverlay('reachPaidAlt',[]);}},setReachablePaid(odd,even){setOverlay('reachPaid',odd||[]);setOverlay('reachPaidAlt',even||[]);},setVision(nodes,enabled){overlays.vision.visible=!!enabled;setOverlay('vision',enabled?nodes:[]);},setPath,setMovementRoute:movementRoute.set,collapseMovementRoute:movementRoute.collapse,setTethers,tethers:()=>JSON.parse(tetherSignature||'[]'),
   focus(point){const goal=V(point),delta=goal.clone().sub(controls.target);camera.position.add(delta);controls.target.copy(goal);controls.update();},home,
   render(dt){waterUniforms.uTime.value+=Math.min(dt||.016,.1);controls.update();movementRoute.update(dt);
    // The sky stays round the camera; haze starts a little past what is being looked at.

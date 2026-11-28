@@ -9,7 +9,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
+// Line endings are made LF: a checkout on Windows gives CRLF, and the boundaries below are written with LF.
+const read = (path) => fs.readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const slice = (source, start, end) => {
   const from = source.indexOf(start), to = source.indexOf(end, from + start.length);
   assert.ok(from >= 0 && to > from, `Missing source boundaries: ${start} / ${end}`);

@@ -116,7 +116,8 @@
 
     function renderStats(attrs, monster, defenses, placement) {
         var standFirm = resolveMonsterStandFirmState(placement, monster);
-        var stabilityBonus = standFirm && standFirm.active ? Math.max(0, toNumber(standFirm.stabilityBonus, 0)) : 0;
+        var timed = typeof window !== 'undefined' && typeof window.vttStatBonusesFor === 'function' ? window.vttStatBonusesFor(placement) : null;
+        var stabilityBonus = (standFirm && standFirm.active ? Math.max(0, toNumber(standFirm.stabilityBonus, 0)) : 0) + (timed ? timed.stability : 0);
         return '<div class="vtt-character-stats">' +
             ATTRIBUTES.map(function (key) {
                 return renderStat(capitalize(key), attrs[key]);
@@ -124,7 +125,7 @@
             '</div>' +
             '<div class="vtt-character-vitals">' +
             renderVital('Speed', monster.speed ?? monster.movement, speedBonusFor(placement)) +
-            renderVital('Stability', monster.stability ?? defenses.stability, { bonus: stabilityBonus, source: standFirm?.labels?.[0] || 'Stand Firm' }) +
+            renderVital('Stability', monster.stability ?? defenses.stability, { bonus: stabilityBonus, source: (timed && timed.labels.stability[0]) || standFirm?.labels?.[0] || 'Stand Firm' }) +
             renderVital('Size', monster.size || monster.footprint) +
             '</div>';
     }
@@ -277,16 +278,17 @@
 
     function renderVital(label, value, options) {
         options = options || {};
-        var bonus = Math.max(0, toNumber(options.bonus, 0));
+        // A timed bonus may be a penalty (a buff with a negative number): shown with its sign.
+        var bonus = Math.trunc(toNumber(options.bonus, 0)) || 0;
         var base = Number.parseInt(value, 10);
         var boostedValue = Number.isFinite(base) ? base + bonus : bonus;
-        var title = bonus > 0 ? ' title="' + escapeAttribute((options.source || 'Stand Firm') + ' adds ' + bonus) + '"' : '';
-        var valueHtml = bonus > 0
+        var title = bonus !== 0 ? ' title="' + escapeAttribute((options.source || 'Stand Firm') + (bonus < 0 ? ' takes off ' : ' adds ') + Math.abs(bonus)) + '"' : '';
+        var valueHtml = bonus !== 0
             ? '<span class="vtt-character-vital__base">' + escapeHtml(valueOrDash(value)) + '</span>' +
-                '<span class="vtt-character-vital__bonus">+' + escapeHtml(bonus) + '</span>' +
+                '<span class="vtt-character-vital__bonus">' + (bonus < 0 ? '-' : '+') + escapeHtml(Math.abs(bonus)) + '</span>' +
                 '<span class="vtt-character-vital__total">=' + escapeHtml(boostedValue) + '</span>'
             : escapeHtml(valueOrDash(value));
-        return '<div class="vtt-character-vital ' + (bonus > 0 ? 'vtt-character-vital--boosted' : '') + '"' + title + '>' +
+        return '<div class="vtt-character-vital ' + (bonus !== 0 ? 'vtt-character-vital--boosted' : '') + '"' + title + '>' +
             '<div class="vtt-character-vital__label">' + escapeHtml(label) + '</div>' +
             '<div class="vtt-character-vital__value">' + valueHtml + '</div>' +
             '</div>';

@@ -1,4 +1,6 @@
 import { normalizeCombatTeam, normalizeTurnEffect } from './combat-state.js';
+import { normalizeConditionDurationValue } from '../state/normalize/automation-words.js';
+export { normalizeConditionDurationValue };
 
 export const TURN_EFFECT_MAX_AGE_MS = 10000;
 
@@ -148,31 +150,6 @@ export function shouldTriggerSharonHesitation({
   return Boolean(previousTeam) && normalizeCombatTeam(previousTeam) === 'ally';
 }
 
-export function normalizeConditionDurationValue(value) {
-  const normalized = typeof value === 'string' ? value.trim().toLowerCase() : '';
-  if (!normalized) {
-    return 'save-ends';
-  }
-  if (normalized.includes('save') || normalized === 'se') {
-    return 'save-ends';
-  }
-  // Kept apart from end of turn (an ability's "end of encounter" used to become end of turn, never cleared) and
-  // from save ends (an ability's "until dying" or no-suffix condition used to raise a save prompt).
-  if (normalized.includes('encounter')) {
-    return 'end-of-encounter';
-  }
-  if (normalized.includes('dying')) {
-    return 'until-dying';
-  }
-  if (normalized.includes('instant') || normalized === 'until-removed') {
-    return 'instantaneous';
-  }
-  if (normalized.includes('eot') || normalized.includes('end')) {
-    return 'end-of-turn';
-  }
-  return 'save-ends';
-}
-
 export function getConditionDurationType(condition) {
   if (!condition || typeof condition !== 'object') {
     return 'save-ends';
@@ -188,10 +165,13 @@ export function getConditionDurationType(condition) {
   return normalizeConditionDurationValue('');
 }
 
+// `at`: 'end' (default) takes what ends at the END of that creature's turn; 'start' what lasts "until the start of
+// your next turn" (duration.at === 'start'). A condition marked skipTurn ("until the end of your NEXT turn", put on
+// during that creature's own turn) is passed over once: it stays, without the mark, and `changed` says to save it.
 export function partitionEndOfTurnConditions(
   conditions,
   targetTokenId,
-  { getDurationType = getConditionDurationType } = {}
+  { getDurationType = getConditionDurationType, at = 'end' } = {}
 ) {
   const source = Array.isArray(conditions) ? conditions : [];
   const normalizedTargetId = typeof targetTokenId === 'string' ? targetTokenId : '';
@@ -199,18 +179,25 @@ export function partitionEndOfTurnConditions(
     typeof getDurationType === 'function' ? getDurationType : getConditionDurationType;
   const removed = [];
   const remaining = [];
+  let passedOver = 0;
 
   source.forEach((condition) => {
     const linkedId =
       typeof condition?.duration?.targetTokenId === 'string'
         ? condition.duration.targetTokenId
         : '';
-    const shouldRemove =
+    const endsAtStart = condition?.duration?.at === 'start';
+    const linked =
       Boolean(normalizedTargetId) &&
       durationResolver(condition) === 'end-of-turn' &&
-      linkedId === normalizedTargetId;
+      linkedId === normalizedTargetId &&
+      endsAtStart === (at === 'start');
 
-    if (shouldRemove) {
+    if (linked && at !== 'start' && condition.duration.skipTurn === true) {
+      const { skipTurn: _passed, ...duration } = condition.duration;
+      remaining.push({ ...condition, duration });
+      passedOver += 1;
+    } else if (linked) {
       removed.push(condition);
     } else {
       remaining.push(condition);
@@ -220,7 +207,7 @@ export function partitionEndOfTurnConditions(
   return {
     removed,
     remaining,
-    changed: removed.length > 0,
+    changed: removed.length > 0 || passedOver > 0,
   };
 }
 

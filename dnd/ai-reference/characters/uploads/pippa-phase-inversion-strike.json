@@ -1,0 +1,95 @@
+{
+  "about": "Phase Inversion Strike (Null signature). \"Before the push is resolved, you teleport the target to a square adjacent to you and opposite the one they started in. If the target can't be teleported this way, you can't push them.\" The map offers that one square; when it is off the map or a creature stands in it, there is no teleport and no push.",
+  "hero": "player6",
+  "ability": "Phase Inversion Strike",
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Melee",
+      "Psionic",
+      "Strike",
+      "Weapon"
+    ],
+    "cards": [
+      {
+        "type": "target",
+        "name": "target",
+        "mode": "token",
+        "predicate": "creatureOrObject",
+        "count": {
+          "value": 1,
+          "mode": "exact"
+        },
+        "distance": {
+          "form": "melee",
+          "value": 1
+        }
+      },
+      {
+        "type": "powerRoll",
+        "attribute": "Agility",
+        "target": "target",
+        "tiers": {
+          "tier1": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 4,
+                "attribute": "Agility"
+              },
+              {
+                "kind": "teleport",
+                "to": "opposite"
+              },
+              {
+                "kind": "forcedMovement",
+                "verb": "push",
+                "distance": 2,
+                "afterTeleport": true
+              }
+            ]
+          },
+          "tier2": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 6,
+                "attribute": "Agility"
+              },
+              {
+                "kind": "teleport",
+                "to": "opposite"
+              },
+              {
+                "kind": "forcedMovement",
+                "verb": "push",
+                "distance": 4,
+                "afterTeleport": true
+              }
+            ]
+          },
+          "tier3": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 8,
+                "attribute": "Agility"
+              },
+              {
+                "kind": "teleport",
+                "to": "opposite"
+              },
+              {
+                "kind": "forcedMovement",
+                "verb": "push",
+                "distance": 6,
+                "afterTeleport": true
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

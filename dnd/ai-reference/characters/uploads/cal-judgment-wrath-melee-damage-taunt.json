@@ -1,0 +1,45 @@
+{
+  "fields": {
+    "name": "Judgment - Wrath: Melee Damage Taunt",
+    "actionLabel": "Free Triggered Action",
+    "keywords": "FreeTriggered",
+    "cost": "1 Wrath",
+    "trigger": "You damage a creature judged by you with a melee ability.",
+    "description": "If you damage a creature judged by you with a melee ability, the creature is taunted by you until the end of their next turn."
+  },
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "FreeTriggered"
+    ],
+    "cards": [
+      {
+        "type": "trigger",
+        "condition": "You damage a creature judged by you with a melee ability.",
+        "match": {
+          "event": "damageDealt",
+          "filter": {
+            "whose": "self",
+            "targetWhose": "judgedTarget",
+            "minAmount": 1,
+            "keywordsAny": [
+              "Melee"
+            ]
+          }
+        }
+      },
+      {
+        "type": "effect",
+        "target": "eventTarget",
+        "effects": [
+          {
+            "kind": "condition",
+            "name": "taunted",
+            "duration": "endOfTurn"
+          }
+        ]
+      }
+    ]
+  }
+}

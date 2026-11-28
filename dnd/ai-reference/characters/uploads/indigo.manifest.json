@@ -1,0 +1,20 @@
+{
+  "profile": "indigo",
+  "items": [
+    {
+      "kind": "action",
+      "name": "Remote Assistance",
+      "file": "indigo-remote-assistance.json"
+    },
+    {
+      "kind": "action",
+      "name": "Smolder",
+      "file": "indigo-smolder.json"
+    },
+    {
+      "kind": "action",
+      "name": "Detect the Supernatural",
+      "file": "indigo-detect-the-supernatural.json"
+    }
+  ]
+}

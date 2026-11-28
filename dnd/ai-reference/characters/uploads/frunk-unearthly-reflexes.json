@@ -1,0 +1,58 @@
+{
+  "fields": {
+    "name": "Unearthly Reflexes",
+    "actionLabel": "Triggered Action",
+    "range": "Self",
+    "target": "Self",
+    "trigger": "You take damage.",
+    "description": "Effect: You take half the damage from the triggering effect and can shift up to a number of squares equal to your Agility score.\n\nSpend 1 Fury: If the damage has any potency effects associated with it, the potency is reduced by 1 for you."
+  },
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [],
+    "cards": [
+      {
+        "type": "trigger",
+        "condition": "You take damage.",
+        "match": {
+          "event": "damage",
+          "filter": {
+            "whose": "self",
+            "minAmount": 1
+          }
+        },
+        "resolve": "popup",
+        "usesTriggeredAction": true
+      },
+      {
+        "type": "effect",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "halveTriggeringDamage",
+            "rounding": "down"
+          },
+          {
+            "kind": "spend",
+            "resource": "Fury",
+            "amount": 1,
+            "prompt": "Spend 1 Fury: the potency of any effect that came with this damage is reduced by 1 for you?",
+            "effects": [
+              {
+                "kind": "note",
+                "text": "The potency of the effects that came with this damage is 1 lower for you. If you now resist one, take it off by hand."
+              }
+            ]
+          },
+          {
+            "kind": "shift",
+            "distance": 0,
+            "label": "Shift up to your Agility score.",
+            "attribute": "Agility"
+          }
+        ]
+      }
+    ]
+  }
+}

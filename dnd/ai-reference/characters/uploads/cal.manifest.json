@@ -1,0 +1,35 @@
+{
+  "profile": "cal",
+  "items": [
+    {
+      "kind": "action",
+      "name": "Judgment",
+      "file": "cal-judgment.json"
+    },
+    {
+      "kind": "action",
+      "name": "Judgment - New Target",
+      "file": "cal-judgment-new-target.json"
+    },
+    {
+      "kind": "action",
+      "name": "Judgment - Wrath: Stop Shift",
+      "file": "cal-judgment-wrath-stop-shift.json"
+    },
+    {
+      "kind": "action",
+      "name": "Judgment - Wrath: Bane Power Roll",
+      "file": "cal-judgment-wrath-bane-power-roll.json"
+    },
+    {
+      "kind": "action",
+      "name": "Judgment - Wrath: Reduce Potency",
+      "file": "cal-judgment-wrath-reduce-potency.json"
+    },
+    {
+      "kind": "action",
+      "name": "Judgment - Wrath: Melee Damage Taunt",
+      "file": "cal-judgment-wrath-melee-damage-taunt.json"
+    }
+  ]
+}

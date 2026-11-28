@@ -1,0 +1,30 @@
+{
+  "fields": {
+    "name": "Fueled by Vengeance",
+    "actionLabel": "Maneuver",
+    "keywords": "Magic",
+    "range": "Self",
+    "target": "Self",
+    "cost": "7 Fury",
+    "description": "Book: Steelbreaker (7 Ferocity).\n\nEffect: You gain 20 temporary Stamina."
+  },
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Magic"
+    ],
+    "cards": [
+      {
+        "type": "effect",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "temporaryStamina",
+            "amount": 20
+          }
+        ]
+      }
+    ]
+  }
+}

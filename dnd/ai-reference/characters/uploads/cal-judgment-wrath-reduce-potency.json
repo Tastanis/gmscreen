@@ -1,0 +1,41 @@
+{
+  "fields": {
+    "name": "Judgment - Wrath: Reduce Potency",
+    "actionLabel": "Free Triggered Action",
+    "keywords": "FreeTriggered",
+    "cost": "1 Wrath",
+    "trigger": "A creature judged by you within 10 squares uses an ability with a potency that targets only one creature.",
+    "description": "When a creature judged by you within 10 squares uses an ability with a potency that targets only one creature, the potency is reduced by 1 for that creature."
+  },
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "FreeTriggered"
+    ],
+    "cards": [
+      {
+        "type": "trigger",
+        "condition": "A creature judged by you within 10 squares uses an ability with a potency that targets only one creature.",
+        "match": {
+          "event": "potency",
+          "filter": {
+            "whose": "judgedTarget",
+            "withinSquares": 10,
+            "maxTargets": 1
+          }
+        }
+      },
+      {
+        "type": "effect",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "note",
+            "text": "Reduce Potency: the potency of the ability that set this off is 1 lower for its one target. If the target only failed by that 1, take the potency effect off by hand."
+          }
+        ]
+      }
+    ]
+  }
+}

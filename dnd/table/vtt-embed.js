@@ -258,7 +258,7 @@
       chatCount: (() => { try { return window.dashboardChat?.getMessages?.().length || 0; } catch (_) { return 0; } })(),
       acted: [...doc.querySelectorAll('[data-combat-tracker-completed] .vtt-combat-token')].map((n) => n.getAttribute('title') || n.getAttribute('aria-label') || ''),
       waitingNames: [...doc.querySelectorAll('[data-combat-tracker-waiting] .vtt-combat-token')].map((n) => n.getAttribute('title') || n.getAttribute('aria-label') || ''),
-      foeList: (() => { try { return (window.VTTBoardCallbacks?.getActiveScenePlacements?.() || []).filter((p) => String(p.combatTeam || p.team || '').toLowerCase() === 'enemy' && !p.hidden).map((p) => ({ name: p.name, hp: Number(p.hp?.current), max: Number(p.hp?.max) })); } catch (_) { return []; } })(),
+      foeList: (() => { try { return (window.VTTBoardCallbacks?.getActiveScenePlacements?.() || []).filter((p) => String(p.combatTeam || p.team || '').toLowerCase() === 'enemy' && !p.hidden && p.dead !== true).map((p) => ({ name: p.name, hp: Number(p.hp?.current), max: Number(p.hp?.max) })); } catch (_) { return []; } })(),
     };
   }
 

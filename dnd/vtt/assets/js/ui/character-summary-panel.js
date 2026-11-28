@@ -14,9 +14,11 @@ import {noteResourceLevel} from './resource-levels.js';
 // The hero's passives (the sheet's features) on the ability bar too (Brandon, November 10, 2026).
 import {PASSIVE_TRAY_CATEGORY, heroPassives} from './hero-passives.js';
 // The actions every creature has (Charge, Knockback, Catch Breath...), added after the hero's own (universal-actions.js).
-import {heroUniversalActions, universalActionsData} from './universal-actions.js';
+import {heroUniversalActions, heroUniversalNames, universalActionsData, universalOpen, universalHeading} from './universal-actions.js';
 // A test dummy's panel goes by its own id (test-dummy.mjs): what it spends and takes stays on the dummy token.
 import {isDummyId} from './test-dummy.mjs';
+import {mountPopupSpot} from './popup-spot.js';
+import {statBonusesOf} from './stat-bonuses.mjs';
 // Every player on the site's list, on or off (window.vttConfig.playerRoster); the four when it is missing.
 const PC_CHARACTER_IDS = new Set(Array.isArray(globalThis.vttConfig?.playerRoster) ? globalThis.vttConfig.playerRoster : ['cal', 'sharon', 'indigo', 'zepha']);
 
@@ -1270,7 +1272,7 @@ export function mountCharacterSummaryPanel(routes = {}, userContext = {}) {
         activeAbilityCategory = null;
         hideAbilityPreview(abilityPreview);
         renderCurrentAbilityTray();
-        startAbilityAutomation(activeSheet, action, abilityItem.dataset.abilityCategory, activeToken, {
+        startAbilityAutomation(activeSheet, action, action._fromCategory || abilityItem.dataset.abilityCategory, activeToken, {
           characterId: activeCharacterId,
           routes,
           suggestedTargetId,
@@ -1661,11 +1663,11 @@ function restoreAbilityTrayListScroll(tray, scrollTop) {
 function renderAbilityList(category, actions, opts = {}) {
   const activeToken = opts.activeToken || null;
   return `
-    <div class="vtt-character-ability-list" role="menu" aria-label="${escapeAttribute(category.heading)}">
+    <div class="vtt-character-ability-list${universalOpen(category.key) ? ' is-universal-open' : ''}" role="menu" aria-label="${escapeAttribute(category.heading)}">
       <div class="vtt-character-ability-list__heading">${escapeHtml(category.heading)}</div>
       ${actions.length
         ? actions.map((action, index) => (action?._universal && !actions[index - 1]?._universal
-          ? '<div class="vtt-character-ability-list__heading vtt-character-ability-list__heading--universal">Universal</div>'
+          ? universalHeading(category.key)
           : '') + renderAbilityItem(action, category.key, index, { activeToken })).join('')
         : `<div class="vtt-character-ability-empty">${escapeHtml(category.empty)}</div>`}
     </div>
@@ -2362,9 +2364,12 @@ function renderCharacterCard(sheet, { characterId, token, standFirm = null, tab 
   const vitals = hero.vitals && typeof hero.vitals === 'object' ? hero.vitals : {};
   const conditions = normalizeConditions(token?.conditions ?? token?.condition ?? []);
   const imageUrl = typeof token?.imageUrl === 'string' ? token.imageUrl : '';
-  const stabilityBonus = standFirm?.active ? Math.max(0, numberLike(standFirm.stabilityBonus, 0)) : 0;
+  // Stand Firm, and timed bonuses on the token (stat-bonuses.mjs).
+  const stabilityBonus = (standFirm?.active ? Math.max(0, numberLike(standFirm.stabilityBonus, 0)) : 0)
+    + statBonusesOf(token?.conditions).stability;
   const base = Number.parseInt(vitals.stability, 10);
-  const stabilityText = stabilityBonus > 0 && Number.isFinite(base) ? `${base}+${stabilityBonus}=${base + stabilityBonus}` : undefined;
+  // A penalty shows too ("2-1=1").
+  const stabilityText = stabilityBonus !== 0 && Number.isFinite(base) ? `${base}${stabilityBonus < 0 ? '-' : '+'}${Math.abs(stabilityBonus)}=${base + stabilityBonus}` : undefined;
   // The token's conditions while one is shown (the truth on the map); with no token, the sheet's own list.
   const conditionsHtml = token?.id
     ? `${conditionChipsHtml(conditions.map((condition) => tokenConditionChip(condition, token.id)), { emptyText: 'No conditions' })}${conditionPickerHtml({ title: 'Add a condition to this token' })}`
@@ -2866,25 +2871,50 @@ function actionHasKeyword(action, keyword) {
 
 function getAbilityActions(sheet, categoryKey, opts = {}) {
   // Passives: the sheet's features drawn as ability cards (hero-passives.js).
-  if (categoryKey === PASSIVE_TRAY_CATEGORY.key) return heroPassives(sheet);
-  const actions = sheet?.actions && typeof sheet.actions === 'object' ? sheet.actions : {};
+  // An entry that takes no action ("Maneuver (no action required)": an aura that is simply on, a passive's switch) is
+  // listed with the passives, not among the main actions or maneuvers (Brandon, November 28, 2026: "any ability that
+  // isn't an action, maneuver or trigger should be in the passives, especially if it is always on"). It runs as it
+  // always did: the sheet is not changed, only where the tray shows it.
+  const takesNoAction = (action) => /no action/i.test(String(action?.actionLabel || ''));
+  const sheetActions = sheet?.actions && typeof sheet.actions === 'object' ? sheet.actions : {};
+  if (categoryKey === PASSIVE_TRAY_CATEGORY.key) {
+    const moved = [];
+    ['mains', 'maneuvers'].forEach((from) => (Array.isArray(sheetActions[from]) ? sheetActions[from] : []).forEach((action, index) => {
+      if (takesNoAction(action)) moved.push({ ...action, _stableActionId: action?._stableActionId || getStableActionId(action, from, index), _fromCategory: from });
+    }));
+    return [...heroPassives(sheet), ...moved];
+  }
+  const actions = sheetActions;
   const list = Array.isArray(actions[categoryKey]) ? actions[categoryKey] : [];
   const baseList = list.map((action, index) => ({
     ...action,
     _stableActionId: action?._stableActionId || getStableActionId(action, categoryKey, index),
-  }));
+  })).filter((action) => !((categoryKey === 'mains' || categoryKey === 'maneuvers') && takesNoAction(action)));
   const freeStrikes = Array.isArray(actions.freeStrikes) ? actions.freeStrikes : [];
   const activeToken = opts.activeToken || null;
   let merged = baseList;
   // The universal actions come last in their tab, under their own heading (renderAbilityList). A hero whose sheet
   // already has an ability of the same name (a class's own Knockback, say) keeps the sheet's and is not given a second.
-  const own = new Set([...list, ...freeStrikes].map((action) => String(action?.name || '').trim().toLowerCase()).filter(Boolean));
-  const universal = heroUniversalActions(universalActionsData(), categoryKey, sheet).filter((action) => !own.has(action.name.trim().toLowerCase()));
+  const everyUniversal = heroUniversalActions(universalActionsData(), categoryKey, sheet);
+  // A sheet's own copy of a universal action (Charge, Defend, Heal, Knockback as "Push", written on a sheet before
+  // there were universal ones):
+  //   with no automation of its own, it is a plain card of the same action, and is not listed: the universal one is,
+  //   as for everyone else (Brandon, November 28, 2026: "get rid of his other ones and use the universal ones");
+  //   with a recipe of its own (Pippa's Knockback on Intuition), it is kept, listed with the universal ones, and the
+  //   universal one of that name is not added a second time.
+  // The sheet is not changed either way.
+  const universalNames = heroUniversalNames(universalActionsData(), categoryKey);
+  const isUniversalName = (action) => universalNames.has(String(action?.name || '').trim().toLowerCase());
+  const plainCopy = (action) => isUniversalName(action) && !hasAbilityAutomation(action?.automation);
+  const own = new Set([...list.filter((action) => !plainCopy(action)), ...freeStrikes].map((action) => String(action?.name || '').trim().toLowerCase()).filter(Boolean));
+  const universal = everyUniversal.filter((action) => !own.has(action.name.trim().toLowerCase()));
+  const ownFirst = baseList.filter((action) => !isUniversalName(action));
+  const ownUniversal = baseList.filter((action) => isUniversalName(action) && !plainCopy(action)).map((action) => ({ ...action, _universal: true }));
   if (categoryKey === 'mains') {
     // Free strikes share the Main Action tab in the panel.
-    merged = [...baseList, ...freeStrikes, ...universal];
+    merged = [...ownFirst, ...freeStrikes, ...ownUniversal, ...universal];
   } else if (categoryKey === 'maneuvers') {
-    merged = [...baseList, ...universal];
+    merged = [...ownFirst, ...ownUniversal, ...universal];
   } else if (categoryKey === 'triggers') {
     // Opportunity attack: when the active token has the built-in opp-attack
     // trigger ready, the melee free strike appears at the top of the
@@ -3074,7 +3104,11 @@ function startAbilityAutomation(sheet, action, categoryKey, sourceToken = null, 
     applyHeal: requestAutomationHeal,
     applyCondition: requestAutomationCondition,
     checkPotency: requestAutomationPotency,
+    reducePotency: (payload) => window.VTTBoardCallbacks?.reducePotency?.(clonePlain(payload || {})),
     forceMove: requestAutomationForceMove,
+    amendForcedMove: (payload) => window.VTTBoardCallbacks?.amendForcedMove?.(clonePlain(payload || {})),
+    askTokenOwner: (payload) => window.VTTBoardCallbacks?.askTokenOwner?.(clonePlain(payload || {})),
+    recordAbilityUse: (payload) => window.VTTBoardCallbacks?.recordAbilityUse?.(clonePlain(payload || {})),
     registerTrigger: requestAutomationRegisterTrigger,
     applyResourceGain: (payload) => applyAbilityResourceGain(sheet, payload, options),
     applySurgeGain: requestAutomationSurgeGain,
@@ -3099,6 +3133,8 @@ function startAbilityAutomation(sheet, action, categoryKey, sourceToken = null, 
     getRecoveryValueForTarget: requestAutomationRecoveryValue,
     spendRecoveryForTarget: requestAutomationSpendRecovery,
     registerPersistentZone: requestAutomationRegisterZone,
+    getPlacedArea: (payload) => window.VTTBoardCallbacks?.getPlacedArea?.(clonePlain(payload || {})) ?? null,
+    movePlacedArea: (payload) => window.VTTBoardCallbacks?.movePlacedArea?.(clonePlain(payload || {})),
     applyMark: requestAutomationApplyMark,
     endMark: requestAutomationEndMark,
     checkMark: requestAutomationCheckMark,
@@ -3110,6 +3146,7 @@ function startAbilityAutomation(sheet, action, categoryKey, sourceToken = null, 
     setAura: requestAutomationSetAura,
     resizeAura: (payload) => window.VTTBoardCallbacks?.resizeAura?.(payload) ?? Promise.resolve({ applied: false }),
     showFloatingText: requestAutomationFloatingText,
+    showTokenNotice: (payload) => window.VTTBoardCallbacks?.showTokenNotice?.(payload),
     startTurn: requestAutomationStartTurn,
     getPowerRollSuggestions: (payload) => (
       window.VTTBoardCallbacks && typeof window.VTTBoardCallbacks.getPowerRollSuggestions === 'function'
@@ -3140,6 +3177,16 @@ function startAbilityAutomation(sheet, action, categoryKey, sourceToken = null, 
     landToken: (payload) => (
       window.VTTBoardCallbacks && typeof window.VTTBoardCallbacks.landToken === 'function'
         ? window.VTTBoardCallbacks.landToken(payload)
+        : null
+    ),
+    raiseTerrain: (payload) => (
+      window.VTTBoardCallbacks && typeof window.VTTBoardCallbacks.raiseTerrain === 'function'
+        ? window.VTTBoardCallbacks.raiseTerrain(payload)
+        : null
+    ),
+    breakTerrain: (payload) => (
+      window.VTTBoardCallbacks && typeof window.VTTBoardCallbacks.breakTerrain === 'function'
+        ? window.VTTBoardCallbacks.breakTerrain(payload)
         : null
     ),
     getSpeed: (placementId) => (
@@ -3178,6 +3225,10 @@ function startAbilityAutomation(sheet, action, categoryKey, sourceToken = null, 
         : { removed: false }
     ),
     spendHeroicResource: (payload) => spendHeroicResource(sheet, payload, options),
+    // What the hero can spend right now, read without changing or asking anything (a teleport's price on the map).
+    peekHeroicResource: (payload) => peekHeroicResource(sheet, payload),
+    // This board draws a paid teleport's price on the map and asks at the landing (teleport-cost.js).
+    teleportPaysByDistance: true,
     spendResource: (ability) => spendAbilityResource(sheet, ability, options),
     consumeTriggeredAction: requestAutomationConsumeTriggeredAction,
     requestTest: (payload) => window.VTTBoardCallbacks?.requestTest?.(payload),
@@ -3570,47 +3621,20 @@ function requestAutomationConsumeTriggeredAction(payload) {
   });
 }
 
-// When the right-side chat panel is open it overlays the right edge of the
-// viewport. Reserve that width so anchored automation dialogs never slide
-// underneath it. Returns 0 when the chat is closed.
-function getChatPanelReservedWidth() {
-  if (typeof document === 'undefined' || !document.body) return 0;
-  if (!document.body.classList.contains('chat-panel-is-open')) return 0;
-  const styles = window.getComputedStyle(document.body);
-  const width = parseFloat(styles.getPropertyValue('--chat-panel-width')) || 360;
-  const offset = parseFloat(styles.getPropertyValue('--chat-panel-offset')) || 20;
-  return width + offset + 8;
+// The one spot every window that asks something opens at (popup-spot.js): on the uncovered board, clear of this
+// panel, the chat and the Table's drawers.
+function popupSpotApi() {
+  if (!window.vttPopupSpot) window.vttPopupSpot = mountPopupSpot();
+  return window.vttPopupSpot;
 }
 
 function clampAutomationDialogPosition(left, top, modal) {
-  const rect = modal?.getBoundingClientRect?.() || {};
-  const width = rect.width || 360;
-  const height = rect.height || 190;
-  const padding = 12;
-  const reservedRight = getChatPanelReservedWidth();
-  return {
-    left: Math.min(Math.max(padding, left), Math.max(padding, window.innerWidth - reservedRight - width - padding)),
-    top: Math.min(Math.max(padding, top), Math.max(padding, window.innerHeight - height - padding)),
-  };
-}
-
-function getAutomationDialogInitialPosition(modal) {
-  const styles = document.body ? window.getComputedStyle(document.body) : null;
-  const panelWidth = parseFloat(styles?.getPropertyValue('--vtt-character-panel-width')) || 380;
-  const panelOffset = parseFloat(styles?.getPropertyValue('--vtt-character-panel-offset')) || 16;
-  const effectiveWidth = Math.min(panelWidth, Math.max(0, window.innerWidth - panelOffset * 2));
-  const left = effectiveWidth + panelOffset;
-  const top = Math.max(96, Math.round(window.innerHeight * 0.25));
-  return clampAutomationDialogPosition(left, top, modal);
+  return popupSpotApi().clamp(left, top, modal);
 }
 
 function positionAutomationDialog(modal) {
   if (!(modal instanceof HTMLElement)) return;
-  window.requestAnimationFrame(() => {
-    const pos = getAutomationDialogInitialPosition(modal);
-    modal.style.left = `${pos.left}px`;
-    modal.style.top = `${pos.top}px`;
-  });
+  popupSpotApi().place(modal);
 }
 
 function makeAutomationDialogDraggable(host) {
@@ -3645,6 +3669,9 @@ function makeAutomationDialogDraggable(host) {
   });
 }
 
+// The buttons say what they do. They read "OK" and "Cancel", and "Cancel" looked as if it would cancel the whole
+// ability (Brandon, November 26, 2026: "Okay or cancel the whole ability? Or does it mean spend it or no?"). Not
+// spending never stops the ability: it carries on without what the spend would have bought.
 function showAutomationSpendDialog({
   title = 'Spend Resource',
   message = '',
@@ -3666,7 +3693,7 @@ function showAutomationSpendDialog({
             <h2 class="dice-modal-title" id="vtt-automation-spend-title">${escapeHtml(title)}</h2>
             <span class="dice-modal-project-label">${escapeHtml(resource)} ${current}</span>
           </div>
-          <button class="dice-modal-close" type="button" data-spend-cancel aria-label="Cancel spend">&times;</button>
+          <button class="dice-modal-close" type="button" data-spend-cancel aria-label="Don't spend">&times;</button>
         </header>
         <div class="dice-modal-content vtt-automation-spend__body">
           <p class="vtt-automation-spend__message">${escapeHtml(message)}</p>
@@ -3679,12 +3706,12 @@ function showAutomationSpendDialog({
                 <button type="button" class="dice-clear-btn" data-spend-step="1" aria-label="Spend more">+</button>
               </span>
             </label>
-            <p class="vtt-automation-spend__hint">Choose ${minAmount}-${maxAmount}, or cancel to skip.</p>
-          ` : `<p class="vtt-automation-spend__hint">Spend ${minAmount} ${escapeHtml(resource)}?</p>`}
+            <p class="vtt-automation-spend__hint">Choose ${minAmount}-${maxAmount}. "Don't spend" carries on with the ability without it.</p>
+          ` : `<p class="vtt-automation-spend__hint">"Don't spend" carries on with the ability without it.</p>`}
           <div class="dice-actions__controls vtt-automation-spend__actions">
-            <button type="button" class="dice-roll-btn" data-spend-confirm>${variable ? 'Spend' : 'OK'}</button>
+            <button type="button" class="dice-roll-btn" data-spend-confirm>${variable ? 'Spend' : `Spend ${minAmount} ${escapeHtml(resource)}`}</button>
             ${allowOverride ? '<button type="button" class="dice-clear-btn" data-spend-override>Override amount</button>' : ''}
-            <button type="button" class="dice-clear-btn" data-spend-cancel>Cancel</button>
+            <button type="button" class="dice-clear-btn" data-spend-cancel>Don't spend</button>
           </div>
         </div>
       </section>
@@ -3788,6 +3815,18 @@ async function applyAbilityResourceGain(sheet, payload = {}, options = {}) {
   return { applied: amount, delta: next - current, resource: title, current: next };
 }
 
+// The hero's resource as an ability may spend it: { resource, current, capacity }. Nothing is changed or asked.
+function peekHeroicResource(sheet, payload = {}) {
+  if (!sheet) return { skipped: true, reason: 'missing-sheet' };
+  const hero = sheet?.hero && typeof sheet.hero === 'object' ? sheet.hero : {};
+  const resource = hero.resource && typeof hero.resource === 'object' ? hero.resource : {};
+  const title = resource.title || sheet?.sidebar?.resource?.title || 'Resource';
+  const askedName = String(payload?.resource || '').trim().toLowerCase();
+  if (askedName && askedName !== title.toLowerCase()) return { skipped: true, reason: 'resource-mismatch', resource: title };
+  const current = Number.parseInt(resource.value ?? 0, 10) || 0;
+  return { resource: title, current, capacity: Math.max(0, current - resourceFloor(hero, resource)) };
+}
+
 async function spendHeroicResource(sheet, payload = {}, options = {}) {
   const minAmount = Math.max(1, Number.parseInt(payload?.amount ?? 1, 10) || 1);
   if (!sheet) return { skipped: true, reason: 'missing-sheet' };
@@ -3801,6 +3840,26 @@ async function spendHeroicResource(sheet, payload = {}, options = {}) {
   const current = Number.parseInt(resource.value ?? 0, 10) || 0;
   const floor = resourceFloor(hero, resource);
   const spendCapacity = Math.max(0, current - floor);
+  // An amount already agreed to elsewhere (`exact`: a teleport's price, confirmed at its landing): taken off with no
+  // second question. What the hero no longer has is not taken; the caller says so.
+  if (payload.exact === true) {
+    const take = Math.min(spendCapacity, minAmount);
+    if (take <= 0) return { skipped: true, reason: 'insufficient', resource: title, current, required: minAmount };
+    resource.value = current - take;
+    hero.resource = resource;
+    if (sheet) sheet.hero = hero;
+    const savedExact = await saveCharacterHeroicResource(sheet, { ...options, before: current });
+    if (!savedExact) {
+      resource.value = current;
+      return { canceled: true, reason: 'save-failed', resource: title, current };
+    }
+    if (typeof document !== 'undefined' && options?.characterId) {
+      document.dispatchEvent(new CustomEvent('vtt:character-sheet-updated', {
+        detail: { characterId: options.characterId, change: 'resource' },
+      }));
+    }
+    return { spent: current - resource.value, resource: title, current: resource.value };
+  }
   if (spendCapacity < minAmount) {
     if (payload.allowOverride) {
       const proceed = await confirmSummaryAction('This effect costs at least ' + minAmount + ' ' + title + '. You have ' + current + '. Declare a spend for this use and leave the pool as it is?', { title: 'Insufficient resource', confirmText: 'Override', cancelText: 'Skip spend' });

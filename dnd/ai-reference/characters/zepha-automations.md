@@ -1020,10 +1020,16 @@ Triggered Action | Fire,Magic,Ranged | Range: Ranged 10 | Target: Self or one al
 
 You add a little magic to an ally's aggression at just the right time. Effect: The forced movement distance gains a bonus equal to your Reason score. Spend 1 Essence: The forced movement distance gains a bonus equal to twice your Reason score instead.
 
-Authoring notes:
-- The trigger listens on `forcedMovementDealt` (Zepha or an ally force moves a creature or object). By the time the `!` is resolved, the original push/pull/slide has already happened at its printed distance, so the "bonus" is applied as **follow-up forced movement of the pushed creature** — pick the creature that was force moved and move it the extra squares, continuing the original direction (the engine offers a free-form slide; honor the original verb's direction manually).
-- The bonus slide ignores Stability (`ignoreStability`): it adds to a push or pull that already had Stability taken off. Without it, a Stability 3 creature (the Orchard Tender) was "not moved" (November 4, 2026).
-- "Twice your Reason instead" is modeled as base +R always, plus an optional **Spend 1 Essence for another +R** (R + R = 2R — same total, and declining the spend leaves the base R bonus).
+Authoring notes (rewritten November 25, 2026):
+- The bonus is **added to the ally's move itself** with `amendForcedMovement`. The board keeps what that move was on the creature it moved (how far was asked, the creature's Stability, where it started, who moved it). The bonus is added to that total, **Stability comes off the total once**, what the creature has already moved comes off, and **whoever made the move places the squares that are left** (on their own page; the Director if they do not answer).
+  - Frunk pushes 3 against Stability 2: the creature moves 1. Zepha adds 6: 3 + 6 = 9, less 2 = 7, 1 already moved, **6 more**.
+  - A push of 1 against Stability 3 moves nothing. Zepha adds 6: 1 + 6 = 7, less 3 = **4**.
+- It was a second, separate slide that left Stability out (`ignoreStability`), with the moved creature picked again by hand. That gave too many squares whenever the creature's Stability was more than the first push, and the direction had to be carried on by eye.
+- The effect's target is `eventTarget`: the creature the ally moved. Nothing is picked by hand.
+- The trigger has `includeResisted`, so a push that Stability took all of still readies Explosive Assistance (the bonus can carry it past the Stability).
+- `spend` on the effect asks once, before anything is added: 1 Essence makes the bonus twice Reason. Declining adds Reason.
+- `resolve: "popup"`: Zepha's player is asked on their own page when an ally force moves something (Brandon, November 25, 2026: the "!" stays as it is for triggers in general, but this one is worth a popup). Take the line out to go back to the "!".
+- When there is no such move to add to (the creature was moved by hand, or in an earlier turn) the squares are placed as a slide of their own and the chat line says Stability was not taken off.
 
 ```json
 {
@@ -1040,78 +1046,38 @@ Authoring notes:
   "automation": {
     "schema": "ability-automation/v3",
     "version": 3,
+    "keywords": ["Triggered", "Fire", "Magic", "Ranged"],
     "cards": [
       {
         "type": "trigger",
         "condition": "You or an ally within 10 squares force moves a creature or object.",
-        "target": "",
-        "effectTarget": "",
-        "effects": [],
+        "resolve": "popup",
         "match": {
           "event": "forcedMovementDealt",
           "filter": {
             "whose": "ally",
-            "minDistance": 1,
-            "withinSquares": 10
+            "withinSquares": 10,
+            "includeResisted": true
           }
         }
       },
       {
-        "type": "target",
-        "name": "movedCreature",
-        "mode": "token",
-        "predicate": "creatureOrObject",
-        "count": { "value": 1, "mode": "exact" },
-        "optional": false,
-        "promptTitle": "Explosive Assistance",
-        "promptText": "Pick the creature or object that was just force moved.",
-        "distance": { "form": "ranged", "value": 20 }
-      },
-      {
         "type": "effect",
-        "target": "movedCreature",
+        "target": "eventTarget",
         "effects": [
           {
-            "kind": "note",
-            "text": "Explosive Assistance: the forced movement gains +Reason distance (continue the original push/pull/slide direction)."
-          },
-          {
-            "kind": "forcedMovement",
-            "verb": "slide",
-            "distance": 0,
+            "kind": "amendForcedMovement",
             "attribute": "Reason",
-            "upTo": true,
-            "ignoreStability": true
-          },
-          {
-            "kind": "spend",
-            "resource": "Essence",
-            "amount": 1,
-            "maxAmount": 1,
-            "timing": "postResult",
-            "prompt": "Spend 1 Essence: the bonus becomes twice your Reason instead (move the target another Reason squares)?",
-            "effects": [
-              {
-                "kind": "forcedMovement",
-                "verb": "slide",
-                "distance": 0,
-                "attribute": "Reason",
-                "upTo": true,
-                "ignoreStability": true
-              }
-            ]
+            "spend": {
+              "resource": "Essence",
+              "amount": 1,
+              "multiplier": 2,
+              "prompt": "Spend 1 Essence: the bonus is twice your Reason instead?"
+            }
           }
         ]
       }
-    ],
-    "modifiers": [],
-    "passives": [],
-    "keywords": [
-      "Fire",
-      "Magic",
-      "Ranged"
-    ],
-    "usageLimit": null
+    ]
   }
 }
 ```

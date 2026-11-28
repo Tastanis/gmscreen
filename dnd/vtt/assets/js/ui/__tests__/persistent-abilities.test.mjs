@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { scopedFlagKey as buildScopedFlagKey, withScopedFlag, withoutScopedFlag } from '../scoped-flags.js';
 import { readFile } from 'node:fs/promises';
 import { heroicResourceTimingAllows, normalizeHeroicResourceAutomation } from '../heroic-resource-automation.js';
 import { createAbilityAutomationHarness } from '../../../../../character_sheet/ability-automation/__tests__/support/automation-harness.mjs';
@@ -69,8 +70,13 @@ test('the start-of-turn question (Essence / keep persistent abilities) is asked 
     pendingResourceLimitKeys: new Set(),
     getPlacementFromStore: (id) => placements[id] || null,
     updatePlacementById: (id, fn) => { fn(placements[id]); return true; },
+    // A rule's limit is a "once a ..." mark on the hero's token (scoped-flags.js), as an ability's is.
+    scopedFlagKey: (payload) => buildScopedFlagKey(payload, timing()),
+    setScopedFlagMark: (key, id, set) => { placements[id].scopedFlags = set ? withScopedFlag(placements[id].scopedFlags, key, timing()) : withoutScopedFlag(placements[id].scopedFlags, key, timing()); },
+    isScopedFlagSet: (key, id) => (placements[id]?.scopedFlags || []).includes(key),
     Object, String, Boolean, Set, console,
   };
+  function timing() { return { round: state.combatRound, turn: state.activeCombatantId || '', encounterId: state.combatEncounterId }; }
   const api = new Function('deps', `with (deps) { ${section('  function heroicResourceLimitKey(', '  // The fight starts or ends: every rule may be used again.')}
     ${section('  async function offerHeroicResourceRule({', '  async function offerHeroicResourceRuleNow({')}
     return { offerHeroicResourceRule, markHeroicResourceRuleLimit, hasHeroicResourceRuleLimit }; }`)(deps);
@@ -280,8 +286,9 @@ test('a question open at the start of a turn stays on the token until it is answ
   // A page that has just loaded reads its tokens before the saved ones arrive: every page, not only the Director's, looks again.
   assert.match(board, /window\.setInterval\(\(\) => \{\s*try \{\s*processPendingHeroResourcePrompts\(boardApi\.getState\?\.\(\) \?\? \{\}\);\s*if \(isGmUser\(\)\) \{/);
   assert.doesNotMatch(pending, /removePendingHeroResourcePromptRecord/, 'showing it no longer takes it off the token');
-  assert.match(pending, /if \(claimedBy && claimedBy !== currentUserId\) continue;/, 'another user\'s open question is left alone');
-  assert.match(pending, /const unclaimed = !mine && !claimedBy && isGmUser\(\)/, 'the Director is asked only when nobody has it open');
+  // Whose page shows it is one rule for every question sent to somebody (owner-question.js, tested there): another
+  // user's open question is left alone, and the Director is asked only when nobody has it open.
+  assert.match(pending, /if \(!questionIsForThisPage\(\{ askedUserId: recipient, claimedBy, askedAt: record\.createdAt, currentUserId, isDirector: isGmUser\(\) \}\)\.show\) continue;/);
   assert.match(section('  async function runPendingHeroResourcePrompt(', '  function claimPendingHeroResourcePromptRecord('),
     /stillOffered: \(\) => heroResourcePromptRecordStands\(placementId, record\.id\),\s*\}\);\s*\} finally \{\s*removePendingHeroResourcePromptRecord\(placementId, record\.id\);/, 'it goes when the question is answered or dismissed');
   // The page that starts the turn asks at once and keeps the same record, already its own.

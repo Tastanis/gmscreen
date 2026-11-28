@@ -1,0 +1,87 @@
+{
+  "fields": {
+    "name": "The Flesh, a Crucible",
+    "actionLabel": "Main Action",
+    "keywords": "Fire, Magic, Ranged, Strike",
+    "range": "Ranged 10",
+    "target": "One creature or object",
+    "cost": "3 Essence",
+    "description": "Fire engulfs your target and continues to churn.\n\nPower Roll + Reason: ≤11: 5 + R fire damage; 12–16: 8 + R fire damage; 17+: 11 + R fire damage.\n\nPersistent 1: If the target is within distance at the start of your turn, you can make the power roll again without spending Essence (no action required)."
+  },
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Fire",
+      "Magic",
+      "Ranged",
+      "Strike"
+    ],
+    "maintenance": {
+      "cost": 1,
+      "mode": "targets",
+      "action": "free",
+      "breakOnTurnDamage": {
+        "source": "attribute",
+        "name": "Reason",
+        "multiply": 5,
+        "min": 1
+      }
+    },
+    "cards": [
+      {
+        "type": "target",
+        "name": "burning",
+        "mode": "token",
+        "predicate": "creatureOrObject",
+        "count": {
+          "value": 1,
+          "mode": "exact"
+        },
+        "optional": false,
+        "distance": {
+          "form": "ranged",
+          "value": 10
+        }
+      },
+      {
+        "type": "powerRoll",
+        "attribute": "Reason",
+        "target": "burning",
+        "targetTiers": true,
+        "tiers": {
+          "tier1": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 5,
+                "attribute": "Reason",
+                "damageType": "fire"
+              }
+            ]
+          },
+          "tier2": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 8,
+                "attribute": "Reason",
+                "damageType": "fire"
+              }
+            ]
+          },
+          "tier3": {
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 11,
+                "attribute": "Reason",
+                "damageType": "fire"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

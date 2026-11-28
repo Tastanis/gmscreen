@@ -1,0 +1,108 @@
+{
+  "fields": {
+    "name": "Judgment",
+    "actionLabel": "Maneuver",
+    "keywords": "Magic, Ranged",
+    "range": "Ranged 10",
+    "target": "One enemy",
+    "description": "Effect: The target is judged by you until the end of the encounter, you use this ability again, you willingly end this effect (no action required), or another censor judges the target.\n\nJudgment Order Benefit - Paragon: The first time on a turn that you use your Judgment ability to judge a creature, you can vertical pull the judged creature up to a number of squares equal to twice your Presence score.\n\nImproved Judgement - Spend 1 Wrath: If the target has P < average, they are frightened of you (save ends). If they are already frightened of you, they instead take holy damage equal to twice your Presence score."
+  },
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "keywords": [
+      "Magic",
+      "Ranged"
+    ],
+    "cards": [
+      {
+        "type": "target",
+        "name": "primary",
+        "mode": "token",
+        "predicate": "enemy",
+        "count": {
+          "value": 1,
+          "mode": "exact"
+        },
+        "optional": false,
+        "distance": {
+          "form": "ranged",
+          "value": 10
+        },
+        "promptTitle": "Judgment",
+        "promptText": "Choose one enemy within 10 squares to judge."
+      },
+      {
+        "type": "effect",
+        "target": "primary",
+        "effects": [
+          {
+            "kind": "applyMark",
+            "markType": "judgment",
+            "duration": "endOfEncounter",
+            "exclusivePerSource": true,
+            "exclusivePerTarget": true,
+            "transfer": true
+          },
+          {
+            "kind": "note",
+            "text": "Judgment ends at the end of the encounter, when you use Judgment again, when you willingly end it (no action required), or when another censor judges the target."
+          },
+          {
+            "kind": "spend",
+            "resource": "Wrath",
+            "amount": 1,
+            "prompt": "Improved Judgement: spend 1 Wrath? A target with Presence below your average potency is frightened of you (save ends).",
+            "effects": [
+              {
+                "kind": "ifTarget",
+                "condition": "frightened",
+                "conditionFrom": "self",
+                "then": [
+                  {
+                    "kind": "damage",
+                    "amount": 0,
+                    "attribute": "Presence",
+                    "multiplier": 2,
+                    "damageType": "holy"
+                  }
+                ],
+                "else": [
+                  {
+                    "kind": "potency",
+                    "attribute": "P",
+                    "level": "average",
+                    "onFail": [
+                      {
+                        "kind": "condition",
+                        "name": "frightened",
+                        "duration": "saveEnds"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "ifPrompt",
+            "question": "Is this the first time this turn you used Judgment to judge a creature?",
+            "yesLabel": "Apply Paragon benefit",
+            "noLabel": "Skip Paragon benefit",
+            "then": [
+              {
+                "kind": "forcedMovement",
+                "verb": "verticalPull",
+                "distance": 0,
+                "attribute": "Presence",
+                "multiplier": 2,
+                "upTo": true
+              }
+            ],
+            "else": []
+          }
+        ]
+      }
+    ]
+  }
+}

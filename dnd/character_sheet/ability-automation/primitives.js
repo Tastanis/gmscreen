@@ -17,6 +17,8 @@
     "temporaryStamina",
     "condition",
     "forcedMovement",
+    // Adds squares to the forced move the target has just been given (Explosive Assistance): one total, Stability once.
+    "amendForcedMovement",
     "shift",
     "teleport",
     "swap",
@@ -47,11 +49,17 @@
     "grantAction",
     // Phase 6: the target stops flying and falls ("knocked out of the sky", "loses its flight").
     "land",
+    // The user destroys pieces of the map picked on the board: breakable walls, floor squares, cubes of summoned walls.
+    "breakTerrain",
+    // A pillar: stacked blocks of a summoned wall rise in a square and lift whoever stands there.
+    "raiseTerrain",
     "useAbility",
     "setScopedFlag",
     "applyMark",
     "endMark",
     "halveTriggeringDamage",
+    "potencyReduce",
+    "moveArea",
     "floatingText",
     "startTurn",
     "aura",
@@ -179,9 +187,82 @@
   // the normalizer to know NOT to discard `amount` / `damageType` on save.
   const NUMERIC_CONDITIONS = ["damageWeakness", "damageImmunity"];
 
+  // ---- One vocabulary (November 26, 2026) ----
+  // The same idea had grown several spellings: an area said "startOfTurn" where a trigger said "turnStart", "onEnter"
+  // where an aura said "enter", "endOfEncounter" where a lifetime said "combatEnd". Each idea has one name here. Every
+  // older spelling is still read, wherever that idea is written, and means the same thing.
+
+  // Effects that run with nobody at the controls: an aura's, an area's, a condition rider's, a trigger that resolves
+  // itself. One list, because one piece of board code runs them all (applyOngoingAutomationEffects).
+  const ONGOING_EFFECT_KINDS = ["damage", "heal", "temporaryStamina", "surgeGain", "condition", "forcedMovement",
+    "counter", "maliceGain", "ifMark", "floatingText", "note", "other", "buff"];
+
+  // What a `buff` puts in the rider of the shown hidden effect it becomes: which rolls it is for and what it adds.
+  // One copy, for the runner (an ability that buffs) and the board (a trigger, aura or area that does so by itself).
+  // A buff's timed numbers (Stability, saves, resisting potencies) are added by whoever applies it, who knows the
+  // user's characteristics.
+  function buffRider(effect) {
+    const appliesTo = {};
+    if (effect.appliesTo === "strikes") appliesTo.keywordsAll = ["Strike"];
+    else if (effect.appliesTo === "melee") appliesTo.keywordsAny = ["Melee"];
+    else if (effect.appliesTo === "ranged") appliesTo.keywordsAny = ["Ranged"];
+    else if (effect.appliesTo === "tests") appliesTo.rollEvent = "abilityTest";
+    else appliesTo.rollEvent = "powerRoll";
+    if (Array.isArray(effect.keywordsAny) && effect.keywordsAny.length) appliesTo.keywordsAny = [...(appliesTo.keywordsAny || []), ...effect.keywordsAny];
+    if (Array.isArray(effect.keywordsAll) && effect.keywordsAll.length) appliesTo.keywordsAll = [...(appliesTo.keywordsAll || []), ...effect.keywordsAll];
+    const rider = { type: "rollBuff", appliesTo, consume: effect.consume === "duration" ? "manual" : "nextMatchingRoll" };
+    if (effect.modifier) rider.modifier = effect.modifier;
+    if (effect.damageBonus) rider.damageBonus = effect.damageBonus;
+    if (effect.speedBonus) rider.speedBonus = effect.speedBonus;
+    ["ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly", "moveThroughWalls"].forEach((flag) => { if (effect[flag]) rider[flag] = true; });
+    if (effect.potencyBonus) rider.potencyBonus = effect.potencyBonus;
+    if (effect.tier) rider.tier = effect.tier;
+    if (effect.side === "against") rider.side = "against";
+    return rider;
+  }
+
+  // A moment in a fight.
+  const MOMENTS = ["turnStart", "turnEnd", "roundStart", "roundEnd", "combatStart", "combatEnd"];
+  const MOMENT_ALIASES = {
+    turnstart: "turnStart", startofturn: "turnStart", ownerturnstart: "turnStart", selfturnstart: "turnStart",
+    turnend: "turnEnd", endofturn: "turnEnd", ownerturnend: "turnEnd", selfturnend: "turnEnd",
+    roundstart: "roundStart", startofround: "roundStart",
+    roundend: "roundEnd", endofround: "roundEnd",
+    combatstart: "combatStart", startofcombat: "combatStart", encounterstart: "combatStart", startofencounter: "combatStart",
+    combatend: "combatEnd", endofcombat: "combatEnd", encounterend: "combatEnd", endofencounter: "combatEnd", encounter: "combatEnd",
+  };
+  function normalizeMoment(value) {
+    return MOMENT_ALIASES[String(value == null ? "" : value).toLowerCase().replace(/[^a-z]/g, "")] || "";
+  }
+
+  // What happens to a creature in an area (an aura or a zone).
+  const AREA_HOOKS = ["enter", "occupantTurnStart", "occupantTurnEnd"];
+  const AREA_HOOK_ALIASES = {
+    enter: "enter", enters: "enter", onenter: "enter",
+    occupantturnstart: "occupantTurnStart", onoccupantturnstart: "occupantTurnStart", targetturnstart: "occupantTurnStart",
+    occupantturnend: "occupantTurnEnd", onoccupantturnend: "occupantTurnEnd", targetturnend: "occupantTurnEnd",
+  };
+  function normalizeAreaHook(value) {
+    return AREA_HOOK_ALIASES[String(value == null ? "" : value).toLowerCase().replace(/[^a-z]/g, "")] || "";
+  }
+
+  // How long a "once a ..." mark lasts.
+  const LIMIT_SCOPES = ["turn", "round", "encounter"];
+  const LIMIT_SCOPE_ALIASES = {
+    turn: "turn", perturn: "turn", round: "round", perround: "round",
+    encounter: "encounter", perencounter: "encounter", combat: "encounter", fight: "encounter",
+  };
+  function normalizeLimitScope(value, fallback) {
+    return LIMIT_SCOPE_ALIASES[String(value == null ? "" : value).toLowerCase().replace(/[^a-z]/g, "")] || fallback || "";
+  }
+
+  // "startOfTurn" is "until the start of your next turn" (the user's turn, unless the effect says "turnOf":
+  // "target"). "endOfTurn" is the bearer's turn (the book's EoT) unless the effect says "turnOf": "source"
+  // ("until the end of your next turn").
   const DURATIONS = [
     "instantaneous",
     "endOfTurn",
+    "startOfTurn",
     "saveEnds",
     "endOfEncounter",
     "untilDying",
@@ -304,6 +385,14 @@
       instant: "instantaneous",
       instantaneous: "instantaneous",
       endofturn_target: "endOfTurn",
+      "start of turn": "startOfTurn",
+      startofturn: "startOfTurn",
+      "start of next turn": "startOfTurn",
+      startofnextturn: "startOfTurn",
+      "start of your next turn": "startOfTurn",
+      sont: "startOfTurn",
+      "end of next turn": "endOfTurn",
+      endofnextturn: "endOfTurn",
     };
     const lower = raw.toLowerCase();
     if (map[lower]) return map[lower];
@@ -500,15 +589,29 @@
         return `${effect.amount || 0}${attr}${describeTriggerValue(effect.amountFrom)} temporary Stamina`;
       }
       case "condition": {
-        const dur = effect.duration && effect.duration !== "instantaneous" ? ` (${effect.duration})` : "";
+        // The two durations that count the user's turn are said in words; the others keep their short names.
+        const dur = effect.duration === "startOfTurn" ? ` (until the start of ${effect.turnOf === "target" ? "its" : "the user's"} next turn)`
+          : effect.duration === "endOfTurn" && effect.turnOf === "source" ? " (until the end of the user's next turn)"
+          : effect.duration && effect.duration !== "instantaneous" ? ` (${effect.duration})` : "";
         if (effect.name === "damageWeakness" || effect.name === "damageImmunity") {
           const verb = effect.name === "damageWeakness" ? "weakness" : "immunity";
           const amount = effect.amount || 0;
           const type = effect.damageType && effect.damageType !== "untyped" ? ` ${effect.damageType}` : "";
           return `${verb} ${amount}${type}${dur}`;
         }
-        const name = effect.name === "other" && effect.text ? effect.text : effect.name || "condition";
+        // A buff is a hidden effect with a label: it is said by its label ("No More Than a Breeze"), not "hiddenEffect".
+        const name = effect.name === "other" && effect.text ? effect.text
+          : effect.name === "hiddenEffect" && effect.label ? effect.label
+          : effect.name || "condition";
         return `${name}${dur}`;
+      }
+      case "amendForcedMovement": {
+        const mult = Number(effect.multiplier) || 1;
+        const base = Number.parseInt(effect.distance, 10) || 0;
+        const attrPart = effect.attribute ? `${mult !== 1 ? `${mult}× ` : ""}${effect.attribute}` : "";
+        const amount = [base ? String(base) : "", attrPart].filter(Boolean).join(" + ") || "0";
+        const spend = effect.spend ? ` (×${Number(effect.spend.multiplier) || 2} for ${effect.spend.amount || 1} ${effect.spend.resource || "resource"})` : "";
+        return `add ${amount} to the forced move${spend}`;
       }
       case "forcedMovement": {
         const verb = effect.verb || "push";
@@ -536,6 +639,7 @@
         return `${sign}${amount} ${effect.resource || "resource"}`;
       }
       case "surgeGain": {
+        if (effect.amount && typeof effect.amount === "object") return `surges equal to ${effect.amount.source === "attribute" ? effect.amount.name : effect.amount.source}`;
         const amount = effect.amount || 0;
         const sign = amount >= 0 ? "+" : "";
         return `${sign}${amount} surge${Math.abs(amount) === 1 ? "" : "s"}`;
@@ -544,6 +648,10 @@
         return effect.text ? `free strike — ${effect.text}` : "free strike";
       case "shift": {
         const distance = effect.distance === "speed" ? "speed" : effect.distance || 0;
+        if (effect.attribute) {
+          const name = Array.isArray(effect.attribute) ? effect.attribute.join(" or ") : effect.attribute;
+          return `shift up to ${distance ? `${distance} + ` : ""}${name}`;
+        }
         return `shift up to ${distance}`;
       }
       case "cascade":
@@ -558,7 +666,8 @@
       }
       case "spend": {
         const inner = (effect.effects || []).map(describeEffect).filter(Boolean).join(", ");
-        return `Spend ${effect.amount || 1} ${effect.resource || ""}: ${inner}`;
+        const otherwise = (effect.else || []).map(describeEffect).filter(Boolean).join(", ");
+        return `Spend ${effect.amount || 1} ${effect.resource || ""}: ${inner}${effect.perSpent ? " for each one spent" : ""}${otherwise ? ` (otherwise ${otherwise})` : ""}`;
       }
       case "ifStrained": {
         const thenText = (effect.then || []).map(describeEffect).filter(Boolean).join(", ");
@@ -570,8 +679,9 @@
         const thenText = (effect.then || []).map(describeEffect).filter(Boolean).join(", ");
         const elseText = (effect.else || []).map(describeEffect).filter(Boolean).join(", ");
         const question = effect.question || "Confirm?";
-        if (elseText) return `Ask "${question}" -> yes: ${thenText || "(no effect)"}; no: ${elseText}`;
-        return `Ask "${question}" -> yes: ${thenText || "(no effect)"}`;
+        const asked = effect.ask === "target" ? "Ask each target's player" : "Ask";
+        if (elseText) return `${asked} "${question}" -> yes: ${thenText || "(no effect)"}; no: ${elseText}`;
+        return `${asked} "${question}" -> yes: ${thenText || "(no effect)"}`;
       }
       case "ifMark": {
         const thenText = (effect.then || []).map(describeEffect).filter(Boolean).join(", ");
@@ -620,6 +730,11 @@
         return `grant ${effect.grant || "an action"}`;
       case "land":
         return "stops flying and falls";
+      case "raiseTerrain":
+        return `raises a pillar ${effect.height || 1}${effect.attribute ? ` + ${Array.isArray(effect.attribute) ? effect.attribute.join("/") : effect.attribute}` : ""} high ${effect.at === "self" ? "under the user" : effect.at === "target" ? "under each target" : "in the chosen square"}`;
+      case "breakTerrain":
+        return effect.area ? `destroys the ${effect.what === "wall" ? "walls" : effect.what === "floor" ? "floor" : "breakable pieces"} in the area`
+          : `destroys ${effect.count === "all" ? "every" : `up to ${effect.count || 1}`} breakable ${effect.what === "floor" ? "floor square" : effect.what === "wall" ? "wall" : "piece"}${effect.count === 1 ? "" : "s"} within ${effect.within || 1}`;
       case "useAbility":
         return `${effect.who === "target" ? "target uses" : "use"} ${effect.ability || "an ability"}${effect.times > 1 ? ` ×${effect.times}` : ""}`;
       case "counter": {
@@ -659,6 +774,10 @@
         return `end ${effect.markType || "mark"}`;
       case "halveTriggeringDamage":
         return "halve the triggering damage";
+      case "moveArea":
+        return `move ${effect.ability || "the area"}${effect.distance ? ` up to ${effect.distance}` : ""}`;
+      case "potencyReduce":
+        return `the potency of that damage is ${effect.amount || 1} lower for the target`;
       case "floatingText":
         return `floating text: ${effect.text || "message"}`;
       case "startTurn":
@@ -709,6 +828,10 @@
       case "spend": {
         const inner = (effect.effects || []).map((eff) => describeEffectResolved(eff, ctx)).filter(Boolean).join(", ");
         return `Spend ${effect.amount || 1} ${effect.resource || ""}: ${inner}`;
+      }
+      case "amendForcedMovement": {
+        if (!effect.attribute) return describeEffect(effect);
+        return `add ${resolveForcedMovementDistance(effect, ctx)} to the forced move`;
       }
       case "forcedMovement": {
         if (!effect.attribute) return describeEffect(effect);
@@ -767,6 +890,17 @@
     targetPredicateWords,
     BLOCK_TYPES,
     EFFECT_KINDS,
+    ONGOING_EFFECT_KINDS,
+    buffRider,
+    MOMENTS,
+    MOMENT_ALIASES,
+    normalizeMoment,
+    AREA_HOOKS,
+    AREA_HOOK_ALIASES,
+    normalizeAreaHook,
+    LIMIT_SCOPES,
+    LIMIT_SCOPE_ALIASES,
+    normalizeLimitScope,
     TRIGGER_VALUE_SOURCES,
     ATTRIBUTES,
     ATTRIBUTE_SHORT,

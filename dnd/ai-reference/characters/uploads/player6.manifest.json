@@ -1,0 +1,10 @@
+{
+  "profile": "player6",
+  "items": [
+    {
+      "kind": "action",
+      "name": "Shadowmeld",
+      "file": "player6-shadowmeld.json"
+    }
+  ]
+}

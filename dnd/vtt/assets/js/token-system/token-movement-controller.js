@@ -40,6 +40,10 @@ export function createTokenMovementController({
   getSpeedRule = () => null,
   // The kind of the move being dragged now ('walk', 'shift', 'forced', 'teleport'), when the board knows it.
   getDragMovementKind = () => null,
+  // How many squares a token shifts with the Disengage move action (1, a kit's bonus, Enchantment of Celerity), or
+  // null when the board can't tell. A shift dragged by hand on the token's own turn is counted against this, not
+  // against its speed (Brandon, November 27, 2026).
+  getDisengage = () => null,
   windowRef = typeof window === 'undefined' ? undefined : window,
   documentRef = typeof document === 'undefined' ? undefined : document,
 } = {}) {
@@ -262,6 +266,16 @@ export function createTokenMovementController({
     const spent = spentNow(dragSession.tokenId, context);
     dragSession.spentBeforeDrag = spent;
 
+    // Shift held: the Disengage move action. The ring and the count are its squares, not the speed.
+    let kind = null, disengage = null;
+    try { kind = getDragMovementKind(); } catch (error) { kind = null; }
+    if (kind === 'shift') { try { disengage = Number(getDisengage(dragSession.tokenId)); } catch (error) { disengage = null; } }
+    if (Number.isFinite(disengage) && disengage > 0) {
+      if (mapTransform) renderReachOutline(Math.trunc(disengage));
+      setRulerSupplement(formatDisengageSummary({ dragCost, squares: disengage }));
+      return;
+    }
+
     if (mapTransform) renderReachOutline(Math.max(0, dragSession.speed - spent));
     setRulerSupplement(formatMovementSummary({
       spent,
@@ -447,6 +461,13 @@ export function formatMovementSummary({ spent = 0, dragCost = 0, speed = 0, why 
     return `Moved ${current} / ${total} - ${over} over${reason}`;
   }
   return `Moved ${current} / ${total} - ${left} left${reason}`;
+}
+
+/** The count beside the ruler for a shift dragged on a creature's own turn: "Disengage: shift 1 / 2". */
+export function formatDisengageSummary({ dragCost = 0, squares = 1 } = {}) {
+  const current = Math.max(0, Math.trunc(dragCost)), total = Math.max(0, Math.trunc(squares));
+  const over = Math.max(0, current - total);
+  return `Disengage: shift ${current} / ${total}${over > 0 ? ` - ${over} over` : ''}`;
 }
 
 function isEditableEventTarget(target) {

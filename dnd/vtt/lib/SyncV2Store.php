@@ -1282,12 +1282,14 @@ final class SyncV2Store
                 $transition['combatantId'] = $combatantId;
                 $transition['interactionOwnerId'] = $actorId;
                 // Only the boundary winner runs the rules. The hero's connected player gets the decision,
-                // or the Director can answer immediately when running that hero alone.
+                // or whoever started the turn can answer at once when running that hero alone: the Director, or
+                // another player taking the turn (Brandon, November 26, 2026: "I do want players to be able to
+                // take other players turns sometimes").
                 $profile = $this->linkedPlayerProfileForPlacement($placement);
                 if ($profile !== null) {
                     $transition['turnStartResourceRecipientId'] = $profile === strtolower($actorId)
                         ? $profile
-                        : $this->resolvePromptRecipient($profile, $isGm ? strtolower($actorId) : $profile);
+                        : $this->resolvePromptRecipient($profile, strtolower($actorId), !$isGm);
                 }
                 if ($activeId !== null) {
                     $transition['turnEndInteractionOwnerId'] = $actorId;
@@ -2355,6 +2357,88 @@ final class SyncV2Store
             $this->pdo->exec('COMMIT');return $result;
         }
         catch(Throwable $e){$this->rollbackTransactionSilently();throw $e;}
+    }
+
+    /**
+     * An ability breaks what it names (Return to Formlessness, the opening Motivate Earth makes, Instantaneous
+     * Excavation): standing breakable walls and objects of the map's design by their wall ids, squares of breakable
+     * floor plates ("<plate>@<col>,<row>") and cubes of summoned walls (any side of the cube). Whatever else is named
+     * is left alone, as in breakWalls. The table's rule is never to block an ability, so any signed-in player may: it
+     * is an event every browser gets, and the Director mends with the Break tool. Applied once for an operation id.
+     */
+    public function abilityBreak(string $sceneId, $ids, string $actorId, string $operationId): array
+    {
+        if ($sceneId === '' || strlen($sceneId) > 160 || strlen($operationId) < 8 || strlen($operationId) > 120 || preg_match('/^[A-Za-z0-9._:-]+$/', $operationId) !== 1) throw new InvalidArgumentException('Invalid break request.');
+        if (!is_array($ids) || !array_is_list($ids) || $ids === [] || count($ids) > 256) throw new InvalidArgumentException('Name what breaks (up to 256 pieces).');
+        foreach ($ids as $id) if (!is_string($id) || $id === '' || strlen($id) > 200) throw new InvalidArgumentException('Invalid piece to break.');
+        if (!isset($this->getSnapshot()['state']['sceneConfig'][$sceneId])) throw new InvalidArgumentException('That scene is unavailable.');
+        $this->pdo->exec('BEGIN IMMEDIATE');
+        try {
+            $event = $this->breakWalls($sceneId, array_values(array_unique($ids)), $actorId, $operationId . ':break', 'ability');
+            $this->pdo->exec('COMMIT');
+        } catch (Throwable $error) { $this->rollbackTransactionSilently(); throw $error; }
+        return ['broke' => $event !== null];
+    }
+
+    /**
+     * What an ability could break near a creature, for the picker that shows it (Brandon, November 26, 2026: "expose
+     * all the breakable walls that are visible around him and he can click x amount to destroy"). Outlines only: what
+     * a piece is made of stays the Director's to know. `$origin` is the creature's square(s); `$within` squares from
+     * it, measured flat; `$what` is "any", "wall" (walls, objects, cubes of summoned walls) or "floor" (squares of
+     * breakable floor plates). A floor hidden from players is left out for a player.
+     *
+     * @return array{things: list<array>}
+     */
+    public function abilityBreakOffer(string $sceneId, $origin, int $within, string $what, bool $isGm): array
+    {
+        if (!is_array($origin) || !is_numeric($origin['column'] ?? null) || !is_numeric($origin['row'] ?? null)) throw new InvalidArgumentException('Invalid break request.');
+        $state = $this->getSnapshot()['state'];
+        $config = $state['sceneConfig'][$sceneId] ?? null;
+        if (!is_array($config)) throw new InvalidArgumentException('That scene is unavailable.');
+        $within = max(0, min(40, $within));
+        $left = (float) $origin['column']; $top = (float) $origin['row'];
+        $right = $left + max(1.0, (float) ($origin['width'] ?? 1)); $bottom = $top + max(1.0, (float) ($origin['height'] ?? 1));
+        $near = static function (array $box) use ($left, $top, $right, $bottom, $within): bool {
+            return max(0, $box[0] - $right, $left - $box[2], $box[1] - $bottom, $top - $box[3]) <= $within + 1e-7;
+        };
+        $hidden = [];
+        if (!$isGm) foreach (($config['mapLevels']['levels'] ?? []) as $level) if (is_array($level) && !empty($level['hidden']) && is_string($level['id'] ?? null)) $hidden[$level['id']] = true;
+        $things = [];
+        if ($what !== 'floor') {
+            // The map's own walls and the cubes of summoned walls, as one list (WallCubes::withTemplates).
+            $walls = WallCubes::withTemplates($config, $state['templates'][$sceneId] ?? [])['environment']['walls']['value'] ?? [];
+            $nodes = array_column($walls['nodes'] ?? [], null, 'id');
+            foreach ($walls['segments'] ?? [] as $edge) {
+                if (!is_array($edge) || !WallObjects::breakable($edge)) continue;
+                $a = $nodes[$edge['a'] ?? ''] ?? null; $b = $nodes[$edge['b'] ?? ''] ?? null;
+                if (!$a || !$b || !is_string($edge['id'] ?? null)) continue;
+                $key = is_string($edge['object'] ?? null) ? 'object:' . $edge['object'] : (is_string($edge['group'] ?? null) ? 'group:' . $edge['group'] : 'wall:' . $edge['id']);
+                $thing = $things[$key] ?? ['key' => $key, 'kind' => str_starts_with((string) ($edge['group'] ?? ''), 'template-cube:') ? 'cube' : 'wall', 'ids' => [], 'lines' => [],
+                    'baseMode' => ($edge['baseMode'] ?? 'terrain') === 'fixed' ? 'fixed' : 'terrain', 'base' => (float) ($edge['base'] ?? 0), 'height' => (float) ($edge['height'] ?? 0),
+                    'box' => [INF, INF, -INF, -INF]];
+                $thing['ids'][] = $edge['id'];
+                $thing['lines'][] = [[(float) $a['x'], (float) $a['y']], [(float) $b['x'], (float) $b['y']]];
+                $thing['box'] = [min($thing['box'][0], $a['x'], $b['x']), min($thing['box'][1], $a['y'], $b['y']), max($thing['box'][2], $a['x'], $b['x']), max($thing['box'][3], $a['y'], $b['y'])];
+                $things[$key] = $thing;
+            }
+        }
+        if ($what !== 'wall') {
+            $design = $config['environment']['walls']['value'] ?? [];
+            foreach ($design['roofs'] ?? [] as $roof) {
+                if (!is_array($roof) || !is_string($roof['id'] ?? null) || !FloorSupport::breakablePlate($roof) || isset($hidden[$roof['levelId'] ?? 'level-0'])) continue;
+                $roof['points'] ??= FloorSupport::surfaces(['nodes' => $design['nodes'] ?? [], 'roofs' => [array_diff_key($roof, ['broken' => 1])]])[0]['points'] ?? [];
+                $broken = array_flip(array_filter((array) ($roof['broken'] ?? []), 'is_string'));
+                foreach (FloorSupport::plateSquares($roof) as [$c, $r]) {
+                    if (isset($broken[$c . ',' . $r])) continue;
+                    $key = 'square:' . $roof['id'] . '@' . $c . ',' . $r;
+                    $things[$key] = ['key' => $key, 'kind' => 'floor', 'ids' => [$roof['id'] . '@' . $c . ',' . $r], 'lines' => [], 'baseMode' => 'fixed',
+                        'base' => (float) ($roof['height'] ?? 0), 'height' => 0.0, 'box' => [$c, $r, $c + 1, $r + 1], 'levelId' => $roof['levelId'] ?? 'level-0'];
+                }
+            }
+        }
+        $out = [];
+        foreach ($things as $thing) { if (!$near($thing['box'])) continue; $out[] = $thing; if (count($out) >= 600) break; }
+        return ['things' => $out];
     }
 
     /**
@@ -3721,7 +3805,11 @@ final class SyncV2Store
         return $result;
     }
 
-    private function resolvePromptRecipient(string $desiredRecipient, string $fallbackRecipient): string
+    /**
+     * `$fallbackFirst`: when the wanted seat is away the fallback gets it at once, before a present Director (a
+     * player who started another hero's turn is taking it, and answers for it).
+     */
+    private function resolvePromptRecipient(string $desiredRecipient, string $fallbackRecipient, bool $fallbackFirst = false): string
     {
         $cutoff = $this->nowMilliseconds() - 5000;
         if ($desiredRecipient !== '' && $desiredRecipient !== '__gm__') {
@@ -3738,6 +3826,7 @@ final class SyncV2Store
                 return $desiredRecipient;
             }
         }
+        if ($fallbackFirst) return $fallbackRecipient;
         $gm = $this->pdo->prepare(
             'SELECT user_id FROM vtt_presence
              WHERE world_id = :world_id AND is_gm = 1 AND last_seen >= :cutoff

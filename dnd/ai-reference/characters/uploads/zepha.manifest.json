@@ -1,0 +1,58 @@
+{
+  "profile": "zepha",
+  "items": [
+    {
+      "kind": "action",
+      "name": "The Flesh, a Crucible",
+      "file": "zepha-the-flesh-a-crucible.json"
+    },
+    {
+      "kind": "action",
+      "name": "Conflagration",
+      "file": "zepha-conflagration.json"
+    },
+    {
+      "kind": "action",
+      "name": "O Flower Aid, O Earth Defend",
+      "file": "zepha-o-flower-aid-o-earth-defend.json"
+    },
+    {
+      "kind": "action",
+      "name": "Practical Magic",
+      "file": "zepha-practical-magic.json"
+    },
+    {
+      "kind": "action",
+      "name": "Unquiet Ground",
+      "file": "zepha-unquiet-ground.json"
+    },
+    {
+      "kind": "action",
+      "name": "Maw of Earth",
+      "file": "zepha-maw-of-earth.json"
+    },
+    {
+      "kind": "action",
+      "name": "Free Strike",
+      "file": "zepha-free-strike.json"
+    }
+  ],
+  "remove": [
+    {
+      "name": "Charge",
+      "why": "A universal action now (universal-actions.json): Charge is in every hero's tray. Delete this entry from the sheet."
+    },
+    {
+      "name": "Defend",
+      "why": "A universal action now (universal-actions.json): Defend is in every hero's tray. Delete this entry from the sheet."
+    },
+    {
+      "name": "Heal",
+      "why": "A universal action now (universal-actions.json): Heal is in every hero's tray. Delete this entry from the sheet."
+    },
+    {
+      "name": "Push",
+      "why": "A universal action now (universal-actions.json): Knockback is in every hero's tray. Delete this entry from the sheet."
+    }
+  ]
+}

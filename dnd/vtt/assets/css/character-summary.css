@@ -1531,3 +1531,24 @@ body.chat-panel-is-open .vtt-character-ability-preview {
 /* Inside the Table: the panel starts flush under the embed's top bar (#te-top; the panel script measures it), so no
    strip of the board shows above the hero's name. 80px is the Table's own value, kept until the bar is measured. */
 html.vtt-embed body.vtt-body .vtt-character-summary { top: var(--vtt-character-panel-embed-top, 80px) !important; }
+
+/* "Universal" is a tab inside its tab: shut until clicked (universal-actions.js). Everything after its heading in the
+   list is a universal action. */
+button.vtt-character-ability-list__heading--universal {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  background: none;
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 0;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+button.vtt-character-ability-list__heading--universal::after { content: '\25B8'; opacity: 0.8; }
+button.vtt-character-ability-list__heading--universal[aria-expanded='true']::after { content: '\25BE'; }
+button.vtt-character-ability-list__heading--universal:hover { opacity: 1; }
+.vtt-character-ability-list:not(.is-universal-open) button.vtt-character-ability-list__heading--universal ~ * { display: none; }
