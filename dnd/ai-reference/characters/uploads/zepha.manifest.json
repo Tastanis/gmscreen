@@ -33,28 +33,26 @@
     },
     {
       "kind": "action",
-      "name": "Defend",
-      "file": "zepha-defend.json"
-    },
-    {
-      "kind": "action",
-      "name": "Heal",
-      "file": "zepha-heal.json"
-    },
-    {
-      "kind": "action",
-      "name": "Charge",
-      "file": "zepha-charge.json"
-    },
-    {
-      "kind": "action",
       "name": "Free Strike",
       "file": "zepha-free-strike.json"
+    }
+  ],
+  "remove": [
+    {
+      "name": "Charge",
+      "why": "A universal action now (universal-actions.json): Charge is in every hero's tray. Delete this entry from the sheet."
     },
     {
-      "kind": "action",
+      "name": "Defend",
+      "why": "A universal action now (universal-actions.json): Defend is in every hero's tray. Delete this entry from the sheet."
+    },
+    {
+      "name": "Heal",
+      "why": "A universal action now (universal-actions.json): Heal is in every hero's tray. Delete this entry from the sheet."
+    },
+    {
       "name": "Push",
-      "file": "zepha-push.json"
+      "why": "A universal action now (universal-actions.json): Knockback is in every hero's tray. Delete this entry from the sheet."
     }
   ]
 }

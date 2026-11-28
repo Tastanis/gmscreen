@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { createAbilityAutomationHarness } from './support/automation-harness.mjs';
 import { runAbilityScenario } from './support/ability-scenario-runner.mjs';
 
@@ -61,7 +62,7 @@ const acolyteOfFire = [{ title: 'Fire: Acolyte of Fire', automation: { schema: '
 test('every manifest item is a wrapper for the stored ability and normalizes with zero warnings', async (t) => {
   const harness = await createAbilityAutomationHarness();
   t.after(() => harness.close());
-  assert.equal(recipes.size, 22);
+  assert.equal(recipes.size, 18);   // 22 until Zepha's own Charge, Defend, Heal and Push gave way to the universal ones
   for (const [key, { name, file, kind, profile, recipe }] of recipes) {
     assert.equal(kind, 'action', key);
     assert.ok(file.startsWith(`${profile}-`) && file.endsWith('.json'), key);
@@ -71,8 +72,6 @@ test('every manifest item is a wrapper for the stored ability and normalizes wit
     const known = KNOWN_ENGINE_WARNINGS[key] || [];
     assert.deepEqual(issues.filter((issue) => !known.some((pattern) => pattern.test(issue))), [], `${key} normalizes with no warning and no unknown field`);
   }
-  // Stored with a trailing space on Zepha's sheet; the manifest name is trimmed.
-  assert.equal(get('zepha/Heal').fields.name, 'Heal ');
   // A heroic resource is named as on the hero's bar.
   for (const [key, bar] of [['zepha/The Flesh, a Crucible', 'Essence'], ['sharon/Shadowstrike', 'Insight'], ['cal/Judgment - Wrath: Stop Shift', 'Wrath'], ['indigo/Smolder', 'Clarity']]) {
     assert.match(get(key).fields.cost, new RegExp(`^\\d+ ${bar}$`), key);
@@ -180,28 +179,20 @@ test('Unquiet Ground leaves difficult terrain; Maw of Earth says what the Direct
   assert.match(chat(maw), /drops 3 squares/);
 });
 
-test('Zepha\'s own Defend, Heal, Charge, Free Strike and Push run like the universal actions', async (t) => {
-  const defend = await run(t, 'zepha/Defend');
-  assert.deepEqual(defend.calls.applyCondition.map((c) => [c.placementId, c.condition.rider.modifier, c.condition.rider.side]), [['caster', 'doubleBane', 'against']]);
-
-  const asked = [];
-  const heal = await run(t, 'zepha/Heal', { targetSelections: [friend],
-    contextOverrides: { askTokenOwner: async (question) => { asked.push(question.placementId); return { routed: true, answer: true, by: 'friend' }; } } });
-  assert.deepEqual(asked, ['friend'], 'the Recovery is the target\'s own choice');
-  assert.deepEqual(heal.calls.spendRecoveryForTarget.map((spent) => spent.placementId), ['friend']);
-
-  const charge = await run(t, 'zepha/Charge', { targetSelections: [first], powerRollTiers: ['tier2'], attributes: { Might: -1, Agility: 0 }, contextOverrides: { getSpeed: () => 5 } });
-  assert.deepEqual(charge.calls.forceMove.map((move) => [move.targetId, move.distance, move.walkKind]), [['caster', 5, 'walk']], 'she moves up to her speed');
-  assert.deepEqual(hits(charge), [['first', 5, '']], 'then a melee free strike: 5 + Agility 0');
+// Zepha's sheet had its own Charge, Defend, Heal and Push (her Knockback) from before there were universal actions.
+// Brandon, November 28, 2026: "get rid of his other ones and use the universal ones". They are no longer given
+// recipes; the manifest says to take them off the sheet. The free strike stays: no universal action is one.
+test('Zepha keeps only the free strike of her own; Charge, Defend, Heal and Push are the universal ones now', async (t) => {
+  const manifest = JSON.parse(readFileSync(new URL('../../../ai-reference/characters/uploads/zepha.manifest.json', import.meta.url), 'utf8'));
+  assert.deepEqual(manifest.remove.map((entry) => entry.name), ['Charge', 'Defend', 'Heal', 'Push']);
+  assert.ok(!manifest.items.some((item) => ['Charge', 'Defend', 'Heal', 'Push'].includes(item.name)));
+  const universal = JSON.parse(readFileSync(new URL('../universal-actions.json', import.meta.url), 'utf8')).actions.map((action) => action.name);
+  for (const name of ['Charge', 'Defend', 'Heal', 'Knockback']) assert.ok(universal.includes(name), `${name} is a universal action`);
 
   const melee = await run(t, 'zepha/Free Strike', { choiceSelections: ['melee'], targetSelections: [first], powerRollTiers: ['tier3'], attributes: { Might: -1, Agility: 0 } });
   assert.deepEqual([melee.calls.selectTarget[0].distance.form, melee.calls.selectTarget[0].distance.value, ...hits(melee)[0]], ['melee', 1, 'first', 7, '']);
   const ranged = await run(t, 'zepha/Free Strike', { choiceSelections: ['ranged'], targetSelections: [second], powerRollTiers: ['tier3'], attributes: { Might: -1, Agility: 0 } });
   assert.deepEqual([ranged.calls.selectTarget[0].distance.form, ranged.calls.selectTarget[0].distance.value, ...hits(ranged)[0]], ['ranged', 5, 'second', 6, '']);
-
-  const push = await run(t, 'zepha/Push', { targetSelections: [first], powerRollTiers: ['tier2'] });
-  assert.equal(events(push, 'powerRoll')[0].attribute, 'Might');
-  assert.deepEqual(push.calls.forceMove.map((move) => [move.targetId, move.verb, move.distance]), [['first', 'push', 2]]);
 });
 
 // --------------------------------------------------------------------------------------------------------- Sharon
