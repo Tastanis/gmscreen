@@ -3410,14 +3410,11 @@
   }
 
   async function applyForcedMovementEffect(state, effect, targets) {
-    // "If the target can't be teleported this way, you can't push them": only one this ability just teleported.
+    // "If the target can't be teleported this way, you can't push them": said, never enforced (the push is still
+    // offered and can be skipped; Brandon, November 28, 2026: "Don't stop the whole ability").
     if (effect.afterTeleport) {
-      const all = targets;
-      targets = all.filter((target) => target?.id && state.teleported?.has(target.id));
-      if (!targets.length) {
-        if (all.length) await postChat(state.context, { message: `${state.heroName} - ${state.action.name || "Ability"}: no ${effect.verb || "push"}; the target was not teleported.` });
-        return;
-      }
+      const stayed = targets.filter((target) => target?.id && !state.teleported?.has(target.id));
+      if (stayed.length) await postChat(state.context, { message: `${state.heroName} - ${state.action.name || "Ability"}: ${stayed.map((target) => target.name || "the target").join(", ")} was not teleported. By the book there is then no ${effect.verb || "push"}: skip it to follow that.` });
     }
     if (!targets.length) {
       await postChat(state.context, {

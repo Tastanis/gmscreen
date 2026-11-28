@@ -1075,3 +1075,11 @@ for GM review, never automatic replay. No new ability JSON fields were introduce
 - "Universal" is a tab that starts shut, in both trays (universal-actions.js `universalHeading`, `universalOpen`); a sheet's own copy of a universal action is listed under it.
 - `moveArea` with nothing placed says so over the token.
 - The Smoldering Step aura's switch carries no keywords.
+
+### Eighth round - November 28, 2026 (later that evening)
+
+- Push label as tags: "Push 6 · wall 2 · damage 6" ("7/6" when past the push's distance).
+- The square opposite is never refused: with none usable nothing is highlighted and any square can be picked; `afterTeleport` only says what the book says.
+- A cancelled turn takes its start-of-turn gain back and returns the same amount when the turn starts again that round (board `noteTurnStartGain`, `moveTurnStartGains`; marks `resource-gained:` / `resource-back:` among the token's scoped flags; the Director's page does it).
+- "Dead (off the tracker)" in the Director's condition list sets the body mark (`placement.dead`, `setPlacementDead`); a dead creature is left out of the turn tracker's entries and the Table's foe list, and a group shows through another member (combat-renderer).
+- An entry labelled "no action" (an aura that is simply on) is listed under Passive in the hero tray; the sheet is not changed.

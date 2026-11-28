@@ -1332,6 +1332,8 @@ export function mountBoardInteractions(store, routes = {}) {
         return;
       }
       resetTurnActionUsageForPlacement(combatantId);
+      // A turn cancelled earlier this round and started again: what its start had given comes back, the same amount.
+      moveTurnStartGains(combatantId, 'back', 'gained').catch((error) => console.warn('[VTT] a cancelled turn\'s gain could not be returned', error));
       fireTimingBoundary('turnStart', {
         placementId: combatantId,
         team: getCombatantTeam(combatantId),
@@ -1366,6 +1368,10 @@ export function mountBoardInteractions(store, routes = {}) {
       return;
     }
 
+    if (type === 'turn.cancel') {
+      // The turn never happened: what its start gave is taken back until it starts again.
+      moveTurnStartGains(combatantId || previousCombatantId, 'gained', 'back').catch((error) => console.warn('[VTT] a cancelled turn\'s gain could not be taken back', error));
+    }
     if (type === 'combat.start') {
       startNewFightCleanSlate(getActiveSceneId());
       clearResourceLimitsForScene();
@@ -4682,6 +4688,53 @@ export function mountBoardInteractions(store, routes = {}) {
     return scopedFlagKey({ scope: String(rule.limit.scope || 'round').toLowerCase(), key: `resource:${rule.limit.key}`, sourceId: placementId, targetId });
   }
 
+  // A turn that is cancelled takes its start-of-turn gain back, and the same amount comes back when that turn starts
+  // again in the round, with nothing rolled again (Brandon, November 28, 2026: "players start their turn again and
+  // think, oh I didn't get my resource"). What was gained is written beside the once-a-round mark, on the hero's
+  // token: "resource-gained:<rule>=<amount>", and "resource-back:<rule>=<amount>" while it is taken back. Both are
+  // marks of the round, so the next round starts clean. The Director's page does the taking and the giving.
+  const TURN_GAIN_KINDS = { gained: 'resource-gained:', back: 'resource-back:' };
+  function turnGainMarks(placementId, kind) {
+    const placement = getPlacementFromStore(placementId);
+    const prefix = scopedFlagKey({ scope: 'round', key: TURN_GAIN_KINDS[kind], sourceId: placementId, targetId: placementId });
+    if (!placement || !prefix) return [];
+    return (Array.isArray(placement.scopedFlags) ? placement.scopedFlags : []).filter((mark) => typeof mark === 'string' && mark.startsWith(prefix)).map((mark) => {
+      const [rule, amount] = mark.slice(prefix.length).split('=');
+      return { mark, rule, amount: Number.parseInt(amount, 10) || 0 };
+    }).filter((entry) => entry.rule && entry.amount > 0);
+  }
+  function turnGainMark(placementId, kind, rule, amount) {
+    return scopedFlagKey({ scope: 'round', key: `${TURN_GAIN_KINDS[kind]}${rule}=${amount}`, sourceId: placementId, targetId: placementId });
+  }
+  function noteTurnStartGain(rule, placementId, amount) {
+    const key = String(rule?.limit?.key || rule?.id || '');
+    if (!key || !placementId || !(amount > 0) || String(rule?.limit?.scope || 'round').toLowerCase() !== 'round') return;
+    ['gained', 'back'].forEach((kind) => turnGainMarks(placementId, kind).filter((entry) => entry.rule === key).forEach((entry) => setScopedFlagMark(entry.mark, placementId, false)));
+    setScopedFlagMark(turnGainMark(placementId, 'gained', key, amount), placementId, true);
+  }
+  async function moveTurnStartGains(placementId, from, to) {
+    if (!isGmUser() || !placementId) return;
+    const placement = getPlacementFromStore(placementId);
+    const profileId = placement ? sheetIdForPlacement(placement) : '';
+    if (!profileId || !isHeroSheetId(profileId)) return;
+    for (const entry of turnGainMarks(placementId, from)) {
+      const saved = await syncHeroResourceValueForProfile(profileId, { delta: from === 'gained' ? -entry.amount : entry.amount });
+      if (!saved) { updateStatus('A cancelled turn\'s resource could not be changed: check the sheet.'); continue; }
+      setScopedFlagMark(entry.mark, placementId, false);
+      setScopedFlagMark(turnGainMark(placementId, to, entry.rule, entry.amount), placementId, true);
+      characterSummaryCache.delete(profileId);
+      const sheet = await getAutomationSheetForPlacement(placementId).catch(() => null);
+      const what = sheet?.hero?.resource?.title || 'heroic resource';
+      const who = tokenLabel(placement) || 'The hero';
+      sendBoardChat({
+        message: from === 'gained'
+          ? `${who}'s turn was cancelled: the ${entry.amount} ${what} gained at its start is taken back (now ${saved.resource ?? '?'}). The same ${entry.amount} returns when the turn starts again this round.`
+          : `${who}: the ${entry.amount} ${what} from the cancelled turn is back (now ${saved.resource ?? '?'}). Nothing was rolled again.`,
+        type: 'text',
+      })?.catch?.(() => {});
+    }
+  }
+
   function markHeroicResourceRuleLimit(rule, placementId, appliedTargetId = '') {
     const key = heroicResourceLimitKey(rule, placementId, appliedTargetId);
     if (!key) return false;
@@ -5596,6 +5649,8 @@ export function mountBoardInteractions(store, routes = {}) {
     }
     const subject = tokenLabel(placement) || sheet?.hero?.name || 'Hero';
     updateStatus(`${subject}: ${action.toLowerCase()} ${amount} ${resourceName} (now ${saved.resource ?? change.next}).`);
+    // What a turn's start gave, kept for a cancelled turn (moveTurnStartGains).
+    if (eventType === 'turnStart' && rule.effect.kind === 'gain' && rule.limit) noteTurnStartGain(rule, placement.id, amount);
   }
 
   // Narrow cross-character write: sets hero.resource.value only, via the
@@ -11551,7 +11606,7 @@ export function mountBoardInteractions(store, routes = {}) {
       if (isOutOfSightForViewer(placement)) {
         if (gmViewing) {
           const unseenObject = objectRulesFor(getPlacementFromStore(normalized.id) || placement);
-          if (!unseenObject || unseenObject.inTracker) trackerEntries.push(normalized);
+          if ((!unseenObject || unseenObject.inTracker) && normalized.dead !== true) trackerEntries.push(normalized);
         }
         return;
       }
@@ -11587,7 +11642,10 @@ export function mountBoardInteractions(store, routes = {}) {
       }
 
       const objectToken = objectRulesFor(getPlacementFromStore(normalized.id) || placement);
-      if (!objectToken || objectToken.inTracker) trackerEntries.push(normalized);
+      // A dead creature (the Director's mark) is left off the tracker; it still counts as on the map (activeCombatantIds),
+      // so it keeps its place in its group or squad and comes back with them if it is alive again. A group or squad
+      // shows while anyone in it is alive (combat-renderer: another member stands in when its first one is dead).
+      if ((!objectToken || objectToken.inTracker) && normalized.dead !== true) trackerEntries.push(normalized);
       renderedIds.add(normalized.id);
 
       const tokenZIndex = getTokenRenderStackOrder(stackOrder, levelId, tokenLevelState);
@@ -21216,14 +21274,18 @@ export function mountBoardInteractions(store, routes = {}) {
       const cell = by ? { column: 2 * by.column + (by.width || 1) - from.column - (from.width || 1), row: 2 * by.row + (by.height || 1) - from.row - (from.height || 1), width: from.width, height: from.height } : null;
       const onMap = cell ? clampPlacementToBounds(cell.column, cell.row, from.width, from.height) : null;
       const inTheWay = cell && onMap && onMap.column === cell.column && onMap.row === cell.row ? creatureInTheWay(cell, from) : null;
-      if (!cell || !onMap || onMap.column !== cell.column || onMap.row !== cell.row || (inTheWay && inTheWay.id !== by.id)) {
+      // Never a refusal (Brandon, November 28, 2026: "it just means it won't highlight it for selection. Don't stop the
+      // whole ability"): with no usable square opposite, none is highlighted, the reason is said, and any square can
+      // still be picked (or Skip).
+      if (!cell || !onMap || onMap.column !== cell.column || onMap.row !== cell.row || (inTheWay && inTheWay.id !== by?.id)) {
         const why = inTheWay ? `${tokenLabel(inTheWay)} is in the square opposite` : 'there is no square opposite';
-        updateStatus(`${tokenLabel(targetPlacement)} cannot be teleported: ${why}.`);
-        resolve?.({ skipped: true, reason: 'no-opposite-square', why, name: tokenLabel(targetPlacement) });
-        return;
+        showConditionBanner(`${tokenLabel(targetPlacement)}: ${why}. Nothing is highlighted; pick a square anyway or Skip.`, { tone: 'reminder' });
+        onlyCells = [];
+        distance = Math.max(1, cell ? automationChebyshevDistance(from, cell) : 2);
+      } else {
+        onlyCells = [cell];
+        distance = Math.max(1, automationChebyshevDistance(from, cell));
       }
-      onlyCells = [cell];
-      distance = Math.max(1, automationChebyshevDistance(from, cell));
     }
     // A teleport that goes farther for a price (payload.paid): the map offers every square that can be paid for, the
     // free ones and each price drawn apart, and the price is asked when a landing that costs something is picked.
@@ -22676,6 +22738,18 @@ export function mountBoardInteractions(store, routes = {}) {
   // A body (placement.dead, set by the Director in token settings): a skull over the token. The red ring at its base
   // is drawn on the board itself (board3d/layers/token-footprints.mjs).
   const DEAD_MARK_SVG = '<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path class="vtt-token__dead-skull" d="M32 5C17.6 5 7 15.4 7 29c0 8.2 3.9 14.4 9.5 18.3V54a4 4 0 0 0 4 4h3.3v-6.5h4.4V58h7.6v-6.5h4.4V58h3.3a4 4 0 0 0 4-4v-6.7C53.1 43.4 57 37.2 57 29 57 15.4 46.4 5 32 5z"/><path class="vtt-token__dead-holes" d="M21.5 22.5a7.2 7.2 0 1 0 0 14.4 7.2 7.2 0 0 0 0-14.4zm21 0a7.2 7.2 0 1 0 0 14.4 7.2 7.2 0 0 0 0-14.4zM32 36.5l-4.6 8.2h9.2z"/></svg>';
+  // Dead, or alive again (the Director only; the server refuses anyone else). The tracker is drawn again with it.
+  function setPlacementDead(placementId, dead) {
+    if (!placementId || !isGmUser()) return;
+    updatePlacementById(placementId, (target) => {
+      target.dead = Boolean(dead);
+    });
+    renderTokens(boardApi.getState?.() ?? {}, tokenLayer, viewState);
+    refreshTokenSettings();
+    const name = tokenLabel(getPlacementFromStore(placementId)) || 'The token';
+    updateStatus(dead ? `${name} is dead: off the turn tracker.` : `${name} is no longer dead: back on the turn tracker.`);
+  }
+
   function paintDeadMark(token, dead) {
     token.classList.toggle('vtt-token--dead', dead);
     let mark = token.querySelector(':scope > .vtt-token__dead-mark');
@@ -24306,6 +24380,10 @@ export function mountBoardInteractions(store, routes = {}) {
         const label = escapeHtml(conditionOptionLabel(name));
         return `<option value="${value}">${label}</option>`;
       }))
+      // Dead: the Director's alone (Brandon, November 28, 2026). Not a condition with a duration or a save: it is the
+      // body mark (placement.dead, the skull and the red ring), set and cleared from the same list as the conditions,
+      // and a dead creature is left off the turn tracker (renderTokens).
+      .concat(isGmUser() ? ['<option value="__dead">Dead (off the tracker)</option>'] : [])
       .join('');
 
     const statBlockButtonMarkup = `
@@ -24348,7 +24426,7 @@ export function mountBoardInteractions(store, routes = {}) {
           <div class="vtt-token-settings__row">
             <label class="vtt-token-settings__toggle">
               <input type="checkbox" data-token-settings-toggle="dead" />
-              <span>Dead or unconscious (a body)</span>
+              <span>Dead or unconscious (a body, off the tracker)</span>
             </label>
           </div>
         </div>
@@ -24844,12 +24922,7 @@ export function mountBoardInteractions(store, routes = {}) {
         if (!activeTokenSettingsId) {
           return;
         }
-        const dead = menu.deadToggle.checked;
-        updatePlacementById(activeTokenSettingsId, (target) => {
-          target.dead = dead;
-        });
-        renderTokens(boardApi.getState?.() ?? {}, tokenLayer, viewState);
-        refreshTokenSettings();
+        setPlacementDead(activeTokenSettingsId, menu.deadToggle.checked);
       });
     }
 
@@ -26047,6 +26120,15 @@ export function mountBoardInteractions(store, routes = {}) {
 
     const selection = typeof rawValue === 'string' ? rawValue.trim() : '';
     if (!selection) {
+      return;
+    }
+
+    if (selection === '__dead') {
+      if (tokenSettingsMenu?.conditionSelect) {
+        tokenSettingsMenu.conditionSelect.value = '';
+      }
+      updateConditionControlState();
+      if (isGmUser()) setPlacementDead(activeTokenSettingsId, getPlacementFromStore(activeTokenSettingsId)?.dead !== true);
       return;
     }
 

@@ -303,9 +303,9 @@ test('Phase Inversion Strike: the one square opposite, and the push only for a t
     const result = await blocked.runAutomation({ automation, action: { id: 'pis', name: 'Phase Inversion Strike' }, hero: { name: 'Pippa', stats: { agility: 2 } }, heroName: 'Pippa',
       sourcePlacement: { id: 'pippa', name: 'Pippa' }, attributes: { Agility: 2 }, targetSelections: [guard('goblin')], powerRollTiers: ['tier2'],
       contextOverrides: { applyTeleport: async () => ({ skipped: true, reason: 'no-opposite-square', why: 'Guard is in the square opposite', name: 'goblin' }) } });
-    assert.equal(result.calls.forceMove.length, 0, 'not teleported: no push');
+    assert.equal(result.calls.forceMove.length, 1, 'not teleported: the push is still offered (never blocked)');
     assert.ok(result.calls.postChat.some((entry) => /is not teleported \(Guard is in the square opposite\)/.test(entry.message)));
-    assert.ok(result.calls.postChat.some((entry) => /no push; the target was not teleported/.test(entry.message)));
+    assert.ok(result.calls.postChat.some((entry) => /was not teleported\. By the book there is then no push: skip it to follow that/.test(entry.message)));
   } finally { blocked.close(); }
 });
 
@@ -314,7 +314,8 @@ test('the board: squares past a wall are offered on a push, a squad is saved in 
   const view = readFileSync(new URL('../../../vtt/board3d/integration.mjs', import.meta.url), 'utf8');
   assert.match(board, /return \{ column: landing\.column, row: landing\.row, moved, asked,/);
   assert.match(board, /wallCells: \(r\.wallCells \|\| \[\]\)\.map/);
-  assert.match(view, /stops after \$\{land\.moved\}/, '"Push 6 . stops after 2 . hits a wall for 6"');
+  assert.match(view, / · \$\{land\.wall\?'wall':'creature'\} \$\{land\.moved\}\$\{land\.damage>0\?` · damage \$\{land\.damage\}`:''\}/, '"Push 6 . wall 2 . damage 6"');
+  assert.match(board, /onlyCells = \[\];/, 'no square opposite: nothing highlighted, nothing refused');
   assert.match(view, /const past=!priced&&guide\.movementKind!=='teleport'\?\(guide\.wallCells\|\|\[\]\):\[\];/);
   assert.match(board, /updatePlacementsByIds\(Array\.from\(squad\.memberIds\), \(target\) => \{/, 'one command for the squad, not one for each minion');
   assert.match(board, /function watchSquadPoolsForDrops\(\) \{\s+if \(!isGmUser\(\)\) return;/);
@@ -330,4 +331,24 @@ test('"Universal" is a tab that starts shut, and a sheet\'s own Charge or Defend
   assert.match(panel, /merged = \[\.\.\.ownFirst, \.\.\.freeStrikes, \.\.\.ownUniversal, \.\.\.universal\];/);
   const css = readFileSync(new URL('../../../vtt/assets/css/character-summary.css', import.meta.url), 'utf8');
   assert.match(css, /:not\(\.is-universal-open\) button\.vtt-character-ability-list__heading--universal ~ \* \{ display: none; \}/);
+});
+
+// ---- November 28, 2026 (later): what Brandon asked for after trying the first fixes ----
+test('a cancelled turn takes its start-of-turn gain back and returns the same amount; Dead is the Director\'s and leaves the tracker', () => {
+  const board = readFileSync(new URL('../../../vtt/assets/js/ui/board-interactions.js', import.meta.url), 'utf8');
+  assert.match(board, /if \(eventType === 'turnStart' && rule\.effect\.kind === 'gain' && rule\.limit\) noteTurnStartGain\(rule, placement\.id, amount\);/);
+  assert.match(board, /if \(type === 'turn\.cancel'\) \{[\s\S]{0,200}moveTurnStartGains\(combatantId \|\| previousCombatantId, 'gained', 'back'\)/);
+  assert.match(board, /moveTurnStartGains\(combatantId, 'back', 'gained'\)[\s\S]{0,260}fireTimingBoundary\('turnStart'/, 'given back before the turn\'s own gains are looked at');
+  assert.match(board, /async function moveTurnStartGains\(placementId, from, to\) \{\s+if \(!isGmUser\(\) \|\| !placementId\) return;/, 'one page does it: the Director\'s');
+  assert.match(board, /\.concat\(isGmUser\(\) \? \['<option value="__dead">Dead \(off the tracker\)<\/option>'\] : \[\]\)/);
+  assert.match(board, /function setPlacementDead\(placementId, dead\) \{\s+if \(!placementId \|\| !isGmUser\(\)\) return;/);
+  const renderer = readFileSync(new URL('../../../vtt/assets/js/combat/combat-renderer.js', import.meta.url), 'utf8');
+  assert.match(renderer, /const displayRepresentatives = callbacks\.buildDisplayRepresentatives\?\.\(visibleEntryIds\) \?\? new Map\(\);/, 'a group whose first creature is dead shows through another member');
+});
+
+test('an entry that takes no action is listed with the passives, and still runs as the kind it is', () => {
+  const panel = readFileSync(new URL('../../../vtt/assets/js/ui/character-summary-panel.js', import.meta.url), 'utf8');
+  assert.match(panel, /const takesNoAction = \(action\) => \/no action\/i\.test\(String\(action\?\.actionLabel \|\| ''\)\);/);
+  assert.match(panel, /return \[\.\.\.heroPassives\(sheet\), \.\.\.moved\];/);
+  assert.match(panel, /startAbilityAutomation\(activeSheet, action, action\._fromCategory \|\| abilityItem\.dataset\.abilityCategory, activeToken, \{/);
 });

@@ -518,9 +518,10 @@ async function mount(){
     const hit=land.wall?'a wall':land.collidedIds?.length?'a creature':'';
     const price=guide.price&&Number.isFinite(guide.freeDistance)?teleportCost(land.moved,guide.freeDistance,guide.price):null;
     const priceText=price?.spend?` · ${teleportCostLabel(price.spend,guide.price)}${price.short?` (${price.short} short)`:''}`:'';
-    // The number is the square asked for; where it is stopped sooner is said beside it: "Push 6 · stops after 2 · hits a wall for 6".
+    // Tags, not a sentence (Brandon, November 28, 2026: "push x wall y damage z"): the square asked for (over the
+    // push's own distance as "7/6"), what stops it and after how many squares, and the damage. "Push 6 · wall 2 · damage 6".
     const asked=Number.isFinite(land.asked)?Math.max(land.asked,land.moved):land.moved,over=Number.isFinite(guide.distance)&&guide.movementKind!=='teleport'&&asked>guide.distance;
-    const text=`${verb[0].toUpperCase()}${verb.slice(1)} ${asked}${over?` (the ${verb} is ${guide.distance})`:''}${hit&&asked>land.moved?` · stops after ${land.moved}`:''}${hit?` · hits ${hit}${land.damage>0?` for ${land.damage}`:''}`:''}${priceText}`;
+    const text=`${verb[0].toUpperCase()}${verb.slice(1)} ${asked}${over?`/${guide.distance}`:''}${hit?` · ${land.wall?'wall':'creature'} ${land.moved}${land.damage>0?` · damage ${land.damage}`:''}`:''}${priceText}`;
     // A push that moves nothing still says what it does: a creature against a wall pushed 1 is "Push 0 · hits a wall
     // for 3" (it was shown nothing at all; Brandon, November 25, 2026).
     guideRoute=land.moved||hit?{pieces:land.moved?[{points:[{x:from.x,y:from.y,z:from.z},{x,y,z}],color:'#f59e0b'}]:[],total:{text,at:{x,y,z:z+1.6}}}:null;}

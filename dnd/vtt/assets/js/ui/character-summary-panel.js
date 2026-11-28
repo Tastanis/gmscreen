@@ -1272,7 +1272,7 @@ export function mountCharacterSummaryPanel(routes = {}, userContext = {}) {
         activeAbilityCategory = null;
         hideAbilityPreview(abilityPreview);
         renderCurrentAbilityTray();
-        startAbilityAutomation(activeSheet, action, abilityItem.dataset.abilityCategory, activeToken, {
+        startAbilityAutomation(activeSheet, action, action._fromCategory || abilityItem.dataset.abilityCategory, activeToken, {
           characterId: activeCharacterId,
           routes,
           suggestedTargetId,
@@ -2871,13 +2871,25 @@ function actionHasKeyword(action, keyword) {
 
 function getAbilityActions(sheet, categoryKey, opts = {}) {
   // Passives: the sheet's features drawn as ability cards (hero-passives.js).
-  if (categoryKey === PASSIVE_TRAY_CATEGORY.key) return heroPassives(sheet);
-  const actions = sheet?.actions && typeof sheet.actions === 'object' ? sheet.actions : {};
+  // An entry that takes no action ("Maneuver (no action required)": an aura that is simply on, a passive's switch) is
+  // listed with the passives, not among the main actions or maneuvers (Brandon, November 28, 2026: "any ability that
+  // isn't an action, maneuver or trigger should be in the passives, especially if it is always on"). It runs as it
+  // always did: the sheet is not changed, only where the tray shows it.
+  const takesNoAction = (action) => /no action/i.test(String(action?.actionLabel || ''));
+  const sheetActions = sheet?.actions && typeof sheet.actions === 'object' ? sheet.actions : {};
+  if (categoryKey === PASSIVE_TRAY_CATEGORY.key) {
+    const moved = [];
+    ['mains', 'maneuvers'].forEach((from) => (Array.isArray(sheetActions[from]) ? sheetActions[from] : []).forEach((action, index) => {
+      if (takesNoAction(action)) moved.push({ ...action, _stableActionId: action?._stableActionId || getStableActionId(action, from, index), _fromCategory: from });
+    }));
+    return [...heroPassives(sheet), ...moved];
+  }
+  const actions = sheetActions;
   const list = Array.isArray(actions[categoryKey]) ? actions[categoryKey] : [];
   const baseList = list.map((action, index) => ({
     ...action,
     _stableActionId: action?._stableActionId || getStableActionId(action, categoryKey, index),
-  }));
+  })).filter((action) => !((categoryKey === 'mains' || categoryKey === 'maneuvers') && takesNoAction(action)));
   const freeStrikes = Array.isArray(actions.freeStrikes) ? actions.freeStrikes : [];
   const activeToken = opts.activeToken || null;
   let merged = baseList;

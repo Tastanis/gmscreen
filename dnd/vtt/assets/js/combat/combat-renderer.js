@@ -80,9 +80,9 @@ export function renderCombatTracker({
     }
   });
 
-  const displayRepresentatives = gmViewing
-    ? new Map()
-    : callbacks.buildDisplayRepresentatives?.(visibleEntryIds) ?? new Map();
+  // A group whose first creature is not listed (hidden from a player; dead for anyone) is shown through another
+  // member. The Director's list held every creature until dead ones were left off it (November 28, 2026).
+  const displayRepresentatives = callbacks.buildDisplayRepresentatives?.(visibleEntryIds) ?? new Map();
 
   // A tracker with nobody on it says nothing about who has left the fight. The Director's page, reloaded in
   // mid-round, applies the saved fight before its tokens are drawn, and redraws the tracker from a list that is
