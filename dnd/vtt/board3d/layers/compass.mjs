@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {compassDegrees} from '../compass-math.mjs';
+import {compassMarkup, NORTH_MARK_Y} from '../compass-art.mjs';
 
 // A very small compass at the bottom right of the board (Brandon, November 25, 2026: "add a very small compass at the
 // bottom right of the map. That always points north. Don't really care which direction that is we just need to be
@@ -7,13 +8,8 @@ import {compassDegrees} from '../compass-math.mjs';
 // does, in first person too. It sits above the distance readout shown while a token is held, and moves in from the
 // right with whatever covers that side of the board (board-free-area.js --vtt-free-right).
 
-const MARKUP = '<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">'
-  + '<circle class="vtt3d-compass__face" cx="24" cy="24" r="22"/>'
-  + '<g class="vtt3d-compass__needle">'
-  + '<path class="vtt3d-compass__north" d="M24 5 L29 24 L19 24 Z"/>'
-  + '<path class="vtt3d-compass__south" d="M24 43 L29 24 L19 24 Z"/>'
-  + '<text class="vtt3d-compass__n" x="24" y="19.5" text-anchor="middle">N</text>'
-  + '</g><circle class="vtt3d-compass__pin" cx="24" cy="24" r="2"/></svg>';
+// The picture itself is compass-art.mjs: a gold bezel, an eight-pointed rose (the part that turns) and a d20 at its hub.
+const MARKUP = compassMarkup();
 
 export function createCompassLayer({ view, overlayHost }) {
   const el = document.createElement('div');
@@ -23,6 +19,7 @@ export function createCompassLayer({ view, overlayHost }) {
   el.innerHTML = MARKUP;
   overlayHost.append(el);
   const needle = el.querySelector('.vtt3d-compass__needle');
+  const letter = el.querySelector('.vtt3d-compass__n');
   const forward = new THREE.Vector3(), up = new THREE.Vector3();
   let shown = null;
 
@@ -47,6 +44,8 @@ export function createCompassLayer({ view, overlayHost }) {
       if (degrees === shown) return;
       shown = degrees;
       needle.setAttribute('transform', `rotate(${degrees} 24 24)`);
+      // The rose turns; the letter on north's bead is turned back, so it is always read upright.
+      letter?.setAttribute('transform', `rotate(${-degrees} 24 ${NORTH_MARK_Y})`);
       el.dataset.north = String(degrees);
       el.setAttribute('aria-label', `North is ${Math.round(degrees)} degrees clockwise from the top of the screen`);
     },

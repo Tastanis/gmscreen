@@ -30,13 +30,26 @@
 #vtt-board3d-overlay-host .vtt3d-route-total[data-side='left'] { transform: translate(-100%, -50%); }
 /* The compass (layers/compass.mjs): very small, bottom right of the board, above the distance readout shown while a
    token is held; it moves in with whatever covers the board's right side. */
-.vtt3d-compass { position: absolute; right: calc(12px + var(--vtt3d-compass-in, 0px)); bottom: 88px; width: 44px; height: 44px; pointer-events: none; opacity: .92; filter: drop-shadow(0 2px 5px rgba(0, 0, 0, .55)); transition: right .2s ease; }
-.vtt3d-compass svg { display: block; width: 100%; height: 100%; }
-.vtt3d-compass__face { fill: rgba(22, 18, 13, .78); stroke: #c8a95e; stroke-width: 1.5; }
-.vtt3d-compass__north { fill: #e0483a; }
-.vtt3d-compass__south { fill: #d8d2c4; }
-.vtt3d-compass__n { fill: #fff; font: 700 9px/1 system-ui, 'Segoe UI', sans-serif; paint-order: stroke; stroke: #7a1a12; stroke-width: 2px; }
-.vtt3d-compass__pin { fill: #16120d; stroke: #c8a95e; stroke-width: 1; }
+.vtt3d-compass { position: absolute; right: calc(12px + var(--vtt3d-compass-in, 0px)); bottom: 88px; width: 64px; height: 64px; pointer-events: none; opacity: .97; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .65)) drop-shadow(0 0 5px rgba(233, 195, 92, .28)); transition: right .2s ease; }
+.vtt3d-compass svg { display: block; width: 100%; height: 100%; overflow: visible; }
+/* Gold, as a thing off the table would be (Brandon, November 28, 2026): a bezel, a dark face, a rose with a garnet
+   north point, a d20 at the hub (compass-art.mjs). */
+.vtt3d-compass__edge { fill: #2b1d08; }
+.vtt3d-compass__face { fill: url(#vtt3dCompassFace); }
+.vtt3d-compass__bezel { fill: none; stroke: url(#vtt3dCompassGold); stroke-width: 2.5; }
+.vtt3d-compass__inner { fill: none; stroke: rgba(255, 236, 170, .42); stroke-width: .35; }
+.vtt3d-compass__ticks { fill: none; stroke: #e9c35c; stroke-width: .55; stroke-linecap: round; opacity: .85; }
+.vtt3d-compass__point { stroke: #3b2808; stroke-width: .28; stroke-linejoin: round; }
+.vtt3d-compass__point--cardinal.vtt3d-compass__point--lit { fill: #fbe7a1; }
+.vtt3d-compass__point--cardinal.vtt3d-compass__point--shade { fill: #b9872a; }
+.vtt3d-compass__point--lesser.vtt3d-compass__point--lit { fill: #d9b461; }
+.vtt3d-compass__point--lesser.vtt3d-compass__point--shade { fill: #8a611b; }
+.vtt3d-compass__point--north.vtt3d-compass__point--lit { fill: #f2705a; }
+.vtt3d-compass__point--north.vtt3d-compass__point--shade { fill: #a3231a; }
+.vtt3d-compass__bead { fill: #1c150d; stroke: url(#vtt3dCompassGold); stroke-width: .7; }
+.vtt3d-compass__n { fill: #fff0b8; font: 700 4.4px/1 Cinzel, 'Cinzel Decorative', Georgia, 'Times New Roman', serif; }
+.vtt3d-compass__d20-body { fill: url(#vtt3dCompassGold); stroke: #2b1d08; stroke-width: .5; stroke-linejoin: round; }
+.vtt3d-compass__d20-edges { fill: none; stroke: #4a3209; stroke-width: .32; stroke-linejoin: round; stroke-linecap: round; }
 /* A body's skull (board.css .vtt-token__dead-mark) over a model: as wide as the token's square, in the middle of the model. */
 .vtt3d-on #vtt-token-layer>.vtt-token.vtt3d-mini > .vtt-token__dead-mark { width: calc(var(--vtt3d-size, 36px) * .84); }
 /* The turn tracker's hover (and the active combatant) shows on a mini too: a ring round the model, as board.css
