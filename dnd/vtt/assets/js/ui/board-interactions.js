@@ -265,7 +265,7 @@ import {
   refreshCombatantStateClasses as refreshRenderedCombatantStateClasses,
   renderCombatTracker,
 } from '../combat/combat-renderer.js';
-import { squadForPlacement, squadPool, damageSquad, pickCaptain, livingCaptain, captainBonusFor, captainFeature, captainAction, squadBadge, describeCaptainBonus } from './minion-squads.mjs';
+import { squadForPlacement, squadsOnScene, squadPool, damageSquad, pickCaptain, livingCaptain, captainBonusFor, captainFeature, captainAction, squadBadge, describeCaptainBonus } from './minion-squads.mjs';
 import { lacksDefenses, monsterIdOf, restoredDefenses } from './monster-defense-repair.mjs';
 import { endEffectFor } from './end-effect.mjs';
 import { mountPopupSpot } from './popup-spot.js';
@@ -9165,6 +9165,21 @@ export function mountBoardInteractions(store, routes = {}) {
     updateHoverFromPointer(event);
   });
 
+  // On the 3D board a token's own box (its model, from base to head) is not inside the map surface, so moving the
+  // pointer over it told the hover nothing: the highlight came on over the base and went off again over the model,
+  // though a click took the token either way (Brandon, November 28, 2026). The box speaks for itself now.
+  if (tokenLayer) {
+    tokenLayer.addEventListener('pointermove', (event) => {
+      if (!viewState.mapLoaded || viewState.dragState || viewState.selectionBoxState || isCustomConditionDialogOpen()) return;
+      updateHoverFromPointer(event);
+    });
+    tokenLayer.addEventListener('pointerout', (event) => {
+      const to = event.relatedTarget;
+      if (to instanceof Node && (tokenLayer.contains(to) || mapSurface.contains(to))) return;
+      if (hoveredTokenId) { setBoardTokenHover(hoveredTokenId, false); hoveredTokenId = null; }
+    });
+  }
+
   const handlePointerUp = (event) => {
     if (isCustomConditionDialogOpen()) {
       return;
@@ -17433,36 +17448,55 @@ export function mountBoardInteractions(store, routes = {}) {
       ...(squad.captainId ? { captainId: squad.captainId } : {}),
       ...(squad.withCaptain ? { withCaptain: squad.withCaptain } : {}),
     };
-    Array.from(squad.memberIds).forEach((memberId) => {
-      updatePlacementById(memberId, (target) => {
-        target.squad = { ...squadMarker };
-        target.showHp = true;
-        target.hp = { current: String(currentPool), max: String(squad.maxPool) };
-        if (target.overlays?.hitPoints) {
-          target.overlays.hitPoints.value = { current: String(currentPool), max: String(squad.maxPool) };
-        }
-      });
+    // One change for the whole squad, sent as one command. It was one save for each minion, each waiting on the one
+    // before: eight minions took two or three seconds to show the damage (Brandon, November 28, 2026).
+    updatePlacementsByIds(Array.from(squad.memberIds), (target) => {
+      target.squad = { ...squadMarker };
+      target.showHp = true;
+      target.hp = { current: String(currentPool), max: String(squad.maxPool) };
+      if (target.overlays?.hitPoints) {
+        target.overlays.hitPoints.value = { current: String(currentPool), max: String(squad.maxPool) };
+      }
     });
   }
+
+  // "Minions Drop" is the Director's to act on (the tokens are theirs to take off): it shows on the Director's page
+  // only, whoever dealt the damage (Brandon, November 28, 2026). The Director's page sees a squad's Stamina fall,
+  // from its own hit or anyone else's, and works out how many dropped.
+  const squadPoolsSeen = new Map();
+  let squadPoolsScene = null, lastSquadHit = null;
+  function watchSquadPoolsForDrops() {
+    if (!isGmUser()) return;
+    const sceneId = getActiveSceneId();
+    if (sceneId !== squadPoolsScene) { squadPoolsScene = sceneId; squadPoolsSeen.clear(); }
+    const placements = getPlacementsForActiveScene();
+    const here = new Set();
+    for (const squad of squadsOnScene(placements)) {
+      if (!squad?.id) continue;
+      here.add(squad.id);
+      const pool = squadPool(squad, placements), before = squadPoolsSeen.get(squad.id);
+      squadPoolsSeen.set(squad.id, pool);
+      if (!Number.isFinite(before) || !Number.isFinite(pool) || pool >= before) continue;
+      const hit = damageSquad(squad, before, before - pool);
+      if (hit.kills <= 0) continue;
+      const mine = lastSquadHit && lastSquadHit.squadId === squad.id && Date.now() - lastSquadHit.at < 5000 ? lastSquadHit.hitName : '';
+      showMinionKillPopup({ squad, damage: before - pool, prevPool: before, nextPool: pool, kills: hit.kills, hitName: mine });
+    }
+    for (const id of [...squadPoolsSeen.keys()]) if (!here.has(id)) squadPoolsSeen.delete(id);
+  }
+  boardApi.subscribe?.(() => { try { watchSquadPoolsForDrops(); } catch (error) { console.warn('[VTT] squad watch failed', error); } });
 
   function applyMinionSquadDamage(squad, hitPlacementId, amount) {
     if (!squad || !Number.isFinite(amount) || amount <= 0) return null;
 
     const hit = damageSquad(squad, readSquadCurrentPool(squad), amount);
-    writeSquadStateToMembers(squad, hit.current);
     const hitName = tokenLabel(getPlacementFromStore(hitPlacementId)) || 'A minion';
+    lastSquadHit = { squadId: squad.id, hitName, at: Date.now() };   // before the write: the Director's pop-up reads it
+    writeSquadStateToMembers(squad, hit.current);
 
     if (hit.kills > 0) {
       fireSquadMinionDeaths(squad, hitPlacementId, hit);
-      showMinionKillPopup({
-        squad,
-        damage: amount,
-        prevPool: hit.previous,
-        nextPool: hit.current,
-        kills: hit.kills,
-        hitName,
-      });
-      // The pop-up is seen only by whoever dealt the damage; the chat line tells the table.
+      // The pop-up is the Director's alone (watchSquadPoolsForDrops); the chat line tells the table.
       sendBoardChat({
         message: `${hitName}'s squad takes ${amount}: ${hit.kills} minion${hit.kills === 1 ? ' drops' : 's drop'} (${hit.standing} of ${squad.initialMemberCount} left, squad Stamina ${hit.current}/${squad.maxPool}).`,
         type: 'text',
@@ -17534,7 +17568,7 @@ export function mountBoardInteractions(store, routes = {}) {
         <li>Squad: ${escapeHtmlForMinionPopup(monsterLabel)}</li>
         <li>Damage dealt: <strong>${damage}</strong></li>
         <li>Pool: ${prevPool} → ${nextPool} / ${squad.maxPool}</li>
-        <li>Hit token (auto-drops first): <strong>${escapeHtmlForMinionPopup(hitName)}</strong></li>
+        ${hitName ? `<li>Hit token (auto-drops first): <strong>${escapeHtmlForMinionPopup(hitName)}</strong></li>` : ''}
         ${otherCount > 0 ? `<li>You pick <strong>${otherCount}</strong> more to drop.</li>` : ''}
       </ul>
       <p class="vtt-minion-kill-popup__hint">Remove the dropped tokens from the board.</p>
@@ -21171,7 +21205,26 @@ export function mountBoardInteractions(store, routes = {}) {
       resolve?.({ skipped: true, reason: 'missing-placement' });
       return;
     }
-    const distance = Math.max(0, Number.parseInt(payload.distance, 10) || 0);
+    let distance = Math.max(0, Number.parseInt(payload.distance, 10) || 0);
+    // "You teleport the target to a square adjacent to you and opposite the one they started in" (Phase Inversion
+    // Strike): one square, the target's own carried through the middle of the user. When it is off the map or a
+    // creature stands there, the target can't be teleported (and the ability then can't push it).
+    let onlyCells = null;
+    if (payload.opposite) {
+      const user = getPlacementFromStore(payload.opposite.id || payload.sourcePlacement?.id || '');
+      const from = getAutomationPlacementSnapshot(targetPlacement), by = user ? getAutomationPlacementSnapshot(user) : null;
+      const cell = by ? { column: 2 * by.column + (by.width || 1) - from.column - (from.width || 1), row: 2 * by.row + (by.height || 1) - from.row - (from.height || 1), width: from.width, height: from.height } : null;
+      const onMap = cell ? clampPlacementToBounds(cell.column, cell.row, from.width, from.height) : null;
+      const inTheWay = cell && onMap && onMap.column === cell.column && onMap.row === cell.row ? creatureInTheWay(cell, from) : null;
+      if (!cell || !onMap || onMap.column !== cell.column || onMap.row !== cell.row || (inTheWay && inTheWay.id !== by.id)) {
+        const why = inTheWay ? `${tokenLabel(inTheWay)} is in the square opposite` : 'there is no square opposite';
+        updateStatus(`${tokenLabel(targetPlacement)} cannot be teleported: ${why}.`);
+        resolve?.({ skipped: true, reason: 'no-opposite-square', why, name: tokenLabel(targetPlacement) });
+        return;
+      }
+      onlyCells = [cell];
+      distance = Math.max(1, automationChebyshevDistance(from, cell));
+    }
     // A teleport that goes farther for a price (payload.paid): the map offers every square that can be paid for, the
     // free ones and each price drawn apart, and the price is asked when a landing that costs something is picked.
     const price = normalizeTeleportPrice(payload.paid);
@@ -21194,6 +21247,7 @@ export function mountBoardInteractions(store, routes = {}) {
       rangeOrigin: payload.rangeOrigin ? getPlacementFromStore(payload.rangeOrigin.id) || payload.rangeOrigin : null,
       // A teleport "at any point during the move": the squares it walked. The distance is counted from the nearest.
       origins: Array.isArray(payload.origins) && payload.origins.length > 1 && !payload.rangeOrigin ? squaresWalked(payload.origins) : null,
+      onlyCells,
       sourcePlacement: { ...targetPlacement },
       targetPlacement,
       requestedDistance: distance,
@@ -21991,6 +22045,8 @@ export function mountBoardInteractions(store, routes = {}) {
     const center = request.rangeOrigin ? { ...targetSnapshot, column: request.rangeOrigin.column, row: request.rangeOrigin.row } : targetSnapshot;
     let candidates = buildAutomationMoveLegalCells(sourceSnapshot, center, request.effectiveDistance, baseVerb);
     if (request.rangeOrigin) candidates.push({ column: center.column, row: center.row, width: targetSnapshot.width, height: targetSnapshot.height });
+    // One square and no other (the square opposite the user).
+    if (request.onlyCells) candidates = request.onlyCells.map((cell) => ({ ...cell }));
     // From any square of the move just made: every square in reach of any of them, each offered once.
     if (request.origins) {
       const offered = new Map();
@@ -22541,7 +22597,10 @@ export function mountBoardInteractions(store, routes = {}) {
     }
     // A teleport that may leave from any square of a move: from the nearest of them.
     const moved = request.origins ? squaresFrom(request.origins, landing) : automationChebyshevDistance(target, landing);
-    return { column: landing.column, row: landing.row, moved, collidedIds: collided.map(String), wall, damage: slam };
+    // `asked`: how far the square under the pointer is, which is what the slam is counted from when a wall stops it
+    // sooner (Brandon, November 28, 2026: "the push x needs to keep counting up as you move it farther beyond the wall").
+    const asked = kind === 'forced' ? automationChebyshevDistance(target, clampPlacementToBounds(destination.column, destination.row, target.width, target.height)) : moved;
+    return { column: landing.column, row: landing.row, moved, asked, collidedIds: collided.map(String), wall, damage: slam };
   }
 
   function updateAutomationMovePreview(cell) {
@@ -29402,7 +29461,7 @@ function createTemplateTool() {
   function getCoordinateAbilityGuide() {
     if (pendingAutomationMove) {
       const r = pendingAutomationMove;
-      return { kind: 'move', sceneId: r.sceneId, levelId: r.targetSnapshot.levelId, source: { ...r.sourceSnapshot }, target: { ...r.targetSnapshot }, movementKind: r.movementKind, verb: r.baseVerb, ownMove: r.ownMove, distance: r.effectiveDistance, freeDistance: Number.isFinite(r.freeDistance) ? r.freeDistance : null, price: r.price || null, origins: r.origins ? r.origins.map(p => ({ ...p })) : null, committing: Boolean(r.committing), legalCells: (r.legalCells || []).map(p => ({ ...p })), previewCell: r.previewCell ? { ...r.previewCell } : null, landing: r.previewLanding ? { ...r.previewLanding, collidedIds: [...r.previewLanding.collidedIds] } : null };
+      return { kind: 'move', sceneId: r.sceneId, levelId: r.targetSnapshot.levelId, source: { ...r.sourceSnapshot }, target: { ...r.targetSnapshot }, movementKind: r.movementKind, verb: r.baseVerb, ownMove: r.ownMove, distance: r.effectiveDistance, freeDistance: Number.isFinite(r.freeDistance) ? r.freeDistance : null, price: r.price || null, origins: r.origins ? r.origins.map(p => ({ ...p })) : null, committing: Boolean(r.committing), legalCells: (r.legalCells || []).map(p => ({ ...p })), wallCells: (r.wallCells || []).map(p => ({ ...p })), previewCell: r.previewCell ? { ...r.previewCell } : null, landing: r.previewLanding ? { ...r.previewLanding, collidedIds: [...r.previewLanding.collidedIds] } : null };
     }
     if (pendingAutomationArea) {
       const r = pendingAutomationArea;

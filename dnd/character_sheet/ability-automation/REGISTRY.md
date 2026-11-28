@@ -1065,3 +1065,13 @@ for GM review, never automatic replay. No new ability JSON fields were introduce
 - `getTeamForPlacementId` gives an object no side.
 - Recipes: 37 in the Elementalist library (`Disciple of Fire (trigger)`, `Storm of Sands (move the area)` added).
 - Not built: a surge's damage as fire (Disciple of Fire); giving back the movement after a mid-move teleport; concealment inside an area.
+
+### Seventh round - November 28, 2026 (Brandon's first evening on the real map)
+
+- Push preview: the number is the square asked for, "stops after N" beside it, and the squares past a wall on the push's line are offered in the second colour (board `predictAutomationMoveLanding` `asked`, guide `wallCells`, board3d `integration.mjs`).
+- Teleport `to: "opposite"` (board `onlyCells`), forced movement `afterTeleport` (runner `state.teleported`). Recipe: `ai-reference/characters/uploads/pippa-phase-inversion-strike.json`.
+- The hover highlight follows the pointer over a mini's own box too (`tokenLayer` pointermove).
+- Minion squads: one command for the whole squad (`writeSquadStateToMembers` uses `updatePlacementsByIds`); "Minions Drop" shows on the Director's page only (`watchSquadPoolsForDrops`).
+- "Universal" is a tab that starts shut, in both trays (universal-actions.js `universalHeading`, `universalOpen`); a sheet's own copy of a universal action is listed under it.
+- `moveArea` with nothing placed says so over the token.
+- The Smoldering Step aura's switch carries no keywords.

@@ -1725,10 +1725,6 @@
   "Smoldering Step (aura)": {
     "schema": "ability-automation/v3",
     "version": 3,
-    "keywords": [
-      "Fire",
-      "Magic"
-    ],
     "cards": [
       {
         "type": "effect",

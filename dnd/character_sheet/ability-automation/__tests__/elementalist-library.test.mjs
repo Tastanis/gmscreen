@@ -285,3 +285,49 @@ test('the board: an object is on nobody\'s side, a shift on your turn is the Dis
   assert.match(board, /if \(amount == null\) \{ await getAutomationSheetForPlacement\(sourceId\);/);
   assert.deepEqual(library['Enchantment of Celerity (feature)'].passives[0], { kind: 'movement', label: 'Enchantment of Celerity', speedBonus: 1, disengageBonus: 1 });
 });
+
+// ---- November 28, 2026: from Brandon's first evening on the real map ----
+test('Phase Inversion Strike: the one square opposite, and the push only for a target that was teleported', async () => {
+  const { automation } = JSON.parse(readFileSync(new URL('../../../ai-reference/characters/uploads/pippa-phase-inversion-strike.json', import.meta.url), 'utf8'));
+  const harness = await createAbilityAutomationHarness({});
+  try {
+    assert.deepEqual(harness.validateAutomation(automation, { strict: false }).issues, []);
+    const base = { automation, action: { id: 'pis', name: 'Phase Inversion Strike' }, hero: { name: 'Pippa', stats: { agility: 2 } }, heroName: 'Pippa', sourcePlacement: { id: 'pippa', name: 'Pippa' },
+      attributes: { Agility: 2 }, targetSelections: [guard('goblin')], powerRollTiers: ['tier2'] };
+    const done = await harness.runAutomation(base);
+    assert.deepEqual(done.calls.applyTeleport[0].opposite, { id: 'pippa' }, 'the board is asked for the square opposite the user');
+    assert.deepEqual([done.calls.forceMove.length, done.calls.forceMove[0]?.distance], [1, 4], 'teleported: pushed 4 on tier 2');
+  } finally { harness.close(); }
+  const blocked = await createAbilityAutomationHarness({});
+  try {
+    const result = await blocked.runAutomation({ automation, action: { id: 'pis', name: 'Phase Inversion Strike' }, hero: { name: 'Pippa', stats: { agility: 2 } }, heroName: 'Pippa',
+      sourcePlacement: { id: 'pippa', name: 'Pippa' }, attributes: { Agility: 2 }, targetSelections: [guard('goblin')], powerRollTiers: ['tier2'],
+      contextOverrides: { applyTeleport: async () => ({ skipped: true, reason: 'no-opposite-square', why: 'Guard is in the square opposite', name: 'goblin' }) } });
+    assert.equal(result.calls.forceMove.length, 0, 'not teleported: no push');
+    assert.ok(result.calls.postChat.some((entry) => /is not teleported \(Guard is in the square opposite\)/.test(entry.message)));
+    assert.ok(result.calls.postChat.some((entry) => /no push; the target was not teleported/.test(entry.message)));
+  } finally { blocked.close(); }
+});
+
+test('the board: squares past a wall are offered on a push, a squad is saved in one piece, and "Minions Drop" is the Director\'s alone', () => {
+  const board = readFileSync(new URL('../../../vtt/assets/js/ui/board-interactions.js', import.meta.url), 'utf8');
+  const view = readFileSync(new URL('../../../vtt/board3d/integration.mjs', import.meta.url), 'utf8');
+  assert.match(board, /return \{ column: landing\.column, row: landing\.row, moved, asked,/);
+  assert.match(board, /wallCells: \(r\.wallCells \|\| \[\]\)\.map/);
+  assert.match(view, /stops after \$\{land\.moved\}/, '"Push 6 . stops after 2 . hits a wall for 6"');
+  assert.match(view, /const past=!priced&&guide\.movementKind!=='teleport'\?\(guide\.wallCells\|\|\[\]\):\[\];/);
+  assert.match(board, /updatePlacementsByIds\(Array\.from\(squad\.memberIds\), \(target\) => \{/, 'one command for the squad, not one for each minion');
+  assert.match(board, /function watchSquadPoolsForDrops\(\) \{\s+if \(!isGmUser\(\)\) return;/);
+  assert.doesNotMatch(board.slice(board.indexOf('function applyMinionSquadDamage'), board.indexOf('function fireSquadMinionDeaths')), /showMinionKillPopup/, 'whoever dealt the damage is not shown it');
+  assert.match(board, /tokenLayer\.addEventListener\('pointermove'/, 'the model\'s own box keeps the hover highlight');
+});
+
+test('"Universal" is a tab that starts shut, and a sheet\'s own Charge or Defend is listed under it', async () => {
+  const universal = await import('../../../vtt/assets/js/ui/universal-actions.js');
+  assert.equal(universal.universalOpen('mains'), false, 'shut until it is clicked');
+  assert.match(universal.universalHeading('mains'), /<button type="button"[^>]*data-universal-toggle="mains" aria-expanded="false">Universal<\/button>/);
+  const panel = readFileSync(new URL('../../../vtt/assets/js/ui/character-summary-panel.js', import.meta.url), 'utf8');
+  assert.match(panel, /merged = \[\.\.\.ownFirst, \.\.\.freeStrikes, \.\.\.ownUniversal, \.\.\.universal\];/);
+  const css = readFileSync(new URL('../../../vtt/assets/css/character-summary.css', import.meta.url), 'utf8');
+  assert.match(css, /:not\(\.is-universal-open\) button\.vtt-character-ability-list__heading--universal ~ \* \{ display: none; \}/);
+});

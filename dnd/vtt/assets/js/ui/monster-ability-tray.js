@@ -112,7 +112,8 @@
         var rowsHtml = category.abilities.map(function (ability, index) {
             var automated = hasAutomation(ability);
             var universalHeading = ability && ability.universal && !(category.abilities[index - 1] && category.abilities[index - 1].universal)
-                ? '<div class="vtt-character-ability-list__heading vtt-character-ability-list__heading--universal">Universal</div>'
+                ? (window.VTTUniversalActions && window.VTTUniversalActions.heading ? window.VTTUniversalActions.heading(categoryKey)
+                    : '<div class="vtt-character-ability-list__heading vtt-character-ability-list__heading--universal">Universal</div>')
                 : '';
             var meta = summarizeAbility(ability, categoryKey);
             var triggerId = getMonsterAbilityTriggerId(categoryKey, ability);
@@ -139,7 +140,8 @@
                 '</button>';
         }).join('');
 
-        return '<div class="vtt-character-ability-list vtt-monster-ability-list" role="menu" aria-label="' + escapeAttribute(category.heading) + '">' +
+        var universalIsOpen = window.VTTUniversalActions && window.VTTUniversalActions.isOpen && window.VTTUniversalActions.isOpen(categoryKey);
+        return '<div class="vtt-character-ability-list vtt-monster-ability-list' + (universalIsOpen ? ' is-universal-open' : '') + '" role="menu" aria-label="' + escapeAttribute(category.heading) + '">' +
             '<div class="vtt-character-ability-list__heading vtt-monster-ability-list__heading">' + escapeHtml(category.heading) + '</div>' +
             rowsHtml +
             '</div>';

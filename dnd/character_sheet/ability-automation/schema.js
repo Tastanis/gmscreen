@@ -589,7 +589,7 @@
         return effect;
       }
       case "forcedMovement": {
-        const known = new Set(["kind", "verb", "distance", "upTo", "attribute", "multiplier", "ignoreStability", "ignoreRestrained"]);
+        const known = new Set(["kind", "verb", "distance", "upTo", "attribute", "multiplier", "ignoreStability", "ignoreRestrained", "afterTeleport"]);
         const verb = P.normalizeForcedMovementVerb(input.verb || "push");
         const effect = {
           kind: "forcedMovement",
@@ -597,6 +597,9 @@
           distance: asNonNegInt(input.distance, 0),
           upTo: asBool(input.upTo),
         };
+        // Only a target this ability has just teleported is moved ("if the target can't be teleported this way, you
+        // can't push them").
+        if (input.afterTeleport === true) effect.afterTeleport = true;
         // Optional attribute scaling: total distance = distance + (attribute bonus × multiplier).
         // e.g. "push twice your Reason score" → distance:0, attribute:"R", multiplier:2.
         const attribute = P.normalizeAttribute ? P.normalizeAttribute(input.attribute) : asTrimmedString(input.attribute);
@@ -666,10 +669,12 @@
         return effect;
       }
       case "teleport": {
-        const known = new Set(["kind", "distance", "spend", "rangeOrigin", "previewTargets", "duringMove"]);
+        const known = new Set(["kind", "distance", "spend", "rangeOrigin", "previewTargets", "duringMove", "to"]);
         const effect = { kind: "teleport", distance: normalizeActionNumber(input.distance, warnings, path + ".distance") };
         // In a trigger on a move: the creature may leave from any square of the move that set it off.
         if (input.duringMove === true) effect.duringMove = true;
+        // "to": "opposite": the one square adjacent to the user and opposite where the target stands (no distance).
+        if (asTrimmedString(input.to).toLowerCase() === "opposite") effect.to = "opposite";
         if (asTrimmedString(input.rangeOrigin)) effect.rangeOrigin = asTrimmedString(input.rangeOrigin);
         if (input.previewTargets && typeof input.previewTargets === "object") {
           effect.previewTargets = { within: asNonNegInt(input.previewTargets.within, 1), predicate: P.normalizeTargetPredicate(input.previewTargets.predicate || "creature") };

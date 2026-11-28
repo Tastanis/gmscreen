@@ -133,6 +133,29 @@ export function universalActionsData() {
 }
 
 /** For tests and previews: use this list without fetching. */
+// "Universal" is a tab inside its tab: shut until it is clicked, so a creature's own abilities are what is seen first
+// (Brandon, November 28, 2026). Which ones are open is kept for the page (a tray is drawn again often), one answer for
+// main actions and one for maneuvers, heroes and monsters alike.
+const openSections = new Set();
+export function universalOpen(key) {
+  return openSections.has(String(key || ''));
+}
+/** The heading of a tab's universal actions: a button that opens and shuts them. */
+export function universalHeading(key) {
+  const open = universalOpen(key);
+  return `<button type="button" class="vtt-character-ability-list__heading vtt-character-ability-list__heading--universal" data-universal-toggle="${String(key || '').replace(/[^a-z0-9_-]/gi, '')}" aria-expanded="${open ? 'true' : 'false'}">Universal</button>`;
+}
+function onUniversalToggle(event) {
+  const heading = event.target instanceof Element ? event.target.closest('[data-universal-toggle]') : null;
+  if (!heading) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const key = heading.getAttribute('data-universal-toggle') || '';
+  if (openSections.has(key)) openSections.delete(key); else openSections.add(key);
+  heading.setAttribute('aria-expanded', openSections.has(key) ? 'true' : 'false');
+  heading.closest('.vtt-character-ability-list')?.classList.toggle('is-universal-open', openSections.has(key));
+}
+
 export function setUniversalActionsData(data) {
   loaded = data && Array.isArray(data.actions) ? data : null;
   return loaded;
@@ -173,6 +196,9 @@ if (typeof window !== 'undefined') {
     forMonster: (categoryKey, monster) => monsterUniversalAbilities(loaded, categoryKey, monster),
     load: loadUniversalActions,
     get loaded() { return Boolean(loaded); },
+    isOpen: universalOpen,
+    heading: universalHeading,
   };
+  document.addEventListener('click', onUniversalToggle, true);
   loadUniversalActions();
 }

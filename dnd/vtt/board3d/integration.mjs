@@ -502,11 +502,14 @@ async function mount(){
   const ground=(x,y)=>onFloor?height:(Number.isFinite(helpers.groundAt?.(x,y))?helpers.groundAt(x,y):height);
   const at=cell=>({x:cell.column+.5,y:cell.row+.5,z:Number.isFinite(cell.rawHeight)?cell.rawHeight:ground(cell.column+.5,cell.row+.5),level:-1});
   // The offered squares are drawn again only when they change, not on every move of the pointer.
-  if(guide.kind==='move'){const reach=JSON.stringify([guide.legalCells||[],guide.freeDistance??null,guide.price||null]);if(reach!==reachSignature){reachSignature=reach;
+  if(guide.kind==='move'){const reach=JSON.stringify([guide.legalCells||[],guide.freeDistance??null,guide.price||null,guide.wallCells||[]]);if(reach!==reachSignature){reachSignature=reach;
     // A teleport that goes farther for a price: the free squares as always, each price a band of its own.
     const priced=guide.price&&Number.isFinite(guide.freeDistance)?teleportCostBands(guide.legalCells||[],guide.origins||guide.target,guide.freeDistance,guide.price):null;
     view.setReachable((priced?priced.free:(guide.legalCells||[])).map(at));
-    view.setReachablePaid?.((priced?priced.bands:[]).filter(b=>b.spend%2===1).flatMap(b=>b.cells).map(at),(priced?priced.bands:[]).filter(b=>b.spend%2===0).flatMap(b=>b.cells).map(at));}view.setPath([]);
+    // A push's squares past a wall on its own line are offered too, in the second colour: picking one is the full
+    // push into that wall (Brandon, November 28, 2026: "show the options for where to drop them all the way through walls").
+    const past=!priced&&guide.movementKind!=='teleport'?(guide.wallCells||[]):[];
+    view.setReachablePaid?.(priced?priced.bands.filter(b=>b.spend%2===1).flatMap(b=>b.cells).map(at):past.map(at),(priced?priced.bands:[]).filter(b=>b.spend%2===0).flatMap(b=>b.cells).map(at));}view.setPath([]);
    const target=guide.target,land=guide.landing;
    if(target&&land){const w=target.width||1,h=target.height||1,from=world(target),x=land.column+w/2,y=land.row+h/2,z=ground(x,y);
     if(land.column!==target.column||land.row!==target.row)guideHeld={id:target.id,x,y,z};
@@ -515,7 +518,9 @@ async function mount(){
     const hit=land.wall?'a wall':land.collidedIds?.length?'a creature':'';
     const price=guide.price&&Number.isFinite(guide.freeDistance)?teleportCost(land.moved,guide.freeDistance,guide.price):null;
     const priceText=price?.spend?` · ${teleportCostLabel(price.spend,guide.price)}${price.short?` (${price.short} short)`:''}`:'';
-    const text=`${verb[0].toUpperCase()}${verb.slice(1)} ${land.moved}${hit?` · hits ${hit}${land.damage>0?` for ${land.damage}`:''}`:''}${priceText}`;
+    // The number is the square asked for; where it is stopped sooner is said beside it: "Push 6 · stops after 2 · hits a wall for 6".
+    const asked=Number.isFinite(land.asked)?Math.max(land.asked,land.moved):land.moved,over=Number.isFinite(guide.distance)&&guide.movementKind!=='teleport'&&asked>guide.distance;
+    const text=`${verb[0].toUpperCase()}${verb.slice(1)} ${asked}${over?` (the ${verb} is ${guide.distance})`:''}${hit&&asked>land.moved?` · stops after ${land.moved}`:''}${hit?` · hits ${hit}${land.damage>0?` for ${land.damage}`:''}`:''}${priceText}`;
     // A push that moves nothing still says what it does: a creature against a wall pushed 1 is "Push 0 · hits a wall
     // for 3" (it was shown nothing at all; Brandon, November 25, 2026).
     guideRoute=land.moved||hit?{pieces:land.moved?[{points:[{x:from.x,y:from.y,z:from.z},{x,y,z}],color:'#f59e0b'}]:[],total:{text,at:{x,y,z:z+1.6}}}:null;}

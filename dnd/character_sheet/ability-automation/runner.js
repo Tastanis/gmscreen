@@ -3410,6 +3410,15 @@
   }
 
   async function applyForcedMovementEffect(state, effect, targets) {
+    // "If the target can't be teleported this way, you can't push them": only one this ability just teleported.
+    if (effect.afterTeleport) {
+      const all = targets;
+      targets = all.filter((target) => target?.id && state.teleported?.has(target.id));
+      if (!targets.length) {
+        if (all.length) await postChat(state.context, { message: `${state.heroName} - ${state.action.name || "Ability"}: no ${effect.verb || "push"}; the target was not teleported.` });
+        return;
+      }
+    }
     if (!targets.length) {
       await postChat(state.context, {
         message: `${state.heroName} - ${state.action.name || "Ability"}: ${P.describeEffect(effect)} (no target).`,
@@ -3751,8 +3760,11 @@
     const casterId = state.sourcePlacement?.id || "";
     const area = typeof state.context.getPlacedArea === "function" ? await state.context.getPlacedArea({ casterId, abilityName }) : null;
     if (!area?.template || typeof state.context.movePlacedArea !== "function" || typeof state.context.selectAreaTarget !== "function") {
+      if (area === null && typeof state.context.getPlacedArea === "function" && typeof state.context.showTokenNotice === "function" && casterId) {
+        state.context.showTokenNotice({ placementId: casterId, text: `${abilityName || "That area"} is not on the map: use it first`, tone: "info" });
+      }
       await postChat(state.context, { message: area === null && typeof state.context.getPlacedArea === "function"
-        ? `${label}: ${abilityName || "that area"} is not on the map.`
+        ? `${label}: ${abilityName || "that area"} is not on the map. Use ${abilityName || "the ability"} first, then move it.`
         : `${label}: move ${abilityName || "the area"}${effect.distance ? ` up to ${effect.distance} squares` : ""} (by hand).` });
       return;
     }
@@ -5265,7 +5277,8 @@
       ? [state.sourcePlacement]
       : targets;
     if (!teleportTargets.length) return;
-    const allowance = await readActionNumber(state, effect.distance, "Teleport");
+    const opposite = effect.to === "opposite";
+    const allowance = opposite ? { value: 1, label: "" } : await readActionNumber(state, effect.distance, "Teleport");
     if (state.aborted) return;
     let distance = allowance.value;
     if (allowance.label) await postChat(state.context, { message: allowance.label });
@@ -5312,9 +5325,12 @@
       const rangeOrigin = effect.rangeOrigin ? getRangeOriginPlacement(state, effect) : null;
       // "You can teleport them at any point during the move": the squares of the move that set this off.
       const walked = effect.duringMove && !rangeOrigin ? moveSquaresOfTrigger(state, target.id) : null;
+      // Whether this ability teleported it, for a later `afterTeleport` push: known from the answer, not from where it stands.
+      state.teleported?.delete(target.id);
       const result = await state.context.applyTeleport({
         ...(rangeOrigin ? { rangeOrigin } : {}),
         ...(walked ? { origins: walked } : {}),
+        ...(opposite ? { opposite: { id: state.sourcePlacement?.id || "" } } : {}),
         ...(effect.previewTargets ? { previewTargets: effect.previewTargets } : {}),
         placementId: target.id,
         distance,
@@ -5323,9 +5339,10 @@
         sourcePlacement: state.sourcePlacement || null,
       });
       if (!result || result.skipped) {
-        lines.push(`${target.name || "Target"}: teleport ${distance} skipped.`);
+        lines.push(opposite ? `${result?.name || target.name || "Target"} is not teleported${result?.why ? ` (${result.why})` : ""}.` : `${target.name || "Target"}: teleport ${distance} skipped.`);
         continue;
       }
+      (state.teleported ||= new Set()).add(target.id);
       // The landing was past the free distance and its price was agreed to on the map: it is spent now.
       const owed = price ? Math.max(0, asInt(result.paid?.spend, 0)) : 0;
       if (owed > 0) {

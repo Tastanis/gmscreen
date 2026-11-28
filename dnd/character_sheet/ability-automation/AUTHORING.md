@@ -2681,3 +2681,7 @@ A shift dragged by hand (Shift held) on a creature's own turn is its Disengage m
 ### Objects are on nobody's side
 
 An object's token (a monster record with the Object role) is nobody's ally and nobody's enemy: "an ally takes damage" does not hear a crate, and an aura that affects enemies leaves it alone. Targeting is not changed by this.
+
+### The square opposite the user
+
+`{ "kind": "teleport", "to": "opposite" }`: the target goes to the one square adjacent to the user and opposite where it stands (Phase Inversion Strike). The map offers that square alone. When it is off the map or a creature stands in it there is no teleport. A push written after it with `"afterTeleport": true` then does not happen ("if the target can't be teleported this way, you can't push them").

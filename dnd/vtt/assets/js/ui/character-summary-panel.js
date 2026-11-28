@@ -14,7 +14,7 @@ import {noteResourceLevel} from './resource-levels.js';
 // The hero's passives (the sheet's features) on the ability bar too (Brandon, November 10, 2026).
 import {PASSIVE_TRAY_CATEGORY, heroPassives} from './hero-passives.js';
 // The actions every creature has (Charge, Knockback, Catch Breath...), added after the hero's own (universal-actions.js).
-import {heroUniversalActions, universalActionsData} from './universal-actions.js';
+import {heroUniversalActions, universalActionsData, universalOpen, universalHeading} from './universal-actions.js';
 // A test dummy's panel goes by its own id (test-dummy.mjs): what it spends and takes stays on the dummy token.
 import {isDummyId} from './test-dummy.mjs';
 import {mountPopupSpot} from './popup-spot.js';
@@ -1663,11 +1663,11 @@ function restoreAbilityTrayListScroll(tray, scrollTop) {
 function renderAbilityList(category, actions, opts = {}) {
   const activeToken = opts.activeToken || null;
   return `
-    <div class="vtt-character-ability-list" role="menu" aria-label="${escapeAttribute(category.heading)}">
+    <div class="vtt-character-ability-list${universalOpen(category.key) ? ' is-universal-open' : ''}" role="menu" aria-label="${escapeAttribute(category.heading)}">
       <div class="vtt-character-ability-list__heading">${escapeHtml(category.heading)}</div>
       ${actions.length
         ? actions.map((action, index) => (action?._universal && !actions[index - 1]?._universal
-          ? '<div class="vtt-character-ability-list__heading vtt-character-ability-list__heading--universal">Universal</div>'
+          ? universalHeading(category.key)
           : '') + renderAbilityItem(action, category.key, index, { activeToken })).join('')
         : `<div class="vtt-character-ability-empty">${escapeHtml(category.empty)}</div>`}
     </div>
@@ -2884,12 +2884,20 @@ function getAbilityActions(sheet, categoryKey, opts = {}) {
   // The universal actions come last in their tab, under their own heading (renderAbilityList). A hero whose sheet
   // already has an ability of the same name (a class's own Knockback, say) keeps the sheet's and is not given a second.
   const own = new Set([...list, ...freeStrikes].map((action) => String(action?.name || '').trim().toLowerCase()).filter(Boolean));
-  const universal = heroUniversalActions(universalActionsData(), categoryKey, sheet).filter((action) => !own.has(action.name.trim().toLowerCase()));
+  const everyUniversal = heroUniversalActions(universalActionsData(), categoryKey, sheet);
+  const universal = everyUniversal.filter((action) => !own.has(action.name.trim().toLowerCase()));
+  // The sheet's own copy of a universal action (a hero whose Charge, Defend or Heal was written on the sheet before
+  // there were universal ones) is listed with the universal ones, where everyone else finds theirs; it runs as the
+  // sheet wrote it (Brandon, November 28, 2026: "zepha doesn't have universal actions under the universal").
+  const universalNames = new Set(everyUniversal.map((action) => action.name.trim().toLowerCase()));
+  const isUniversalName = (action) => universalNames.has(String(action?.name || '').trim().toLowerCase());
+  const ownFirst = baseList.filter((action) => !isUniversalName(action));
+  const ownUniversal = baseList.filter(isUniversalName).map((action) => ({ ...action, _universal: true }));
   if (categoryKey === 'mains') {
     // Free strikes share the Main Action tab in the panel.
-    merged = [...baseList, ...freeStrikes, ...universal];
+    merged = [...ownFirst, ...freeStrikes, ...ownUniversal, ...universal];
   } else if (categoryKey === 'maneuvers') {
-    merged = [...baseList, ...universal];
+    merged = [...ownFirst, ...ownUniversal, ...universal];
   } else if (categoryKey === 'triggers') {
     // Opportunity attack: when the active token has the built-in opp-attack
     // trigger ready, the melee free strike appears at the top of the
