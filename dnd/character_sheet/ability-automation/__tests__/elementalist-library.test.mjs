@@ -352,3 +352,14 @@ test('an entry that takes no action is listed with the passives, and still runs 
   assert.match(panel, /return \[\.\.\.heroPassives\(sheet\), \.\.\.moved\];/);
   assert.match(panel, /startAbilityAutomation\(activeSheet, action, action\._fromCategory \|\| abilityItem\.dataset\.abilityCategory, activeToken, \{/);
 });
+
+test('a sheet\'s plain copy of a universal action gives way to it; one with its own recipe is kept', async () => {
+  const universal = await import('../../../vtt/assets/js/ui/universal-actions.js');
+  const data = JSON.parse(readFileSync(new URL('../universal-actions.json', import.meta.url), 'utf8'));
+  assert.deepEqual([...universal.heroUniversalNames(data, 'mains')].sort(), ['charge', 'defend', 'heal']);
+  assert.ok(universal.heroUniversalNames(data, 'maneuvers').has('push'), 'Knockback was written as "Push" on a sheet');
+  assert.ok(universal.heroUniversalNames(data, 'maneuvers').has('knockback'));
+  const panel = readFileSync(new URL('../../../vtt/assets/js/ui/character-summary-panel.js', import.meta.url), 'utf8');
+  assert.match(panel, /const plainCopy = \(action\) => isUniversalName\(action\) && !hasAbilityAutomation\(action\?\.automation\);/);
+  assert.match(panel, /const ownUniversal = baseList\.filter\(\(action\) => isUniversalName\(action\) && !plainCopy\(action\)\)/);
+});

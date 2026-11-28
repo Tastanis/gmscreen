@@ -14,7 +14,7 @@ import {noteResourceLevel} from './resource-levels.js';
 // The hero's passives (the sheet's features) on the ability bar too (Brandon, November 10, 2026).
 import {PASSIVE_TRAY_CATEGORY, heroPassives} from './hero-passives.js';
 // The actions every creature has (Charge, Knockback, Catch Breath...), added after the hero's own (universal-actions.js).
-import {heroUniversalActions, universalActionsData, universalOpen, universalHeading} from './universal-actions.js';
+import {heroUniversalActions, heroUniversalNames, universalActionsData, universalOpen, universalHeading} from './universal-actions.js';
 // A test dummy's panel goes by its own id (test-dummy.mjs): what it spends and takes stays on the dummy token.
 import {isDummyId} from './test-dummy.mjs';
 import {mountPopupSpot} from './popup-spot.js';
@@ -2895,16 +2895,21 @@ function getAbilityActions(sheet, categoryKey, opts = {}) {
   let merged = baseList;
   // The universal actions come last in their tab, under their own heading (renderAbilityList). A hero whose sheet
   // already has an ability of the same name (a class's own Knockback, say) keeps the sheet's and is not given a second.
-  const own = new Set([...list, ...freeStrikes].map((action) => String(action?.name || '').trim().toLowerCase()).filter(Boolean));
   const everyUniversal = heroUniversalActions(universalActionsData(), categoryKey, sheet);
-  const universal = everyUniversal.filter((action) => !own.has(action.name.trim().toLowerCase()));
-  // The sheet's own copy of a universal action (a hero whose Charge, Defend or Heal was written on the sheet before
-  // there were universal ones) is listed with the universal ones, where everyone else finds theirs; it runs as the
-  // sheet wrote it (Brandon, November 28, 2026: "zepha doesn't have universal actions under the universal").
-  const universalNames = new Set(everyUniversal.map((action) => action.name.trim().toLowerCase()));
+  // A sheet's own copy of a universal action (Charge, Defend, Heal, Knockback as "Push", written on a sheet before
+  // there were universal ones):
+  //   with no automation of its own, it is a plain card of the same action, and is not listed: the universal one is,
+  //   as for everyone else (Brandon, November 28, 2026: "get rid of his other ones and use the universal ones");
+  //   with a recipe of its own (Pippa's Knockback on Intuition), it is kept, listed with the universal ones, and the
+  //   universal one of that name is not added a second time.
+  // The sheet is not changed either way.
+  const universalNames = heroUniversalNames(universalActionsData(), categoryKey);
   const isUniversalName = (action) => universalNames.has(String(action?.name || '').trim().toLowerCase());
+  const plainCopy = (action) => isUniversalName(action) && !hasAbilityAutomation(action?.automation);
+  const own = new Set([...list.filter((action) => !plainCopy(action)), ...freeStrikes].map((action) => String(action?.name || '').trim().toLowerCase()).filter(Boolean));
+  const universal = everyUniversal.filter((action) => !own.has(action.name.trim().toLowerCase()));
   const ownFirst = baseList.filter((action) => !isUniversalName(action));
-  const ownUniversal = baseList.filter(isUniversalName).map((action) => ({ ...action, _universal: true }));
+  const ownUniversal = baseList.filter((action) => isUniversalName(action) && !plainCopy(action)).map((action) => ({ ...action, _universal: true }));
   if (categoryKey === 'mains') {
     // Free strikes share the Main Action tab in the panel.
     merged = [...ownFirst, ...freeStrikes, ...ownUniversal, ...universal];

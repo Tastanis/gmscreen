@@ -38,6 +38,18 @@ export function universalActionsFor(data, audience) {
     && Array.isArray(action.for) && action.for.includes(audience));
 }
 
+/**
+ * The names (lower case) a hero's tab's universal actions answer to: their own, and any they were `formerly` written
+ * under on a sheet. The tray uses it to tell a sheet's own copy of a universal action.
+ */
+export function heroUniversalNames(data, categoryKey) {
+  const names = new Set();
+  universalActionsFor(data, 'heroes').filter((action) => HERO_TABS[action.type] === categoryKey).forEach((action) => {
+    [action.name, ...(Array.isArray(action.formerly) ? action.formerly : [])].forEach((name) => { const word = String(name || '').trim().toLowerCase(); if (word) names.add(word); });
+  });
+  return names;
+}
+
 function highestCharacteristic(stats, names) {
   const values = (Array.isArray(names) ? names : []).map((name) => Number.parseInt(stats?.[String(name).toLowerCase()], 10)).filter(Number.isFinite);
   return values.length ? Math.max(...values) : null;

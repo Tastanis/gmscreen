@@ -6,7 +6,8 @@
     "for": "heroes, monsters or both. Anything that spends a Recovery is for heroes only: a monster has none.",
     "show": "false keeps it out of the trays.",
     "roll": "characteristics the power roll may use (the highest is used) and the three tier results, as printed.",
-    "automation": "ability-automation/v3, as on any ability (AUTHORING.md). With none, a click posts the card to chat."
+    "automation": "ability-automation/v3, as on any ability (AUTHORING.md). With none, a click posts the card to chat.",
+    "formerly": "other names a sheet wrote this action under before there were universal ones (Knockback as Push). A sheet's own entry under the action's name or one of these, with no automation of its own, is not listed: the universal one is."
   },
   "actions": [
     {
@@ -275,6 +276,7 @@
     {
       "id": "universal-knockback",
       "name": "Knockback",
+      "formerly": ["Push"],
       "type": "Maneuver",
       "for": ["heroes", "monsters"],
       "keywords": ["Melee", "Weapon"],
