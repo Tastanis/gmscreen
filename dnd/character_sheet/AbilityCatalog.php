@@ -236,9 +236,18 @@ final class AbilityCatalog
      *   the catalog has a different one  the sheet keeps its own (for that hero alone) and it is reported
      * The kit is only named in the report unless $linkKits is true: a sheet written by hand usually has its kit's
      * numbers in it already, and linking would add them twice.
+     *
+     * $links says which ability a sheet's entry is when its name does not (Brandon, November 29, 2026: "we just tweak
+     * names or give them the id numbers or something so that they all point to the right thing"):
+     *   [ "<hero>" => [ "<the entry's name or its id on the sheet>" => "<catalog id>" ] ]
+     * The catalog id is an ability's id in the rules, or that id with "#part" after it when the sheet splits one
+     * ability into several entries (Judgment and its triggers): each part has a recipe of its own. "custom" as the
+     * id says the entry is the hero's own, whatever its name looks like.
      */
-    public static function planTransfer(array $sheets, array $shipped, array $site, array $abilities, array $kits, bool $linkKits = false): array
+    public static function planTransfer(array $sheets, array $shipped, array $site, array $abilities, array $kits, bool $linkKits = false, array $links = []): array
     {
+        $known = [];
+        foreach ($abilities as $ability) $known[$ability['id']] = $ability;
         $byOwner = [];
         $byName = [];
         foreach ($abilities as $ability) {
@@ -263,7 +272,24 @@ final class AbilityCatalog
                         $counts['already']++;
                         continue;
                     }
-                    if ($key !== '') {
+                    $heroLinks = is_array($links[$who] ?? null) ? $links[$who] : [];
+                    $said = null;
+                    foreach ($heroLinks as $entry => $target) {
+                        if ((string) $entry === (string) ($action['id'] ?? '') || self::words((string) $entry) === $key) { $said = trim((string) $target); break; }
+                    }
+                    if ($said !== null && $said !== '' && strtolower($said) !== 'custom') {
+                        $base = explode('#', $said, 2)[0];
+                        if (!isset($known[$base])) {
+                            $counts['custom']++;
+                            $report[] = ['hero' => (string) $who, 'ability' => $name, 'did' => 'custom', 'note' => 'linked to "' . $said . '", which is not an ability of the game: left as it is'];
+                            continue;
+                        }
+                        $found = ['id' => $said, 'name' => $known[$base]['name'] . (strpos($said, '#') !== false ? ' (' . explode('#', $said, 2)[1] . ')' : ''), 'owner' => $known[$base]['owner']];
+                    } elseif ($said !== null && strtolower($said) === 'custom') {
+                        $counts['custom']++;
+                        $report[] = ['hero' => (string) $who, 'ability' => $name, 'did' => 'custom', 'note' => 'said to be the hero\'s own: left as it is'];
+                        continue;
+                    } elseif ($key !== '') {
                         $found = $byOwner[$class][$key] ?? ((isset($byName[$key]) && count($byName[$key]) === 1) ? $byName[$key][0] : null);
                     }
                     if ($found === null) {

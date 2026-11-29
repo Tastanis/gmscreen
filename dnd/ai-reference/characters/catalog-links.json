@@ -1,0 +1,27 @@
+{
+  "about": "Which ability of the game a sheet's entry is, where its name does not say (CATALOG.md, the transfer's `links`). Hero id, then the entry's name as written on the sheet, then the ability's id in builder/rules.json. \"#part\" after the id: the sheet splits one ability into several entries, each with a recipe of its own.",
+  "links": {
+    "cal": {
+      "Morelia Punish and Defend": "censor-ability-7",
+      "Judgment - Main Action Rebuke": "censor-1-4#main-action-rebuke",
+      "Judgment - New Target": "censor-1-4#new-target",
+      "Judgment - Wrath: Stop Shift": "censor-1-4#wrath-stop-shift",
+      "Judgment - Wrath: Bane Power Roll": "censor-1-4#wrath-bane-power-roll",
+      "Judgment - Wrath: Reduce Potency": "censor-1-4#wrath-reduce-potency",
+      "Judgment - Wrath: Melee Damage Taunt": "censor-1-4#wrath-melee-damage-taunt"
+    },
+    "indigo": {
+      "Mind Spike (Opportunity Attack)": "talent-mind-spike#opportunity-attack"
+    },
+    "player6": {
+      "Null Field: Synaptic Break": "null-1-4#synaptic-break",
+      "Null Field: Inertial Anchor": "null-1-4#inertial-anchor",
+      "Null Field: Gravitic Disruption": "null-1-4#gravitic-disruption"
+    }
+  },
+  "leftOnTheSheet": {
+    "free strikes": "Each hero's melee and ranged free strike (11 entries). They depend on the hero's kit and characteristics and are not abilities in the rules.",
+    "universal actions": "Zepha's Charge, Defend, Heal, Push and Free Strike; Pippa's Knockback and Grab (hers use Intuition). The universal actions are a list of their own (universal-actions.json).",
+    "not found in the rules": "Frunk: Stick and Move, There Will Be Blood!, Frenzied Charge, Perfection!, Fueled by Vengeance, R. Zepha: Swap, Burning Grounds. Cal: Minor Miracle. Pippa: Metakinetic Mastery: surge. Either features, renamed abilities or inventions: to be said by Brandon."
+  }
+}

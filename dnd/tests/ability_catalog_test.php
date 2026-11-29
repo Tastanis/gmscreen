@@ -89,6 +89,23 @@ check($linked['sheets']['frunk']['catalog']['kit'] === 'kit-shining-armor', 'ask
 $again = AbilityCatalog::planTransfer($plan['sheets'], ['abilities' => ['fury-ability-1' => ['name' => 'Brutal Slam', 'automation' => $recipe(3)]], 'kits' => []], $plan['site'], $abilities, $kits);
 check($again['counts']['moved'] === 0 && $again['counts']['pointed'] === 0 && $again['sheets'] === $plan['sheets'], 'done twice, the second time changes nothing');
 
+// ---- links: an entry whose name does not say which ability it is ----
+$named = ['cal' => ['hero' => ['class' => 'Censor'], 'actions' => ['mains' => [
+    ['id' => 'c1', 'name' => 'Morelia Punish and Defend', 'automation' => $recipe(6)],
+], 'triggers' => [
+    ['id' => 'c2', 'name' => 'Grave Speech - Part Two', 'automation' => $recipe(2)],
+    ['id' => 'c3', 'name' => 'Brutal Slam', 'automation' => $recipe(1)],
+    ['id' => 'c4', 'name' => 'Something Else', 'automation' => $recipe(4)],
+]]]];
+$links = ['cal' => ['Morelia Punish and Defend' => 'censor-ability-9', 'c2' => 'censor-ability-9#part-two', 'brutal slam' => 'custom', 'Something Else' => 'no-such-ability']];
+$told = AbilityCatalog::planTransfer($named, ['abilities' => [], 'kits' => []], ['abilities' => [], 'kits' => []], $abilities, $kits, false, $links);
+check($told['sheets']['cal']['actions']['mains'][0]['catalogId'] === 'censor-ability-9' && $told['site']['abilities']['censor-ability-9']['automation'] === $recipe(6), 'a link by the entry\'s name points it and moves its recipe');
+check($told['sheets']['cal']['actions']['triggers'][0]['catalogId'] === 'censor-ability-9#part-two' && $told['site']['abilities']['censor-ability-9#part-two']['automation'] === $recipe(2), 'a part of an ability has a recipe of its own');
+check(!isset($told['sheets']['cal']['actions']['triggers'][1]['catalogId']), '"custom" keeps an entry the hero\'s own, whatever it is called');
+check(!isset($told['sheets']['cal']['actions']['triggers'][2]['catalogId']) && $told['sheets']['cal']['actions']['triggers'][2]['automation'] === $recipe(4), 'a link to nothing changes nothing');
+$partRead = AbilityCatalog::resolveSheet($told['sheets']['cal'], $told['site']);
+check($partRead['actions']['triggers'][0]['automation'] === $recipe(2) && $partRead['actions']['mains'][0]['automation'] === $recipe(6), 'and each is given its own recipe when the sheet is read');
+
 // ---- the real files: every ability and kit of the rules has an id, and the shipped catalog only names those ----
 $real = AbilityCatalog::rulesAbilities();
 $ids = array_column($real, 'id');

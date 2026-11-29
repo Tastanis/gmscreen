@@ -49,6 +49,20 @@ One not found is the hero's own invention and is left exactly as it is. Done twi
 A kit is only named in the report unless `linkKits` is asked for: a sheet written by hand usually has its kit's numbers
 in its recipes already, and linking would add them twice.
 
+## Saying which ability an entry is
+
+Where a sheet's entry is not called what the book calls it, the transfer is told (`links`, as JSON):
+
+```json
+{ "cal": { "Morelia Punish and Defend": "censor-ability-7", "Judgment - New Target": "censor-1-4#new-target" } }
+```
+
+Hero id, then the entry's name as the sheet has it (or its id on the sheet), then the ability's id in `rules.json`.
+`#part` after the id is for a sheet that splits one ability into several entries (Judgment and its triggers): each part
+has a recipe of its own in the catalog. `"custom"` as the id keeps an entry the hero's own whatever it is called. The
+links for the six heroes of November 2026 are in `ai-reference/characters/catalog-links.json`, with what was left on
+the sheets and why.
+
 ## Still to build
 
 - A way to save a recipe to the catalog from the sheet page (today an edit there makes that hero's own version).

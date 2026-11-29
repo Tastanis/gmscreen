@@ -611,7 +611,9 @@ if ($action === 'catalog-transfer') {
         AbilityCatalog::readFile(AbilityCatalog::siteFile($dataDir)),
         AbilityCatalog::rulesAbilities(),
         AbilityCatalog::rulesKits(),
-        !empty($requestData['linkKits'])
+        !empty($requestData['linkKits']),
+        // Which ability an entry is, where its name does not say: {"<hero>": {"<entry name or id>": "<catalog id>"}}.
+        is_array($transferLinks = json_decode((string) ($requestData['links'] ?? ''), true)) ? $transferLinks : array()
     );
     $saved = false;
     if ($applyTransfer) {
