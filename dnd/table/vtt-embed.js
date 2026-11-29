@@ -230,7 +230,11 @@
   function status() {
     const tracker = $('[data-combat-tracker]');
     const combat = tracker?.dataset.combatActive === 'true';
-    const pips = doc.querySelectorAll('[data-malice-pips] .vtt-malice__pip').length;
+    // How much Malice there is: the board writes the number on its bar (data-malice). The bar is ten spots that fill
+    // again past ten, so counting its dots, as this did, read 10 whatever the Malice was (November 28, 2026).
+    const maliceBar = doc.querySelector('[data-malice-pips]');
+    const pips = maliceBar && maliceBar.dataset.malice !== undefined ? (Number.parseInt(maliceBar.dataset.malice, 10) || 0)
+      : doc.querySelectorAll('[data-malice-pips] .vtt-malice__pip').length;
     let heroes = [];
     try {
       // Heroes: tokens linked to a sheet, or any non-enemy token (the Table matches them to heroes by name).

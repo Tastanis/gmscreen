@@ -5,7 +5,8 @@ import { compassMarkup, NORTH_MARK_Y } from '../../../../board3d/compass-art.mjs
 
 // Brandon, November 28, 2026: "I want to fix the compass. I want it to be a little more dnd like. Make it like gold, a
 // little fancy, with like a something dnd like on it." And then: "I want it to only have north. That way it can be
-// small." A gold bezel, and a sword whose point is north, with north's letter on a bead at its tip.
+// small." And then: "get rid of the circle around
+// it. just have the sword with the N". A gold sword whose point is north, with north's letter on a bead at its tip.
 
 test('the compass shows north and nothing else: a sword and north\'s bead, which turn together', () => {
   const svg = compassMarkup();
@@ -16,7 +17,7 @@ test('the compass shows north and nothing else: a sword and north\'s bead, which
   assert.match(turning, /vtt3d-compass__pommel/);
   assert.match(turning, new RegExp(`<circle class="vtt3d-compass__bead" cx="24" cy="${NORTH_MARK_Y}"`), 'north\'s bead rides the bezel at the sword\'s point');
   assert.equal((svg.match(/<text /g) || []).length, 1, 'one letter: N');
-  assert.doesNotMatch(svg, /compass__(point|ticks|d20|south)/, 'no rose, no marks for the other directions');
+  assert.doesNotMatch(svg, /compass__(point|ticks|d20|south|bezel|face|edge|inner)/, 'no rose, no ring, no marks for the other directions');
   assert.match(svg, /id="vtt3dCompassGold"/);
 });
 
@@ -26,5 +27,5 @@ test('the layer turns the sword and keeps north\'s letter upright, at the small 
   assert.match(layer, /letter\?\.setAttribute\('transform', `rotate\(\$\{-degrees\} 24 \$\{NORTH_MARK_Y\}\)`\);/);
   const css = readFileSync(new URL('../../../../board3d/integration.css', import.meta.url), 'utf8');
   assert.match(css, /\.vtt3d-compass \{[^}]*width: 44px; height: 44px;/);
-  assert.match(css, /\.vtt3d-compass__bezel \{ fill: none; stroke: url\(#vtt3dCompassGold\);/);
+  assert.doesNotMatch(css, /vtt3d-compass__(bezel|face|edge|inner)/, 'no ring round it');
 });

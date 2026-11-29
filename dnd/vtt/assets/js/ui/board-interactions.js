@@ -6,6 +6,7 @@ import {abilityLogEntry,withAbilityLogEntry,createAbilityLogGuard} from './abili
 import {boardConditionDuration} from '../state/normalize/automation-words.js';
 import {questionIsForThisPage,questionsKeptAtRoundStart,ownerQuestionRoute,newOwnerQuestion,ownerQuestionText,ownerQuestionWaitingText,withOwnerAnswer,readOwnerAnswer,DIRECTOR_USER_ID} from './owner-question.js';
 import {scopedFlagKey as buildScopedFlagKey,withScopedFlag,withoutScopedFlag} from './scoped-flags.js';
+import {malicePipFills,malicePipColour} from './malice-pips.mjs';
 import {newForcedMoveRecord,isForcedMoveRecord,forcedMoveRecordFresh,amendForcedMoveRecord,describeAmendedForcedMove} from './forced-move-record.js';
 import { intersectsFloor, resolveSupportSurfaces } from './floor-support.js';
 import { isTestDummy, dummyOf, dummyHeroOf, dummyIdFor, isDummyId, dummyPlacementId, dummyName, newDummyRecord } from './test-dummy.mjs';
@@ -15617,30 +15618,38 @@ export function mountBoardInteractions(store, routes = {}) {
 
     if (!combatActive) {
       // Out of combat there is no Malice: the pips go, not only the box round them.
-      renderMalicePips(malicePips, 0, 'vtt-malice__pip');
+      malicePips.innerHTML = '';
+      delete malicePips.dataset.fills;
+      malicePips.dataset.malice = '0';
       return;
     }
 
-    renderMalicePips(malicePips, maliceCount, 'vtt-malice__pip');
+    // The bar over the board: ten spots, filled again in a new colour past ten (malice-pips.mjs). The number beside
+    // "Malice" at the top says how much there is.
+    renderMaliceBar(malicePips, maliceCount);
 
     if (maliceButton) {
       maliceButton.disabled = !isGmUser();
     }
   }
 
-  function renderMalicePips(container, count, className) {
-    if (!container) {
-      return;
-    }
-
-    const safeCount = Math.max(0, Math.trunc(Number(count) || 0));
+  function renderMaliceBar(container, count) {
+    if (!container) return;
+    const fills = malicePipFills(count);
+    const total = Math.max(0, Math.trunc(Number(count) || 0));
+    // The number itself, for whoever reads the bar (the Table's "Malice N" at the top): the dots no longer count it.
+    container.dataset.malice = String(total);
+    container.title = `Malice ${total}`;
+    const key = fills.join('');
+    if (container.dataset.fills === key) return;
+    container.dataset.fills = key;
     container.innerHTML = '';
-
-    for (let index = 0; index < safeCount; index += 1) {
+    fills.forEach((fill) => {
       const pip = document.createElement('span');
-      pip.className = className;
+      pip.className = 'vtt-malice__pip';
+      pip.dataset.fill = String(malicePipColour(fill));
       container.appendChild(pip);
-    }
+    });
   }
 
   function setMaliceCount(nextValue, options = {}) {

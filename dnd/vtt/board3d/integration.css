@@ -30,15 +30,12 @@
 #vtt-board3d-overlay-host .vtt3d-route-total[data-side='left'] { transform: translate(-100%, -50%); }
 /* The compass (layers/compass.mjs): very small, bottom right of the board, above the distance readout shown while a
    token is held; it moves in with whatever covers the board's right side. */
-.vtt3d-compass { position: absolute; right: calc(12px + var(--vtt3d-compass-in, 0px)); bottom: 88px; width: 44px; height: 44px; pointer-events: none; opacity: .97; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .65)) drop-shadow(0 0 4px rgba(233, 195, 92, .25)); transition: right .2s ease; }
+.vtt3d-compass { position: absolute; right: calc(12px + var(--vtt3d-compass-in, 0px)); bottom: 88px; width: 44px; height: 44px; pointer-events: none; opacity: .97; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .9)) drop-shadow(0 0 3px rgba(0, 0, 0, .75)); transition: right .2s ease; }
 .vtt3d-compass svg { display: block; width: 100%; height: 100%; overflow: visible; }
 /* Gold, and north alone (Brandon, November 28, 2026): a bezel round a dark face, and a sword whose point is north,
    with north's letter on a bead at its tip (compass-art.mjs). Small, as it was at first. */
-.vtt3d-compass__edge { fill: #2b1d08; }
-.vtt3d-compass__face { fill: url(#vtt3dCompassFace); }
-.vtt3d-compass__bezel { fill: none; stroke: url(#vtt3dCompassGold); stroke-width: 2.8; }
-.vtt3d-compass__inner { fill: none; stroke: rgba(255, 236, 170, .4); stroke-width: .4; }
-.vtt3d-compass__blade { stroke: #3b2808; stroke-width: .35; stroke-linejoin: round; }
+/* With no face behind it the sword carries its own dark edge, so it reads on any map. */
+.vtt3d-compass__blade { stroke: #241703; stroke-width: .7; stroke-linejoin: round; paint-order: stroke; }
 .vtt3d-compass__blade--lit { fill: #fff3c2; }
 .vtt3d-compass__blade--shade { fill: #d0a544; }
 .vtt3d-compass__fuller { fill: none; stroke: rgba(90, 61, 14, .55); stroke-width: .45; stroke-linecap: round; }

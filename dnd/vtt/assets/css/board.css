@@ -1324,6 +1324,18 @@
   box-shadow: inset 0 0 6px rgba(15, 23, 42, 0.45), 0 4px 8px rgba(10, 6, 14, 0.45);
 }
 
+/* The bar has ten spots (malice-pips.mjs). An empty one is a dark socket; a filled one is the purple dot; past ten the
+   spots are filled again from the left, each time in the next colour: gold, crimson, teal, white, then round again. */
+.vtt-malice__pip[data-fill='0'] {
+  background: rgba(12, 8, 18, 0.55);
+  border-color: rgba(192, 132, 252, 0.28);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+.vtt-malice__pip[data-fill='2'] { background: radial-gradient(circle at 30% 30%, #fff7d6 0%, #fbbf24 42%, #b45309 100%); }
+.vtt-malice__pip[data-fill='3'] { background: radial-gradient(circle at 30% 30%, #ffe1dc 0%, #f05245 42%, #991b1b 100%); }
+.vtt-malice__pip[data-fill='4'] { background: radial-gradient(circle at 30% 30%, #dcfffb 0%, #2dd4bf 42%, #0f766e 100%); }
+.vtt-malice__pip[data-fill='5'] { background: radial-gradient(circle at 30% 30%, #ffffff 0%, #e2e8f0 45%, #64748b 100%); }
+
 .vtt-malice-panel {
   position: fixed;
   inset: 0;
