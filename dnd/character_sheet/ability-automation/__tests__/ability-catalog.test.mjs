@@ -88,3 +88,27 @@ test('the builder writes the pointer, and the server fills it in and takes it of
   assert.match(handler, /AbilityCatalog::stripResolved\(SheetChanges::apply\(\$existingSheet, \$changes\), AbilityCatalog::load\(\$dataDir\)\)/);
   assert.match(handler, /if \(\$action === 'catalog-transfer'\) \{\s+if \(!\$is_gm\)/);
 });
+
+// Brandon, November 29, 2026: "things like the universal actions all still connect to like the players kits and that
+// looks at the players abilities and stuff." A universal action is run like any ability of that hero: the kit's rules
+// reach it when it has the keywords the kit speaks of, and its roll uses that hero's own characteristics.
+test("a universal action is that hero's like any other: the kit reaches it, and the roll is the hero's", async () => {
+  const universal = JSON.parse(readFileSync(new URL('../universal-actions.json', import.meta.url), 'utf8')).actions;
+  const knockback = universal.find((action) => action.name === 'Knockback');
+  assert.deepEqual(knockback.keywords, ['Melee', 'Weapon']);
+  const reachKit = { id: 'catalog-kit:kit-x', title: 'Kit: Reach', automation: kitAutomation({ id: 'kit-x', name: 'Reach', meleeDamage: [2, 2, 2], meleeDistance: 1 }) };
+  const run = async (features) => {
+    const harness = await createAbilityAutomationHarness({});
+    try {
+      const result = await harness.runAutomation({ automation: knockback.automation, action: { id: knockback.id, name: 'Knockback', tags: knockback.keywords }, hero: { name: 'Hero', stats: { might: 2, agility: 0 } },
+        heroName: 'Hero', sourcePlacement: { id: 'hero', name: 'Hero' }, attributes: { Might: 2 }, features,
+        targetSelections: [{ id: 'goblin', name: 'goblin', placement: { id: 'goblin', name: 'goblin' } }], powerRollTiers: ['tier2'] });
+      return result.calls.selectTarget[0].distance.value;
+    } finally { harness.close(); }
+  };
+  const plain = await run([]);
+  assert.equal(await run([reachKit]), plain + 1, "the kit's melee weapon distance reaches Knockback");
+  const { heroUniversalActions } = await import('../../../vtt/assets/js/ui/universal-actions.js');
+  const mine = heroUniversalActions({ actions: universal }, 'maneuvers', { hero: { stats: { might: 3, agility: 1 } } }).find((action) => action.name === 'Knockback');
+  assert.equal(mine.tests[0].rollMod, '3', "the roll shown is this hero's highest of the characteristics it may use");
+});

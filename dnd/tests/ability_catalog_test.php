@@ -99,6 +99,7 @@ $named = ['cal' => ['hero' => ['class' => 'Censor'], 'actions' => ['mains' => [
 ]]]];
 $links = ['cal' => ['Morelia Punish and Defend' => 'censor-ability-9', 'c2' => 'censor-ability-9#part-two', 'brutal slam' => 'custom', 'Something Else' => 'no-such-ability']];
 $told = AbilityCatalog::planTransfer($named, ['abilities' => [], 'kits' => []], ['abilities' => [], 'kits' => []], $abilities, $kits, false, $links);
+check($told['sheets']['cal']['actions']['mains'][0]['name'] === 'Morelia Punish and Defend', 'a linked entry keeps the name the player gave it');
 check($told['sheets']['cal']['actions']['mains'][0]['catalogId'] === 'censor-ability-9' && $told['site']['abilities']['censor-ability-9']['automation'] === $recipe(6), 'a link by the entry\'s name points it and moves its recipe');
 check($told['sheets']['cal']['actions']['triggers'][0]['catalogId'] === 'censor-ability-9#part-two' && $told['site']['abilities']['censor-ability-9#part-two']['automation'] === $recipe(2), 'a part of an ability has a recipe of its own');
 check(!isset($told['sheets']['cal']['actions']['triggers'][1]['catalogId']), '"custom" keeps an entry the hero\'s own, whatever it is called');

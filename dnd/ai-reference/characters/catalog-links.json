@@ -8,7 +8,8 @@
       "Judgment - Wrath: Stop Shift": "censor-1-4#wrath-stop-shift",
       "Judgment - Wrath: Bane Power Roll": "censor-1-4#wrath-bane-power-roll",
       "Judgment - Wrath: Reduce Potency": "censor-1-4#wrath-reduce-potency",
-      "Judgment - Wrath: Melee Damage Taunt": "censor-1-4#wrath-melee-damage-taunt"
+      "Judgment - Wrath: Melee Damage Taunt": "censor-1-4#wrath-melee-damage-taunt",
+      "Minor Miracle": "perk-arcane-trick-1"
     },
     "indigo": {
       "Mind Spike (Opportunity Attack)": "talent-mind-spike#opportunity-attack"
@@ -17,11 +18,19 @@
       "Null Field: Synaptic Break": "null-1-4#synaptic-break",
       "Null Field: Inertial Anchor": "null-1-4#inertial-anchor",
       "Null Field: Gravitic Disruption": "null-1-4#gravitic-disruption"
+    },
+    "frunk": {
+      "Stick and Move": "fury-hit-and-run",
+      "There Will Be Blood!": "fury-your-entrails-are-your-extrails",
+      "Frenzied Charge": "fury-phalanx-breaker",
+      "Perfection!": "fury-make-peace-with-your-god",
+      "Fueled by Vengeance": "fury-steelbreaker"
     }
   },
   "leftOnTheSheet": {
     "free strikes": "Each hero's melee and ranged free strike (11 entries). They depend on the hero's kit and characteristics and are not abilities in the rules.",
     "universal actions": "Zepha's Charge, Defend, Heal, Push and Free Strike; Pippa's Knockback and Grab (hers use Intuition). The universal actions are a list of their own (universal-actions.json).",
-    "not found in the rules": "Frunk: Stick and Move, There Will Be Blood!, Frenzied Charge, Perfection!, Fueled by Vengeance, R. Zepha: Swap, Burning Grounds. Cal: Minor Miracle. Pippa: Metakinetic Mastery: surge. Either features, renamed abilities or inventions: to be said by Brandon."
-  }
+    "not found in the rules": "Frunk: R (an empty entry). Zepha: Swap, Burning Grounds. Pippa: Metakinetic Mastery: surge. Features or inventions: to be said by Brandon."
+  },
+  "matchedByContent": "Frunk renames his abilities, and Cal's Minor Miracle is the Arcane Trick perk under another name. These six were matched by what the entry does (its text, cost and recipe), not by name: Stick and Move = Hit and Run; There Will Be Blood! = Your Entrails Are Your Extrails!; Frenzied Charge = Phalanx-Breaker; Perfection! = Make Peace With Your God! (the only 5 Fury maneuver; its recipe is the surge and the tier 3); Fueled by Vengeance = Steelbreaker (a 7 Fury maneuver that gives temporary Stamina). To be confirmed by Brandon before the transfer is run on the live site. A linked entry keeps the name, text and everything else the sheet has: only its recipe comes from the catalog."
 }
