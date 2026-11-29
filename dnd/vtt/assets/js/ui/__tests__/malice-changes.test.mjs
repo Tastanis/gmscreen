@@ -80,7 +80,7 @@ test('the board sends Malice as amounts, alone, and clears the pips when combat 
   assert.match(board, /if \(combatV2Enabled\) \{\s*if \(isGmUser\(\) && options\.sync !== false\) maliceChanges\.send\(change\);\s*\} else \{\s*markCombatFieldDirty\('malice'\);\s*\}/, 'under the shared store Malice is never marked to ride along on another combat change');
   assert.match(board, /const settled = maliceChanges\.heard\(normalized\.malice, Number\(normalized\.sequence\) \|\| 0\);\s*if \(settled !== null\) maliceCount = settled;/, 'incoming combat state does not overwrite a change still on its way');
   assert.match(board, /if \(!combatActive\) \{\s*maliceCount = 0;\s*maliceChanges\.reset\(\);/, 'combat over: nothing waits');
-  assert.match(board, /if \(!combatActive\) \{\s*\/\/ Out of combat there is no Malice: the pips go, not only the box round them\.\s*renderMalicePips\(malicePips, 0, 'vtt-malice__pip'\);/, 'and the pips are cleared (the tester: stored 0, both Director pages still showing 5)');
+  assert.match(board, /if \(!combatActive\) \{\s*\/\/ Out of combat there is no Malice: the pips go, not only the box round them\.\s*malicePips\.innerHTML = '';/, 'and the pips are cleared (the tester: stored 0, both Director pages still showing 5)');
   assert.match(board, /submitCanonicalCombatIntent\('round\.advance', \{ expectedRound: combatRound \}\)/, 'End Round says which round it ends');
   assert.match(board, /const earlier = pendingCombatStateSave\.promise;\s*return Promise\.resolve\(earlier\)\.catch\(\(\) => \{\}\)\.then\(\(\) => \(pendingCombatStateSave\?\.promise === earlier \? null : submitCanonicalCombatIntent\(type, details\)\)\);/, 'a combat change asked for while another is being saved waits its turn');
 });
