@@ -13,7 +13,7 @@ $site = $root . '/character_sheet';
 mkdir($site . '/data', 0777, true);
 mkdir($root . '/includes', 0777, true);
 copy($source . '/../includes/players.php', $root . '/includes/players.php');
-foreach (['handler.php', 'AtomicJsonFile.php', 'CharacterWriteReceipts.php', 'SheetChanges.php'] as $file) copy($source . '/' . $file, $site . '/' . $file);
+foreach (['handler.php', 'AtomicJsonFile.php', 'CharacterWriteReceipts.php', 'SheetChanges.php', 'AbilityCatalog.php'] as $file) copy($source . '/' . $file, $site . '/' . $file);
 $remove = static function (string $folder) use (&$remove): void {
     foreach (scandir($folder) ?: [] as $entry) { if ($entry === '.' || $entry === '..') continue; $path = $folder . '/' . $entry; is_dir($path) ? $remove($path) : @unlink($path); }
     @rmdir($folder);

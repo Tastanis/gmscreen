@@ -2638,6 +2638,10 @@
       },
       apply: {
         damageBonus: asInt(apply.damageBonus, 0),
+        // A kit's weapon damage: one number for each tier of the roll ("+2/+2/+2", "+0/+0/+4"). Added to the first
+        // damage of that tier; with match.reach it is judged per target, as a reach damage bonus is.
+        ...(Array.isArray(apply.damageBonusByTier) && apply.damageBonusByTier.some((n) => asInt(n, 0))
+          ? { damageBonusByTier: [0, 1, 2].map((i) => asInt(apply.damageBonusByTier[i], 0)) } : {}),
         rangeBonus: asInt(apply.rangeBonus, 0),
         forcedMovementBonus: asInt(apply.forcedMovementBonus, 0),
         // Damage-type override (e.g. an elemental kit that recolors all weapon damage):

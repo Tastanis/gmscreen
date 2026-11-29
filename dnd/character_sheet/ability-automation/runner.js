@@ -6385,6 +6385,25 @@
       });
     });
 
+    // A kit's weapon damage is a number for each tier: it goes on the first damage of that tier of each power roll
+    // (`raw` damage is left alone: a kit's own signature ability already includes it).
+    const tiered = matchedModifiers.filter((m) => Array.isArray(m.apply?.damageBonusByTier) && m.apply.damageBonusByTier.some((n) => Number.parseInt(n, 10)));
+    if (tiered.length) {
+      walkAutomationBlocks(automation, (block) => {
+        if (block?.type !== "powerRoll" || !block.tiers) return;
+        ["tier1", "tier2", "tier3"].forEach((key, index) => {
+          const first = (Array.isArray(block.tiers[key]?.effects) ? block.tiers[key].effects : []).find((effect) => effect?.kind === "damage" && !effect.raw);
+          if (!first) return;
+          for (const modifier of tiered) {
+            const amount = Number.parseInt(modifier.apply.damageBonusByTier[index], 10) || 0;
+            if (!amount) continue;
+            if (modifier.reach === "melee" || modifier.reach === "ranged") (first.reachBonuses ||= []).push({ reach: modifier.reach, amount, source: modifier.source });
+            else first.amount = (Number.parseInt(first.amount, 10) || 0) + amount;
+          }
+        });
+      });
+    }
+
     // Stash a summary on state for the inspector / chat to reference.
     state.appliedModifiers = matchedModifiers;
   }
