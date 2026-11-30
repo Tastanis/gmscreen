@@ -274,6 +274,12 @@ function hiddenEffectSuggestions(placement, context = {}, side = 'own') {
     // "The next ability roll automatically obtains a tier 3 outcome": the roll window takes at least this tier.
     const tier = Number.parseInt(condition.rider?.tier, 10) || 0;
     if (tier >= 1 && tier <= 3) list.push(makeSuggestion(`${base}-tier`, 'tier', label, true, { amount: tier, ...shared }));
+    // "Can't be better than tier 2": the roll window takes at most this tier.
+    const cap = Number.parseInt(condition.rider?.tierCap, 10) || 0;
+    if (cap >= 1 && cap <= 3) list.push(makeSuggestion(`${base}-tiercap`, 'tiercap', label, true, { amount: cap, ...shared }));
+    // "Roll three dice and keep the best two" (or the worst two).
+    const dice = normalizeText(condition.rider?.dice);
+    if (dice === 'keephigh' || dice === 'keeplow') list.push(makeSuggestion(`${base}-dice`, 'dice', label, true, { amount: dice === 'keephigh' ? 1 : -1, ...shared }));
   });
   return list;
 }

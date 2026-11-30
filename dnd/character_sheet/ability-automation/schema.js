@@ -179,6 +179,11 @@
       // "The next ability roll automatically obtains a tier 3 outcome": the roll's tier is at least this.
       const tier = asInt(input.tier, 0);
       if (tier >= 1 && tier <= 3) rider.tier = tier;
+      // "Can't be better than tier 2"; "roll three dice and keep the best (or worst) two".
+      const tierCap = asInt(input.tierCap, 0);
+      if (tierCap >= 1 && tierCap <= 3) rider.tierCap = tierCap;
+      const dice = asTrimmedString(input.dice).toLowerCase();
+      if (dice === "keephigh" || dice === "keeplow") rider.dice = dice === "keephigh" ? "keepHigh" : "keepLow";
     }
     if (asTrimmedString(input.side).toLowerCase() === "against") rider.side = "against";
     if (Object.keys(appliesTo).length) rider.appliesTo = appliesTo;
@@ -528,6 +533,11 @@
         const effect = { kind: "transferCondition", which: asTrimmedString(input.which) || "choose" };
         if (input.target) effect.target = normalizeTargetRef(input.target);
         if (input.from) effect.from = asTrimmedString(input.from);
+        return effect;
+      }
+      case "reroll": {
+        const effect = { kind: "reroll", keep: pickKnown(input.keep, ["new", "lower", "higher"], "new") };
+        if (input.target) effect.target = normalizeTargetRef(input.target);
         return effect;
       }
       case "grantAbility": {
@@ -1172,7 +1182,7 @@
         return effect;
       }
       case "buff": {
-        const known = new Set(["kind", "label", "modifier", "damageBonus", "potencyBonus", "tier", "side", "appliesTo", "keywordsAny", "keywordsAll", "duration", "consume", "target", "speedBonus", "ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly", "moveThroughWalls", "stabilityBonus", "saveBonus", "potencyResist", "attribute", "turnOf", "stacks"]);
+        const known = new Set(["kind", "label", "modifier", "damageBonus", "potencyBonus", "tier", "tierCap", "dice", "side", "appliesTo", "keywordsAny", "keywordsAll", "duration", "consume", "target", "speedBonus", "ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly", "moveThroughWalls", "stabilityBonus", "saveBonus", "potencyResist", "attribute", "turnOf", "stacks"]);
         const effect = { kind: "buff", label: asTrimmedString(input.label) || "Buff" };
         if (input.modifier !== undefined && input.modifier !== null && input.modifier !== "") effect.modifier = pickKnownLoose(input.modifier, ["edge", "bane", "doubleEdge", "doubleBane"], "edge");
         const damageBonus = asInt(input.damageBonus, 0);
@@ -1182,6 +1192,12 @@
         // "tier": 3 = the roll this buff applies to automatically obtains at least that tier (Make Peace With Your God!).
         const buffTier = asInt(input.tier, 0);
         if (buffTier >= 1 && buffTier <= 3) effect.tier = buffTier;
+        // "tierCap": 2 = the roll can't come out better than tier 2. "dice": "keepHigh" / "keepLow" = three dice,
+        // the best or the worst two kept.
+        const buffCap = asInt(input.tierCap, 0);
+        if (buffCap >= 1 && buffCap <= 3) effect.tierCap = buffCap;
+        const buffDice = pickKnownLoose(input.dice, ["keepHigh", "keepLow"], "");
+        if (buffDice) effect.dice = buffDice;
         effect.side = pickKnownLoose(input.side, ["own", "against"], "own");
         effect.appliesTo = pickKnownLoose(input.appliesTo, ["abilityRolls", "strikes", "melee", "ranged", "tests"], "abilityRolls");
         // Any kind of roll: the ability must have one (keywordsAny) or all (keywordsAll) of these keywords as well.
@@ -1207,8 +1223,8 @@
         const buffAttribute = P.normalizeAttribute ? P.normalizeAttribute(input.attribute) : asTrimmedString(input.attribute);
         if (buffAttribute && STAT_BONUS_FIELDS.some((field) => effect[field] !== undefined)) effect.attribute = buffAttribute;
         const moves = Boolean(effect.speedBonus || MOVEMENT_FLAGS.some((flag) => effect[flag]) || STAT_BONUS_FIELDS.some((field) => effect[field] !== undefined));
-        effect.consume = pickKnownLoose(input.consume, ["nextRoll", "duration"], moves && !effect.modifier && !effect.damageBonus && !effect.potencyBonus && !effect.tier ? "duration" : "nextRoll");
-        if (!effect.modifier && !effect.damageBonus && !effect.potencyBonus && !effect.tier && !moves) warnings.push(`${path}: buff has no modifier, damageBonus, potencyBonus or tier.`);
+        effect.consume = pickKnownLoose(input.consume, ["nextRoll", "duration"], moves && !effect.modifier && !effect.damageBonus && !effect.potencyBonus && !effect.tier && !effect.tierCap && !effect.dice ? "duration" : "nextRoll");
+        if (!effect.modifier && !effect.damageBonus && !effect.potencyBonus && !effect.tier && !effect.tierCap && !effect.dice && !moves) warnings.push(`${path}: buff has no modifier, damageBonus, potencyBonus or tier.`);
         if (!asTrimmedString(input.label)) warnings.push(`${path}: buff has no label; the token and roll window will say "Buff".`);
         const target = asTrimmedString(input.target);
         if (target) effect.target = target;
@@ -1481,6 +1497,10 @@
       return { value: Math.max(0, asInt(value, 1)), mode: "exact" };
     }
     if (value && typeof value === "object") {
+      // After a power roll: how many, by the tier it landed on ([1, 2, 3]).
+      if (Array.isArray(value.byTier) && value.byTier.length === 3) {
+        return { value: Math.max(1, asInt(value.byTier[2], 1)), mode: pickKnown(value.mode, ["exact", "upTo", "all"], "upTo"), byTier: value.byTier.map((n) => Math.max(0, asInt(n, 0))) };
+      }
       if (value.upTo !== undefined) return { value: Math.max(0, asInt(value.upTo, 1)), mode: "upTo" };
       if (value.exact !== undefined) return { value: Math.max(0, asInt(value.exact, 1)), mode: "exact" };
       if (value.value !== undefined) {
@@ -2370,7 +2390,7 @@
   const SIZE_VS_SELF = ["smaller", "sameOrSmaller", "same", "sameOrLarger", "larger"];
   const ROLL_EDGE_STATES = ["edge", "doubleEdge", "anyEdge", "bane", "doubleBane", "anyBane", "none"];
   const TARGET_TEST_KEYS = ["who", "condition", "conditions", "conditionFrom", "sizeMax", "sizeMin", "sizeVsSelf", "stabilityMax", "stabilityMin", "stamina", "keyword", "keywords", "notKeyword", "nearby", "target", "question"];
-  const ROLL_TEST_KEYS = ["edge", "critical", "tier"];
+  const ROLL_TEST_KEYS = ["edge", "critical", "tier", "naturalMin"];
 
   // Matches a word from a list in any case ("Winded" -> "winded").
   function pickKnownLoose(value, list, fallback) {
@@ -2452,10 +2472,11 @@
     const test = {};
     if (input.edge !== undefined && input.edge !== null && input.edge !== "") test.edge = pickKnownLoose(input.edge, ROLL_EDGE_STATES, "anyEdge");
     if (input.critical === true) test.critical = true;
+    if (asInt(input.naturalMin, 0) > 0) test.naturalMin = asInt(input.naturalMin, 0);
     const tiers = (Array.isArray(input.tier) ? input.tier : input.tier !== undefined && input.tier !== null && input.tier !== "" ? [input.tier] : [])
       .map((value) => (P.normalizeTierKey ? P.normalizeTierKey(value) : value)).filter((value) => P.TIER_KEYS.includes(value));
     if (tiers.length) test.tier = [...new Set(tiers)];
-    if (!test.edge && !test.critical && !test.tier) warnings.push(`${path}: ${label} checks nothing, so it always passes.`);
+    if (!test.edge && !test.critical && !test.tier && !test.naturalMin) warnings.push(`${path}: ${label} checks nothing, so it always passes.`);
     return test;
   }
 

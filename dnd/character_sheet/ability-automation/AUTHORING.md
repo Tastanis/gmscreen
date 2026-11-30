@@ -1032,6 +1032,38 @@ that skill on the character sheet.
 | `rollFormula` | optional dice formula, defaults to `"2d10"` |
 | `text` | optional reminder text shown in the roll modal |
 
+### Roll control: a tier cap, three dice, natural rolls, the tier picking the targets, `reroll`
+
+```json
+{ "kind": "buff", "label": "Phase Strike", "tierCap": 2, "side": "against", "duration": "endOfTurn" }
+{ "kind": "buff", "label": "Blessing of Fate and Destiny", "dice": "keepHigh", "duration": "endOfEncounter", "consume": "duration" }
+{ "kind": "ifRoll", "naturalMin": 17, "then": [ { "kind": "condition", "name": "prone", "duration": "endOfTurn" } ] }
+{ "type": "target", "name": "hit", "mode": "token", "predicate": "enemy", "count": { "byTier": [1, 2, 3] }, "distance": { "form": "ranged", "value": 10 } }
+{ "kind": "reroll", "keep": "lower" }
+```
+
+On a `buff` (and a `hiddenEffect` rider of type `rollBuff`), beside `"tier"` (at least that tier):
+
+- `"tierCap": 1`, `2` or `3`: the roll can't come out better than that tier. In the roll window it is a chip, ticked
+  on and named ("Tier 2 at most"), that can be clicked off. With a floor on the same roll the cap wins.
+- `"dice": "keepHigh"` or `"keepLow"`: three dice are rolled and the best two (or the worst two) kept. Chat names
+  the die set aside. One of each on the same roll is an ordinary roll.
+
+`"side": "against"` puts either on rolls made against the creature that carries it; `consume` and `appliesTo` work
+as for any buff.
+
+`ifRoll` takes `"naturalMin": 17`: the two dice alone, before anything is added ("on a natural 17 or higher").
+`"critical": true` is still a natural 19 or 20.
+
+A target card placed **after** a power roll can take `"count": { "byTier": [1, 2, 3] }`: how many are picked is set
+by the tier the roll landed on (0 for a tier: nobody). Roll first with `"target": "self"`, then the card, then an
+effect card on its group.
+
+`reroll`: "the target rerolls the power roll". `keep`: `new` (default), `lower` or `higher`. The roll is the
+roller's own, made in their window, so the roller is told on their own screen (their player, or the Director for a
+monster) with **Rerolled** / **Too late**, and chat says which. In a trigger on a roll with no target named, the
+roller is whoever made the roll. A roll already accepted is undone first; nothing is rerolled by itself.
+
 ### Stamina and death rules: `kill`, `setStamina`, `staminaFloor`, `protect`, `transferCondition`
 
 ```json

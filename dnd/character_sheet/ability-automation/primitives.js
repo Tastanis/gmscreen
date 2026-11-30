@@ -26,6 +26,7 @@
     "hide",
     "searchHidden",
     "grantAbility",
+    "reroll",
     "kill",
     "setStamina",
     "staminaFloor",
@@ -227,6 +228,8 @@
     ["ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly", "moveThroughWalls"].forEach((flag) => { if (effect[flag]) rider[flag] = true; });
     if (effect.potencyBonus) rider.potencyBonus = effect.potencyBonus;
     if (effect.tier) rider.tier = effect.tier;
+    if (effect.tierCap) rider.tierCap = effect.tierCap;
+    if (effect.dice) rider.dice = effect.dice;
     if (effect.side === "against") rider.side = "against";
     return rider;
   }
@@ -794,6 +797,8 @@
         return `the potency of that damage is ${effect.amount || 1} lower for the target`;
       case "floatingText":
         return `floating text: ${effect.text || "message"}`;
+      case "reroll":
+        return `the roll is rerolled (${effect.keep === "lower" ? "keep the lower" : effect.keep === "higher" ? "keep the higher" : "the new result stands"})`;
       case "kill":
         return effect.ifStaminaAtMost != null ? `the target dies if it has ${effect.ifStaminaAtMost === "winded" ? "its winded value" : effect.ifStaminaAtMost} Stamina or less` : "the target dies";
       case "setStamina":
