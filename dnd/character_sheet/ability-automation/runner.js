@@ -2722,6 +2722,8 @@
         return applyMarkEffect(state, effect, targets, ctx);
       case "endMark":
         return applyEndMarkEffect(state, effect, targets, ctx);
+      case "negateTriggering":
+        return applyNegateTriggeringEffect(state, effect);
       case "halveTriggeringDamage":
         return applyHalveTriggeringDamageEffect(state, effect, targets, ctx);
       case "potencyReduce":
@@ -2849,7 +2851,9 @@
       let outcome = null;
       try {
         outcome = await grant({
-          placementId: target.id, which: effect.which || "any", keyword: effect.keyword || "", maxCost: effect.maxCost ?? null, ability: effect.ability || "",
+          placementId: target.id, which: effect.which || "any", keyword: effect.keyword || "", maxCost: effect.maxCost ?? null,
+          // "triggering": the ability that set this trigger off ("your ally's ability also targets one more creature").
+          ability: effect.ability === "triggering" ? (state.triggerPayload?.payload?.abilityName || state.triggerPayload?.abilityName || "") : effect.ability || "",
           free: effect.free === true, discount: asInt(effect.discount, 0), text: effect.text || "",
           title: state.action.name || "Ability", casterName: state.heroName || "",
           sourcePlacement: state.sourcePlacement ? { id: state.sourcePlacement.id, name: state.sourcePlacement.name } : null,
@@ -3410,9 +3414,11 @@
         condition: conditionPayload,
         sourceId: state.sourcePlacement?.id || "",
         sourceName: state.heroName || state.sourcePlacement?.name || "",
+        // Which ability it came from, kept on the condition (a reaction that cancels the ability takes it off again).
+        abilityName: state.action?.name || "",
       });
       // The creature can't be given it (a buff's conditionImmunity): the board has said why.
-      if (landed?.immune) (ctx.immuneTargets ||= []).push(target.id);
+      if (landed?.immune || landed?.negated) (ctx.immuneTargets ||= []).push(target.id);
     }
     if (ctx.immuneTargets?.length && ctx.immuneTargets.length >= targets.filter((target) => target?.id).length) { ctx.immuneTargets = null; return; }
     ctx.immuneTargets = null;
@@ -3554,6 +3560,39 @@
   // way to retroactively report "you took half damage" without re-architecting
   // the damage pipeline. `rounding: "up"` means the player still takes the
   // larger half (book-default for Resist the Unnatural / Unearthly Reflexes).
+  // "You take no damage from the triggering ability and ignore its effects" (ability-ward.js). The damage that set
+  // the trigger off is given back, what that ability already put on the reactor is taken off, and a ward on the
+  // reactor lets nothing more of it land until the ability has finished.
+  async function applyNegateTriggeringEffect(state, effect) {
+    const who = `${state.heroName} - ${state.action.name || "Ability"}`;
+    const payload = state.triggerPayload?.payload && typeof state.triggerPayload.payload === "object" ? state.triggerPayload.payload : state.triggerPayload || null;
+    const self = state.sourcePlacement;
+    const sourceId = payload?.sourceId || payload?.actorId || "";
+    const abilityName = payload?.abilityName || "";
+    if (!payload || !self?.id || !sourceId) {
+      await postChat(state.context, { message: `${who}: nothing set this off, so there is nothing to cancel.` });
+      return;
+    }
+    const amount = asInt(payload.amount, 0);
+    const hitId = payload.placementId || payload.targetId || "";
+    if (effect.damage !== false && amount > 0 && hitId === self.id && typeof state.context.applyHeal === "function") {
+      await state.context.applyHeal({ placementId: self.id, amount, allowTempHp: false, abilityName: state.action.name || "Ability" });
+    }
+    const drop = boardFn(state, "removeConditionsFromAbility");
+    const dropped = effect.effects !== false && drop ? await drop({ placementId: self.id, sourceId, abilityName }) : null;
+    if (effect.effects !== false) {
+      await applyConditionEffect(state, {
+        kind: "condition", name: "hiddenEffect", label: `Ignores ${abilityName || "that ability"}`, duration: "endOfTurn",
+        sourceId, sourceName: payload.sourceName || payload.actorName || "",
+        rider: { type: "ignoreAbility", sourceId, abilityName },
+      }, [{ id: self.id, name: self.name || state.heroName || "" }], {});
+    }
+    const said = [];
+    if (effect.damage !== false && amount > 0 && hitId === self.id) said.push(`takes none of the ${amount} damage`);
+    if (effect.effects !== false) said.push(`ignores ${abilityName ? `${abilityName}'s` : "its"} effects${dropped?.removed ? ` (${dropped.removed} taken off)` : ""}`);
+    await postChat(state.context, { message: `${who}: ${state.heroName} ${said.join(" and ") || "is unaffected"}.` });
+  }
+
   async function applyHalveTriggeringDamageEffect(state, effect, _targets, _ctx) {
     const payload = state.triggerPayload?.payload && typeof state.triggerPayload.payload === "object"
       ? state.triggerPayload.payload

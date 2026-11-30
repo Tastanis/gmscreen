@@ -26,6 +26,7 @@
     "hide",
     "searchHidden",
     "grantAbility",
+    "negateTriggering",
     "reroll",
     "kill",
     "setStamina",
@@ -802,6 +803,8 @@
         return `the potency of that damage is ${effect.amount || 1} lower for the target`;
       case "floatingText":
         return `floating text: ${effect.text || "message"}`;
+      case "negateTriggering":
+        return "the triggering ability does nothing to you";
       case "reroll":
         return `the roll is rerolled (${effect.keep === "lower" ? "keep the lower" : effect.keep === "higher" ? "keep the higher" : "the new result stands"})`;
       case "kill":
