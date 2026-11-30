@@ -507,6 +507,8 @@
     if (amountFrom.source === "count") return asInt(state.countValue, 0);
     // The squares this ability force moved the creature (Impart Force: "for each square you push the target, they
     // take 1 psychic damage"): the last forced movement's, or the target's when the caller says which.
+    // The squares the user moved with this ability's own move ("damage equal to the squares you moved").
+    if (amountFrom.source === "movedSquares") return scaleTriggerValue(asInt(state.lastMovedSquares, 0), amountFrom);
     if (amountFrom.source === "pushedSquares") {
       const moved = state.currentEffectTargetId && state.forcedMoved ? state.forcedMoved[state.currentEffectTargetId] : state.lastForcedMoved;
       return scaleTriggerValue(asInt(moved, 0), amountFrom);
@@ -4675,7 +4677,17 @@
       walkKind: effect.verb === "move" ? "walk" : "shift", abilityName: label,
     });
     state.lastMoveResult = result || null;
+    if (result && !result.skipped) {
+      const squares = Math.max(0, asInt(result.movedDistance, 0));
+      state.lastMovedSquares = squares;
+      (state.movedSquares ||= {})[target.id] = (state.movedSquares[target.id] || 0) + squares;
+    }
     return Boolean(result && !result.skipped);
+  }
+
+  // A named group as it stands, or nobody (never the current group, which getTargetGroup falls back to).
+  function getTargetGroupIfSet(state, name) {
+    return Array.isArray(state.groups?.[name]) ? state.groups[name] : [];
   }
 
   // Trample: the creatures the move went through / next to, shown pre-picked; then the effects on those kept.
@@ -4684,9 +4696,19 @@
     if (!along || !result) return;
     const casterTeam = tokenTeam(liveTokenFor(state, state.sourcePlacement));
     const lookup = (id) => liveTokenFor(state, { id });
+    // The creatures on the path as target groups for the cards that follow ("make one power roll against each
+    // creature you moved through"): throughGroup, adjacentGroup, and group for both together. They are made here
+    // even when nobody is in them, so a later card finds an empty group and not the wrong one.
+    const named = { through: along.throughGroup || "", adjacent: along.adjacentGroup || "" };
+    const addTo = (name, tokens) => {
+      if (!name) return;
+      const seen = new Set(getTargetGroupIfSet(state, name).map((token) => token.id));
+      setTargetGroup(state, name, [...getTargetGroupIfSet(state, name), ...tokens.filter((token) => !seen.has(token.id))]);
+    };
+    [named.through, named.adjacent, along.group || ""].forEach((name) => addTo(name, []));
     for (const [kind, ids] of [["through", result.throughIds], ["adjacent", result.adjacentIds]]) {
-      const effects = along[kind];
-      if (!Array.isArray(effects) || !effects.length) continue;
+      const effects = Array.isArray(along[kind]) ? along[kind] : [];
+      if (!effects.length && !named[kind] && !along.group) continue;
       let picked = (Array.isArray(ids) ? ids : []).map(lookup).filter((token) => token?.id && token.id !== mover.id
         && nearPredicateFits(along.predicate || "creature", token, casterTeam, state.sourcePlacement?.id || ""));
       if (!picked.length) continue;
@@ -4707,8 +4729,12 @@
         picked = [...selected.values()];
       }
       if (!picked.length) continue;
+      const tokens = picked.map((token) => ({ id: token.id, name: token.name || "" }));
+      addTo(named[kind], tokens);
+      addTo(along.group || "", tokens);
+      if (!effects.length) continue;
       const group = `__along_${kind}`;
-      setTargetGroup(state, group, picked.map((token) => ({ id: token.id, name: token.name || "" })));
+      setTargetGroup(state, group, tokens);
       await applyEffects(state, effects, group, { sourceLabel: state.action.name || "Ability" });
     }
   }

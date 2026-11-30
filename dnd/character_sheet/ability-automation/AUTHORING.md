@@ -1762,6 +1762,22 @@ It costs nothing more. Monsters' abilities come from their stat block; heroes' f
 
 Works for creatures moved with the picker (monsters, the user); heroes moving from a popup don't report a path.
 
+**One power roll against the creatures on the path.** `"throughGroup"`, `"adjacentGroup"` and `"group"` (both
+together) name target groups filled with the creatures the move went through or next to, for the cards that follow.
+`through` / `adjacent` effects are then optional. The groups are made even when nobody is in them.
+
+```json
+[ { "type": "effect", "target": "self", "effects": [
+    { "kind": "move", "verb": "shift", "distance": "speed", "alongPath": { "throughGroup": "trampled", "predicate": "enemy" } } ] },
+  { "type": "powerRoll", "attribute": "Might", "target": "trampled", "tiers": { "tier1": { "effects": [ { "kind": "damage", "amount": 3 } ] }, "tier2": { "effects": [ { "kind": "damage", "amount": 6 } ] }, "tier3": { "effects": [ { "kind": "damage", "amount": 9 } ] } } } ]
+```
+
+**The squares moved as an amount.** After the user's own `move` in the same ability, a damage / heal / temporary
+Stamina effect can take `"amountFrom": { "source": "movedSquares" }` ("damage equal to the squares you moved"), with
+`fraction` / `multiplier` as on any `amountFrom`. For "takes N damage for each square it willingly moves" on another
+creature, use a `move` trigger with `"amountFrom": { "source": "triggeringMovement" }`. A grabbed creature already
+comes along when its grabber moves itself.
+
 ### `land`
 
 "Knocked out of the sky", "loses its flight": each flying target stops flying; the board's fall review settles the fall from its height. `{ "kind": "land" }`.
