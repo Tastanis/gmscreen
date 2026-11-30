@@ -1032,6 +1032,32 @@ that skill on the character sheet.
 | `rollFormula` | optional dice formula, defaults to `"2d10"` |
 | `text` | optional reminder text shown in the roll modal |
 
+### A menu of effects, surge damage of another type, and effects that go off later
+
+```json
+{ "kind": "choose", "prompt": "Choose one for {target}.", "options": [
+    { "label": "Regain Stamina", "effects": [ { "kind": "heal", "amount": 5 } ] },
+    { "label": "Stand up", "effects": [ { "kind": "note", "text": "stands up" } ] },
+    { "label": "End one effect", "effects": [ { "kind": "endConditionChoice" } ] } ] }
+{ "kind": "buff", "label": "Coat the Blade", "surgeDamageType": "poison", "duration": "endOfEncounter" }
+{ "kind": "condition", "name": "other", "text": "Already dead", "duration": "endOfTurn",
+  "riders": [ { "when": "turnEnd", "effects": [ { "kind": "kill", "ifStaminaAtMost": "winded" } ] } ] }
+```
+
+`choose`: "choose one of the following effects", anywhere an effect goes (a tier, a trigger, a spend). One popup with
+a button for each option; the one picked runs its `effects` on the effect's own targets, and chat says which. Two or
+more options. For a choice between whole sets of cards (a different target, a different roll), use the `choice` card.
+
+`surgeDamageType` on a `buff`: while it lasts, the surge part of that creature's hits is dealt as a hit of its own, of
+that type (with the target's own weakness and immunity to it), and chat says so. Without it surge damage is part of
+the hit, as always.
+
+**Later.** An effect that goes off at the end or start of a turn rides a condition: `riders` with `"when": "turnEnd"`
+or `"turnStart"` (`"whose": "source"` for the user's turn), and a `duration` that ends at the same moment makes it
+happen once. A rider can now also `kill` (with `ifStaminaAtMost`) and `setStamina`, beside damage, healing,
+conditions and notes. What still needs the Director: something that waits a number of rounds, and an explosion that
+hits an area around the bearer (a rider's effects land on the bearer or the source only).
+
 ### New things on the map: `summon` and `banish`
 
 ```json

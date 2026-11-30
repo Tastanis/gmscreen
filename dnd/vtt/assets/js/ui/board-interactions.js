@@ -152,7 +152,7 @@ import { hasHiddenCondition } from './hiding.js';
 import { findLibraryToken, newSummonRequest, withSummonRequest, openSummonRequests, withSummonResult, readSummonResult, summonSquares, summonedFields, isBanished } from './summons.js';
 import { wardAgainst, withoutWardsFor, conditionsFromAbility } from './ability-ward.js';
 import { speedRulesFor, speedAfterRules, conditionImmunityFor, triggeredActionsStoppedBy, immunityRemovedFor } from './buff-rules.js';
-import { staminaFloorFor, damageAllowed, protectorFor, splitDamage, staminaValueFor } from './stamina-rules.js';
+import { staminaFloorFor, damageAllowed, protectorFor, splitDamage, staminaValueFor, staminaAtMost } from './stamina-rules.js';
 import { grantPhrase, grantableAbilities, withExtraAction, extraActionsLeft, extraActionsAtTurnEnd } from './granted-ability.js';
 import {
   applyCanonicalPrimaryTokenSelection,
@@ -7052,6 +7052,28 @@ export function mountBoardInteractions(store, routes = {}) {
             },
           });
           if (result?.applied) detailLines.push(`${tokenLabel(target)} gains ${effect.label || 'a buff'}`);
+        }
+        continue;
+      }
+      // "At the end of its next turn it dies if it has 10 Stamina or less": a kill or "Stamina becomes X" that a
+      // condition's rider, an area or an aura runs by itself (stamina-rules.js).
+      if (effect.kind === 'kill' || effect.kind === 'setStamina') {
+        for (const target of targets) {
+          const live = getPlacementFromStore(target.id);
+          if (!live) continue;
+          const name = tokenLabel(live) || 'The creature';
+          if (effect.kind === 'setStamina') {
+            const result = setStaminaByAbility({ placementId: live.id, to: effect.to });
+            if (!result.skipped && !result.unchanged) detailLines.push(`${name}'s Stamina becomes ${result.current}`);
+            continue;
+          }
+          const hp = ensurePlacementHitPoints(live.hp);
+          if (!staminaAtMost({ current: parseHitPointNumber(hp.current) ?? 0, max: parseHitPointNumber(hp.max) ?? 0 }, effect.ifStaminaAtMost)) {
+            detailLines.push(`${name} has too much Stamina and lives`);
+            continue;
+          }
+          const result = killTokenByAbility({ placementId: live.id });
+          if (!result.skipped) detailLines.push(result.hero ? `${name} is dying` : `${name} dies`);
         }
         continue;
       }

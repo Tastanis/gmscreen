@@ -26,6 +26,7 @@
     "hide",
     "searchHidden",
     "grantAbility",
+    "choose",
     "summon",
     "banish",
     "negateTriggering",
@@ -208,7 +209,7 @@
 
   // Effects that run with nobody at the controls: an aura's, an area's, a condition rider's, a trigger that resolves
   // itself. One list, because one piece of board code runs them all (applyOngoingAutomationEffects).
-  const ONGOING_EFFECT_KINDS = ["damage", "heal", "temporaryStamina", "surgeGain", "condition", "forcedMovement",
+  const ONGOING_EFFECT_KINDS = ["damage", "heal", "temporaryStamina", "surgeGain", "condition", "forcedMovement", "kill", "setStamina",
     "counter", "maliceGain", "ifMark", "floatingText", "note", "other", "buff"];
 
   // What a `buff` puts in the rider of the shown hidden effect it becomes: which rolls it is for and what it adds.
@@ -232,6 +233,8 @@
     if (effect.potencyBonus) rider.potencyBonus = effect.potencyBonus;
     if (effect.tier) rider.tier = effect.tier;
     if (effect.tierCap) rider.tierCap = effect.tierCap;
+    // "Your surges deal poison damage": the surge part of a hit is dealt as this type.
+    if (effect.surgeDamageType) rider.surgeDamageType = effect.surgeDamageType;
     // Rules that last (buff-rules.js).
     if (effect.speedSet !== undefined) rider.speedSet = effect.speedSet;
     ["speedHalved", "noShift", "noTriggeredActions"].forEach((flag) => { if (effect[flag]) rider[flag] = true; });
@@ -805,6 +808,8 @@
         return `the potency of that damage is ${effect.amount || 1} lower for the target`;
       case "floatingText":
         return `floating text: ${effect.text || "message"}`;
+      case "choose":
+        return `choose one: ${(effect.options || []).map((option) => option.label).join(" / ")}`;
       case "summon":
         return `summons ${effect.count > 1 ? `${effect.count} ` : ""}${effect.name || "a creature"}`;
       case "banish":

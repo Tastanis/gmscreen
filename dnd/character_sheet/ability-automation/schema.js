@@ -542,6 +542,18 @@
         return effect;
       }
       // New things on the map: a creature or an object from the token library, and a creature taken off the map.
+      // "Choose one of the following effects": options, each a label and its effects, picked from one popup.
+      case "choose": {
+        const options = (Array.isArray(input.options) ? input.options : []).map((option, index) => ({
+          id: asTrimmedString(option?.id) || `option-${index + 1}`,
+          label: asTrimmedString(option?.label) || `Option ${index + 1}`,
+          effects: normalizeEffectList(option?.effects || [], warnings, `${path}.options[${index}].effects`),
+        }));
+        if (options.length < 2) warnings.push(`${path}: choose needs two or more options.`);
+        const effect = { kind: "choose", prompt: asTrimmedString(input.prompt) || "Choose one.", options };
+        if (input.target) effect.target = normalizeTargetRef(input.target);
+        return effect;
+      }
       case "summon": {
         const effect = { kind: "summon", name: asTrimmedString(input.name || input.token), count: Math.max(1, asNonNegInt(input.count, 1)), at: asTrimmedString(input.at) || "self" };
         if (!effect.name) warnings.push(`${path}: summon needs the name of a token in the token library.`);
@@ -1204,7 +1216,7 @@
         return effect;
       }
       case "buff": {
-        const known = new Set(["kind", "label", "modifier", "damageBonus", "potencyBonus", "tier", "tierCap", "dice", "speedSet", "speedHalved", "noShift", "noTriggeredActions", "conditionImmunity", "removeImmunity", "side", "appliesTo", "keywordsAny", "keywordsAll", "duration", "consume", "target", "speedBonus", "ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly", "moveThroughWalls", "stabilityBonus", "saveBonus", "potencyResist", "attribute", "turnOf", "stacks"]);
+        const known = new Set(["kind", "label", "modifier", "damageBonus", "potencyBonus", "tier", "tierCap", "dice", "surgeDamageType", "speedSet", "speedHalved", "noShift", "noTriggeredActions", "conditionImmunity", "removeImmunity", "side", "appliesTo", "keywordsAny", "keywordsAll", "duration", "consume", "target", "speedBonus", "ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly", "moveThroughWalls", "stabilityBonus", "saveBonus", "potencyResist", "attribute", "turnOf", "stacks"]);
         const effect = { kind: "buff", label: asTrimmedString(input.label) || "Buff" };
         if (input.modifier !== undefined && input.modifier !== null && input.modifier !== "") effect.modifier = pickKnownLoose(input.modifier, ["edge", "bane", "doubleEdge", "doubleBane"], "edge");
         const damageBonus = asInt(input.damageBonus, 0);
@@ -1224,6 +1236,9 @@
         // "can't use triggered actions", "can't be made dazed or slowed", "loses its fire immunity".
         if (input.speedSet !== undefined && input.speedSet !== null && input.speedSet !== "") effect.speedSet = asNonNegInt(input.speedSet, 0);
         if (input.speedHalved === true) effect.speedHalved = true;
+        // "Your surges deal poison damage" while the buff lasts.
+        const buffSurgeType = asTrimmedString(input.surgeDamageType).toLowerCase();
+        if (buffSurgeType) effect.surgeDamageType = buffSurgeType;
         if (input.noShift === true) effect.noShift = true;
         if (input.noTriggeredActions === true) effect.noTriggeredActions = true;
         const buffNoConditions = normalizeTextList(input.conditionImmunity).map((entry) => entry.toLowerCase());
@@ -1255,7 +1270,7 @@
         const buffAttribute = P.normalizeAttribute ? P.normalizeAttribute(input.attribute) : asTrimmedString(input.attribute);
         if (buffAttribute && STAT_BONUS_FIELDS.some((field) => effect[field] !== undefined)) effect.attribute = buffAttribute;
         const moves = Boolean(effect.speedBonus || MOVEMENT_FLAGS.some((flag) => effect[flag]) || STAT_BONUS_FIELDS.some((field) => effect[field] !== undefined)
-          || effect.speedSet !== undefined || effect.speedHalved || effect.noShift || effect.noTriggeredActions || effect.conditionImmunity || effect.removeImmunity);
+          || effect.surgeDamageType || effect.speedSet !== undefined || effect.speedHalved || effect.noShift || effect.noTriggeredActions || effect.conditionImmunity || effect.removeImmunity);
         effect.consume = pickKnownLoose(input.consume, ["nextRoll", "duration"], moves && !effect.modifier && !effect.damageBonus && !effect.potencyBonus && !effect.tier && !effect.tierCap && !effect.dice ? "duration" : "nextRoll");
         if (!effect.modifier && !effect.damageBonus && !effect.potencyBonus && !effect.tier && !effect.tierCap && !effect.dice && !moves) warnings.push(`${path}: buff has no modifier, damageBonus, potencyBonus or tier.`);
         if (!asTrimmedString(input.label)) warnings.push(`${path}: buff has no label; the token and roll window will say "Buff".`);
