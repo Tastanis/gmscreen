@@ -41,9 +41,10 @@ export function createWhoseMatcher({
     if (whose === 'judgedTarget') {
       return getJudgedTargetForSource(casterId, 'judgment')?.id === payloadTokenId;
     }
+    // "A creature marked by you": a mark of any kind this caster put on it (a Censor's judgment, a Tactician's mark).
     if (whose === 'markSource') {
-      const mark = getPlacementMark(getPlacementFromStore(payloadTokenId), 'judgment');
-      return mark?.sourceId === casterId;
+      const marks = getPlacementFromStore(payloadTokenId)?.marks;
+      return Object.values(marks && typeof marks === 'object' ? marks : {}).some((mark) => mark && mark.sourceId === casterId);
     }
     const otherTeam = getTeamForPlacementId(payloadTokenId);
     if (whose === 'ally') {

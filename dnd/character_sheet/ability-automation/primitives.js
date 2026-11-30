@@ -209,7 +209,7 @@
 
   // Effects that run with nobody at the controls: an aura's, an area's, a condition rider's, a trigger that resolves
   // itself. One list, because one piece of board code runs them all (applyOngoingAutomationEffects).
-  const ONGOING_EFFECT_KINDS = ["damage", "heal", "temporaryStamina", "surgeGain", "condition", "forcedMovement", "kill", "setStamina",
+  const ONGOING_EFFECT_KINDS = ["damage", "heal", "temporaryStamina", "surgeGain", "condition", "forcedMovement", "kill", "setStamina", "potency",
     "counter", "maliceGain", "ifMark", "floatingText", "note", "other", "buff"];
 
   // What a `buff` puts in the rider of the shown hidden effect it becomes: which rolls it is for and what it adds.
@@ -290,6 +290,9 @@
     "saveEnds",
     "endOfEncounter",
     "untilDying",
+    // "Until the end of the round"; "until you (the one who used the ability) are dying".
+    "endOfRound",
+    "untilSourceDying",
   ];
 
   const FORCED_MOVEMENT_VERBS = [
@@ -408,6 +411,10 @@
       eoe: "endOfEncounter",
       "until dying": "untilDying",
       untildying: "untilDying",
+      "end of round": "endOfRound",
+      endofround: "endOfRound",
+      "until you are dying": "untilSourceDying",
+      untilsourcedying: "untilSourceDying",
       instant: "instantaneous",
       instantaneous: "instantaneous",
       endofturn_target: "endOfTurn",

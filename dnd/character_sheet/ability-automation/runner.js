@@ -3485,6 +3485,13 @@
           conditionPayload.sourceAbility = state.action?.name || "";
         }
       }
+      // "Until the end of the round" and "until you are dying": the board ends these when the round ends, or when
+      // the creature that used the ability starts dying. Until then they last the encounter.
+      if (effect.duration === "endOfRound") conditionPayload.rider = { ...(conditionPayload.rider || {}), endsAt: "roundEnd" };
+      if (effect.duration === "untilSourceDying") {
+        conditionPayload.rider = { ...(conditionPayload.rider || {}), untilSourceDying: true };
+        if (!conditionPayload.sourceId) conditionPayload.sourceId = state.sourcePlacement?.id || "";
+      }
       const landed = await state.context.applyCondition?.({
         placementId: target.id,
         condition: conditionPayload,
@@ -3730,6 +3737,9 @@
       case "startOfTurn": return "end-of-turn";
       case "endOfEncounter": return "end-of-encounter";
       case "untilDying": return "until-dying";
+      // Kept as lasting the encounter, with what ends it sooner written on the condition's rider (see below).
+      case "endOfRound": return "end-of-encounter";
+      case "untilSourceDying": return "end-of-encounter";
       default: return "instantaneous";
     }
   }
@@ -5553,6 +5563,8 @@
           radius,
           color: effect.color || "",
           automation,
+          // A second aura of the same ability keeps its own place (the effect's `id`).
+          ...(effect.id && automation ? { auraId: `${state.sourcePlacement?.id || id}:${String(state.action?.id || state.action?.name || "aura").toLowerCase().replace(/[^a-z0-9]+/g, "-")}:${effect.id}` } : {}),
           // Switched on by itself at a fight's start: never toggled off.
           toggle: effect.toggle === true && !state.action?._ensureAuraOn,
         });

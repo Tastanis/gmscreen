@@ -648,7 +648,8 @@
           "effects": [
             {
               "kind": "applyMark",
-              "duration": "endOfEncounter"
+              "duration": "endOfEncounter",
+              "markType": "mark"
             },
             {
               "kind": "buff",
@@ -808,7 +809,8 @@
               "kind": "applyMark",
               "exclusivePerSource": false,
               "transfer": false,
-              "duration": "endOfEncounter"
+              "duration": "endOfEncounter",
+              "markType": "mark"
             },
             {
               "kind": "freeStrike",
@@ -884,7 +886,8 @@
               "kind": "applyMark",
               "exclusivePerSource": false,
               "transfer": false,
-              "duration": "endOfEncounter"
+              "duration": "endOfEncounter",
+              "markType": "mark"
             }
           ]
         },
@@ -966,7 +969,8 @@
               "kind": "applyMark",
               "exclusivePerSource": false,
               "transfer": false,
-              "duration": "endOfEncounter"
+              "duration": "endOfEncounter",
+              "markType": "mark"
             },
             {
               "kind": "tellDirector",
@@ -1082,7 +1086,8 @@
               "kind": "applyMark",
               "exclusivePerSource": false,
               "transfer": false,
-              "duration": "endOfEncounter"
+              "duration": "endOfEncounter",
+              "markType": "mark"
             }
           ]
         },
@@ -1940,7 +1945,8 @@
               "kind": "applyMark",
               "exclusivePerSource": false,
               "transfer": false,
-              "duration": "endOfEncounter"
+              "duration": "endOfEncounter",
+              "markType": "mark"
             }
           ]
         },
@@ -2062,7 +2068,8 @@
               "kind": "applyMark",
               "exclusivePerSource": false,
               "transfer": false,
-              "duration": "endOfEncounter"
+              "duration": "endOfEncounter",
+              "markType": "mark"
             }
           ]
         },
@@ -2544,7 +2551,8 @@
               "kind": "applyMark",
               "exclusivePerSource": false,
               "transfer": false,
-              "duration": "endOfEncounter"
+              "duration": "endOfEncounter",
+              "markType": "mark"
             }
           ]
         },

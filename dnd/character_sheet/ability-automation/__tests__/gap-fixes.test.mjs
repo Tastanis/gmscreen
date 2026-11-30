@@ -92,3 +92,32 @@ test('a buff\'s extra damage or speed the size of the user\'s characteristic, do
   const riders = result.calls.applyCondition.map((c) => [c.condition.label, c.condition.rider.damageBonus, c.condition.rider.speedBonus]);
   assert.deepEqual(riders, [['Morning Light', 3, undefined], ['Exothermic Shield', 4, undefined], ['Stage Fright', undefined, -3]]);
 });
+
+// ---------- 5. two auras for one ability, and a potency inside an aura ----------
+test('one ability carries two auras, each with a place of its own; a potency may run inside one', async () => {
+  const automation = { schema: 'ability-automation/v3', cards: [{ type: 'effect', target: 'self', effects: [
+    { kind: 'aura', id: 'enemies', radius: 2, affects: 'enemy', triggers: [{ event: 'turnEnd', whose: 'self' }],
+      effects: [{ kind: 'potency', attribute: 'Presence', level: 'strong', onFail: [{ kind: 'condition', name: 'frightened', duration: 'saveEnds' }] }] },
+    { kind: 'aura', id: 'allies', radius: 2, affects: 'ally', triggers: [{ event: 'occupantTurnStart' }], effects: [{ kind: 'surgeGain', amount: 1 }] }] }] };
+  const harness = await createAbilityAutomationHarness({});
+  try { assert.deepEqual(harness.validateAutomation(automation, { strict: false }).issues, []); } finally { harness.close(); }
+  const { result } = await run({ automation, action: { id: 'demon', name: 'Demon Unleashed' } });
+  const ids = result.calls.setAura.map((call) => call.auraId);
+  assert.deepEqual(ids, ['cal:demon:enemies', 'cal:demon:allies']);
+  assert.equal(result.calls.setAura[0].automation.effects[0].kind, 'potency');
+});
+
+// ---------- 6. "until the end of the round" and "until you are dying" ----------
+test('the two new durations last the encounter at most, and say on the condition what ends them sooner', async () => {
+  const automation = { schema: 'ability-automation/v3', cards: [
+    { type: 'target', name: 't', mode: 'token', predicate: 'creature', count: 1, distance: { form: 'ranged', value: 10 } },
+    { type: 'effect', target: 't', effects: [
+      { kind: 'buff', label: 'Shower of Blood', modifier: 'edge', duration: 'endOfRound', consume: 'duration' },
+      { kind: 'condition', name: 'other', text: 'Blessing of Insight', duration: 'untilSourceDying' }] }] };
+  const harness = await createAbilityAutomationHarness({});
+  try { assert.deepEqual(harness.validateAutomation(automation, { strict: false }).issues, []); } finally { harness.close(); }
+  const { result } = await run({ automation, action: { id: 'a', name: 'Blessings' } });
+  const put = result.calls.applyCondition.map((call) => call.condition);
+  assert.deepEqual([put[0].duration, put[0].rider.endsAt, put[0].rider.modifier], ['end-of-encounter', 'roundEnd', 'edge']);
+  assert.deepEqual([put[1].duration, put[1].rider, put[1].sourceId], ['end-of-encounter', { untilSourceDying: true }, 'cal']);
+});

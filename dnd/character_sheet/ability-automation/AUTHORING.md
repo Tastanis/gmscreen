@@ -1208,6 +1208,16 @@ with `"damageType": "all"`.
 group. `which`: `"choose"` (default; one is moved without asking when there is only one), `"all"`, or a condition's
 name. Hidden effects and dying are never moved.
 
+### Two more durations: the end of the round, and until the user is dying
+
+On a `condition` or a `buff`:
+
+- `"duration": "endOfRound"`: "until the end of the round". It ends when the Director ends the round.
+- `"duration": "untilSourceDying"`: "until you are dying", where "you" is whoever used the ability. It ends, on every
+  creature it was put on, when that creature's Stamina first reaches 0 or less. (`untilDying` is the bearer's own.)
+
+Both also end with the encounter, and chat says when either ends.
+
 ### A trigger card inside a main action or a maneuver
 
 "Until the end of the encounter, whenever the target moves, it takes 2 damage": the ability is cast once and leaves a
@@ -1563,10 +1573,10 @@ Applies or transfers a source-owned mark to the target. The main implemented mar
 
 | Field | Values |
 |---|---|
-| `markType` | string. Defaults to `"judgment"`. |
+| `markType` | string. Defaults to `"judgment"`. Each mark type is its own slot on a creature: a Tactician's marks use `"mark"`, so a Censor's judgment and a Tactician's mark sit on the same creature side by side. A trigger's `"whose": "markSource"` ("a creature marked by you") matches a mark of any type the caster put there. |
 | `target` | optional target-group name. Defaults to the current target group. |
 | `duration` | currently `"endOfEncounter"` |
-| `exclusivePerSource` | bool. Default `true`; the source can have only one mark of this type. |
+| `exclusivePerSource` | bool. Default `true`; the source can have only one mark of this type. `false`: the creatures it marked before keep their marks (a Tactician marking a second and a third creature). |
 | `exclusivePerTarget` | bool. Default `true`; a new source replaces an old source on the same target. |
 | `transfer` | bool. Default `true`; recasting moves the source's mark. |
 
@@ -2033,6 +2043,19 @@ Requires a `trigger` block with `match.event: "damage"` so the runtime can read 
 
 Use this for "you take half damage instead" triggered actions like Resist the Unnatural, Unearthly Reflexes, and Feedback Loop (when paired with a re-damage effect targeting the source).
 
+### A potency checked by itself (auras and areas)
+
+`potency` is one of the effects that can run with nobody at the controls: in an aura's or a persistent area's
+`effects` (not in a condition's `riders`, which take no characteristic). Each creature it reaches is checked on its own, against the numbers of
+whoever the aura or the area came from; `onFail` lands on a creature the potency beats and `onResist`
+on one that resists, and the chat line says who resisted.
+
+```json
+{ "kind": "aura", "radius": 1, "affects": "enemy", "triggers": [ { "event": "occupantTurnStart" } ],
+  "effects": [ { "kind": "potency", "attribute": "Presence", "level": "strong",
+                 "onFail": [ { "kind": "condition", "name": "frightened", "duration": "saveEnds" } ] } ] }
+```
+
 ### `floatingText`
 
 Shows the VTT's giant centered banner, using the same visual treatment as the Hesitation Is Weakness popup.
@@ -2106,6 +2129,7 @@ An aura can also carry automation that checks the aura's live occupants when a t
 | `color` | optional hex string; omit to keep the token's current aura color |
 | `target` | `"self"` (default — the caster's token) or `"target"` (each resolved target) |
 | `affects` | Target predicate for live occupants: `"creature"`, `"enemy"`, `"ally"`, `"selfOrAlly"`, `"selfAndAlly"`, etc. Defaults to `"creature"`. |
+| `id` | A name of its own (`"enemies"`, `"allies"`). One ability can carry **two auras** this way: write two `aura` effects, each with its own `id`, `affects`, triggers and effects ("enemies in it take 2 damage at the end of your turn; allies in it gain a surge at the start of theirs"). Without an `id` an ability has one aura, and a second one replaces the first. |
 | `triggers` | Array of trigger objects. Supported timing/occupancy `event`: `"turnStart"`, `"turnEnd"`, `"roundStart"`, `"roundEnd"`, `"combatStart"`, `"combatEnd"`, `"enter"`, `"occupantTurnStart"`. Event-bus triggers such as `"actionUsed"`, `"damage"`, and `"powerRoll"` are also accepted; use `filter` fields such as `keywordsAny`, `actionKind`, `damageType`, and `minAmount`. Timing events default `whose` to `"self"`; event-bus triggers default `whose` to `"occupant"`. |
 | `effects` | Effects to apply to the live occupants when a trigger fires. Supported aura tick effects include `damage`, `heal`, `temporaryStamina`, `surgeGain`, `condition`, `ifMark`, `floatingText`, `note`, and `other`. |
 | `expires` | Optional lifetime object using the same shape as trigger expiry: `{ "event": "combatEnd", "whose": "any" }`, `{ "event": "turnEnd", "whose": "self", "count": 1 }`, etc. |

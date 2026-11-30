@@ -4257,6 +4257,17 @@ export function mountBoardInteractions(store, routes = {}) {
     }
   }
 
+  // Conditions whose rider says when they end sooner than the encounter (an ability's "until the end of the round",
+  // "until you are dying"): taken off, with one chat line for each creature.
+  function endConditionsByRider(matches, said) {
+    getPlacementsForActiveScene().forEach((placement) => {
+      const gone = conditionsOfToken(placement).filter((condition) => condition && matches(condition));
+      if (!gone.length) return;
+      gone.forEach((condition) => removeConditionFromPlacementByCondition(placement.id, condition));
+      announceToChat(`${tokenLabel(placement) || 'A creature'}: ${gone.map((condition) => condition.label || condition.name).join(', ')} ${gone.length > 1 ? 'end' : 'ends'} (${said}).`);
+    });
+  }
+
   // A creature's Stamina first reaches half or less (winded) or 0 or less (dying).
   function fireWindedAndDying(change = {}) {
     const placementId = change.placementId || change.targetId;
@@ -4266,7 +4277,11 @@ export function mountBoardInteractions(store, routes = {}) {
     const max = Number.parseInt(ensurePlacementHitPoints(placement?.hp).max, 10);
     const detail = { placementId, targetId: placementId, before, after };
     if (Number.isFinite(max) && max > 0 && before > max / 2 && after <= max / 2) triggerFire('winded', detail);
-    if (before > 0 && after <= 0) triggerFire('dying', detail);
+    if (before > 0 && after <= 0) {
+      triggerFire('dying', detail);
+      // What lasts "until you are dying" ends for everybody it was put on.
+      try { endConditionsByRider((condition) => condition.rider?.untilSourceDying === true && condition.sourceId === placementId, `${tokenLabel(placement) || 'its source'} is dying`); } catch (error) { console.warn('[VTT] until-dying effects', error); }
+    }
   }
 
   // A number an ability reads when it is used ({ source: "victories" }, an attribute, another ability's range), for
@@ -4510,6 +4525,10 @@ export function mountBoardInteractions(store, routes = {}) {
       console.warn(`[VTT] automation aura ${eventType} failed`, err);
     });
     try { expirePersistentZoneLifetimes(eventType, boundaryPayload); } catch (err) { console.warn('[VTT] zone lifetime check failed', err); }
+    // What lasts "until the end of the round" ends with it (on the Director's page, which ends the round).
+    if (eventType === 'roundEnd' && isGmUser()) {
+      try { endConditionsByRider((condition) => condition.rider?.endsAt === 'roundEnd', 'the round ended'); } catch (err) { console.warn('[VTT] end-of-round effects', err); }
+    }
     expireTriggerEntriesForBoundary(eventType, boundaryPayload);
     if (eventType === 'turnEnd') {
       endingTurnCombatantId = null;
@@ -6893,6 +6912,29 @@ export function mountBoardInteractions(store, routes = {}) {
         }
         continue;
       }
+      // "Each enemy who starts their turn in the area: P < strong, frightened": a potency checked for each creature
+      // by itself, against the numbers of whoever the aura, the area or the condition came from. What lands
+      // (`onFail`) or what a creature that resists gets (`onResist`) runs on that creature alone.
+      if (effect.kind === 'potency') {
+        const written = Object.fromEntries(Object.entries(attributeBonuses || {}).map(([name, value]) => [String(name).toLowerCase(), value]));
+        const sourceStats = Object.keys(written).length ? written : await getAutomationStatsForPlacement(getPlacementFromStore(sourceId)).catch(() => ({}));
+        for (const target of targets) {
+          let checked = null;
+          try {
+            checked = await dispatchBoardCustom('vtt:automation-check-potency', 'payload', {
+              placementId: target.id, attribute: effect.attribute,
+              threshold: Number.isFinite(Number(effect.threshold)) ? Number(effect.threshold) : effect.level, sourceStats, sourceId,
+            });
+          } catch (error) { checked = null; }
+          const lands = checked ? checked.passes === true : true;
+          const branch = lands ? effect.onFail : effect.onResist;
+          if (!lands) detailLines.push(`${tokenLabel(target) || 'A creature'} resists`);
+          if (!Array.isArray(branch) || !branch.length) continue;
+          const nested = await applyOngoingAutomationEffects({ sourceId, sourceName, abilityId, abilityName, attributeBonuses, effects: branch, placements: [target], reason, markPredicate, dispatch, damageDetails, afterDamage });
+          if (nested.detail) detailLines.push(nested.detail);
+        }
+        continue;
+      }
       if (effect.kind === 'counter') {
         const name = String(effect.name || '').trim().toLowerCase();
         const counted = targets.length ? targets : [getPlacementFromStore(sourceId)].filter(Boolean);
@@ -7253,7 +7295,8 @@ export function mountBoardInteractions(store, routes = {}) {
         return Boolean(targetMark);
       case 'actorIsMyJudgedTarget': {
         const actorId = triggerPayload?.actorId || triggerPayload?.placementId || triggerPayload?.targetId || '';
-        return Boolean(judged?.id && actorId === judged.id);
+        // Read from the actor's own mark, so it holds for every creature a source has marked, not only the last.
+        return Boolean(actorId && (judged?.id === actorId || getPlacementMark(getPlacementFromStore(actorId), type)?.sourceId === sourceId));
       }
       case 'sourceIsJudgingTarget':
         return Boolean(targetMark && targetMark.sourceId === sourceId);
@@ -7296,7 +7339,9 @@ export function mountBoardInteractions(store, routes = {}) {
       reject?.(new Error('Mark request source or target is not on the active scene.'));
       return;
     }
-    const previousTarget = getJudgedTargetForSource(sourceId, markType);
+    // "exclusivePerSource": false (a Tactician marking a second and a third creature): the creatures this source
+    // marked before keep their marks.
+    const previousTarget = payload.exclusivePerSource === false || payload.transfer === false ? null : getJudgedTargetForSource(sourceId, markType);
     const replacedMark = getPlacementMark(target, markType);
     const affectedIds = [...new Set([sourceId, targetId, previousTarget?.id, replacedMark?.sourceId].filter(Boolean))];
     const now = Date.now();
@@ -7550,12 +7595,16 @@ export function mountBoardInteractions(store, routes = {}) {
     const target = resolvedTargetId ? getPlacementFromStore(resolvedTargetId) : null;
     const source = sourceId ? getPlacementFromStore(sourceId) : getPlacementFromStore(getPlacementMark(target, type)?.sourceId || '');
     const finalSourceId = sourceId || getPlacementMark(target, type)?.sourceId || '';
-    const ids = [...new Set([resolvedTargetId, finalSourceId].filter(Boolean))];
+    // Ended by its source with no creature named: every creature that source marked (it may have marked several).
+    const everyTarget = !targetId && sourceId
+      ? getPlacementsForActiveScene().filter((placement) => getPlacementMark(placement, type)?.sourceId === sourceId).map((placement) => placement.id)
+      : [];
+    const ids = [...new Set([resolvedTargetId, finalSourceId, ...everyTarget].filter(Boolean))];
     if (!ids.length) return { cleared: false };
     updatePlacementsByIds(ids, (placement) => {
       const marks = placement.marks && typeof placement.marks === 'object' ? { ...placement.marks } : {};
       const activeMarks = placement.activeMarks && typeof placement.activeMarks === 'object' ? { ...placement.activeMarks } : {};
-      if (placement.id === resolvedTargetId && marks[type]) delete marks[type];
+      if ((placement.id === resolvedTargetId || everyTarget.includes(placement.id)) && marks[type] && (!sourceId || marks[type].sourceId === sourceId)) delete marks[type];
       if (placement.id === finalSourceId && activeMarks[type]) delete activeMarks[type];
       placement.marks = marks;
       placement.activeMarks = activeMarks;
@@ -7652,9 +7701,10 @@ export function mountBoardInteractions(store, routes = {}) {
     if (whose === "judgedTarget") {
       return getJudgedTargetForSource(casterId, 'judgment')?.id === payloadTokenId;
     }
+    // "A creature marked by you": a mark of any kind this caster put on it (a Censor's judgment, a Tactician's mark).
     if (whose === "markSource") {
-      const mark = getPlacementMark(getPlacementFromStore(payloadTokenId), 'judgment');
-      return mark?.sourceId === casterId;
+      const marks = getPlacementFromStore(payloadTokenId)?.marks;
+      return Object.values(marks && typeof marks === 'object' ? marks : {}).some((mark) => mark && mark.sourceId === casterId);
     }
     const otherTeam = getTeamForPlacementId(payloadTokenId);
     if (whose === "ally") {

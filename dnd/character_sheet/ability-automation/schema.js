@@ -1464,7 +1464,7 @@
         // Switches the caster's token aura on (or off) when the ability runs.
         // Token auras are a VTT placement feature; the runner forwards this to
         // the board via the setAura context hook. radius is clamped 1-20.
-        const known = new Set(["kind", "enabled", "radius", "radiusAttribute", "color", "target", "text", "affects", "triggers", "trigger", "effects", "expires", "lifetime", "requires", "toggle", "potency", "followsAura", "autoOn"]);
+        const known = new Set(["kind", "enabled", "radius", "radiusAttribute", "color", "target", "text", "affects", "triggers", "trigger", "effects", "expires", "lifetime", "requires", "toggle", "potency", "followsAura", "autoOn", "id"]);
         const enabled = input.enabled !== false;
         // radius: a number of squares, or a characteristic ("Reason": Mantle of Essence's "distance equal to your Reason").
         const ATTRIBUTES = { m: "Might", might: "Might", a: "Agility", agility: "Agility", r: "Reason", reason: "Reason", i: "Intuition", intuition: "Intuition", p: "Presence", presence: "Presence" };
@@ -1477,6 +1477,9 @@
           target: pickKnown(input.target, ["self", "target"], "self"),
         };
         if (radiusAttribute) effect.radiusAttribute = radiusAttribute;
+        // A name of its own, so that one ability can carry two auras (enemies in it take damage; allies in it gain
+        // a surge). Without one, an ability has one aura and a second replaces the first.
+        if (asTrimmedString(input.id)) effect.id = asTrimmedString(input.id).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
         // followsAura: inside = inside that aura of the user's at its size now (no ring of its own). autoOn: "combatStart".
         if (asTrimmedString(input.followsAura)) effect.followsAura = asTrimmedString(input.followsAura);
         if (asTrimmedString(input.autoOn).toLowerCase() === "combatstart") effect.autoOn = "combatStart";
