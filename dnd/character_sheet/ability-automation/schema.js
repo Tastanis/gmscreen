@@ -541,6 +541,22 @@
         if (input.target) effect.target = normalizeTargetRef(input.target);
         return effect;
       }
+      // New things on the map: a creature or an object from the token library, and a creature taken off the map.
+      case "summon": {
+        const effect = { kind: "summon", name: asTrimmedString(input.name || input.token), count: Math.max(1, asNonNegInt(input.count, 1)), at: asTrimmedString(input.at) || "self" };
+        if (!effect.name) warnings.push(`${path}: summon needs the name of a token in the token library.`);
+        const attribute = P.normalizeAttribute ? P.normalizeAttribute(input.attribute) : asTrimmedString(input.attribute);
+        if (attribute) effect.attribute = attribute;
+        if (input.target) effect.target = normalizeTargetRef(input.target);
+        return effect;
+      }
+      case "banish": {
+        const effect = { kind: "banish", duration: asTrimmedString(input.duration) || "endOfTurn" };
+        if (input.target) effect.target = normalizeTargetRef(input.target);
+        if (input.turnOf) effect.turnOf = asTrimmedString(input.turnOf);
+        if (input.label) effect.label = asTrimmedString(input.label);
+        return effect;
+      }
       case "grantAbility": {
         const effect = { kind: "grantAbility", which: pickKnown(input.which, ["signature", "heroic", "signatureOrHeroic", "main", "maneuver", "mainOrManeuver", "triggered", "any"], "any") };
         if (input.target) effect.target = normalizeTargetRef(input.target);

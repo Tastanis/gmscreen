@@ -17,7 +17,7 @@ function section(source, start, end) {
 
 test('area enemy, ally and self filters use the caster team for both sides', () => {
   const placements = [{ id: 'hero', team: 'ally', column: 0, row: 0 }, { id: 'monster', team: 'enemy', column: 0, row: 0 }];
-  const find = new Function('getPlacementsForActiveScene', 'normalizeCombatTeam', `${section(board, '  function findAutomationAreaTargets(', '  function updateAutomationAreaHover(')}; return findAutomationAreaTargets;`)(() => placements, value => value);
+  const find = new Function('getPlacementsForActiveScene', 'normalizeCombatTeam', 'isBanished', `${section(board, '  function findAutomationAreaTargets(', '  function updateAutomationAreaHover(')}; return findAutomationAreaTargets;`)(() => placements, value => value, () => false);
   for (const sourcePlacement of placements) {
     const run = creature => find({ column: 0, row: 0 }, 1, 1, { creature, sourcePlacement }).map(p => p.id);
     assert.deepEqual(run('enemy'), placements.filter(p => p.team !== sourcePlacement.team).map(p => p.id));

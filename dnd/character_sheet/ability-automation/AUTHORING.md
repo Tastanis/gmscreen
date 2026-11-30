@@ -1032,6 +1032,34 @@ that skill on the character sheet.
 | `rollFormula` | optional dice formula, defaults to `"2d10"` |
 | `text` | optional reminder text shown in the roll modal |
 
+### New things on the map: `summon` and `banish`
+
+```json
+[ { "type": "target", "name": "spot", "mode": "area", "shape": "cube", "size": 1, "distance": { "form": "cube", "value": 1, "within": 5 } },
+  { "type": "effect", "target": "self", "effects": [ { "kind": "summon", "name": "Faithful Friend", "at": "spot" } ] } ]
+{ "kind": "summon", "name": "Statue of Power", "at": "self" }
+{ "kind": "banish", "duration": "saveEnds" }
+```
+
+`summon`: a creature or an object the ability puts on the map. `name` is **the name of a token in the token
+library**: that token is used, with its picture and its numbers, so the token has to exist and be named the same
+thing. No such token: nothing is placed and chat tells the Director. `at`: the name of an area card (the square the
+summoner picked), or `"self"` / `"target"` for the square beside the user or the target. `count` (default 1; with
+`attribute`, plus that characteristic) puts several side by side.
+
+The token is made through the Director's page with no popup; from a player's page it is asked for on the summoner's
+token and appears a moment later (chat says it is waiting when the Director's page is not open). It stands on its
+summoner's side: a hero's summon is an ally, so the players can move it. It keeps its own entry in nothing: the
+Director gives it a turn or removes it by hand. An object (a statue, a font) is a token whose monster entry is an
+object, as any object on the map is.
+
+`banish`: the target is off the map until the effect ends (`duration`, default `endOfTurn`; `turnOf`). It is a quiet
+effect named "Banished": listed with the creature's effects in the side panel, not shown over its head. The creature
+is not drawn for the players (the Director sees it faded), and areas pass it by. It comes back where it was. Its
+turns meanwhile are the Director's to skip.
+
+Not built: shape change, linked doorways, and abilities that come from another creature's space.
+
 ### Changing the ability that triggered: `negateTriggering`, and the triggering ability used again
 
 A trigger is resolved while the ability that set it off is still running on somebody else's page. What a reaction

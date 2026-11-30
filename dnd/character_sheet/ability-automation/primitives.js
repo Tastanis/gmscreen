@@ -26,6 +26,8 @@
     "hide",
     "searchHidden",
     "grantAbility",
+    "summon",
+    "banish",
     "negateTriggering",
     "reroll",
     "kill",
@@ -803,6 +805,10 @@
         return `the potency of that damage is ${effect.amount || 1} lower for the target`;
       case "floatingText":
         return `floating text: ${effect.text || "message"}`;
+      case "summon":
+        return `summons ${effect.count > 1 ? `${effect.count} ` : ""}${effect.name || "a creature"}`;
+      case "banish":
+        return "banished from the map";
       case "negateTriggering":
         return "the triggering ability does nothing to you";
       case "reroll":
