@@ -1003,6 +1003,45 @@ that skill on the character sheet.
 | `rollFormula` | optional dice formula, defaults to `"2d10"` |
 | `text` | optional reminder text shown in the roll modal |
 
+### Acting out of turn: `grantAbility`, `extraAction`, `tellDirector`
+
+```json
+{ "kind": "grantAbility", "which": "signature" }
+{ "kind": "grantAbility", "which": "heroic", "keyword": "Strike", "discount": 3 }
+{ "kind": "grantAbility", "which": "any", "maxCost": 7, "free": true }
+{ "kind": "extraAction", "action": "main", "turn": "next" }
+{ "kind": "tellDirector", "text": "{target} makes a free strike against a creature {user} chooses." }
+```
+
+`grantAbility`: each target may use an ability now. The target's own player is told on their screen ("Indigo lets
+Sharon use a signature ability now") with the abilities that fit, **Use it** and **Not now**; the ability picked runs
+there as that creature's own (its kit, its features, its roll). Nobody answers: the Director's page shows it after the
+usual wait, and whoever clicked has **Do it myself**. A monster's goes to the Director.
+
+| Field | Values | Notes |
+|---|---|---|
+| `which` | `signature`, `heroic`, `signatureOrHeroic`, `main`, `maneuver`, `mainOrManeuver`, `triggered`, `any` (default) | A hero's signature: a main action with no cost that is not a free strike. Heroic: it has a cost. |
+| `keyword` | string | It must have this keyword ("Strike"). |
+| `maxCost` | integer | It costs no more than this. |
+| `ability` | name | This one ability ("Charge"). |
+| `free` | `true` | It costs nothing (Flashback). Otherwise the creature pays the ability's own cost. |
+| `discount` | integer | It costs this much less. |
+| `text` | string | Words for the offer in place of the ones made from the fields. |
+| `refundIfDeclined` | `false` | By default, when nobody takes the offer up the granting ability is given back (its cost and its triggered action). Say `false` when its other effects stand on their own. |
+
+The ability used this way takes none of the creature's own actions for its turn. The list also has "Another one (used
+from the ability list, by hand)" for what is not on it: a universal action, an ability with no recipe.
+
+`extraAction`: `action` `main` (default), `maneuver` or `move`; `amount` (default 1); `"turn": "next"` for "on your
+next turn". It is a count on the token ("Extra Main Action 1"). The "you already used your main action" question uses
+one up instead of asking. What is not used goes when that creature's turn ends.
+
+`tellDirector`: for an ability that makes one of the Director's creatures act (a free strike against its ally, a move
+the user directs). The Director reads the text on their screen, with **Done** and **Can't be done**, and chat says
+which. `{target}` and `{user}` are filled in. Whoever clicked waits, with **Stop waiting**.
+
+For "takes their turn now / after this one", see `startTurn`, which takes a target.
+
 ### `hide` and `searchHidden` (Hide and Sneak, Chapter 9)
 
 `hidden`, `invisible` and `concealed` are three conditions. Hidden is from the opposing side.

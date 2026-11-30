@@ -490,6 +490,32 @@
         if (extras) effect._extra = extras;
         return effect;
       }
+      // Acting out of turn: another creature uses an ability now; an extra action; the Director is told what one of
+      // their creatures is to do.
+      case "grantAbility": {
+        const effect = { kind: "grantAbility", which: pickKnown(input.which, ["signature", "heroic", "signatureOrHeroic", "main", "maneuver", "mainOrManeuver", "triggered", "any"], "any") };
+        if (input.target) effect.target = normalizeTargetRef(input.target);
+        if (input.keyword) effect.keyword = asTrimmedString(input.keyword);
+        if (input.ability) effect.ability = asTrimmedString(input.ability);
+        if (input.maxCost != null && input.maxCost !== "") effect.maxCost = asNonNegInt(input.maxCost, 0);
+        if (input.free === true) effect.free = true;
+        if (asNonNegInt(input.discount, 0) > 0) effect.discount = asNonNegInt(input.discount, 0);
+        if (input.text) effect.text = asTrimmedString(input.text);
+        if (input.refundIfDeclined === false) effect.refundIfDeclined = false;
+        return effect;
+      }
+      case "extraAction": {
+        const effect = { kind: "extraAction", action: pickKnown(input.action, ["main", "maneuver", "move"], "main"), amount: Math.max(1, asNonNegInt(input.amount, 1)) };
+        if (input.target) effect.target = normalizeTargetRef(input.target);
+        if (asTrimmedString(input.turn).toLowerCase() === "next") effect.turn = "next";
+        return effect;
+      }
+      case "tellDirector": {
+        const effect = { kind: "tellDirector", text: asTrimmedString(input.text) };
+        if (input.target) effect.target = normalizeTargetRef(input.target);
+        if (!effect.text) warnings.push(`${path}: tellDirector needs text.`);
+        return effect;
+      }
       case "startTurn": {
         const known = new Set(["kind", "target", "condition", "confirmOnInvalid", "invalidMessage"]);
         const conditionRaw = asTrimmedString(input.condition || "enemyPickNoActive");

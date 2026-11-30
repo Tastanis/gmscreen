@@ -149,6 +149,7 @@ import { normalMovementDetail } from '../sync-v2/confirmed-movement.js';
 import { setResourceTurn, noteResourceLevel, resourceLevelOf } from './resource-levels.js';
 import { createRequestedTestCoordinator } from './requested-test-coordinator.js';
 import { hasHiddenCondition } from './hiding.js';
+import { grantPhrase, grantableAbilities, withExtraAction, extraActionsLeft, extraActionsAtTurnEnd } from './granted-ability.js';
 import {
   applyCanonicalPrimaryTokenSelection,
   ensureTokenSettingsElementConnected,
@@ -15870,6 +15871,10 @@ export function mountBoardInteractions(store, routes = {}) {
     // Adds squares to the forced move a creature has just been given (forced-move-record.js).
     amendForcedMove: function (payload) { return dispatchBoardCustom('vtt:automation-amend-forced-move', 'payload', payload); },
     askTokenOwner: function (payload) { return dispatchBoardCustom('vtt:automation-ask-owner', 'payload', payload); },
+    // Acting out of turn (granted-ability.js): another creature uses an ability now; an extra action on a token.
+    grantAbility: function (payload) { return grantAbilityToToken(payload || {}); },
+    grantExtraAction: function (payload) { return grantExtraActionToToken(payload || {}); },
+    takeExtraAction: function (payload) { return takeExtraActionFromToken(payload || {}); },
     // Temporary Stamina is kept as Stamina above the maximum: a heal allowed past it (as the ability runner does).
     applyTemporaryStamina: function (payload) { return dispatchBoardCustom('vtt:automation-apply-heal', 'payload', { ...(payload || {}), allowTempHp: true }); },
     registerTrigger: function (payload) { return dispatchBoardCustom('vtt:automation-register-trigger', 'payload', payload); },
@@ -17787,6 +17792,15 @@ export function mountBoardInteractions(store, routes = {}) {
     getPlacementsForActiveScene().forEach((placement) => {
       const set = placement?.counters && typeof placement.counters === 'object' ? placement.counters : null;
       if (!set) return;
+      // Extra actions (granted-ability.js): unused ones go when the token's own turn ends; "next turn" ones come due.
+      if (eventType === 'turnEnd' && payload.placementId === placement.id) {
+        const after = extraActionsAtTurnEnd(set);
+        if (after) {
+          updatePlacementById(placement.id, (target) => { if (Object.keys(after).length) target.counters = after; else delete target.counters; });
+          redrawAfterRuleChange();
+        }
+        return;
+      }
       const declarations = tokenCounterDeclarations(placement);
       const next = { ...set };
       let changed = false;
@@ -21734,6 +21748,101 @@ export function mountBoardInteractions(store, routes = {}) {
       resolve({ routed: false, reason: 'error' });
     }
   }
+  // ---------- acting out of turn (granted-ability.js) ----------
+  // Another creature's ability lets this token use an ability now. Its own player is told on their page and uses it
+  // there; nobody takes it up, the Director's page shows it (the rule for every question sent to a player); whoever
+  // asked can do it themself. Answers { used, name, byHand?, by? } or { declined }.
+  async function grantAbilityToToken(payload = {}) {
+    const token = payload.placementId ? getPlacementFromStore(String(payload.placementId)) : null;
+    if (!token) return { skipped: true, reason: 'missing-placement' };
+    if (payload.onOwnersPage !== true) {
+      const route = ownerQuestionRoute({ ownerUserId: getLinkedProfileUserIdForPlacement(token.id) || '', currentUserId: getCurrentUserId() || '', isDirector: isGmUser() });
+      const question = route.where === 'here' ? null : newOwnerQuestion({
+        question: `${tokenLabel(token)} can use ${payload.text || grantPhrase(payload)} now${payload.free ? ', at no cost' : ''}.`, yesLabel: 'Use it', noLabel: 'Not now',
+        title: payload.title || 'Ability', askedByName: payload.casterName || '', tokenId: token.id, tokenName: tokenLabel(token),
+      });
+      if (question) {
+        question.task = { kind: 'grantedAbility', payload: { placementId: token.id, which: payload.which || 'any', keyword: payload.keyword || '', maxCost: payload.maxCost ?? null, ability: payload.ability || '', free: payload.free === true, discount: Number(payload.discount) || 0, text: payload.text || '', title: payload.title || '', casterName: payload.casterName || '' } };
+        const outcome = await askOwnerOnTheirPage(token, question, route, 'Do it myself');
+        if (outcome.routed) return outcome.answer ? { used: true, by: outcome.by } : { declined: true, by: outcome.by };
+      }
+    }
+    return useGrantedAbilityHere(token, payload);
+  }
+  async function useGrantedAbilityHere(token, payload = {}) {
+    const hero = isPlayerCharacterPlacement(token);
+    const sheet = hero ? await getAutomationSheetForPlacement(token.id).catch(() => null) : null;
+    const options = grantableAbilities({ actions: hero ? sheet?.actions || {} : null, abilities: hero ? null : token.monster?.abilities || {}, which: payload.which, keyword: payload.keyword, maxCost: payload.maxCost, ability: payload.ability });
+    const picked = await chooseGrantedAbility(token, payload, options);
+    if (!picked) return { declined: true };
+    if (picked === 'other') return { used: true, name: '', byHand: true };
+    try {
+      if (hero) {
+        const ran = await window.VTTCharacterAbilities?.runGranted?.({ characterId: getAutomationProfileIdForPlacement(token.id), sourceToken: cloneJsonSafe(getPlacementFromStore(token.id) || token), abilityId: picked.id, name: picked.name, free: payload.free === true, discount: Number(payload.discount) || 0 });
+        return { used: true, name: picked.name, ...(ran?.ran ? {} : { byHand: true }) };
+      }
+      const ability = token.monster?.abilities?.[picked.category]?.[picked.index];
+      const started = ability && window.MonsterAbilityRunner?.canRun?.(ability)
+        ? await window.MonsterAbilityRunner.start(token.monster, ability, picked.category, cloneJsonSafe(getPlacementFromStore(token.id) || token), { skipTriggeredConfirm: true })
+        : { aborted: true, reason: 'no-automation' };
+      return { used: true, name: picked.name, ...(started?.aborted ? { byHand: true } : {}) };
+    } catch (error) {
+      console.warn('[VTT] granted ability', error);
+      return { used: true, name: picked.name, byHand: true };
+    }
+  }
+  // Which ability: the ones that fit, and "another one" for what is not on the list (Charge, an ability with no recipe).
+  function chooseGrantedAbility(token, payload, options) {
+    return new Promise((resolve) => {
+      const host = document.createElement('div');
+      host.className = 'heroic-resource-prompt';
+      const said = `${payload.casterName ? `${payload.casterName} lets ` : ''}${tokenLabel(token)}${payload.casterName ? '' : ' can'} use ${payload.text || grantPhrase(payload)} now${payload.free ? ', at no cost' : Number(payload.discount) > 0 ? `, for ${Number(payload.discount)} less` : ''}.`;
+      host.innerHTML = `
+        <div class="heroic-resource-prompt__modal heroic-resource-prompt--maintain" role="dialog" aria-modal="true" data-granted-ability>
+          <header class="heroic-resource-prompt__header"><h2>${escapeHtml(payload.title || 'Use an ability')}</h2></header>
+          <div class="heroic-resource-prompt__body">
+            <p>${escapeHtml(said)}</p>
+            <div class="maintain-list" style="max-height:min(46vh,380px);overflow:auto">
+              ${options.map((item, index) => `<label class="maintain-row"><span><input type="radio" name="granted-ability" value="${index}"${index === 0 ? ' checked' : ''}> <b>${escapeHtml(item.name)}</b>${item.costText ? ` (${escapeHtml(item.costText)})` : ''}${item.automated ? '' : ' - by hand'}</span></label>`).join('')}
+              <label class="maintain-row"><span><input type="radio" name="granted-ability" value="other"${options.length ? '' : ' checked'}> Another one (used from the ability list, by hand)</span></label>
+            </div>
+          </div>
+          <div class="heroic-resource-prompt__actions">
+            <button type="button" class="btn btn--ghost" data-heroic-resource-dismiss>Not now</button>
+            <button type="button" class="btn" data-heroic-resource-apply>Use it</button>
+          </div>
+        </div>`;
+      const done = (use) => {
+        const value = host.querySelector('input[name="granted-ability"]:checked')?.value;
+        host.remove();
+        if (!use) { resolve(null); return; }
+        resolve(value === 'other' ? 'other' : options[Number(value)] || null);
+      };
+      host.querySelector('[data-heroic-resource-dismiss]')?.addEventListener('click', () => done(false));
+      host.querySelector('[data-heroic-resource-apply]')?.addEventListener('click', () => done(true));
+      document.body.appendChild(host);
+      makeHeroicResourcePromptDraggable(host);
+      positionAutomationPopup(host.querySelector('.heroic-resource-prompt__modal'));
+    });
+  }
+  // An extra main action or maneuver: a count kept with the token's counters, shown on the token while it is there.
+  function grantExtraActionToToken({ placementId, kind = 'main', amount = 1, next = false } = {}) {
+    if (!getPlacementFromStore(placementId)) return { skipped: true };
+    updatePlacementById(placementId, (target) => { target.counters = withExtraAction(target.counters, kind, amount, { next }); });
+    redrawAfterRuleChange();
+    return { given: true };
+  }
+  function takeExtraActionFromToken({ placementId, kind = 'main' } = {}) {
+    const left = extraActionsLeft(getPlacementFromStore(placementId)?.counters, kind);
+    if (!left) return { taken: false, left: 0 };
+    updatePlacementById(placementId, (target) => {
+      const next = withExtraAction(target.counters, kind, -1);
+      if (Object.keys(next).length) target.counters = next; else delete target.counters;
+    });
+    redrawAfterRuleChange();
+    return { taken: true, left: left - 1 };
+  }
+
   function ownerQuestionRecordStands(tokenId, questionId) {
     const records = getPlacementFromStore(tokenId)?.pendingHeroResourcePrompts;
     return Array.isArray(records) && records.some((record) => record?.eventType === 'ownerQuestion' && record?.rule?.details?.id === questionId);
@@ -21792,7 +21901,10 @@ export function mountBoardInteractions(store, routes = {}) {
     if (!question?.id) { removePendingHeroResourcePromptRecord(placementId, record?.id); return; }
     // A task rather than a yes/no (a free strike this creature makes): it is done here, on its own player's page, and
     // the answer says whether it was done.
-    const yes = question.task?.kind === 'freeStrike'
+    const yes = question.task?.kind === 'grantedAbility'
+      // An ability this creature is let to use now: picked and used here, on its own player's page.
+      ? (await useGrantedAbilityHere(getPlacementFromStore(placementId) || { id: placementId }, { ...question.task.payload, onOwnersPage: true })).used === true
+      : question.task?.kind === 'freeStrike'
       ? await new Promise((done) => {
         handleAutomationFreeStrikeRequest({ detail: {
           payload: { ...question.task.payload, onOwnersPage: true, stillWanted: () => heroResourcePromptRecordStands(placementId, record.id) },

@@ -25,6 +25,9 @@
     "abilityTest",
     "hide",
     "searchHidden",
+    "grantAbility",
+    "extraAction",
+    "tellDirector",
     "resourceGain",
     "surgeGain",
     "freeStrike",
@@ -786,6 +789,12 @@
         return `the potency of that damage is ${effect.amount || 1} lower for the target`;
       case "floatingText":
         return `floating text: ${effect.text || "message"}`;
+      case "grantAbility":
+        return `the target can use ${effect.ability || effect.text || `${effect.which || "an"} ability`} now${effect.free ? " at no cost" : ""}`;
+      case "extraAction":
+        return `${effect.amount > 1 ? effect.amount : "an"} extra ${effect.action || "main"} action${effect.turn === "next" ? " next turn" : ""}`;
+      case "tellDirector":
+        return `the Director is told: ${effect.text || ""}`;
       case "startTurn":
         return `start ${effect.target || "self"} turn`;
       case "aura": {

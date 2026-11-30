@@ -2678,6 +2678,12 @@
         return applyFloatingTextEffect(state, effect);
       case "startTurn":
         return applyStartTurnEffect(state, effect, targets);
+      case "grantAbility":
+        return applyGrantAbilityEffect(state, effect, targets);
+      case "extraAction":
+        return applyExtraActionEffect(state, effect, targets);
+      case "tellDirector":
+        return applyTellDirectorEffect(state, effect, targets);
       case "aura":
         return applyAuraEffect(state, effect, targets, ctx);
       case "auraSize":
@@ -2734,6 +2740,113 @@
     await postChat(state.context, {
       message: `${state.heroName} - ${state.action.name || "Ability"}: ${text}`,
     });
+  }
+
+  // ---------- acting out of turn ----------
+  // Brandon, November 29, 2026: the creature that is given an ability to use is told on its own player's screen and
+  // uses it there, paying what the ability costs unless the granting ability says otherwise; declined, the granting
+  // ability is refunded; not answered, it comes to the Director. An extra action is a count on the token. What one of
+  // the Director's creatures is made to do is told to the Director.
+  // A hero's page hands the runner a fixed list of board callbacks; newer ones are read from the board itself.
+  function boardFn(state, name) {
+    if (typeof state?.context?.[name] === "function") return state.context[name];
+    const board = typeof global !== "undefined" ? global.VTTBoardCallbacks : null;
+    return board && typeof board[name] === "function" ? board[name] : null;
+  }
+
+  function grantWords(effect) {
+    if (effect.text) return effect.text;
+    if (effect.ability) return effect.ability;
+    const kind = effect.keyword ? `${String(effect.keyword).toLowerCase()} ` : "";
+    const said = {
+      signature: `a signature ${kind}ability`, heroic: `a heroic ${kind}ability`, signatureOrHeroic: `a signature or heroic ${kind}ability`,
+      main: `a ${kind}main action`, maneuver: `a ${kind}maneuver`, mainOrManeuver: `a ${kind}main action or maneuver`, triggered: `a ${kind}triggered action`,
+    }[effect.which] || `an ${kind}ability`;
+    return effect.maxCost != null ? `${said} that costs ${effect.maxCost} or less` : said;
+  }
+
+  async function applyGrantAbilityEffect(state, effect, targets) {
+    const list = (targets || []).filter((target) => target && target.id);
+    if (!list.length) return;
+    const who = `${state.heroName} - ${state.action.name || "Ability"}`;
+    const what = `${grantWords(effect)}${effect.free ? " at no cost" : effect.discount ? ` for ${effect.discount} less` : ""}`;
+    const grant = boardFn(state, "grantAbility");
+    if (!grant) {
+      await postChat(state.context, { message: `${who}: ${list.map((target) => target.name || "the target").join(", ")} can use ${what} now.` });
+      return;
+    }
+    let used = 0;
+    let declined = 0;
+    for (const target of list) {
+      if (state.aborted) return;
+      const name = target.name || "the target";
+      let outcome = null;
+      try {
+        outcome = await grant({
+          placementId: target.id, which: effect.which || "any", keyword: effect.keyword || "", maxCost: effect.maxCost ?? null, ability: effect.ability || "",
+          free: effect.free === true, discount: asInt(effect.discount, 0), text: effect.text || "",
+          title: state.action.name || "Ability", casterName: state.heroName || "",
+          sourcePlacement: state.sourcePlacement ? { id: state.sourcePlacement.id, name: state.sourcePlacement.name } : null,
+        });
+      } catch (error) { outcome = null; }
+      if (outcome?.used) {
+        used += 1;
+        await postChat(state.context, { message: `${who}: ${name} uses ${outcome.name || what}${outcome.byHand ? " (by hand)" : ""}${outcome.by === "gm" ? " (the Director answered)" : ""}.` });
+      } else if (outcome?.declined) {
+        declined += 1;
+        await postChat(state.context, { message: `${who}: ${name} does not use ${what}.` });
+      } else {
+        await postChat(state.context, { message: `${who}: ${name} can use ${what} now.` });
+      }
+    }
+    // Nobody took it up: the ability is given back, as a canceled one is.
+    if (!used && declined && effect.refundIfDeclined !== false) {
+      state.aborted = true;
+      try { await clearUsageLimit(state); } catch (error) { /* nothing was marked */ }
+      if (typeof state.context.refundAbility === "function" && !state.canceledRefunded) {
+        await state.context.refundAbility({
+          resourceSpend: state.abilityResourceSpend, triggeredActionSpend: state.triggeredActionSpend || null,
+          action: state.action, sourcePlacementId: state.sourcePlacement?.id || "", canceled: true,
+        });
+      }
+      state.canceledRefunded = true;
+      await postChat(state.context, { message: `${who}: declined, so it is given back.` });
+    }
+  }
+
+  async function applyExtraActionEffect(state, effect, targets) {
+    const list = (targets && targets.length ? targets : [state.sourcePlacement]).filter((target) => target && target.id);
+    const who = `${state.heroName} - ${state.action.name || "Ability"}`;
+    const kind = effect.action || "main";
+    const said = `${effect.amount > 1 ? `${effect.amount} extra` : "an extra"} ${kind === "main" ? "main action" : kind === "maneuver" ? "maneuver" : "move action"}${effect.amount > 1 ? "s" : ""}${effect.turn === "next" ? " on their next turn" : ""}`;
+    const give = boardFn(state, "grantExtraAction");
+    for (const target of list) {
+      if (give) await give({ placementId: target.id, kind, amount: Math.max(1, asInt(effect.amount, 1)), next: effect.turn === "next" });
+      await postChat(state.context, { message: `${who}: ${target.name || state.heroName} has ${said}${give ? "" : " (keep count by hand)"}.` });
+    }
+  }
+
+  // "The target makes a free strike against a creature of your choice": the Director's creature, so the Director is
+  // told what it is to do, and says when it is done.
+  async function applyTellDirectorEffect(state, effect, targets) {
+    const who = `${state.heroName} - ${state.action.name || "Ability"}`;
+    const list = (targets && targets.length ? targets : [state.sourcePlacement]).filter((target) => target && target.id);
+    for (const target of list) {
+      const told = String(effect.text || "").replace(/\{target\}/g, target.name || "the target").replace(/\{user\}/g, state.heroName || "the user");
+      if (!told) continue;
+      let outcome = null;
+      if (typeof state.context.askTokenOwner === "function") {
+        try {
+          outcome = await state.context.askTokenOwner({
+            placementId: target.id, to: "director", question: told, yesLabel: "Done", noLabel: "Can't be done", wayOut: "Stop waiting",
+            title: state.action.name || "Ability", askedByName: state.heroName || "",
+            sourcePlacement: state.sourcePlacement ? { id: state.sourcePlacement.id, name: state.sourcePlacement.name } : null,
+          });
+        } catch (error) { outcome = null; }
+      }
+      const result = outcome?.routed ? (outcome.answer ? " Done." : " The Director says it can't be done.") : "";
+      await postChat(state.context, { message: `${who}: ${told}${result}` });
+    }
   }
 
   async function applyStartTurnEffect(state, effect, targets) {
@@ -5541,7 +5654,8 @@
     if (!hidden) return;
     const result = await state.context.removeCondition({ placementId: id, condition: hidden, abilityName: state.action?.name || "Ability" });
     if (!result?.removed) return;
-    const ownTurn = typeof state.context.isTurnOf === "function" ? Boolean(await state.context.isTurnOf(id)) : false;
+    const isTurnOf = boardFn(state, "isTurnOf");
+    const ownTurn = isTurnOf ? Boolean(await isTurnOf(id)) : false;
     if (ownTurn) {
       await applyConditionEffect(state, {
         kind: "condition", name: "hiddenEffect", label: "Was hidden this turn", duration: "endOfTurn",
@@ -6099,6 +6213,8 @@
   function getActionKind(state) {
     // Switched on by itself at a fight's start (an aura's autoOn): no action used.
     if (state.action?._ensureAuraOn) return "free";
+    // An ability another creature's ability lets it use now (grantAbility): it takes none of its own turn's actions.
+    if (state.action?._granted) return "free";
     // A maintained persistent ability used again at the start of the turn costs what its "Persistent N:" words say,
     // not its own action (November 10, 2026): The Flesh, a Crucible "(no action required)", Conflagration "you can use
     // a maneuver to use this ability again". Words that name neither leave the ability's own action.
@@ -6696,7 +6812,13 @@
         const isTurnOf = typeof state.context.isTurnOf === "function" ? state.context.isTurnOf
           : (typeof window !== "undefined" && typeof window.VTTBoardCallbacks?.isTurnOf === "function" ? window.VTTBoardCallbacks.isTurnOf : null);
         const ownTurn = !isTurnOf || isTurnOf(actor?.id || state.sourcePlacement?.id) !== false;
-        if (used && ownTurn && !await askAutomationPrompt(state, { question: "You already used your " + kind + " action this turn. Use this ability anyway?", yesLabel: "Use anyway", noLabel: "Cancel" }, [])) return;
+        let extra = null;
+        if (used && ownTurn) {
+          const take = boardFn(state, "takeExtraAction");
+          try { extra = take ? await take({ placementId: actor?.id || state.sourcePlacement?.id || "", kind }) : null; } catch (error) { extra = null; }
+          if (extra?.taken) await postChat(state.context, { message: `${state.heroName} - ${state.action.name || "Ability"}: uses an extra ${kind === "main" ? "main action" : kind} (${extra.left} left).` });
+        }
+        if (used && ownTurn && !extra?.taken && !await askAutomationPrompt(state, { question: "You already used your " + kind + " action this turn. Use this ability anyway?", yesLabel: "Use anyway", noLabel: "Cancel" }, [])) return;
       }
       if (!isArmingOnly && typeof state.context.spendResource === "function") {
         const spendResult = await state.context.spendResource(state.action);
