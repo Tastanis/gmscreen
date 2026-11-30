@@ -149,6 +149,7 @@ import { normalMovementDetail } from '../sync-v2/confirmed-movement.js';
 import { setResourceTurn, noteResourceLevel, resourceLevelOf } from './resource-levels.js';
 import { createRequestedTestCoordinator } from './requested-test-coordinator.js';
 import { hasHiddenCondition } from './hiding.js';
+import { findLibraryToken, newSummonRequest, withSummonRequest, openSummonRequests, withSummonResult, readSummonResult, summonSquares, summonedFields, isBanished } from './summons.js';
 import { wardAgainst, withoutWardsFor, conditionsFromAbility } from './ability-ward.js';
 import { speedRulesFor, speedAfterRules, conditionImmunityFor, triggeredActionsStoppedBy, immunityRemovedFor } from './buff-rules.js';
 import { staminaFloorFor, damageAllowed, protectorFor, splitDamage, staminaValueFor } from './stamina-rules.js';
@@ -15880,6 +15881,8 @@ export function mountBoardInteractions(store, routes = {}) {
     askTokenOwner: function (payload) { return dispatchBoardCustom('vtt:automation-ask-owner', 'payload', payload); },
     // Acting out of turn (granted-ability.js): another creature uses an ability now; an extra action on a token.
     grantAbility: function (payload) { return grantAbilityToToken(payload || {}); },
+    // A creature an ability summons: the library's token of that name (summons.js).
+    summonToken: function (payload) { return summonTokenForAbility(payload || {}); },
     // Stamina and death rules (stamina-rules.js).
     killToken: function (payload) { return killTokenByAbility(payload || {}); },
     setStaminaOnToken: function (payload) { return setStaminaByAbility(payload || {}); },
@@ -18280,6 +18283,7 @@ export function mountBoardInteractions(store, routes = {}) {
     const wholePlacement = getPlacementFromStore(placement.id) || placement;
     maybePromptTriggerPopups(wholePlacement);
     maybePromptHeroMove(wholePlacement);
+    maybeFulfilSummons(wholePlacement);
     paintTokenCounters(tokenElement, wholePlacement);
 
     syncTokenTeamAffiliation(tokenElement, placement);
@@ -18745,6 +18749,11 @@ export function mountBoardInteractions(store, routes = {}) {
     column = Math.max(0, Math.min(column, maxColumn));
     row = Math.max(0, Math.min(row, maxRow));
 
+    return buildPlacementFromTemplate(template, column, row, size);
+  }
+
+  // A library token as a token on the map, at a square (a drop, or a creature an ability summons).
+  function buildPlacementFromTemplate(template, column, row, size = parseTokenSize(template.size)) {
     const hitPoints = normalizePlacementHitPoints(template.hp ?? template.maxHp ?? null);
     const playerVisibleSource = isTokenSourcePlayerVisible(template);
     let hidden = !playerVisibleSource;
@@ -20349,6 +20358,8 @@ export function mountBoardInteractions(store, routes = {}) {
     };
     return getPlacementsForActiveScene().filter((placement) => {
       if (!placement?.id) return false;
+      // A banished creature is not there to be hit.
+      if (isBanished(placement)) return false;
       if (!doesAutomationAreaAffectPlacement(area, placement)) return false;
       return doesAutomationTargetFilterMatch(placement, config.creature || config.affects || 'creature', config.sourcePlacement);
     });
@@ -20418,6 +20429,8 @@ export function mountBoardInteractions(store, routes = {}) {
   // stays on the party's screens.
   function hasInvisibleCondition(placement) {
     if (hasHiddenCondition(placement) && !isPlayerCharacterPlacement(placement)) return true;
+    // Banished (summons.js): gone from the map for a while. Not drawn for the players; the Director sees it faded.
+    if (isBanished(placement)) return true;
     return ensurePlacementConditions(placement?.conditions ?? placement?.condition ?? null)
       .some((condition) => String(condition?.name || '').trim().toLowerCase() === 'invisible');
   }
@@ -21999,6 +22012,74 @@ export function mountBoardInteractions(store, routes = {}) {
     if (!removeConditionFromPlacementByCondition(fromId, condition)) return { moved: false };
     applyConditionToPlacement(toId, condition);
     return { moved: true };
+  }
+
+  // ---------- summoned creatures (summons.js) ----------
+  // The token is the library's token of the same name, put on the square the summoner picked, on the summoner's side.
+  // Only the Director's page holds the library and may add a token: there it is made at once; from a player's page it
+  // is asked for on the summoner's own token, and the Director's page answers it there, with no popup.
+  function addPlacementToActiveScene(placement) {
+    const activeSceneId = getActiveSceneId();
+    if (!activeSceneId) return false;
+    placement._lastModified = Date.now();
+    boardApi.updateState?.((draft) => { ensureScenePlacementDraft(draft, activeSceneId).push(placement); });
+    markPlacementDirty(activeSceneId, placement.id);
+    const ops = USE_DELTA_SAVES && (placementsV2Enabled || !hasNonPlacementDirtyState()) ? [{ type: 'placement.add', sceneId: activeSceneId, placement }] : null;
+    persistBoardStateSnapshot({}, ops);
+    return true;
+  }
+  function createSummonedTokens(request, summoner) {
+    const template = findLibraryToken(boardApi.getState?.()?.tokens?.items, request.name);
+    if (!template) return { placed: 0, missing: true, name: request.name };
+    const size = parseTokenSize(template.size);
+    let placed = 0;
+    summonSquares({ column: request.column, row: request.row, count: request.count, width: size.width, height: size.height }).forEach((square) => {
+      const placement = buildPlacementFromTemplate(template, Math.max(0, square.column), Math.max(0, square.row), size);
+      Object.assign(placement, summonedFields({ summonerId: summoner?.id || '', summonerName: tokenLabel(summoner), summonerIsHero: isPlayerCharacterPlacement(summoner), ability: request.ability }));
+      placement.levelId = request.levelId || summoner?.levelId || placement.levelId;
+      if (addPlacementToActiveScene(placement)) placed += 1;
+    });
+    if (placed) announceToChat(`${tokenLabel(summoner) || 'A creature'} summons ${placed > 1 ? `${placed} ${template.name}` : template.name}${request.ability ? ` (${request.ability})` : ''}.`);
+    return { placed, missing: false, name: template.name };
+  }
+  // On the Director's page: the summons asked for on a token are made, and answered on that token.
+  const summonsBeingMade = new Set();
+  function maybeFulfilSummons(placement) {
+    if (!isGmUser() || !Array.isArray(placement?.pendingSummons) || !placement.pendingSummons.length) return;
+    const open = openSummonRequests(placement.pendingSummons, placement.summonResults).filter((request) => !summonsBeingMade.has(request.id));
+    if (!open.length) return;
+    open.forEach((request) => summonsBeingMade.add(request.id));
+    window.setTimeout(() => {
+      const made = open.map((request) => [request.id, createSummonedTokens(request, getPlacementFromStore(placement.id) || placement)]);
+      updatePlacementById(placement.id, (target) => {
+        let results = target.summonResults;
+        made.forEach(([id, result]) => { results = withSummonResult(results, id, result); });
+        target.summonResults = results;
+        const left = (Array.isArray(target.pendingSummons) ? target.pendingSummons : []).filter((request) => !made.some(([id]) => id === request?.id));
+        if (left.length) target.pendingSummons = left; else delete target.pendingSummons;
+      });
+      made.filter(([, result]) => result.missing).forEach(([, result]) => showConditionBanner(`No token named "${result.name}" is in the token library, so it was not summoned.`, { tone: 'warning' }));
+    }, 0);
+  }
+  async function summonTokenForAbility(payload = {}) {
+    const summoner = payload.summonerId ? getPlacementFromStore(String(payload.summonerId)) : null;
+    const request = newSummonRequest({ name: payload.name, column: payload.column, row: payload.row, levelId: payload.levelId || '', count: payload.count, ability: payload.abilityName || '', by: getCurrentUserId() || '' });
+    if (!summoner || !request) return { skipped: true, reason: 'missing' };
+    if (isGmUser()) {
+      const result = createSummonedTokens(request, summoner);
+      if (result.missing) showConditionBanner(`No token named "${result.name}" is in the token library, so it was not summoned.`, { tone: 'warning' });
+      return result;
+    }
+    updatePlacementById(summoner.id, (target) => { target.pendingSummons = withSummonRequest(target.pendingSummons, request); });
+    // The answer arrives with the token; looked for on this page only, for a short while.
+    return new Promise((resolve) => {
+      const began = Date.now();
+      const watch = window.setInterval(() => {
+        const got = readSummonResult(getPlacementFromStore(summoner.id)?.summonResults, request.id);
+        if (got) { window.clearInterval(watch); resolve(got); return; }
+        if (Date.now() - began > 12000) { window.clearInterval(watch); resolve({ waiting: true, name: request.name }); }
+      }, 400);
+    });
   }
 
   function ownerQuestionRecordStands(tokenId, questionId) {

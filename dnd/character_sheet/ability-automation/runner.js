@@ -2736,6 +2736,10 @@
         return applyStartTurnEffect(state, effect, targets);
       case "grantAbility":
         return applyGrantAbilityEffect(state, effect, targets);
+      case "summon":
+        return applySummonEffect(state, effect, targets);
+      case "banish":
+        return applyBanishEffect(state, effect, targets);
       case "reroll":
         return applyRerollEffect(state, effect, targets);
       case "kill":
@@ -3077,6 +3081,41 @@
       }
       await postChat(state.context, { message: `${who}: ${told}${outcome?.routed ? (outcome.answer ? " Rerolled." : " Not rerolled.") : ""}` });
     }
+  }
+
+  // ---------- new things on the map ----------
+  // Brandon, November 30, 2026: a summoned creature is the token-library token of the same name, on the square the
+  // summoner picked, and is the summoner's to run. Banished is a quiet effect that takes the creature off the map
+  // for the players until it ends.
+  async function applySummonEffect(state, effect, targets) {
+    const who = `${state.heroName} - ${state.action.name || "Ability"}`;
+    const summon = boardFn(state, "summonToken");
+    const name = effect.name || "";
+    const count = Math.max(1, asInt(effect.count, 1) + (effect.attribute ? Math.max(0, resolveAttributeBonusForDamage(state, effect.attribute)) : 0));
+    const area = effect.at && effect.at !== "self" && effect.at !== "target" ? state.areas?.[effect.at]?.template : null;
+    const beside = effect.at === "target" ? liveTokenFor(state, (targets || [])[0]) : liveTokenFor(state, state.sourcePlacement);
+    const square = area && Number.isFinite(Number(area.column))
+      ? { column: Number(area.column), row: Number(area.row), levelId: area.levelId || "" }
+      : beside && Number.isFinite(Number(beside.column)) ? { column: Number(beside.column) + Math.max(1, Number(beside.width) || 1), row: Number(beside.row), levelId: beside.levelId || "" } : null;
+    if (!summon || !square || !name) {
+      await postChat(state.context, { message: `${who}: summons ${count > 1 ? `${count} ` : ""}${name || "a creature"} (Director: place the token).` });
+      return;
+    }
+    const result = await summon({ name, count, column: square.column, row: square.row, levelId: square.levelId, summonerId: state.sourcePlacement?.id || "", abilityName: state.action.name || "Ability" });
+    if (result?.missing) await postChat(state.context, { message: `${who}: no token named "${name}" is in the token library, so nothing was summoned. Director: add it, or place one by hand.` });
+    else if (result?.waiting) await postChat(state.context, { message: `${who}: ${name} is waiting for the Director's page to be open; it appears when it is.` });
+    else if (!result || result.skipped || !result.placed) await postChat(state.context, { message: `${who}: summons ${name} (Director: place the token).` });
+    // Placed: the board has said so.
+  }
+
+  async function applyBanishEffect(state, effect, targets) {
+    const list = (targets || []).filter((item) => item && item.id);
+    if (!list.length) return;
+    await applyConditionEffect(state, {
+      kind: "condition", name: "hiddenEffect", label: effect.label || "Banished", duration: effect.duration || "endOfTurn", ...(effect.turnOf ? { turnOf: effect.turnOf } : {}),
+      rider: { type: "banished" },
+    }, list, {});
+    await postChat(state.context, { message: `${state.heroName} - ${state.action.name || "Ability"}: ${list.map((target) => target.name || "the target").join(", ")} ${list.length > 1 ? "are" : "is"} off the map until it ends (Director: skip ${list.length > 1 ? "their turns" : "its turn"} meanwhile).` });
   }
 
   async function applyStartTurnEffect(state, effect, targets) {
