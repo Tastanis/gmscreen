@@ -244,6 +244,20 @@
     };
   }
 
+  // "Roll three dice and keep the best two" (or the worst two): one more die than the roll has, and the lowest
+  // (or highest) is set aside. `keep` > 0 keeps the high ones, < 0 the low ones.
+  function rollFormulaKeeping(formula, keep) {
+    const plain = rollFormula(formula);
+    if (!keep) return plain;
+    const sides = asInt(String(plain.notation).split("d")[1], 10) || 10;
+    const all = [...plain.rolls, Math.floor(Math.random() * Math.max(1, sides)) + 1];
+    const sorted = [...all].sort((a, b) => a - b);
+    const dropped = keep > 0 ? sorted[0] : sorted[sorted.length - 1];
+    const kept = [...all];
+    kept.splice(kept.indexOf(dropped), 1);
+    return { notation: plain.notation, rolls: kept, total: kept.reduce((sum, roll) => sum + roll, 0), dropped, keep: keep > 0 ? "high" : "low", rolled: all };
+  }
+
   function formatModifier(value) {
     const number = asInt(value);
     return `${number >= 0 ? "+" : "-"}${Math.abs(number)}`;
@@ -579,7 +593,8 @@
   function normalizeRollSuggestion(input) {
     if (!input || typeof input !== "object") return null;
     const kind = String(input.kind || "").trim().toLowerCase();
-    if (kind !== "edge" && kind !== "bane" && kind !== "damage" && kind !== "potency" && kind !== "tier") return null;
+    // "tiercap": the outcome is at most this tier. "dice": one more die, keeping the best two (+1) or the worst (-1).
+    if (kind !== "edge" && kind !== "bane" && kind !== "damage" && kind !== "potency" && kind !== "tier" && kind !== "tiercap" && kind !== "dice") return null;
     const id = String(input.id || `${kind}-${input.label || ""}`).trim();
     const label = String(input.label || id).trim();
     if (!id || !label) return null;
@@ -592,7 +607,8 @@
       count: Math.max(1, Math.min(2, asInt(input.count, 1))),
       // +damage / +potency suggestions (timed buffs): the bonus they add.
       // "tier": the outcome is at least this tier (1-3).
-      amount: kind === "damage" || kind === "potency" ? asInt(input.amount, 0) : kind === "tier" ? Math.max(1, Math.min(3, asInt(input.amount, 3))) : 0,
+      amount: kind === "damage" || kind === "potency" ? asInt(input.amount, 0) : kind === "tier" ? Math.max(1, Math.min(3, asInt(input.amount, 3)))
+        : kind === "tiercap" ? Math.max(1, Math.min(3, asInt(input.amount, 2))) : kind === "dice" ? (asInt(input.amount, 1) < 0 ? -1 : 1) : 0,
       conditionRef: input.conditionRef && typeof input.conditionRef === "object"
         ? {
             placementId: String(input.conditionRef.placementId || ""),
@@ -617,9 +633,31 @@
   function tierRank(key) {
     return Math.max(0, P.TIER_KEYS.indexOf(key) + 1);
   }
+  // "Can't be better than tier 2": the lowest cap an active suggestion gives, or null.
+  function suggestedMaximumTier(state) {
+    let least = 0;
+    let label = "";
+    (Array.isArray(state?.rollSuggestions) ? state.rollSuggestions : []).forEach((suggestion) => {
+      if (!suggestion?.active || suggestion.kind !== "tiercap") return;
+      const tier = Math.max(1, Math.min(3, asInt(suggestion.amount, 0)));
+      if (!least || tier < least) { least = tier; label = suggestion.label || ""; }
+    });
+    return least ? { key: `tier${least}`, rank: least, label } : null;
+  }
+  // The tier after what holds it up and what holds it down. A cap is taken last: it wins over a floor.
   function withMinimumTier(state, key) {
     const minimum = suggestedMinimumTier(state);
-    return minimum && minimum.rank > tierRank(key) ? minimum.key : key;
+    const raised = minimum && minimum.rank > tierRank(key) ? minimum.key : key;
+    const maximum = suggestedMaximumTier(state);
+    return maximum && maximum.rank < tierRank(raised) ? maximum.key : raised;
+  }
+  // One more die for this roll: +1 keeps the best two, -1 the worst two; one of each is an ordinary roll.
+  function suggestedExtraDie(state) {
+    let net = 0;
+    (Array.isArray(state?.rollSuggestions) ? state.rollSuggestions : []).forEach((suggestion) => {
+      if (suggestion?.active && suggestion.kind === "dice") net += asInt(suggestion.amount, 1) < 0 ? -1 : 1;
+    });
+    return Math.sign(net);
   }
 
   function getActiveRollSuggestionCounts(state) {
@@ -950,7 +988,16 @@
       yesLabel: "Include", noLabel: "Skip" }, [target]);
   }
 
-  async function runTargetBlock(state, block) {
+  async function runTargetBlock(state, blockAsWritten) {
+    // "Tier 1: one target; tier 2: two; tier 3: three": a target card after the roll, its count set by the tier.
+    let block = blockAsWritten;
+    const byTier = Array.isArray(block.count?.byTier) ? block.count.byTier : null;
+    if (byTier) {
+      const rank = Math.max(1, P.TIER_KEYS.indexOf(state.lastPowerRoll?.tier || state.selectedTier || "") + 1);
+      const value = asInt(byTier[rank - 1], 0);
+      if (value <= 0) { setTargetGroup(state, block.name || "primary", []); return; }
+      block = { ...block, count: { ...block.count, value } };
+    }
     const labels = [];
     for (const [section, key, title] of [["distance", "value", "Range"], ["distance", "within", "Within"], ["count", "value", "Target count"]]) {
       const ref = block[section]?.[key];
@@ -1507,6 +1554,10 @@
       const count = Math.max(1, Math.min(2, asInt(suggestion.count, 1)));
       const icon = suggestion.kind === "tier"
         ? `Tier ${asInt(suggestion.amount, 3)}`
+        : suggestion.kind === "tiercap"
+        ? `Tier ${asInt(suggestion.amount, 2)} at most`
+        : suggestion.kind === "dice"
+        ? (asInt(suggestion.amount, 1) < 0 ? "3 dice, worst 2" : "3 dice, best 2")
         : suggestion.kind === "damage"
         ? `${asInt(suggestion.amount, 0) < 0 ? "-" : "+"}${Math.abs(asInt(suggestion.amount, 0))} dmg`
         : suggestion.kind === "potency"
@@ -1994,7 +2045,7 @@
       if (target.closest("[data-power-roll-roll]")) {
         refreshRollTargets(state, block);
         (state.rollTargets || []).forEach(row => { row.tierOverride = null; });
-        state.roll = rollFormula(block.rollFormula || "2d10");
+        state.roll = rollFormulaKeeping(block.rollFormula || "2d10", suggestedExtraDie(state));
         markCommitted(state);
         const { total, attributeBonus, skill, skillBonus, bonus, edgeState } = getPowerRollTotal(state, block);
         state.baseTier = P.tierFromTotal(total);
@@ -2003,13 +2054,14 @@
         state.selectedTier = withMinimumTier(state, rolledTier);
         fireActionUsedEvent(state);
         state.resultText = state.selectedTier !== rolledTier
-          ? `Rolled ${total}. ${suggestedMinimumTier(state)?.label || "A bonus"}: ${P.tierLabel(state.selectedTier)} instead of ${P.tierLabel(rolledTier)}.`
+          ? `Rolled ${total}. ${(tierRank(state.selectedTier) < tierRank(rolledTier) ? suggestedMaximumTier(state)?.label : suggestedMinimumTier(state)?.label) || "A bonus"}: ${P.tierLabel(state.selectedTier)} instead of ${P.tierLabel(rolledTier)}.`
           : `Rolled ${total}. Auto-selected ${P.tierLabel(state.selectedTier)}${
           state.baseTier !== state.selectedTier
             ? ` from ${P.tierLabel(state.baseTier)} (${edgeState.label}).`
             : "."
         }`;
         await postChat(state.context, buildRollChatEntry(state, block, total, attributeBonus, bonus, edgeState.bonus, { skill, skillBonus }));
+        if (state.roll.dropped != null) await postChat(state.context, { message: `${state.heroName} - ${state.action.name || "Ability"}: three dice (${state.roll.rolled.join(", ")}), the ${state.roll.keep === "high" ? "lowest" : "highest"} (${state.roll.dropped}) set aside.` });
         if (finished) return;
         renderPowerRoll(host, state, block);
         return;
@@ -2680,6 +2732,8 @@
         return applyStartTurnEffect(state, effect, targets);
       case "grantAbility":
         return applyGrantAbilityEffect(state, effect, targets);
+      case "reroll":
+        return applyRerollEffect(state, effect, targets);
       case "kill":
         return applyKillEffect(state, effect, targets);
       case "setStamina":
@@ -2993,6 +3047,29 @@
       await postChat(state.context, { message: result?.moved
         ? `${who}: ${condition.label || condition.name} moves from ${from.name || state.heroName} to ${to.name || "the target"}.`
         : `${who}: ${condition.label || condition.name} could not be moved (do it by hand).` });
+    }
+  }
+
+  // "The target rerolls the power roll": the roll is the roller's own, made in their own window, so the roller is
+  // told (their player, or the Director for a monster) and says when it is done. A roll that was already accepted is
+  // taken back with Undo first; chat says which result stands.
+  async function applyRerollEffect(state, effect, targets) {
+    const who = `${state.heroName} - ${state.action.name || "Ability"}`;
+    const keep = effect.keep === "lower" ? "keep the lower result" : effect.keep === "higher" ? "keep the higher result" : "use the new result";
+    const rollerId = state.triggerPayload?.actorId || state.triggerPayload?.sourceId || "";
+    const list = (targets && targets.length ? targets : rollerId ? [{ id: rollerId, name: state.triggerPayload?.actorName || state.triggerPayload?.sourceName || "the roller" }] : []).filter((item) => item && item.id);
+    if (!list.length) { await postChat(state.context, { message: `${who}: reroll the power roll and ${keep}.` }); return; }
+    for (const target of list) {
+      const name = target.name || "the roller";
+      const told = `${name} rerolls ${state.triggerPayload?.abilityName ? `${state.triggerPayload.abilityName}'s` : "the"} power roll and must ${keep}. If it was already accepted, undo it first.`;
+      let outcome = null;
+      if (typeof state.context.askTokenOwner === "function") {
+        try {
+          outcome = await state.context.askTokenOwner({ placementId: target.id, question: told, yesLabel: "Rerolled", noLabel: "Too late", title: state.action.name || "Reroll", askedByName: state.heroName || "",
+            sourcePlacement: state.sourcePlacement ? { id: state.sourcePlacement.id, name: state.sourcePlacement.name } : null });
+        } catch (error) { outcome = null; }
+      }
+      await postChat(state.context, { message: `${who}: ${told}${outcome?.routed ? (outcome.answer ? " Rerolled." : " Not rerolled.") : ""}` });
     }
   }
 
@@ -4539,6 +4616,8 @@
       if (!ok) return false;
     }
     if (test.critical === true && !roll.critical) return false;
+    // "On a natural 17 or higher": the dice alone, before anything is added.
+    if (test.naturalMin != null && !(roll.natural !== null && roll.natural >= test.naturalMin)) return false;
     if (Array.isArray(test.tier) && test.tier.length && !test.tier.includes(roll.tier)) return false;
     return true;
   }
@@ -7230,6 +7309,9 @@
       return { applied: true };
     },
     __testing: {
+      rollFormulaKeeping,
+      withMinimumTier,
+      suggestedExtraDie,
       refreshPowerRollSuggestions,
       setRollSuggestionActive,
       watchPowerRollSuggestions,
