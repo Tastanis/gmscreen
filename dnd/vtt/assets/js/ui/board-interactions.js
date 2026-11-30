@@ -21602,7 +21602,15 @@ export function mountBoardInteractions(store, routes = {}) {
       return;
     }
 
-    const requestedDistance = Math.max(0, Number.parseInt(payload.distance, 10) || 0);
+    let requestedDistance = Math.max(0, Number.parseInt(payload.distance, 10) || 0);
+    // "Reduced by the target's Might score": the target's own characteristic changes the distance asked for.
+    if (payload.targetAdjust?.attribute) {
+      const stats = await getAutomationStatsForPlacement(targetPlacement).catch(() => ({}));
+      const score = Number.parseInt(stats?.[String(payload.targetAdjust.attribute).trim().toLowerCase()] ?? 0, 10) || 0;
+      requestedDistance = Math.max(0, requestedDistance + score * (Number(payload.targetAdjust.multiplier) || -1));
+    }
+    // Where the move is measured from when it is not the user: another creature, or a square (the middle of an area).
+    const lineFrom = forcedMoveLineFrom(payload.origin, targetPlacement) || sourcePlacement;
     const targetTraits = await getAutomationTraitsForPlacement(targetPlacement);
     const sourceTraits = {
       ...(payload.sourceTraits && typeof payload.sourceTraits === 'object' ? payload.sourceTraits : {}),
@@ -21675,7 +21683,9 @@ export function mountBoardInteractions(store, routes = {}) {
     let acrossDistance = effectiveDistance;
     let finish = resolve;
     if (verb !== getAutomationMoveBaseVerb(verb) && effectiveDistance > 0) {
-      const answer = await askVerticalPart(targetPlacement, effectiveDistance, payload.verbLabel || verbLabel, { source: sourcePlacement, verb });
+      // "Lifted 3 squares" (verticalAll): all of it goes up, nothing is asked.
+      const answer = payload.verticalAll === true ? { up: effectiveDistance }
+        : await askVerticalPart(targetPlacement, effectiveDistance, payload.verbLabel || verbLabel, { source: lineFrom, verb });
       if (answer?.skipped) { resolve?.({ skipped: true, reason: 'user-skip' }); return; }
       verticalUp = Number(answer?.up) || 0;
       acrossDistance = Math.max(0, effectiveDistance - Math.abs(verticalUp));
@@ -21690,7 +21700,7 @@ export function mountBoardInteractions(store, routes = {}) {
       payload,
       resolve: finish,
       reject,
-      sourcePlacement,
+      sourcePlacement: lineFrom,
       targetPlacement,
       requestedDistance,
       effectiveDistance: acrossDistance,
@@ -21699,6 +21709,20 @@ export function mountBoardInteractions(store, routes = {}) {
       collisionDamageType: payload.collisionDamageType || '',
       forcedRecord,
     });
+  }
+  // The creature or the square a forced move is measured from (an ability's "from"): the squares offered run away
+  // from it or toward it, as they do from the user. Null: the user.
+  function forcedMoveLineFrom(origin, targetPlacement) {
+    if (!origin || typeof origin !== 'object') return null;
+    if (origin.id) return getPlacementFromStore(String(origin.id)) || null;
+    const column = Number(origin.column);
+    const row = Number(origin.row);
+    if (!Number.isFinite(column) || !Number.isFinite(row)) return null;
+    return {
+      id: '', name: origin.name || 'that square', column, row,
+      width: Math.max(1, Number(origin.width) || 1), height: Math.max(1, Number(origin.height) || 1),
+      levelId: origin.levelId || targetPlacement?.levelId,
+    };
   }
 
   // An ability has finished: one short entry on its user's token (Brandon, November 25, 2026: "there was no memory of

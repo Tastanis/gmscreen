@@ -3683,6 +3683,26 @@
     }
   }
 
+  // Where a push, pull or slide is measured from when it is not the user (Brandon, November 29, 2026): another
+  // creature ("each enemy adjacent to the target is pushed away from it"), or the middle of an area that was placed
+  // ("pulled toward the centre of the area"). Null: the user, as always.
+  function forcedMoveOrigin(state, effect) {
+    const from = effect?.from;
+    if (!from || from === "self") return null;
+    const areaName = typeof from === "object" ? String(from.area || "") : from === "area" ? String(state.currentArea || "") : "";
+    if (typeof from === "object" || from === "area") {
+      const template = state.areas?.[areaName]?.template;
+      const column = Number(template?.column);
+      const row = Number(template?.row);
+      if (!Number.isFinite(column) || !Number.isFinite(row)) return null;
+      const width = Math.max(1, Number(template.width) || 1);
+      const height = Math.max(1, Number(template.height) || 1);
+      return { column: column + Math.floor((width - 1) / 2), row: row + Math.floor((height - 1) / 2), width: 1, height: 1, name: "the middle of the area", ...(template.levelId ? { levelId: template.levelId } : {}) };
+    }
+    const token = getTargetGroup(state, String(from))[0];
+    return token?.id ? { id: token.id, name: token.name || "" } : null;
+  }
+
   async function applyForcedMovementEffect(state, effect, targets) {
     // "If the target can't be teleported this way, you can't push them": said, never enforced (the push is still
     // offered and can be skipped; Brandon, November 28, 2026: "Don't stop the whole ability").
@@ -3709,14 +3729,23 @@
     }
 
     const lines = [];
+    const origin = forcedMoveOrigin(state, effect);
+    if (effect.from && effect.from !== "self" && !origin) lines.push("Nothing to measure it from: measured from the user.");
     for (const target of targets) {
       if (state.aborted) return;
       if (!target?.id) continue;
+      // The creature it is measured from is not moved by it.
+      if (origin?.id && origin.id === target.id) continue;
       const result = await state.context.forceMove({
         movement: verb,
         verb,
         distance,
         upTo: Boolean(effect.upTo),
+        ...(origin ? { origin } : {}),
+        // "Lifted 3 squares": all of it goes up, with no question about how much.
+        ...(effect.up === "all" ? { verticalAll: true } : {}),
+        // "Reduced by the target's Might score": the target's own characteristic changes the distance.
+        ...(effect.targetAttribute ? { targetAdjust: { attribute: effect.targetAttribute, multiplier: asInt(effect.targetMultiplier, -1) || -1 } } : {}),
         targetId: target.id,
         target,
         sourcePlacement: state.sourcePlacement || null,
@@ -3773,11 +3802,27 @@
       }
       if (result.resisted) continue;
       const pastVerb = ({ push: "pushed", pull: "pulled", slide: "slid", verticalPush: "vertically pushed", verticalPull: "vertically pulled", verticalSlide: "vertically slid" })[verb] || "moved";
-      lines.push(`${result.name || target.name || "Target"} is ${pastVerb} ${moved} square${moved === 1 ? "" : "s"}.`);
+      lines.push(`${result.name || target.name || "Target"} is ${pastVerb} ${moved} square${moved === 1 ? "" : "s"}${origin?.name && verb !== "slide" ? ` ${/pull/i.test(verb) ? "toward" : "away from"} ${origin.name}` : ""}.`);
       if (result.collision) {
         lines.push(
           `Collision: ${result.collision.targetName || "Target"} and ${result.collision.collidedName || "the other token"} each take ${result.collision.damage} untyped damage.`
         );
+      }
+      // What follows a collision: a ricochet, or the creature it hit pushed in turn. "moved" is the creature that
+      // was moved and "collided" what it ran into (nobody, for a wall); each is one more placement, as it comes.
+      if (Array.isArray(effect.onCollision) && effect.onCollision.length && (result.collision || tags.stoppedBy)) {
+        if (lines.length) {
+          await postChat(state.context, { message: `${state.heroName} - ${state.action.name || "Ability"}:\n${lines.join("\n")}` });
+          lines.length = 0;
+        }
+        const hit = [];
+        for (const id of tags.collidedIds) {
+          const token = typeof state.context.getPlacementById === "function" ? await state.context.getPlacementById(id) : null;
+          hit.push({ id, name: token?.name || result.collision?.collidedName || "the creature it hit" });
+        }
+        setTargetGroup(state, "moved", [target]);
+        setTargetGroup(state, "collided", hit);
+        await applyEffects(state, effect.onCollision, "moved", { sourceLabel: `${state.action.name || "Ability"} (collision)` });
       }
     }
     if (lines.length) {
