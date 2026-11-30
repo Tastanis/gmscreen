@@ -85,7 +85,7 @@ import {
   createTriggerLifetimeState,
   shouldExpireTriggerEntry,
 } from './automation-trigger-lifetime.js';
-import { getPowerRollSuggestions, collectRollPassives } from './power-roll-suggestions.js';
+import { getPowerRollSuggestions, collectRollPassives, collectSenses } from './power-roll-suggestions.js';
 import {
   createHeroicResourceBoundaryQueue,
   formatHeroicResourcePrompt,
@@ -148,6 +148,7 @@ import { movementAdjacencyChanges } from './movement-adjacency.js';
 import { normalMovementDetail } from '../sync-v2/confirmed-movement.js';
 import { setResourceTurn, noteResourceLevel, resourceLevelOf } from './resource-levels.js';
 import { createRequestedTestCoordinator } from './requested-test-coordinator.js';
+import { isHiddenCondition, syncHideToggle, dropHiddenCondition } from './hiding.js';
 import {
   applyCanonicalPrimaryTokenSelection,
   ensureTokenSettingsElementConnected,
@@ -1567,7 +1568,8 @@ export function mountBoardInteractions(store, routes = {}) {
     getProfile: async (placementId) => {
       const placement = getPlacementFromStore(placementId);
       const stats = await getAutomationStatsForPlacement(placement);
-      return { name: tokenLabel(placement), stats };
+      const sheet = await getAutomationSheetForPlacement(placementId).catch(() => null);
+      return { name: tokenLabel(placement), stats, skills: sheet?.sidebar?.skills || null };
     },
     getOwnerId: (placementId) => getLinkedProfileUserIdForPlacement(placementId) || '__gm__',
     getPlacement: getPlacementFromStore,
@@ -13773,6 +13775,7 @@ export function mountBoardInteractions(store, routes = {}) {
             delete target.condition;
           }
         }
+        syncHideToggle(target, { lost: isHiddenCondition(normalized), isHero: isPlayerCharacterPlacement(target) });
       }
 
       const overlays = target.overlays && typeof target.overlays === 'object' ? target.overlays : null;
@@ -15799,6 +15802,13 @@ export function mountBoardInteractions(store, routes = {}) {
         }
         return collectRollPassives(placement?.monster || placement?.automationTraits || null, sheet || null);
       },
+      // Senses that hiding or concealment do nothing against (a "senses" passive).
+      sensesFor: (placement) => {
+        const profileId = placement ? sheetIdForPlacement(placement) : '';
+        const sheet = profileId && characterSummaryCache instanceof Map ? characterSummaryCache.get(profileId) : null;
+        return collectSenses(placement?.monster || placement?.automationTraits || null, sheet || null);
+      },
+      zoneTagsFor: (placement) => zoneTagsForPlacement(placement?.id) || [],
     });
   }
 
@@ -21703,16 +21713,19 @@ export function mountBoardInteractions(store, routes = {}) {
     try {
       const token = payload.placementId ? getPlacementFromStore(String(payload.placementId)) : null;
       if (!token) { resolve({ routed: false, reason: 'missing-placement' }); return; }
-      const route = ownerQuestionRoute({ ownerUserId: getLinkedProfileUserIdForPlacement(token.id) || '', currentUserId: getCurrentUserId() || '', isDirector: isGmUser() });
+      // "to": "director": the Director's to rule on, whoever the token belongs to ("can I hide here?").
+      const route = payload.to === 'director'
+        ? (isGmUser() ? { where: 'here' } : { where: 'director', userId: DIRECTOR_USER_ID })
+        : ownerQuestionRoute({ ownerUserId: getLinkedProfileUserIdForPlacement(token.id) || '', currentUserId: getCurrentUserId() || '', isDirector: isGmUser() });
       if (route.where === 'here') { resolve({ routed: false, reason: 'here' }); return; }
       const asker = payload.sourcePlacement?.id ? getPlacementFromStore(payload.sourcePlacement.id) : null;
       const question = newOwnerQuestion({
-        question: payload.question, yesLabel: payload.yesLabel, noLabel: payload.noLabel, title: payload.title,
+        question: payload.question, yesLabel: payload.yesLabel, noLabel: payload.noLabel, altLabel: payload.altLabel, title: payload.title,
         askedBy: asker?.id || '', askedByName: payload.askedByName || (asker ? tokenLabel(asker) : ''),
         tokenId: token.id, tokenName: tokenLabel(token),
       });
       if (!question) { resolve({ routed: false, reason: 'no-question' }); return; }
-      resolve(await askOwnerOnTheirPage(token, question, route));
+      resolve(await askOwnerOnTheirPage(token, question, route, payload.wayOut || undefined));
     } catch (error) {
       console.warn('[VTT] owner question', error);
       resolve({ routed: false, reason: 'error' });
@@ -21766,7 +21779,7 @@ export function mountBoardInteractions(store, routes = {}) {
         const now = getPlacementFromStore(token.id);
         if (!now) { finish({ routed: false, reason: 'token-gone' }); return; }
         const got = readOwnerAnswer(now.questionAnswers, question.id);
-        if (got) finish({ routed: true, answer: got.answer, by: got.by });
+        if (got) finish({ routed: true, answer: got.answer, by: got.by, ...(got.choice ? { choice: got.choice } : {}) });
       }, 400);
     });
   }
@@ -21783,7 +21796,7 @@ export function mountBoardInteractions(store, routes = {}) {
           resolve: (result) => done(Boolean(result) && result.skipped !== true),
         } }).catch(() => done(false));
       })
-      : await confirmBoardAction(ownerQuestionText(question), { title: question.title || 'Question', confirmText: question.yesLabel || 'Yes', cancelText: question.noLabel || 'No' });
+      : await confirmBoardAction(ownerQuestionText(question), { title: question.title || 'Question', confirmText: question.yesLabel || 'Yes', cancelText: question.noLabel || 'No', ...(question.altLabel ? { altText: question.altLabel } : {}) });
     // Taken back meanwhile (the asker answered it): nothing to write, and the player is told why nothing happened.
     if (!heroResourcePromptRecordStands(placementId, record.id)) {
       const told = `${question.title || 'That question'}: already answered by ${question.askedByName || 'whoever asked'}.`;
@@ -21791,7 +21804,7 @@ export function mountBoardInteractions(store, routes = {}) {
       return;
     }
     updatePlacementById(placementId, (target) => {
-      target.questionAnswers = withOwnerAnswer(target.questionAnswers, question.id, { answer: yes === true, by: isGmUser() ? DIRECTOR_USER_ID : (getCurrentUserId() || '') });
+      target.questionAnswers = withOwnerAnswer(target.questionAnswers, question.id, { answer: yes === true || yes === 'alt', choice: yes === 'alt' ? 'alt' : '', by: isGmUser() ? DIRECTOR_USER_ID : (getCurrentUserId() || '') });
       const next = (Array.isArray(target.pendingHeroResourcePrompts) ? target.pendingHeroResourcePrompts : []).filter((r) => r && r.id !== record.id);
       target.pendingHeroResourcePrompts = next.length ? next : null;
     });
@@ -24834,6 +24847,8 @@ export function mountBoardInteractions(store, routes = {}) {
         const targetIds = getTokenSettingsTargetIds(activeTokenSettingsId);
         const updated = updatePlacementsByIds(targetIds, (target) => {
           target.hidden = Boolean(hidden);
+          // Shown to the players again: it is no longer hidden (Brandon, November 29, 2026).
+          if (!hidden) dropHiddenCondition(target);
         });
 
         if (!updated) {
@@ -26621,6 +26636,7 @@ export function mountBoardInteractions(store, routes = {}) {
     const result = updatePlacementById(placementId, (target) => {
       const conditions = ensurePlacementConditions(target?.conditions ?? target?.condition ?? null);
       const hadConditions = conditions.length > 0;
+      const hadHidden = conditions.some(isHiddenCondition);
 
       if (normalized) {
         const hasDuplicate = conditions.some((existing) => areConditionsEqual(existing, normalized));
@@ -26647,6 +26663,8 @@ export function mountBoardInteractions(store, routes = {}) {
           delete target.condition;
         }
       }
+      // Hidden (hiding.js): a monster goes off the players' screens with it, and comes back when it ends.
+      syncHideToggle(target, { gained: Boolean(normalized) && isHiddenCondition(normalized), lost: !normalized && hadHidden, isHero: isPlayerCharacterPlacement(target) });
     }, { returnSavePromise: true });
     const updated = Boolean(result?.updated && didChange);
 
@@ -26981,7 +26999,7 @@ export function mountBoardInteractions(store, routes = {}) {
         ? conditions.findIndex((condition) => condition.instanceId === instanceId)
         : resolvedIndex;
       if (liveIndex < 0 || liveIndex >= conditions.length) return;
-      conditions.splice(liveIndex, 1);
+      const [gone] = conditions.splice(liveIndex, 1);
       didChange = true;
 
       if (conditions.length) {
@@ -26995,6 +27013,7 @@ export function mountBoardInteractions(store, routes = {}) {
           delete target.condition;
         }
       }
+      syncHideToggle(target, { lost: isHiddenCondition(gone), isHero: isPlayerCharacterPlacement(target) });
     });
 
     if (updated && didChange) {

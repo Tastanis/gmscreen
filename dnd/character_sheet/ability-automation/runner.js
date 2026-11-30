@@ -2242,6 +2242,10 @@
     // Opposed: the user rolls the same test (sent to its own player like the others).
     const self = state.sourcePlacement?.id ? { id: state.sourcePlacement.id, name: state.heroName || state.sourcePlacement.name || "" } : null;
     const targets = block.opposed && self && !opponents.some((target) => target?.id === self.id) ? [self, ...opponents] : opponents;
+    // Each side of an opposed test may roll its own characteristic and skill (Search against Hide).
+    const sideOf = (target) => (block.opposed && self && target?.id === self.id
+      ? { attribute: block.opposed.attribute || block.attribute, skill: block.opposed.skill ?? block.skill ?? "", label: block.opposed.label || block.label }
+      : { attribute: block.attribute, skill: block.skill || "", label: block.label });
     const response = await state.context.requestTest({
       abilityName: state.action.name || "Ability",
       sourcePlacementId: state.sourcePlacement?.id || "",
@@ -2250,8 +2254,11 @@
       targets: targets.map((target) => ({
         id: target?.id || "",
         name: target?.name || target?.label || "",
+        ...sideOf(target),
       })).filter((target) => target.id),
       attribute: block.attribute,
+      skill: block.skill || "",
+      autoRollUnowned: block.autoRollUnowned === true,
       rollMode: block.rollMode,
       rollFormula: block.rollFormula,
       label: block.label,
@@ -2311,8 +2318,11 @@
       if (!theirs) continue;
       const theirTotal = Number(theirs.total) || 0;
       const outcome = myTotal > theirTotal ? "win" : myTotal < theirTotal ? "lose" : "tie";
-      const said = outcome === "win" ? `${state.heroName} wins` : outcome === "lose" ? `${opponent.name || "the target"} wins` : "a tie";
-      await postChat(state.context, { message: `${state.heroName} - ${label}: ${state.heroName} ${myTotal} vs ${opponent.name || "the target"} ${theirTotal}: ${said}.` });
+      // A search does not name a creature that stays hidden (opposed.nameFor).
+      const theirName = (typeof block.opposed.nameFor === "function" ? block.opposed.nameFor(outcome, opponent) : "") || opponent.name || "the target";
+      const said = outcome === "win" ? `${state.heroName} wins` : outcome === "lose" ? `${theirName} wins` : "a tie";
+      await postChat(state.context, { message: `${state.heroName} - ${label}: ${state.heroName} ${myTotal} vs ${theirName} ${theirTotal}: ${said}.` });
+      if (typeof block.opposed.onOutcome === "function") await block.opposed.onOutcome(outcome, opponent);
       const effects = block.opposed[outcome] || [];
       if (!effects.length) continue;
       const group = "__opposed";
@@ -2684,6 +2694,10 @@
         return applySwapEffect(state, effect, targets, ctx);
       case "abilityTest":
         return applyAbilityTestEffect(state, effect, targets, ctx);
+      case "hide":
+        return applyHideEffect(state, effect, targets, ctx);
+      case "searchHidden":
+        return applySearchHiddenEffect(state, effect);
       case "freeStrike":
         return applyFreeStrikeEffect(state, effect, targets, ctx);
       case "cascade":
@@ -5442,6 +5456,144 @@
     if (testState.aborted) state.aborted = true;
   }
 
+  // ---------- hiding (Draw Steel, Chapter 9: Hide and Sneak) ----------
+  // Brandon, November 29, 2026: hidden is from the opposing side; whether a creature may hide is the Director's to
+  // say ("can I hide here"), and the Director may ask for the Hide test; a monster the Director clicks Hide for is
+  // hidden at once. Hidden comes off after the creature uses an ability, unless the ability says it does not
+  // (top-level "keepsHidden": true) or hides the creature again itself (a "hide" effect with "mode": "auto").
+  function conditionOnPlacement(placement, name) {
+    const list = Array.isArray(placement?.conditions) ? placement.conditions : placement?.condition ? [placement.condition] : [];
+    return list.find((condition) => String(condition?.name || "").trim().toLowerCase() === name) || null;
+  }
+
+  async function rollHideTest(state, effect) {
+    const testState = {
+      ...state,
+      action: { ...state.action, name: effect.label || "Hide test", description: effect.text || "Agility test using the Hide skill: how well hidden you are.", range: "", cost: "" },
+      selectedTier: null, baseTier: null, edgeCount: 0, baneCount: 0, manualBonus: 0, rollSuggestions: [], roll: null, resultText: "",
+    };
+    const block = {
+      type: "powerRoll", attribute: effect.attribute || "Agility", skill: effect.skill || "Hide", bonus: 0,
+      rollFormula: "2d10", rollEvent: "abilityTest", target: "self",
+      tiers: { tier1: { effects: [] }, tier2: { effects: [] }, tier3: { effects: [] } },
+    };
+    await runPowerRollBlock(testState, block);
+    if (testState.aborted || !testState.roll) return null;
+    return getPowerRollTotal(testState, block).total;
+  }
+
+  async function applyHideEffect(state, effect, targets, _ctx) {
+    const list = targets.length ? targets : (state.sourcePlacement ? [state.sourcePlacement] : []);
+    const who = `${state.heroName} - ${state.action.name || "Ability"}`;
+    for (const target of list) {
+      if (state.aborted) return;
+      if (!target?.id) continue;
+      const name = target.name || target.label || state.heroName || "The creature";
+      let withTest = false;
+      if (effect.mode !== "auto" && typeof state.context.askTokenOwner === "function") {
+        let outcome = null;
+        try {
+          outcome = await state.context.askTokenOwner({
+            placementId: target.id, to: "director",
+            question: `${name} wants to hide. Is ${name} hidden?`,
+            yesLabel: "Hidden", altLabel: "Hidden, with a test", noLabel: "Not hidden",
+            wayOut: "Never mind",
+            title: state.action.name || "Hide", askedByName: state.heroName || "",
+            sourcePlacement: state.sourcePlacement ? { id: state.sourcePlacement.id, name: state.sourcePlacement.name } : null,
+          });
+        } catch (error) { outcome = null; }
+        if (outcome?.routed) {
+          if (outcome.answer !== true) {
+            await postChat(state.context, { message: `${who}: the Director says ${name} cannot hide here.` });
+            continue;
+          }
+          withTest = outcome.choice === "alt";
+        } else if (outcome?.reason === "asker") {
+          await postChat(state.context, { message: `${who}: taken back before the Director answered. ${name} is not hidden.` });
+          continue;
+        }
+        // Otherwise this is the Director's own page (the click is the ruling), or there was no way to ask.
+      }
+      let total = null;
+      if (withTest && state.sourcePlacement?.id === target.id) {
+        total = await rollHideTest(state, effect);
+        if (total == null) {
+          await postChat(state.context, { message: `${who}: the Hide test was not rolled. ${name} is not hidden.` });
+          continue;
+        }
+      }
+      await applyConditionEffect(state, { kind: "condition", name: "hidden", duration: effect.duration || "" }, [target], {});
+      if (!state.hidThisAbility) state.hidThisAbility = new Set();
+      state.hidThisAbility.add(target.id);
+      // The condition says in chat that it was applied; only the test's total is added here.
+      if (total != null) await postChat(state.context, { message: `${who}: ${name} is hidden (Hide test ${total}).` });
+    }
+  }
+
+  // After an ability the user is no longer hidden; the edge stays until the end of the turn they stopped hiding in.
+  async function endHiddenAfterAbility(state) {
+    if (!state || state.armingOnly || !state.committed) return;
+    if (state.automation?.keepsHidden === true) return;
+    const id = state.sourcePlacement?.id || "";
+    if (!id || state.hidThisAbility?.has(id)) return;
+    if (typeof state.context.getPlacementById !== "function" || typeof state.context.removeCondition !== "function") return;
+    const hidden = conditionOnPlacement(await state.context.getPlacementById(id), "hidden");
+    if (!hidden) return;
+    const result = await state.context.removeCondition({ placementId: id, condition: hidden, abilityName: state.action?.name || "Ability" });
+    if (!result?.removed) return;
+    const ownTurn = typeof state.context.isTurnOf === "function" ? Boolean(await state.context.isTurnOf(id)) : false;
+    if (ownTurn) {
+      await applyConditionEffect(state, {
+        kind: "condition", name: "hiddenEffect", label: "Was hidden this turn", duration: "endOfTurn",
+        rider: { type: "rollModifier", modifier: "edge", appliesTo: { rollEvent: "powerRoll" }, consume: "manual" },
+      }, [{ id, name: state.sourcePlacement.name || state.heroName || "" }], {});
+    }
+    await postChat(state.context, { message: `${state.heroName} is no longer hidden (used ${state.action?.name || "an ability"})${ownTurn ? "; the edge stays until the end of this turn" : ""}.` });
+  }
+
+  // Search for Hidden Creatures: the searcher's Intuition test (Search skill) against an Agility test (Hide skill) by
+  // each hidden creature of the other side within 10 squares; a higher total finds it, a tie changes nothing.
+  async function applySearchHiddenEffect(state, effect) {
+    const self = state.sourcePlacement;
+    const who = `${state.heroName} - ${state.action.name || "Search"}`;
+    if (!self?.id || typeof state.context.getActiveScenePlacements !== "function") {
+      await postChat(state.context, { message: `${who}: compare an Intuition test (Search) with each hidden creature's Agility test (Hide).` });
+      return;
+    }
+    const within = Math.max(1, asInt(effect.within, 10));
+    const isHero = (id) => (typeof state.context.isHeroPlacement === "function" ? Boolean(state.context.isHeroPlacement(id)) : false);
+    const mine = isHero(self.id);
+    const found = [];
+    for (const placement of (await state.context.getActiveScenePlacements()) || []) {
+      if (!placement?.id || placement.id === self.id || !conditionOnPlacement(placement, "hidden")) continue;
+      if (isHero(placement.id) === mine) continue;
+      const squares = typeof state.context.getDistanceBetween === "function" ? Number(await state.context.getDistanceBetween(self.id, placement.id)) : 0;
+      if (Number.isFinite(squares) && squares > within) continue;
+      found.push({ id: placement.id, name: placement.name || placement.label || "a hidden creature" });
+    }
+    if (!found.length) {
+      await postChat(state.context, { message: `${who}: nobody is hidden within ${within} squares.` });
+      return;
+    }
+    const group = "__searchHidden";
+    setTargetGroup(state, group, found);
+    await runRequestedTestBlock(state, {
+      type: "requestedTest", id: "search-hidden", target: group, attribute: effect.hideAttribute || "Agility", skill: effect.hideSkill || "Hide",
+      rollMode: "individual", rollFormula: "2d10", label: "Hide test", prompt: `${state.heroName} is searching for hidden creatures.`,
+      bonus: 0, edge: 0, bane: 0, autoRollUnowned: true,
+      tiers: { tier1: { effects: [] }, tier2: { effects: [] }, tier3: { effects: [] } },
+      opposed: {
+        attribute: effect.attribute || "Intuition", skill: effect.skill || "Search", label: "Search test", win: [], lose: [], tie: [],
+        nameFor: (outcome, opponent) => (outcome === "win" ? opponent.name : "a hidden creature"),
+        onOutcome: async (outcome, opponent) => {
+          if (outcome !== "win" || typeof state.context.removeCondition !== "function") return;
+          const hidden = conditionOnPlacement(await state.context.getPlacementById?.(opponent.id), "hidden");
+          if (hidden) await state.context.removeCondition({ placementId: opponent.id, condition: hidden, abilityName: state.action?.name || "Search" });
+        },
+      },
+    });
+  }
+
   async function applySwapEffect(state, effect, targets, _ctx) {
     if (!targets.length) return;
     if (typeof state.context.applySwap !== "function") {
@@ -6616,6 +6768,11 @@
         console.warn("[AbilityAutomationRunner] edge cost discount failed", discountError);
       }
       try {
+        await endHiddenAfterAbility(state);
+      } catch (hiddenError) {
+        console.warn("[AbilityAutomationRunner] hidden could not be ended", hiddenError);
+      }
+      try {
         // Waited for: it must be sent while this ability's undo group is still open (see the board's note).
         await recordAbilityUse(state);
       } catch (recordError) {
@@ -6676,7 +6833,8 @@
         context: {
           ...(options.context || {}),
           getAttributeBonus: (name) => asInt(stats[String(name || "").trim().toLowerCase()], 0),
-          getSkillBonus: () => 0,
+          // A test that names a skill (a Hide test against a search): the roller's own, read from their sheet.
+          getSkillBonus: () => (options.skill ? { skill: options.skill, bonus: asInt(options.skillBonus, 0) } : 0),
           getStrongestAttribute: () => ({ attribute, bonus: asInt(stats[attribute.toLowerCase()], 0) }),
         },
         hero: { name: profile.name || options.targetName || "Creature", stats, surges: 0 },
@@ -6694,6 +6852,7 @@
         type: "powerRoll",
         target: "self",
         attribute,
+        skill: options.skill || "",
         flatBonus: asInt(options.flatBonus, asInt(stats[attribute.toLowerCase()], 0)),
         bonus: asInt(options.bonus, 0),
         edge: asInt(options.edge, 0),

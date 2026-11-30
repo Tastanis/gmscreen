@@ -686,6 +686,19 @@
         if (extras) effect._extra = extras;
         return effect;
       }
+      // Hiding (Chapter 9). "mode": "ask" (the Director says whether the creature may hide, and may ask for the test)
+      // or "auto" (hidden outright: the ability says so).
+      case "hide": {
+        const effect = { kind: "hide", mode: pickKnown(input.mode, ["ask", "auto"], "ask") };
+        if (input.target) effect.target = normalizeTargetRef(input.target);
+        if (input.duration) effect.duration = asTrimmedString(input.duration);
+        return effect;
+      }
+      case "searchHidden": {
+        const effect = { kind: "searchHidden", within: asNonNegInt(input.within, 10) || 10 };
+        for (const key of ["attribute", "skill", "hideAttribute", "hideSkill"]) if (input[key]) effect[key] = asTrimmedString(input[key]);
+        return effect;
+      }
       case "abilityTest": {
         const known = new Set(["kind", "label", "attribute", "skill", "bonus", "rollFormula", "text"]);
         const effect = {
@@ -2088,7 +2101,7 @@
   function normalizeRequestedTestBlock(input, warnings, path) {
     const known = new Set([
       "type", "id", "target", "attribute", "rollMode", "rollFormula",
-      "label", "prompt", "bonus", "edge", "bane", "tiers", "note", "opposed",
+      "label", "prompt", "bonus", "edge", "bane", "tiers", "note", "opposed", "skill", "autoRollUnowned",
     ]);
     const tiersInput = input.tiers && typeof input.tiers === "object" ? input.tiers : {};
     const tiers = {};
@@ -2116,6 +2129,9 @@
       tiers,
     };
     if (!block.target) warnings.push(`${path}: requestedTest needs a target group.`);
+    // A skill the test uses (+2 for a hero trained in it), and creatures with no player rolled without a window.
+    if (input.skill) block.skill = asTrimmedString(input.skill);
+    if (input.autoRollUnowned === true) block.autoRollUnowned = true;
     if (input.note) block.note = asTrimmedString(input.note);
     // Opposed test: the user rolls the same test too; the higher total wins. `win` / `lose` / `tie` effects land on
     // each opponent (instead of the tiers). `true` = compare and say so in chat only.
@@ -2126,6 +2142,10 @@
         lose: normalizeEffectList(raw.lose || [], warnings, `${path}.opposed.lose`),
         tie: normalizeEffectList(raw.tie || [], warnings, `${path}.opposed.tie`),
       };
+      // The user's own side of it, where it differs from the opponents' (Search against Hide).
+      if (raw.attribute) block.opposed.attribute = P.normalizeAttribute(raw.attribute);
+      if (raw.skill) block.opposed.skill = asTrimmedString(raw.skill);
+      if (raw.label) block.opposed.label = asTrimmedString(raw.label);
     }
     const extras = pickExtras(input, known);
     if (extras) block._extra = extras;
@@ -2858,6 +2878,15 @@
     if (key === "soloturns") return normalizeSoloTurnsPassive(input, warnings, path);
     if (key === "movement") return normalizeMovementPassive(input, warnings, path);
     if (key === "conditionrule") return normalizeConditionRulePassive(input, warnings, path);
+    // Senses that hiding and concealment do nothing against (Brandon, November 29, 2026: "certain types of senses
+    // could literally be hide doesn't work on it. Or it doesn't get the bane or edge"). "ignores": any of "hidden",
+    // "concealed", "invisible". Read by the roll window (power-roll-suggestions.js).
+    if (key === "senses") {
+      const ignores = (Array.isArray(input.ignores) ? input.ignores : [input.ignores]).map((value) => asTrimmedString(value).toLowerCase())
+        .filter((value) => ["hidden", "concealed", "invisible"].includes(value));
+      if (!ignores.length) { warnings.push(`${path}: senses needs "ignores": hidden, concealed or invisible.`); return null; }
+      return { kind: "senses", ignores, label: asTrimmedString(input.label || input.name) || "Senses" };
+    }
     // Damage the creature takes from being force moved is cut (the Null's Inertial Sink: "reduce that damage by an
     // amount equal to your level"): reduce "level" or a number. Read by the board's slam damage (forcedMovementDamageReduction).
     // Every fall counts as that many squares shorter (Inertial Sink: 5), forced down or not. Read by the fall review.
@@ -2989,6 +3018,8 @@
       usageLimit,
       warnings,
     };
+    // The user stays hidden after this ability (most abilities end it).
+    if (input.keepsHidden === true) normalized.keepsHidden = true;
     if (input.maintenance && typeof input.maintenance === "object") {
       const raw = input.maintenance;
       const mode = pickKnown(raw.mode, ["extend", "repeat", "targets", "steps"], "extend");
@@ -3004,6 +3035,7 @@
     }
     const topLevelKnown = new Set([
       "maintenance",
+      "keepsHidden",
       "schema",
       "version",
       "cards",

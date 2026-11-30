@@ -23,6 +23,8 @@
     "teleport",
     "swap",
     "abilityTest",
+    "hide",
+    "searchHidden",
     "resourceGain",
     "surgeGain",
     "freeStrike",
@@ -633,6 +635,10 @@
         return "swap places";
       case "abilityTest":
         return `${effect.label || "Test"} (${effect.attribute || "Strongest"})`;
+      case "hide":
+        return effect.mode === "auto" ? "hidden" : "hide (the Director says)";
+      case "searchHidden":
+        return `search for hidden creatures within ${effect.within || 10}`;
       case "resourceGain": {
         const amount = effect.amount || 0;
         const sign = amount >= 0 ? "+" : "";

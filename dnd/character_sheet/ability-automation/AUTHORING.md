@@ -1003,6 +1003,48 @@ that skill on the character sheet.
 | `rollFormula` | optional dice formula, defaults to `"2d10"` |
 | `text` | optional reminder text shown in the roll modal |
 
+### `hide` and `searchHidden` (Hide and Sneak, Chapter 9)
+
+`hidden`, `invisible` and `concealed` are three conditions. Hidden is from the opposing side.
+
+```json
+{ "kind": "hide" }
+{ "kind": "hide", "mode": "auto" }
+{ "kind": "searchHidden", "within": 10 }
+```
+
+`hide` (default `"mode": "ask"`): the Director is asked on their own screen, "Zepha wants to hide. Is Zepha hidden?",
+with **Hidden**, **Hidden, with a test** and **Not hidden**. With a test, the creature's own Agility test with the
+Hide skill opens for its player and chat says the total. On the Director's own page nothing is asked: the click is the
+ruling. `"mode": "auto"` is for an ability that says the creature is hidden: nobody is asked. `target` works as on any
+effect (default: the group the card names).
+
+While hidden: the creature's ability rolls get the **Hidden** edge, ticked on. A hidden monster goes off the players'
+screens with the token's "hide from players" toggle; turning that toggle off ends the condition, and the condition
+ending turns the toggle off. A hidden hero stays on the party's screens.
+
+Hidden ends by itself when its bearer has used an ability (after it resolves); on the bearer's own turn the edge stays
+until that turn ends ("Was hidden this turn"). An ability that does not reveal its user says so at the top level:
+`"keepsHidden": true` (Hide and Search do). An ability that leaves its user hidden again ends with
+`{ "kind": "hide", "mode": "auto" }`.
+
+`searchHidden`: every hidden creature of the other side within `within` squares (default 10) makes an Agility test
+with the Hide skill against the searcher's Intuition test with the Search skill, as an opposed `requestedTest`. A
+higher total by the searcher ends that creature's hidden; a tie changes nothing. A creature with no player is rolled
+without a window, all of them at once; a hero's player rolls their own. `attribute` / `skill` (the searcher's) and
+`hideAttribute` / `hideSkill` (the hiders') change what is rolled. Line of effect is the Director's to judge.
+
+On a `requestedTest`: `"skill": "Hide"` adds a hero's skill bonus, `"autoRollUnowned": true` rolls creatures with no
+player without a window, and `"opposed": { "attribute": "Intuition", "skill": "Search", "label": "Search test" }`
+gives the user's own side a different characteristic and skill.
+
+Senses, on a monster's trait or a hero's feature: `"passives": [{ "kind": "senses", "ignores": ["hidden", "concealed", "invisible"] }]`.
+A creature hidden from a target whose senses ignore `hidden` gets no edge against it; a striker whose senses ignore
+`concealed` or `invisible` takes no bane for it.
+
+A concealing area: a persistent area with `"tag": "concealment"`. Strikes against a creature standing in it take the
+**Concealed** bane, ticked on, as with the `concealed` condition.
+
 ### `swap`
 
 ```json

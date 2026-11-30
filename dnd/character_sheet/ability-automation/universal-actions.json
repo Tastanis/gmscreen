@@ -271,7 +271,14 @@
       "keywords": [],
       "range": "Self",
       "target": "Self",
-      "effect": "You attempt to hide from other creatures who aren't observing you while you have cover or concealment. See Hide and Sneak (Chapter 9: Tests)."
+      "effect": "You attempt to hide from other creatures who aren't observing you while you have cover or concealment. See Hide and Sneak (Chapter 9: Tests).",
+      "automation": {
+        "schema": "ability-automation/v3",
+        "keepsHidden": true,
+        "cards": [
+          { "type": "effect", "target": "self", "effects": [ { "kind": "hide" } ] }
+        ]
+      }
     },
     {
       "id": "universal-knockback",
@@ -334,7 +341,14 @@
       "keywords": [],
       "range": "Self",
       "target": "Self",
-      "effect": "You attempt to locate creatures hidden from you. See Hide and Sneak (Chapter 9: Tests)."
+      "effect": "You attempt to locate creatures hidden from you. See Hide and Sneak (Chapter 9: Tests).",
+      "automation": {
+        "schema": "ability-automation/v3",
+        "keepsHidden": true,
+        "cards": [
+          { "type": "effect", "target": "self", "effects": [ { "kind": "searchHidden", "within": 10 } ] }
+        ]
+      }
     },
     {
       "id": "universal-stand-up",
