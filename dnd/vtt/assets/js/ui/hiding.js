@@ -1,8 +1,9 @@
 // Hiding (Draw Steel, Chapter 9: Hide and Sneak), the parts that need no board.
 //
-// Brandon, November 29, 2026: hidden is from the opposing side. A hidden monster disappears from the players' screens
-// with the "hide from players" toggle the token already has, and turning that toggle off ends the condition. A search
-// rolls for every hidden creature within 10 squares; a creature with no player is rolled without a window, all at once.
+// Brandon, November 29, 2026: hidden is from the opposing side. A hidden creature cannot be targeted by an ability
+// without the Area keyword, so a hidden monster is not drawn for the players (the board treats it as it does an
+// invisible one); it stays in every page's data, so an area still hits it. A search rolls for every hidden creature
+// within 10 squares; a creature with no player is rolled without a window, all at once.
 
 const HIDDEN = 'hidden';
 
@@ -21,41 +22,6 @@ export function isHiddenCondition(condition) {
 
 export function hasHiddenCondition(placement) {
   return conditionsOf(placement).some(isHiddenCondition);
-}
-
-/**
- * The token's "hide from players" toggle after its conditions changed. `isHero`: a hero stays on the party's screens.
- *   gained: the hidden condition was just put on it       -> a monster's toggle goes on
- *   lost:   a hidden condition was just taken off it      -> a monster's toggle goes off, once none is left
- * Changes `placement` in place; true when the toggle changed.
- */
-export function syncHideToggle(placement, { gained = false, lost = false, isHero = false } = {}) {
-  if (!placement || typeof placement !== 'object' || isHero) return false;
-  if (gained && hasHiddenCondition(placement) && placement.hidden !== true) {
-    placement.hidden = true;
-    return true;
-  }
-  if (lost && !hasHiddenCondition(placement) && placement.hidden === true) {
-    placement.hidden = false;
-    return true;
-  }
-  return false;
-}
-
-/** The toggle was turned off by hand: the hidden condition goes with it. Changes `placement`; true when one was there. */
-export function dropHiddenCondition(placement) {
-  if (!placement || typeof placement !== 'object') return false;
-  const before = conditionsOf(placement);
-  const kept = before.filter((condition) => !isHiddenCondition(condition));
-  if (kept.length === before.length) return false;
-  if (kept.length) {
-    placement.conditions = kept;
-    placement.condition = kept[0];
-  } else {
-    delete placement.conditions;
-    delete placement.condition;
-  }
-  return true;
 }
 
 /** +2 for a skill the hero has (and whatever extra is written beside it), as the sheet's own tests count it. */

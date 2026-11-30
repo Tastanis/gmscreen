@@ -2,50 +2,30 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { syncHideToggle, dropHiddenCondition, skillBonusFromSkills, autoTestRoll, hasHiddenCondition } from '../hiding.js';
+import { skillBonusFromSkills, autoTestRoll, hasHiddenCondition } from '../hiding.js';
 import { getPowerRollSuggestions, collectSenses } from '../power-roll-suggestions.js';
 import { newOwnerQuestion, withOwnerAnswer, readOwnerAnswer } from '../owner-question.js';
 import { buildRequestedTestUnits } from '../requested-test-coordinator.js';
 
-// Brandon, November 29, 2026: "Hidden will be from the opposing side. They will disappear using the hide from toggle
-// we already have. Turning that off will also remove the hidden condition." "For the GM it rolls them all at once if
+// Brandon, November 29, 2026: "Hidden will be from the opposing side." "If they use aoe and there happens to be a
+// hidden creature. They hit it still. Can you target hidden people or no... If the answer is no, then they should be
+// invisible." (The book: no, not with an ability without the Area keyword.) "For the GM it rolls them all at once if
 // there are multiple creatures." "certain types of senses could literally be hide doesn't work on it. Or it doesn't
 // get the bane or edge or whatever."
 
-test('a monster that becomes hidden goes off the players\' screens; a hero stays on them', () => {
-  const goblin = { id: 'g', conditions: [{ name: 'Hidden' }] };
-  assert.equal(syncHideToggle(goblin, { gained: true }), true);
-  assert.equal(goblin.hidden, true);
-  const hero = { id: 'h', conditions: [{ name: 'hidden' }] };
-  assert.equal(syncHideToggle(hero, { gained: true, isHero: true }), false);
-  assert.equal(hero.hidden, undefined);
+test('the hidden condition is read whatever its case', () => {
+  assert.equal(hasHiddenCondition({ conditions: [{ name: 'Hidden' }] }), true);
+  assert.equal(hasHiddenCondition({ condition: { name: 'hidden' } }), true);
+  assert.equal(hasHiddenCondition({ conditions: [{ name: 'hiddenEffect' }] }), false);
+  assert.equal(hasHiddenCondition({}), false);
 });
 
-test('the condition ending brings the monster back; another condition ending does not', () => {
-  const found = { id: 'g', hidden: true, conditions: [{ name: 'slowed' }] };
-  assert.equal(syncHideToggle(found, { lost: true }), true);
-  assert.equal(found.hidden, false);
-  const kept = { id: 'g', hidden: true, conditions: [{ name: 'hidden' }] };
-  assert.equal(syncHideToggle(kept, { lost: false }), false);
-  assert.equal(kept.hidden, true);
-});
-
-test('the toggle turned off by hand ends the hidden condition and leaves the others', () => {
-  const goblin = { id: 'g', hidden: false, conditions: [{ name: 'hidden' }, { name: 'slowed' }], condition: { name: 'hidden' } };
-  assert.equal(dropHiddenCondition(goblin), true);
-  assert.deepEqual(goblin.conditions, [{ name: 'slowed' }]);
-  assert.deepEqual(goblin.condition, { name: 'slowed' });
-  const only = { id: 'g', conditions: [{ name: 'hidden' }] };
-  dropHiddenCondition(only);
-  assert.equal(hasHiddenCondition(only), false);
-  assert.equal('conditions' in only, false);
-  assert.equal(dropHiddenCondition({ id: 'x', conditions: [{ name: 'prone' }] }), false);
-});
-
-test('the board uses them where conditions are put on and taken off, and at the toggle', () => {
+test('a hidden monster is not drawn for the players, as an invisible one is not, and is never taken out of their data', () => {
   const board = readFileSync(new URL('../board-interactions.js', import.meta.url), 'utf8');
-  assert.equal((board.match(/syncHideToggle\(target, /g) || []).length, 3, 'put on, taken off by itself, taken off by its place in the list');
-  assert.match(board, /if \(!hidden\) dropHiddenCondition\(target\);/);
+  assert.match(board, /function hasInvisibleCondition\(placement\) \{\s+if \(hasHiddenCondition\(placement\) && !isPlayerCharacterPlacement\(placement\)\) return true;/);
+  assert.equal(/syncHideToggle|dropHiddenCondition/.test(board), false, 'the hide-from-players toggle is left alone: the server sends players no token with it on, and an area would miss it');
+  const preview = readFileSync(new URL('../player-preview-tokens.js', import.meta.url), 'utf8');
+  assert.match(preview, /\(raw\.monster \|\| raw\.automationTraits\) && conditions\.some\(c => c\.name\?\.trim\(\)\.toLowerCase\(\) === 'hidden'\)/);
   assert.match(board, /payload\.to === 'director'\s*\? \(isGmUser\(\) \? \{ where: 'here' \} : \{ where: 'director', userId: DIRECTOR_USER_ID \}\)/);
 });
 

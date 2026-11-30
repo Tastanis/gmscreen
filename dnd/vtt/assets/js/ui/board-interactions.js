@@ -148,7 +148,7 @@ import { movementAdjacencyChanges } from './movement-adjacency.js';
 import { normalMovementDetail } from '../sync-v2/confirmed-movement.js';
 import { setResourceTurn, noteResourceLevel, resourceLevelOf } from './resource-levels.js';
 import { createRequestedTestCoordinator } from './requested-test-coordinator.js';
-import { isHiddenCondition, syncHideToggle, dropHiddenCondition } from './hiding.js';
+import { hasHiddenCondition } from './hiding.js';
 import {
   applyCanonicalPrimaryTokenSelection,
   ensureTokenSettingsElementConnected,
@@ -13775,7 +13775,6 @@ export function mountBoardInteractions(store, routes = {}) {
             delete target.condition;
           }
         }
-        syncHideToggle(target, { lost: isHiddenCondition(normalized), isHero: isPlayerCharacterPlacement(target) });
       }
 
       const overlays = target.overlays && typeof target.overlays === 'object' ? target.overlays : null;
@@ -20384,7 +20383,11 @@ export function mountBoardInteractions(store, routes = {}) {
 
   // A token of a player the GM has turned off (the site's player list): players are not sent it at all (the server's
   // projection); the GM sees it faded, as a hidden token, until the player is on again. Nothing on it is changed.
+  // A hidden monster too (hiding.js; Brandon, November 29, 2026): it is not drawn for the players, as an invisible one
+  // is not, and the Director sees it faded. It stays in every page's data, so an area still hits it. A hidden hero
+  // stays on the party's screens.
   function hasInvisibleCondition(placement) {
+    if (hasHiddenCondition(placement) && !isPlayerCharacterPlacement(placement)) return true;
     return ensurePlacementConditions(placement?.conditions ?? placement?.condition ?? null)
       .some((condition) => String(condition?.name || '').trim().toLowerCase() === 'invisible');
   }
@@ -24847,8 +24850,6 @@ export function mountBoardInteractions(store, routes = {}) {
         const targetIds = getTokenSettingsTargetIds(activeTokenSettingsId);
         const updated = updatePlacementsByIds(targetIds, (target) => {
           target.hidden = Boolean(hidden);
-          // Shown to the players again: it is no longer hidden (Brandon, November 29, 2026).
-          if (!hidden) dropHiddenCondition(target);
         });
 
         if (!updated) {
@@ -26636,7 +26637,6 @@ export function mountBoardInteractions(store, routes = {}) {
     const result = updatePlacementById(placementId, (target) => {
       const conditions = ensurePlacementConditions(target?.conditions ?? target?.condition ?? null);
       const hadConditions = conditions.length > 0;
-      const hadHidden = conditions.some(isHiddenCondition);
 
       if (normalized) {
         const hasDuplicate = conditions.some((existing) => areConditionsEqual(existing, normalized));
@@ -26663,8 +26663,6 @@ export function mountBoardInteractions(store, routes = {}) {
           delete target.condition;
         }
       }
-      // Hidden (hiding.js): a monster goes off the players' screens with it, and comes back when it ends.
-      syncHideToggle(target, { gained: Boolean(normalized) && isHiddenCondition(normalized), lost: !normalized && hadHidden, isHero: isPlayerCharacterPlacement(target) });
     }, { returnSavePromise: true });
     const updated = Boolean(result?.updated && didChange);
 
@@ -26999,7 +26997,7 @@ export function mountBoardInteractions(store, routes = {}) {
         ? conditions.findIndex((condition) => condition.instanceId === instanceId)
         : resolvedIndex;
       if (liveIndex < 0 || liveIndex >= conditions.length) return;
-      const [gone] = conditions.splice(liveIndex, 1);
+      conditions.splice(liveIndex, 1);
       didChange = true;
 
       if (conditions.length) {
@@ -27013,7 +27011,6 @@ export function mountBoardInteractions(store, routes = {}) {
           delete target.condition;
         }
       }
-      syncHideToggle(target, { lost: isHiddenCondition(gone), isHero: isPlayerCharacterPlacement(target) });
     });
 
     if (updated && didChange) {

@@ -1019,9 +1019,11 @@ Hide skill opens for its player and chat says the total. On the Director's own p
 ruling. `"mode": "auto"` is for an ability that says the creature is hidden: nobody is asked. `target` works as on any
 effect (default: the group the card names).
 
-While hidden: the creature's ability rolls get the **Hidden** edge, ticked on. A hidden monster goes off the players'
-screens with the token's "hide from players" toggle; turning that toggle off ends the condition, and the condition
-ending turns the toggle off. A hidden hero stays on the party's screens.
+While hidden: the creature's ability rolls get the **Hidden** edge, ticked on. A hidden creature cannot be targeted
+by an ability without the Area keyword, so a hidden monster is not drawn for the players, as an invisible one is not
+(the Director sees it faded); it stays in every page's data, so an area still hits it. The token's "hide from
+players" toggle is not used: the server sends players no token with it on. A hidden hero stays on the party's screens.
+Taking the condition off the token shows it again.
 
 Hidden ends by itself when its bearer has used an ability (after it resolves); on the bearer's own turn the edge stays
 until that turn ends ("Was hidden this turn"). An ability that does not reveal its user says so at the top level:
