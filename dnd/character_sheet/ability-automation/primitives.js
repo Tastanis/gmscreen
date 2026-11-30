@@ -336,6 +336,8 @@
     if (!value) return "";
     const trimmed = String(value).trim();
     if (!trimmed) return "";
+    // "Your level" as a number, wherever a characteristic is added ("5 + your level fire damage").
+    if (trimmed.toLowerCase() === "level") return "Level";
     if (ATTRIBUTES.includes(trimmed)) return trimmed;
     const upper = trimmed.toUpperCase();
     if (ATTRIBUTE_SHORT[upper]) return ATTRIBUTE_SHORT[upper];

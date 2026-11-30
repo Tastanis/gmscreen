@@ -15903,6 +15903,8 @@ export function mountBoardInteractions(store, routes = {}) {
     askTokenOwner: function (payload) { return dispatchBoardCustom('vtt:automation-ask-owner', 'payload', payload); },
     // Acting out of turn (granted-ability.js): another creature uses an ability now; an extra action on a token.
     grantAbility: function (payload) { return grantAbilityToToken(payload || {}); },
+    // Another hero gains or loses some of their own Heroic Resource.
+    giveHeroicResource: function (payload) { return giveHeroicResourceToPlacement(payload || {}); },
     // A creature an ability summons: the library's token of that name (summons.js).
     summonToken: function (payload) { return summonTokenForAbility(payload || {}); },
     // Stamina and death rules (stamina-rules.js).
@@ -22119,6 +22121,28 @@ export function mountBoardInteractions(store, routes = {}) {
         if (Date.now() - began > 12000) { window.clearInterval(watch); resolve({ waiting: true, name: request.name }); }
       }, 400);
     });
+  }
+
+  // "Each target gains 2 of their Heroic Resource": the hero's own bar on its sheet, changed by the same narrow
+  // write a hero's resource gain uses. A creature with no sheet has none.
+  async function giveHeroicResourceToPlacement({ placementId, amount } = {}) {
+    const placement = placementId ? getPlacementFromStore(String(placementId)) : null;
+    const delta = Math.trunc(Number(amount)) || 0;
+    const profileId = placement ? sheetIdForPlacement(placement) : '';
+    if (!placement || !delta) return { skipped: true, reason: 'missing-fields' };
+    if (!profileId || !isHeroSheetId(profileId)) return { skipped: true, reason: 'not-pc', name: tokenLabel(placement) };
+    const endpoint = typeof routes?.sheet === 'string' && routes.sheet ? routes.sheet : '/dnd/character_sheet/handler.php';
+    try {
+      const sheet = await getAutomationSheetForPlacement(placement.id).catch(() => null);
+      const title = String(sheet?.hero?.resource?.title || sheet?.sidebar?.resource?.title || '').trim();
+      const result = await confirmCharacterWrite(endpoint, 'sync-resource', { character: profileId, delta: String(delta) });
+      if (characterSummaryCache instanceof Map) characterSummaryCache.delete(profileId);
+      document.dispatchEvent(new CustomEvent('vtt:character-sheet-updated', { detail: { characterId: profileId, change: 'resource' } }));
+      return { applied: delta, current: Number.isFinite(Number(result?.resource)) ? Number(result.resource) : null, resource: title, name: result?.name || tokenLabel(placement) };
+    } catch (error) {
+      console.warn('[VTT] heroic resource for another hero', error);
+      return { skipped: true, reason: 'save-unconfirmed', name: tokenLabel(placement) };
+    }
   }
 
   function ownerQuestionRecordStands(tokenId, questionId) {

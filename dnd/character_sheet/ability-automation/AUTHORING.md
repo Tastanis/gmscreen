@@ -1208,6 +1208,20 @@ with `"damageType": "all"`.
 group. `which`: `"choose"` (default; one is moved without asking when there is only one), `"all"`, or a condition's
 name. Hidden effects and dying are never moved.
 
+### A trigger card inside a main action or a maneuver
+
+"Until the end of the encounter, whenever the target moves, it takes 2 damage": the ability is cast once and leaves a
+listener behind. Put the `trigger` card **last** in the ability's cards.
+
+- **When the ability is used:** every card runs in order; the trigger card registers its listener and does nothing
+  else. The ability's cost is paid and its action is used, once.
+- **When the listener fires and is resolved** (clicked, a popup, or by itself): the trigger's own `effects` run, then
+  any cards after the trigger card. Cards before it do not run again, and the target groups picked at the cast are
+  not there: use `eventTarget` / `eventSource` / `eventActor`, or a fresh target card. **Nothing is paid again and no
+  action is used**: the cost and the action belong to the cast.
+- An ability whose own type is a triggered action is different: using it only arms it (nothing is paid), and resolving
+  it pays its cost and uses the triggered action.
+
 ### Acting out of turn: `grantAbility`, `extraAction`, `tellDirector`
 
 ```json

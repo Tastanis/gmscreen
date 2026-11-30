@@ -3771,7 +3771,7 @@
       : 0;
     const countsCreatures = effect.amountFrom?.source === "count";
     const triggerValue = countsCreatures ? 0 : resolveTriggerValue(state, effect.amountFrom);
-    const flatAmount = Math.max(0, asInt(effect.amount, 0) + attributeBonus + triggerValue);
+    const flatAmount = Math.max(0, asInt(effect.amount, 0) + attributeBonus * Math.max(1, asInt(effect.multiplier, 1)) + triggerValue);
 
     if (!recoveries && !flatAmount && !countsCreatures) return;
 
@@ -4769,7 +4769,8 @@
       }
       base = effect.distance === "halfSpeed" ? Math.floor(speed / 2) : speed;
     }
-    return Math.max(0, base + asInt(effect.bonus, 0));
+    const own = effect.attribute ? resolveAttributeBonusForDamage(state, effect.attribute) * Math.max(1, asInt(effect.multiplier, 1)) : 0;
+    return Math.max(0, base + asInt(effect.bonus, 0) + own);
   }
 
   async function moveOneCreature(state, effect, target, distance) {
@@ -5115,6 +5116,16 @@
     if (STAT_BONUS_FIELDS.some((field) => effect[field] !== undefined)) {
       const own = effect.attribute ? resolveAttributeBonusForDamage(state, effect.attribute) : 0;
       STAT_BONUS_FIELDS.forEach((field) => {
+        if (effect[field] === undefined) return;
+        const amount = (Number(effect[field]) || 0) + own;
+        if (amount) statRider[field] = amount;
+      });
+    }
+    // "Extra damage equal to your Reason", "speed minus your Presence": the user's characteristic, times
+    // `multiplier` (negative for a penalty), added to the number written, worked out as the buff is applied.
+    if (effect.attribute) {
+      const own = resolveAttributeBonusForDamage(state, effect.attribute) * (asInt(effect.multiplier, 1) || 1);
+      ["damageBonus", "speedBonus"].forEach((field) => {
         if (effect[field] === undefined) return;
         const amount = (Number(effect[field]) || 0) + own;
         if (amount) statRider[field] = amount;
@@ -5690,9 +5701,23 @@
     return { spent, resource };
   }
 
-  async function applyResourceGainEffect(state, effect, _targets, _ctx) {
+  async function applyResourceGainEffect(state, effect, targets, _ctx) {
     const amount = asInt(effect.amount, 0);
     if (!amount) return;
+    // "Each target gains 2 of their Heroic Resource" ("who": "target"): each creature's own bar, whatever it is
+    // called. A creature with no sheet (a monster) gains nothing, and chat says so.
+    if (effect.who === "target") {
+      const give = boardFn(state, "giveHeroicResource");
+      const who = `${state.heroName} - ${state.action.name || "Ability"}`;
+      for (const target of (targets || []).filter((item) => item && item.id)) {
+        let result = null;
+        try { result = give ? await give({ placementId: target.id, amount, abilityName: state.action.name || "Ability" }) : null; } catch (error) { result = null; }
+        if (result?.applied !== undefined) await postChat(state.context, { message: `${who}: ${result.name || target.name || "the target"} ${amount >= 0 ? "gains" : "loses"} ${Math.abs(amount)} ${result.resource || "of their Heroic Resource"}${Number.isFinite(result.current) ? ` (now ${result.current})` : ""}.` });
+        else if (result?.reason === "not-pc") await postChat(state.context, { message: `${who}: ${target.name || "the target"} has no Heroic Resource.` });
+        else await postChat(state.context, { message: `${who}: ${target.name || "the target"} ${amount >= 0 ? "gains" : "loses"} ${Math.abs(amount)} of their Heroic Resource (by hand).` });
+      }
+      return;
+    }
     const resourceName = effect.resource || "";
     if (typeof state.context.applyResourceGain === "function") {
       const result = await state.context.applyResourceGain({
@@ -6631,6 +6656,8 @@
     if (state.action?._ensureAuraOn) return "free";
     // An ability another creature's ability lets it use now (grantAbility): it takes none of its own turn's actions.
     if (state.action?._granted) return "free";
+    // A trigger this ability left behind when it was cast: resolving it uses no action of its own.
+    if (state.embeddedTriggerResolve) return "free";
     // A maintained persistent ability used again at the start of the turn costs what its "Persistent N:" words say,
     // not its own action (November 10, 2026): The Flesh, a Crucible "(no action required)", Conflagration "you can use
     // a maneuver to use this ability again". Words that name neither leave the ability's own action.
@@ -7119,6 +7146,13 @@
     // Feature modifiers are applied after leading choices so execution-scoped
     // keywords (for melee/ranged mode, etc.) can control modifier matching.
     const features = Array.isArray(options?.features) ? options.features : [];
+    // "Your level" is read like a characteristic ("attribute": "level"): the hero's from the sheet, a monster's
+    // from its stat block. Every effect that adds a characteristic can add it.
+    if (options && typeof options === "object") {
+      const characteristic = typeof options.getAttributeBonus === "function" ? options.getAttributeBonus : null;
+      const levelOf = () => asInt(options.hero?.level ?? options.sourcePlacement?.monster?.level ?? options.sourceToken?.monster?.level, 0);
+      options = { ...options, getAttributeBonus: (name) => (String(name || "").trim().toLowerCase() === "level" ? levelOf() : characteristic ? characteristic(name) : 0) };
+    }
     const state = {
       // (A name typed with a space after it showed in chat as "Heal : ...".)
       action: options?.action ? { ...options.action, ...(typeof options.action.name === "string" ? { name: options.action.name.trim() } : {}) } : {},
@@ -7194,6 +7228,11 @@
       const isArmingOnly = triggerOnlyAction && structuredTriggerBlocks.length > 0 && !isResolvingReadyTrigger && !isManualTriggerResolution;
       state.armingOnly = isArmingOnly;
       state.resolvingTrigger = isResolvingReadyTrigger || isManualTriggerResolution;
+      // A trigger a main action or a maneuver left behind ("the next time the target moves...") is being resolved:
+      // the ability was paid for and its action used when it was cast, so neither is asked for again (Brandon,
+      // November 30, 2026: the recipe writers found it charged twice).
+      const embeddedResolve = isResolvingReadyTrigger && !triggerOnlyAction && structuredTriggerBlocks.length > 0;
+      state.embeddedTriggerResolve = embeddedResolve;
       const defersActionUsed = blocks.some((block) => block?.type === "requestedTest");
       state.deferActionUsed = defersActionUsed;
 
@@ -7237,7 +7276,7 @@
         }
       }
 
-      if (!isArmingOnly) {
+      if (!isArmingOnly && !embeddedResolve) {
         const actor = liveTokenFor(state, state.sourcePlacement);
         const kind = getActionKind(state);
         const used = kind === "main" ? actor?.mainActionUsedThisTurn : kind === "maneuver" && actor?.maneuverUsedThisTurn;
@@ -7255,7 +7294,7 @@
         }
         if (used && ownTurn && !extra?.taken && !await askAutomationPrompt(state, { question: "You already used your " + kind + " action this turn. Use this ability anyway?", yesLabel: "Use anyway", noLabel: "Cancel" }, [])) return;
       }
-      if (!isArmingOnly && typeof state.context.spendResource === "function") {
+      if (!isArmingOnly && !embeddedResolve && typeof state.context.spendResource === "function") {
         const spendResult = await state.context.spendResource(state.action);
         if (spendResult?.canceled) {
           closeRunner();

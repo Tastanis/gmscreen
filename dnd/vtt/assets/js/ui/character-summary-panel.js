@@ -3807,7 +3807,7 @@ async function applyAbilityResourceGain(sheet, payload = {}, options = {}) {
   const title = resource.title || sheet?.sidebar?.resource?.title || 'Resource';
   // If the JSON names a specific resource, only apply if it matches the
   // caster's resource bar. Otherwise, assume the caster's resource.
-  const askedName = String(payload?.resource || '').trim().toLowerCase();
+  const askedName = namedResource(payload?.resource);
   if (askedName && askedName !== title.toLowerCase()) {
     return { skipped: true, reason: 'resource-mismatch', resource: title };
   }
@@ -3836,12 +3836,19 @@ async function applyAbilityResourceGain(sheet, payload = {}, options = {}) {
 }
 
 // The hero's resource as an ability may spend it: { resource, current, capacity }. Nothing is changed or asked.
+// The resource a recipe names, in lower case. "own" or "heroic resource" names none: the hero's own bar, whatever
+// it is called (an ancestry's or a complication's ability does not know the hero's class).
+function namedResource(value) {
+  const name = String(value || '').trim().toLowerCase();
+  return name === 'own' || name === 'heroic resource' ? '' : name;
+}
+
 function peekHeroicResource(sheet, payload = {}) {
   if (!sheet) return { skipped: true, reason: 'missing-sheet' };
   const hero = sheet?.hero && typeof sheet.hero === 'object' ? sheet.hero : {};
   const resource = hero.resource && typeof hero.resource === 'object' ? hero.resource : {};
   const title = resource.title || sheet?.sidebar?.resource?.title || 'Resource';
-  const askedName = String(payload?.resource || '').trim().toLowerCase();
+  const askedName = namedResource(payload?.resource);
   if (askedName && askedName !== title.toLowerCase()) return { skipped: true, reason: 'resource-mismatch', resource: title };
   const current = Number.parseInt(resource.value ?? 0, 10) || 0;
   return { resource: title, current, capacity: Math.max(0, current - resourceFloor(hero, resource)) };
@@ -3853,7 +3860,7 @@ async function spendHeroicResource(sheet, payload = {}, options = {}) {
   const hero = sheet?.hero && typeof sheet.hero === 'object' ? sheet.hero : {};
   const resource = hero.resource && typeof hero.resource === 'object' ? hero.resource : {};
   const title = resource.title || sheet?.sidebar?.resource?.title || 'Resource';
-  const askedName = String(payload?.resource || '').trim().toLowerCase();
+  const askedName = namedResource(payload?.resource);
   if (askedName && askedName !== title.toLowerCase()) {
     return { skipped: true, reason: 'resource-mismatch', resource: title };
   }

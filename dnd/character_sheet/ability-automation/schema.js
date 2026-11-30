@@ -421,8 +421,9 @@
           const amountFrom = normalizeAmountFrom(input.amountFrom, warnings, `${path}.amountFrom`);
           if (amountFrom) effect.amountFrom = amountFrom;
         }
+        // "Level" is the user's level, added like a characteristic.
         const attrValid = !attribute
-          || (Array.isArray(attribute) ? attribute.every((a) => P.ATTRIBUTES.includes(a)) : P.ATTRIBUTES.includes(attribute));
+          || (Array.isArray(attribute) ? attribute.every((a) => P.ATTRIBUTES.includes(a) || a === "Level") : P.ATTRIBUTES.includes(attribute) || attribute === "Level");
         if (!attrValid) {
           warnings.push(`${path}: damage attribute "${JSON.stringify(input.attribute)}" not in registry.`);
         }
@@ -434,7 +435,7 @@
         return effect;
       }
       case "heal": {
-        const known = new Set(["kind", "amount", "recoveries", "recoverySource", "attribute", "amountFrom"]);
+        const known = new Set(["kind", "amount", "recoveries", "recoverySource", "attribute", "multiplier", "amountFrom"]);
         const recoveries = asNonNegInt(input.recoveries, 0);
         const recoverySourceRaw = asTrimmedString(input.recoverySource || "");
         const recoverySource = ["self", "source", "caster"].includes(recoverySourceRaw.toLowerCase())
@@ -455,13 +456,14 @@
         if (recoveries && recoverySource !== "target") effect.recoverySource = recoverySource;
         if (amount) effect.amount = amount;
         if (attribute) effect.attribute = attribute;
+        if (attribute && asInt(input.multiplier, 1) > 1) effect.multiplier = asInt(input.multiplier, 1);
         if (amountFrom) effect.amountFrom = amountFrom;
         const extras = pickExtras(input, known);
         if (extras) effect._extra = extras;
         return effect;
       }
       case "temporaryStamina": {
-        const known = new Set(["kind", "amount", "attribute", "amountFrom"]);
+        const known = new Set(["kind", "amount", "attribute", "multiplier", "amountFrom"]);
         const attribute = input.attribute !== undefined && input.attribute !== null && input.attribute !== ""
           ? (P.normalizeAttributeOrList ? P.normalizeAttributeOrList(input.attribute) : P.normalizeAttribute(input.attribute))
           : "";
@@ -470,6 +472,8 @@
           : null;
         const effect = { kind: "temporaryStamina", amount: asNonNegInt(input.amount, 0) };
         if (attribute) effect.attribute = attribute;
+        // "Three times your Presence score".
+        if (attribute && asInt(input.multiplier, 1) > 1) effect.multiplier = asInt(input.multiplier, 1);
         if (amountFrom) effect.amountFrom = amountFrom;
         if (!effect.amount && !attribute && !amountFrom) warnings.push(`${path}: temporary stamina has no amount.`);
         const extras = pickExtras(input, known);
@@ -841,13 +845,17 @@
         return effect;
       }
       case "resourceGain": {
-        const known = new Set(["kind", "resource", "amount"]);
+        const known = new Set(["kind", "resource", "amount", "who", "target"]);
         const effect = {
           kind: "resourceGain",
           resource: asTrimmedString(input.resource),
           amount: asInt(input.amount, 0),
         };
-        if (!effect.resource) warnings.push(`${path}: resourceGain missing resource name.`);
+        // "who": "target": each target's own Heroic Resource (no name needed). Otherwise the user's; "own" for the
+        // user's bar whatever it is called.
+        if (asTrimmedString(input.who).toLowerCase() === "target") effect.who = "target";
+        if (input.target) effect.target = normalizeTargetRef(input.target);
+        if (!effect.resource && effect.who !== "target") warnings.push(`${path}: resourceGain missing resource name.`);
         const extras = pickExtras(input, known);
         if (extras) effect._extra = extras;
         return effect;
@@ -1078,7 +1086,7 @@
         return effect;
       }
       case "move": {
-        const known = new Set(["kind", "verb", "distance", "bonus", "heroesMove", "then", "target", "alongPath"]);
+        const known = new Set(["kind", "verb", "distance", "bonus", "heroesMove", "then", "target", "alongPath", "attribute", "multiplier"]);
         const effect = { kind: "move", verb: pickKnownLoose(input.verb, ["shift", "move", "teleport"], "shift") };
         const distanceText = asTrimmedString(input.distance).toLowerCase().replace(/[\s_-]+/g, "");
         if (distanceText === "speed") effect.distance = "speed";
@@ -1086,6 +1094,12 @@
         else effect.distance = asNonNegInt(input.distance, 0);
         const bonus = asInt(input.bonus, 0);
         if (bonus) effect.bonus = bonus;
+        // "Shifts up to your Reason score": the user's characteristic is added to the distance.
+        const moveAttribute = P.normalizeAttribute ? P.normalizeAttribute(input.attribute) : asTrimmedString(input.attribute);
+        if (moveAttribute) {
+          effect.attribute = moveAttribute;
+          if (asInt(input.multiplier, 1) > 1) effect.multiplier = asInt(input.multiplier, 1);
+        }
         if (input.heroesMove === false) effect.heroesMove = false;
         const then = normalizeEffectList(input.then || [], warnings, `${path}.then`);
         if (then.length) effect.then = then;
@@ -1106,7 +1120,7 @@
           }
           if (through.length || adjacent.length || along.throughGroup || along.adjacentGroup || along.group) effect.alongPath = along;
         }
-        if (effect.distance === 0 && !bonus) warnings.push(`${path}: move has no distance.`);
+        if (effect.distance === 0 && !bonus && !effect.attribute) warnings.push(`${path}: move has no distance.`);
         const target = asTrimmedString(input.target);
         if (target) effect.target = target;
         const extras = pickExtras(input, known);
@@ -1216,11 +1230,12 @@
         return effect;
       }
       case "buff": {
-        const known = new Set(["kind", "label", "modifier", "damageBonus", "potencyBonus", "tier", "tierCap", "dice", "surgeDamageType", "speedSet", "speedHalved", "noShift", "noTriggeredActions", "conditionImmunity", "removeImmunity", "side", "appliesTo", "keywordsAny", "keywordsAll", "duration", "consume", "target", "speedBonus", "ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly", "moveThroughWalls", "stabilityBonus", "saveBonus", "potencyResist", "attribute", "turnOf", "stacks"]);
+        const known = new Set(["kind", "label", "modifier", "damageBonus", "potencyBonus", "multiplier", "tier", "tierCap", "dice", "surgeDamageType", "speedSet", "speedHalved", "noShift", "noTriggeredActions", "conditionImmunity", "removeImmunity", "side", "appliesTo", "keywordsAny", "keywordsAll", "duration", "consume", "target", "speedBonus", "ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly", "moveThroughWalls", "stabilityBonus", "saveBonus", "potencyResist", "attribute", "turnOf", "stacks"]);
         const effect = { kind: "buff", label: asTrimmedString(input.label) || "Buff" };
         if (input.modifier !== undefined && input.modifier !== null && input.modifier !== "") effect.modifier = pickKnownLoose(input.modifier, ["edge", "bane", "doubleEdge", "doubleBane"], "edge");
         const damageBonus = asInt(input.damageBonus, 0);
-        if (damageBonus) effect.damageBonus = damageBonus;
+        // With "attribute" a 0 is kept: "extra damage equal to your Reason" is damageBonus 0 plus Reason.
+        if (damageBonus || (input.damageBonus !== undefined && input.damageBonus !== null && input.attribute)) effect.damageBonus = damageBonus;
         const potencyBonus = asInt(input.potencyBonus, 0);
         if (potencyBonus) effect.potencyBonus = potencyBonus;
         // "tier": 3 = the roll this buff applies to automatically obtains at least that tier (Make Peace With Your God!).
@@ -1268,11 +1283,19 @@
           if (amount || (input[field] !== undefined && input.attribute)) effect[field] = amount;
         });
         const buffAttribute = P.normalizeAttribute ? P.normalizeAttribute(input.attribute) : asTrimmedString(input.attribute);
-        if (buffAttribute && STAT_BONUS_FIELDS.some((field) => effect[field] !== undefined)) effect.attribute = buffAttribute;
-        const moves = Boolean(effect.speedBonus || MOVEMENT_FLAGS.some((flag) => effect[flag]) || STAT_BONUS_FIELDS.some((field) => effect[field] !== undefined)
+        // "Speed equal to your Presence" too: a speed bonus of 0 with an attribute is kept.
+        if (buffAttribute && input.speedBonus !== undefined && input.speedBonus !== null && effect.speedBonus === undefined) effect.speedBonus = 0;
+        if (buffAttribute && [...STAT_BONUS_FIELDS, "damageBonus", "speedBonus"].some((field) => effect[field] !== undefined)) {
+          effect.attribute = buffAttribute;
+          // "Twice your Reason"; -1 for a penalty ("minus your Presence").
+          const buffMultiplier = asInt(input.multiplier, 1);
+          if (buffMultiplier && buffMultiplier !== 1) effect.multiplier = buffMultiplier;
+        }
+        const sized = Boolean(effect.attribute && (effect.damageBonus !== undefined || effect.speedBonus !== undefined));
+        const moves = Boolean(effect.speedBonus || (effect.attribute && effect.speedBonus !== undefined) || MOVEMENT_FLAGS.some((flag) => effect[flag]) || STAT_BONUS_FIELDS.some((field) => effect[field] !== undefined)
           || effect.surgeDamageType || effect.speedSet !== undefined || effect.speedHalved || effect.noShift || effect.noTriggeredActions || effect.conditionImmunity || effect.removeImmunity);
         effect.consume = pickKnownLoose(input.consume, ["nextRoll", "duration"], moves && !effect.modifier && !effect.damageBonus && !effect.potencyBonus && !effect.tier && !effect.tierCap && !effect.dice ? "duration" : "nextRoll");
-        if (!effect.modifier && !effect.damageBonus && !effect.potencyBonus && !effect.tier && !effect.tierCap && !effect.dice && !moves) warnings.push(`${path}: buff has no modifier, damageBonus, potencyBonus or tier.`);
+        if (!effect.modifier && !effect.damageBonus && !effect.potencyBonus && !effect.tier && !effect.tierCap && !effect.dice && !moves && !sized) warnings.push(`${path}: buff has no modifier, damageBonus, potencyBonus or tier.`);
         if (!asTrimmedString(input.label)) warnings.push(`${path}: buff has no label; the token and roll window will say "Buff".`);
         const target = asTrimmedString(input.target);
         if (target) effect.target = target;
