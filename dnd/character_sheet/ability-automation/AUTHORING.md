@@ -888,6 +888,35 @@ Add `ignoreStability` to forced movement when the rule bypasses some or all of t
 
 `ignoreRestrained: true` — for "a target restrained by this creature can be force moved by this ability". Without it, pushing a restrained creature shows a reminder that it normally can't be force moved; the move picker still opens and you can move it or skip. Nothing is ever blocked, and forced movement never ends restrained by itself.
 
+#### Measured from somewhere else, after a collision, lifted
+
+```json
+{ "kind": "forcedMovement", "verb": "push", "distance": 2, "target": "adjacent", "from": "primary" }
+{ "kind": "forcedMovement", "verb": "pull", "distance": 3, "from": "area" }
+{ "kind": "forcedMovement", "verb": "push", "distance": 4,
+  "onCollision": [ { "kind": "forcedMovement", "verb": "push", "distance": 2, "target": "collided", "from": "moved" } ] }
+{ "kind": "forcedMovement", "verb": "verticalPush", "distance": 3, "up": "all" }
+{ "kind": "forcedMovement", "verb": "push", "distance": 5, "targetAttribute": "Might" }
+```
+
+`from`: where the push, pull or slide is measured from when it is not the user. A group's name: its first creature
+("each enemy adjacent to the target is pushed away from it": pick the adjacent ones with a target card's `near`, then
+`"from": "primary"`). `"area"`: the middle of the area this ability last placed, or `{ "area": "<name>" }` for one by
+its card's name ("pulled toward the centre"). Whoever used the ability places it as always; the squares offered run
+from the new origin. The creature it is measured from is not moved by it. Stability, the size bonus and who the move
+belongs to are unchanged.
+
+`onCollision`: effects that follow when the moved creature hits something. Two groups are set for them: `moved` (the
+creature that was moved) and `collided` (the creatures it ran into; nobody for a wall). A ricochet is a `slide` on
+`moved`; "the creature it hits is pushed in turn" is a push on `collided` with `"from": "moved"`. Each is one more
+placement, right after the first, with its own collision damage.
+
+`"up": "all"` on a vertical verb: all of it goes up, and the question about how much is not asked ("lifted 3
+squares"). To drop a lifted creature, follow with `{ "kind": "land" }`.
+
+`targetAttribute` (with `targetMultiplier`, default -1): the target's own characteristic changes the distance asked
+for ("reduced by the target's Might score"), before Stability.
+
 ### `amendForcedMovement`
 
 Adds squares to **the forced move the target has just been given**, instead of starting a second move. For any

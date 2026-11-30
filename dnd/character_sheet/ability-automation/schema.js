@@ -653,7 +653,7 @@
         return effect;
       }
       case "forcedMovement": {
-        const known = new Set(["kind", "verb", "distance", "upTo", "attribute", "multiplier", "ignoreStability", "ignoreRestrained", "afterTeleport"]);
+        const known = new Set(["kind", "verb", "distance", "upTo", "attribute", "multiplier", "ignoreStability", "ignoreRestrained", "afterTeleport", "from", "onCollision", "up", "targetAttribute", "targetMultiplier", "target"]);
         const verb = P.normalizeForcedMovementVerb(input.verb || "push");
         const effect = {
           kind: "forcedMovement",
@@ -676,6 +676,20 @@
         if (ignoreStability !== undefined) effect.ignoreStability = ignoreStability;
         // "A target restrained by a dwarf can be force moved by this ability": no restrained warning.
         if (input.ignoreRestrained === true) effect.ignoreRestrained = true;
+        // Measured from somewhere other than the user: a group's first creature ("from": "primary"), or the middle of
+        // an area this ability placed ("from": "area", or { "area": "<its name>" }).
+        if (input.from && typeof input.from === "object" && asTrimmedString(input.from.area)) effect.from = { area: asTrimmedString(input.from.area) };
+        else if (asTrimmedString(input.from) && asTrimmedString(input.from) !== "self") effect.from = asTrimmedString(input.from);
+        // Effects that follow a collision; their groups "moved" and "collided" are the creature moved and what it hit.
+        if (Array.isArray(input.onCollision) && input.onCollision.length) effect.onCollision = normalizeEffectList(input.onCollision, warnings, `${path}.onCollision`);
+        // A vertical move that all goes up, with no question ("lifted 3 squares").
+        if (asTrimmedString(input.up).toLowerCase() === "all") effect.up = "all";
+        // The target's own characteristic changes the distance ("reduced by the target's Might score": multiplier -1).
+        const targetAttribute = P.normalizeAttribute ? P.normalizeAttribute(input.targetAttribute) : asTrimmedString(input.targetAttribute);
+        if (targetAttribute) {
+          effect.targetAttribute = targetAttribute;
+          effect.targetMultiplier = asInt(input.targetMultiplier, -1) || -1;
+        }
         if (!effect.distance && !effect.attribute) warnings.push(`${path}: forced movement has 0 distance.`);
         const extras = pickExtras(input, known);
         if (extras) effect._extra = extras;
