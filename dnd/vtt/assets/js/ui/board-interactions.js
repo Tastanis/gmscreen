@@ -149,6 +149,7 @@ import { normalMovementDetail } from '../sync-v2/confirmed-movement.js';
 import { setResourceTurn, noteResourceLevel, resourceLevelOf } from './resource-levels.js';
 import { createRequestedTestCoordinator } from './requested-test-coordinator.js';
 import { hasHiddenCondition } from './hiding.js';
+import { speedRulesFor, speedAfterRules, conditionImmunityFor, triggeredActionsStoppedBy, immunityRemovedFor } from './buff-rules.js';
 import { staminaFloorFor, damageAllowed, protectorFor, splitDamage, staminaValueFor } from './stamina-rules.js';
 import { grantPhrase, grantableAbilities, withExtraAction, extraActionsLeft, extraActionsAtTurnEnd } from './granted-ability.js';
 import {
@@ -3040,6 +3041,10 @@ export function mountBoardInteractions(store, routes = {}) {
     const size = (p) => Math.max(Number(p?.width) || 1, Number(p?.height) || 1);
     const held = grabsOnScene().filter((grab) => grab.grabberId === tokenId).map((grab) => getPlacementFromStore(grab.grabbedId)).filter((p) => p && size(placement) <= size(p));
     if (held.length) { rule.halve = true; rule.why.push(`Grabbing ${held.map((p) => tokenLabel(p) || 'a creature').join(', ')}: speed halved`); }
+    // A buff's "speed is 0" / "speed is halved" (buff-rules.js).
+    const buffed = speedRulesFor(ensurePlacementConditions(placement.conditions ?? placement.condition ?? null));
+    if (buffed.set !== null) { rule.limit = Math.min(rule.limit ?? Infinity, buffed.set); rule.why.push(`${buffed.labels.join(', ') || 'An effect'}: speed ${buffed.set}`); }
+    if (buffed.halved) { rule.halve = true; if (buffed.set === null) rule.why.push(`${buffed.labels.join(', ') || 'An effect'}: speed halved`); }
     if (!rule.why.length) return null;
     return { ...rule, why: rule.why.join('; ') };
   }
@@ -15878,6 +15883,8 @@ export function mountBoardInteractions(store, routes = {}) {
     killToken: function (payload) { return killTokenByAbility(payload || {}); },
     setStaminaOnToken: function (payload) { return setStaminaByAbility(payload || {}); },
     moveCondition: function (payload) { return moveConditionBetweenTokens(payload || {}); },
+    // "Can't use triggered actions" on a token (buff-rules.js): the effect's name, or ''.
+    triggeredActionsStopped: function (placementId) { return triggeredActionsStoppedBy(conditionsOfToken(getPlacementFromStore(placementId))); },
     getProtector: function (placementId) { return protectorFor(conditionsOfToken(getPlacementFromStore(placementId)), placementId); },
     grantExtraAction: function (payload) { return grantExtraActionToToken(payload || {}); },
     takeExtraAction: function (payload) { return takeExtraActionFromToken(payload || {}); },
@@ -18044,7 +18051,8 @@ export function mountBoardInteractions(store, routes = {}) {
     try { speed = Number((await heroMoveSpeedResolver.resolveSpeed(placement))?.speed); } catch (error) { speed = null; }
     if (!Number.isFinite(speed)) speed = heroMoveSpeedResolver.getInitialSpeed(placement);
     const captain = Number(captainBonusFor(getPlacementsForActiveScene(), placementId)?.speed) || 0;
-    return Math.max(0, Math.trunc(speed) + captain + (movementRulesFor(placement).speedBonus || 0));
+    // "Speed is 0" / "speed is halved" (buff-rules.js) come last, after everything that is added.
+    return speedAfterRules(Math.max(0, Math.trunc(speed) + captain + (movementRulesFor(placement).speedBonus || 0)), speedRulesFor(conditionsOfToken(placement)));
   }
 
   function requestHeroMoves({ moves = [], abilityName = '', sourceName = '' } = {}) {
@@ -20745,6 +20753,14 @@ export function mountBoardInteractions(store, routes = {}) {
       reject?.(new Error('Automation condition request is missing a target or condition.'));
       return;
     }
+    // "Can't be made dazed" (a buff's conditionImmunity, buff-rules.js): an ability's condition does not land, and
+    // chat says why. The Director can still put it on by hand.
+    const cannotGain = conditionImmunityFor(conditionsOfToken(getPlacementFromStore(placementId)), name);
+    if (cannotGain) {
+      announceToChat(`${tokenLabel(getPlacementFromStore(placementId)) || 'The creature'} can't be made ${name} (${cannotGain}).`);
+      resolve?.({ applied: false, immune: true, name });
+      return;
+    }
     const duration = normalizeConditionDurationValue(conditionPayload.duration ?? conditionPayload.type ?? '');
     const condition = {
       name,
@@ -21013,12 +21029,14 @@ export function mountBoardInteractions(store, routes = {}) {
       ...defenseEntriesFromMonster(traits, 'weakness'),
       ...defenseEntriesFromConditions(conditions),
     ];
-    const immunity = pickDefense(entries, 'immunity', damageType);
+    // "Loses its fire immunity" (a buff's removeImmunity, buff-rules.js): none counts while the effect lasts.
+    const stripped = immunityRemovedFor(conditions, damageType);
+    const immunity = stripped ? { value: 0 } : pickDefense(entries, 'immunity', damageType);
     const weakness = pickDefense(entries, 'weakness', damageType);
     return {
       immunity: immunity.value,
       vulnerability: weakness.value === 'all' ? 0 : weakness.value,
-      immunityText: describeDefense('immunity', immunity, damageType),
+      immunityText: stripped ? '' : describeDefense('immunity', immunity, damageType),
       weaknessText: describeDefense('weakness', weakness, damageType),
     };
   }

@@ -1182,7 +1182,7 @@
         return effect;
       }
       case "buff": {
-        const known = new Set(["kind", "label", "modifier", "damageBonus", "potencyBonus", "tier", "tierCap", "dice", "side", "appliesTo", "keywordsAny", "keywordsAll", "duration", "consume", "target", "speedBonus", "ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly", "moveThroughWalls", "stabilityBonus", "saveBonus", "potencyResist", "attribute", "turnOf", "stacks"]);
+        const known = new Set(["kind", "label", "modifier", "damageBonus", "potencyBonus", "tier", "tierCap", "dice", "speedSet", "speedHalved", "noShift", "noTriggeredActions", "conditionImmunity", "removeImmunity", "side", "appliesTo", "keywordsAny", "keywordsAll", "duration", "consume", "target", "speedBonus", "ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly", "moveThroughWalls", "stabilityBonus", "saveBonus", "potencyResist", "attribute", "turnOf", "stacks"]);
         const effect = { kind: "buff", label: asTrimmedString(input.label) || "Buff" };
         if (input.modifier !== undefined && input.modifier !== null && input.modifier !== "") effect.modifier = pickKnownLoose(input.modifier, ["edge", "bane", "doubleEdge", "doubleBane"], "edge");
         const damageBonus = asInt(input.damageBonus, 0);
@@ -1198,6 +1198,16 @@
         if (buffCap >= 1 && buffCap <= 3) effect.tierCap = buffCap;
         const buffDice = pickKnownLoose(input.dice, ["keepHigh", "keepLow"], "");
         if (buffDice) effect.dice = buffDice;
+        // Rules that last the buff's duration (buff-rules.js): "speed is 0", "speed is halved", "can't shift",
+        // "can't use triggered actions", "can't be made dazed or slowed", "loses its fire immunity".
+        if (input.speedSet !== undefined && input.speedSet !== null && input.speedSet !== "") effect.speedSet = asNonNegInt(input.speedSet, 0);
+        if (input.speedHalved === true) effect.speedHalved = true;
+        if (input.noShift === true) effect.noShift = true;
+        if (input.noTriggeredActions === true) effect.noTriggeredActions = true;
+        const buffNoConditions = normalizeTextList(input.conditionImmunity).map((entry) => entry.toLowerCase());
+        if (buffNoConditions.length) effect.conditionImmunity = buffNoConditions;
+        const buffNoImmunity = normalizeTextList(input.removeImmunity).map((entry) => entry.toLowerCase());
+        if (buffNoImmunity.length) effect.removeImmunity = buffNoImmunity;
         effect.side = pickKnownLoose(input.side, ["own", "against"], "own");
         effect.appliesTo = pickKnownLoose(input.appliesTo, ["abilityRolls", "strikes", "melee", "ranged", "tests"], "abilityRolls");
         // Any kind of roll: the ability must have one (keywordsAny) or all (keywordsAll) of these keywords as well.
@@ -1222,7 +1232,8 @@
         });
         const buffAttribute = P.normalizeAttribute ? P.normalizeAttribute(input.attribute) : asTrimmedString(input.attribute);
         if (buffAttribute && STAT_BONUS_FIELDS.some((field) => effect[field] !== undefined)) effect.attribute = buffAttribute;
-        const moves = Boolean(effect.speedBonus || MOVEMENT_FLAGS.some((flag) => effect[flag]) || STAT_BONUS_FIELDS.some((field) => effect[field] !== undefined));
+        const moves = Boolean(effect.speedBonus || MOVEMENT_FLAGS.some((flag) => effect[flag]) || STAT_BONUS_FIELDS.some((field) => effect[field] !== undefined)
+          || effect.speedSet !== undefined || effect.speedHalved || effect.noShift || effect.noTriggeredActions || effect.conditionImmunity || effect.removeImmunity);
         effect.consume = pickKnownLoose(input.consume, ["nextRoll", "duration"], moves && !effect.modifier && !effect.damageBonus && !effect.potencyBonus && !effect.tier && !effect.tierCap && !effect.dice ? "duration" : "nextRoll");
         if (!effect.modifier && !effect.damageBonus && !effect.potencyBonus && !effect.tier && !effect.tierCap && !effect.dice && !moves) warnings.push(`${path}: buff has no modifier, damageBonus, potencyBonus or tier.`);
         if (!asTrimmedString(input.label)) warnings.push(`${path}: buff has no label; the token and roll window will say "Buff".`);

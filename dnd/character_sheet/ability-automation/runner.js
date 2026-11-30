@@ -3403,13 +3403,17 @@
           conditionPayload.sourceAbility = state.action?.name || "";
         }
       }
-      await state.context.applyCondition?.({
+      const landed = await state.context.applyCondition?.({
         placementId: target.id,
         condition: conditionPayload,
         sourceId: state.sourcePlacement?.id || "",
         sourceName: state.heroName || state.sourcePlacement?.name || "",
       });
+      // The creature can't be given it (a buff's conditionImmunity): the board has said why.
+      if (landed?.immune) (ctx.immuneTargets ||= []).push(target.id);
     }
+    if (ctx.immuneTargets?.length && ctx.immuneTargets.length >= targets.filter((target) => target?.id).length) { ctx.immuneTargets = null; return; }
+    ctx.immuneTargets = null;
     // Said with the number it came to ("weakness 2"), not the 0 a characteristic was added to.
     const saidAmount = isNumeric && effect.attribute && effect.amount !== "all"
       ? Math.max(0, asInt(effect.amount, 0) + resolveAttributeBonusForDamage(state, effect.attribute) * Math.max(1, asInt(effect.multiplier, 1)))
@@ -7127,6 +7131,15 @@
         return;
       }
 
+      if (isResolvingReadyTrigger || isManualTriggerResolution) {
+        const stopped = boardFn(state, "triggeredActionsStopped");
+        let why = "";
+        try { why = stopped ? String(await stopped(state.sourcePlacement?.id || "") || "") : ""; } catch (error) { why = ""; }
+        if (why && !await askAutomationPrompt(state, { question: `${state.heroName} can't use triggered actions (${why}). Use this ability anyway?`, yesLabel: "Use anyway", noLabel: "Cancel" }, [])) {
+          await refundRefusedAbility(state);
+          return;
+        }
+      }
       if ((isResolvingReadyTrigger || isManualTriggerResolution) && isNonFreeTriggeredAction(state.action) && typeof state.context.consumeTriggeredAction === "function") {
         const consumeResult = await state.context.consumeTriggeredAction({
           placementId: state.sourcePlacement?.id || "",

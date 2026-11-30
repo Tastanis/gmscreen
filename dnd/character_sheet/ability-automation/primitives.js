@@ -229,6 +229,11 @@
     if (effect.potencyBonus) rider.potencyBonus = effect.potencyBonus;
     if (effect.tier) rider.tier = effect.tier;
     if (effect.tierCap) rider.tierCap = effect.tierCap;
+    // Rules that last (buff-rules.js).
+    if (effect.speedSet !== undefined) rider.speedSet = effect.speedSet;
+    ["speedHalved", "noShift", "noTriggeredActions"].forEach((flag) => { if (effect[flag]) rider[flag] = true; });
+    if (Array.isArray(effect.conditionImmunity) && effect.conditionImmunity.length) rider.conditionImmunity = [...effect.conditionImmunity];
+    if (Array.isArray(effect.removeImmunity) && effect.removeImmunity.length) rider.removeImmunity = [...effect.removeImmunity];
     if (effect.dice) rider.dice = effect.dice;
     if (effect.side === "against") rider.side = "against";
     return rider;
