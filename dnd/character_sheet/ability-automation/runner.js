@@ -2736,6 +2736,8 @@
         return applyStartTurnEffect(state, effect, targets);
       case "grantAbility":
         return applyGrantAbilityEffect(state, effect, targets);
+      case "choose":
+        return applyChooseEffect(state, effect, targets, ctx);
       case "summon":
         return applySummonEffect(state, effect, targets);
       case "banish":
@@ -3118,6 +3120,29 @@
     await postChat(state.context, { message: `${state.heroName} - ${state.action.name || "Ability"}: ${list.map((target) => target.name || "the target").join(", ")} ${list.length > 1 ? "are" : "is"} off the map until it ends (Director: skip ${list.length > 1 ? "their turns" : "its turn"} meanwhile).` });
   }
 
+  // "Choose one of the following effects" (Brandon's choice popup, inside a tier or a trigger): the option picked
+  // runs its effects on the effect's own targets. A `choice` card does the same for whole cards.
+  async function applyChooseEffect(state, effect, targets, ctx) {
+    const options = (Array.isArray(effect.options) ? effect.options : []).map((option, index) => ({ ...option, id: option.id || `option-${index + 1}` }));
+    if (!options.length) return;
+    const first = (targets || [])[0];
+    const prompt = String(effect.prompt || "Choose one.").replace(/\{target\}/g, first?.name || "the target");
+    const picked = await askChoice(state, { prompt, options });
+    if (state.aborted || !picked) return;
+    await postChat(state.context, { message: `${state.heroName} - ${state.action.name || "Ability"}: ${picked.label}.` });
+    const group = "__chosen";
+    setTargetGroup(state, group, (targets || []).filter((target) => target && target.id));
+    await applyEffects(state, picked.effects || [], effect.target || group, ctx || {});
+  }
+
+  // "Your surges deal poison damage" (a buff's surgeDamageType): the type the user's surge damage is dealt as, or "".
+  function surgeDamageTypeFor(state) {
+    const user = liveTokenFor(state, state.sourcePlacement);
+    const list = Array.isArray(user?.conditions) ? user.conditions : user?.condition ? [user.condition] : [];
+    const found = list.find((condition) => condition?.rider && typeof condition.rider.surgeDamageType === "string" && condition.rider.surgeDamageType);
+    return found ? String(found.rider.surgeDamageType).toLowerCase() : "";
+  }
+
   async function applyStartTurnEffect(state, effect, targets) {
     const target = Array.isArray(targets) && targets.length ? targets[0] : state.sourcePlacement;
     const placementId = target?.id || state.sourcePlacement?.id || "";
@@ -3315,7 +3340,10 @@
         await postChat(state.context, { message: `${state.heroName} - ${state.action.name || "Ability"}: ${counted.count} counted for ${target.name || "the target"} (+${counted.extra}).` });
       }
       const amountBeforeSurge = Math.max(0, baseAmount + attributeBonus + diceAmount + markBonus + triggerValue + reachBonus + (counted ? counted.extra : 0));
-      const amount = Math.max(0, amountBeforeSurge + surgeBonus.damage);
+      // "Your surges deal poison damage": the surge part is a hit of its own, of that type.
+      const surgeType = surgeBonus.damage > 0 ? surgeDamageTypeFor(state) : "";
+      const surgeApart = Boolean(surgeType) && surgeType !== String(damageType || "").toLowerCase();
+      const amount = Math.max(0, amountBeforeSurge + (surgeApart ? 0 : surgeBonus.damage));
       // Nobody counted (or nothing pushed, nothing to scale) and nothing else: no hit of 0.
       if ((counted || effect.amountFrom) && amount <= 0) continue;
       const damagePayload = {
@@ -3337,12 +3365,20 @@
       if (surgeBonus.spent > 0) {
         damagePayload.includesSurge = true;
         damagePayload.surgeSpent = surgeBonus.spent;
-        damagePayload.surgeDamage = surgeBonus.damage;
+        damagePayload.surgeDamage = surgeApart ? 0 : surgeBonus.damage;
       }
       const result =
         typeof state.context.applyDamage === "function"
           ? await state.context.applyDamage(damagePayload)
           : null;
+      let surgeLine = "";
+      if (surgeApart && typeof state.context.applyDamage === "function") {
+        const surgeHit = await state.context.applyDamage({ ...damagePayload, amount: surgeBonus.damage, damageType: surgeType, includesSurge: true, surgeSpent: surgeBonus.spent, surgeDamage: surgeBonus.damage, chatBreakdown: false });
+        const landed = Math.max(0, Number.isFinite(surgeHit?.amount) ? surgeHit.amount : surgeBonus.damage);
+        state.damageDealt = asInt(state.damageDealt, 0) + landed;
+        if (target?.id) (state.damageTo ||= {})[target.id] = asInt(state.damageTo[target.id], 0) + landed;
+        surgeLine = `${surgeHit?.name || target.name || "Target"} takes ${landed} ${surgeType} damage from ${surgeBonus.spent > 1 ? `${surgeBonus.spent} surges` : "a surge"}.`;
+      }
       state.damageDealt = asInt(state.damageDealt, 0) + Math.max(0, Number.isFinite(result?.amount) ? result.amount : amount);
       // To each creature too, for the record of what this ability did (recordAbilityUse).
       if (target?.id) (state.damageTo ||= {})[target.id] = asInt(state.damageTo[target.id], 0) + Math.max(0, Number.isFinite(result?.amount) ? result.amount : amount);
@@ -3354,7 +3390,7 @@
       const targetName = result?.name || target.name || "Target";
       const finalAmount = Number.isFinite(result?.amount) ? result.amount : amount;
       const adjustments = [];
-      if (surgeBonus.damage > 0) adjustments.push(`+${surgeBonus.damage} surge`);
+      if (surgeBonus.damage > 0 && !surgeApart) adjustments.push(`+${surgeBonus.damage} surge`);
       if (Number.isFinite(result?.vulnerability) && result.vulnerability > 0) adjustments.push(`+${result.vulnerability} weakness`);
       if (result?.immunityAll && result.immunity > 0) adjustments.push("immune");
       else if (Number.isFinite(result?.immunity) && result.immunity > 0) adjustments.push(`-${result.immunity} immunity`);
@@ -3368,6 +3404,7 @@
           ? ` (${result.current} stamina remaining)`
           : "";
       lines.push(`${targetName} takes ${finalAmount}${damageType ? ` ${damageType}` : ""} damage${adjustmentText}${remaining}.`);
+      if (surgeLine) lines.push(surgeLine);
     }
     const visible = lines.length ? lines.join("\n") : visibleHidden ? "Hidden targets are affected." : "No damage applied.";
     await postChat(state.context, {
