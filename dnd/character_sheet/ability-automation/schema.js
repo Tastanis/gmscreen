@@ -1387,6 +1387,14 @@
         if (extras) effect._extra = extras;
         return effect;
       }
+      case "negateTriggering": {
+        // In a trigger: the ability that set it off does nothing to the one who reacts. "damage": false keeps the
+        // damage; "effects": false keeps its conditions and forced movement.
+        const effect = { kind: "negateTriggering" };
+        if (input.damage === false) effect.damage = false;
+        if (input.effects === false) effect.effects = false;
+        return effect;
+      }
       case "halveTriggeringDamage": {
         // Used inside a `trigger` block to soak half of the damage that fired
         // the trigger. Requires a `damage`-event match on the trigger block.

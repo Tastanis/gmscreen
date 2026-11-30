@@ -1032,6 +1032,38 @@ that skill on the character sheet.
 | `rollFormula` | optional dice formula, defaults to `"2d10"` |
 | `text` | optional reminder text shown in the roll modal |
 
+### Changing the ability that triggered: `negateTriggering`, and the triggering ability used again
+
+A trigger is resolved while the ability that set it off is still running on somebody else's page. What a reaction
+can do to that ability:
+
+| Rule | How |
+|---|---|
+| "You take half the damage" | `halveTriggeringDamage` |
+| "You take no damage and ignore its effects" | `negateTriggering` (below) |
+| "The target takes extra damage / gains a condition too" | an effect with `"target": "eventTarget"` |
+| "The potency is reduced by 1 for the target" | `potencyReduce` with `"target": "eventTarget"` |
+| "The forced movement gains a bonus" | `amendForcedMovement` |
+| "Damage equal to the damage you just took" | `"amountFrom": { "source": "triggeringDamage" }` |
+| "Your ally's ability also targets one more creature" | `grantAbility` with `"ability": "triggering"` (below) |
+| "The enemy's triggered action is cancelled" | `tellDirector` |
+
+```json
+{ "kind": "negateTriggering" }
+{ "kind": "negateTriggering", "effects": false }
+{ "kind": "grantAbility", "target": "eventSource", "ability": "triggering", "free": true }
+```
+
+`negateTriggering` (in a trigger on `damage`, or on `targeted`): the ability that set the trigger off does nothing
+to the one who reacts. The damage that fired it is given back; what that ability already put on the reactor is taken
+off; and the reactor gets a ward ("Ignores Club") so that nothing more of that ability lands on them: its later
+damage, its conditions, its forced movement, each with a chat line. The ward goes when that ability has finished (and
+at the end of the reactor's turn at the latest). Other creatures the ability hit are untouched, and so is another
+ability of the same creature. `"damage": false` keeps the damage; `"effects": false` only gives the damage back.
+
+`grantAbility` with `"ability": "triggering"`: the creature that used the triggering ability is offered that same
+ability again (usually `"free": true`), on its own screen, to use on the one more target.
+
 ### More buff kinds: speed set or halved, can't shift, can't use triggers, condition immunity, an immunity removed
 
 All are fields on a `buff`. They last the buff's duration and are not used up by a roll.

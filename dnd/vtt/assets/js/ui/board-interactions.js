@@ -149,6 +149,7 @@ import { normalMovementDetail } from '../sync-v2/confirmed-movement.js';
 import { setResourceTurn, noteResourceLevel, resourceLevelOf } from './resource-levels.js';
 import { createRequestedTestCoordinator } from './requested-test-coordinator.js';
 import { hasHiddenCondition } from './hiding.js';
+import { wardAgainst, withoutWardsFor, conditionsFromAbility } from './ability-ward.js';
 import { speedRulesFor, speedAfterRules, conditionImmunityFor, triggeredActionsStoppedBy, immunityRemovedFor } from './buff-rules.js';
 import { staminaFloorFor, damageAllowed, protectorFor, splitDamage, staminaValueFor } from './stamina-rules.js';
 import { grantPhrase, grantableAbilities, withExtraAction, extraActionsLeft, extraActionsAtTurnEnd } from './granted-ability.js';
@@ -15885,6 +15886,7 @@ export function mountBoardInteractions(store, routes = {}) {
     moveCondition: function (payload) { return moveConditionBetweenTokens(payload || {}); },
     // "Can't use triggered actions" on a token (buff-rules.js): the effect's name, or ''.
     triggeredActionsStopped: function (placementId) { return triggeredActionsStoppedBy(conditionsOfToken(getPlacementFromStore(placementId))); },
+    removeConditionsFromAbility: function (payload) { return removeConditionsFromAbility(payload || {}); },
     getProtector: function (placementId) { return protectorFor(conditionsOfToken(getPlacementFromStore(placementId)), placementId); },
     grantExtraAction: function (payload) { return grantExtraActionToToken(payload || {}); },
     takeExtraAction: function (payload) { return takeExtraActionFromToken(payload || {}); },
@@ -20501,6 +20503,16 @@ export function mountBoardInteractions(store, routes = {}) {
       reject?.(new Error('Automation damage request is missing a target or amount.'));
       return;
     }
+    // Warded against the ability it comes from (ability-ward.js): none of it lands.
+    if (payload.sourceId && payload.sourceId !== payload.placementId) {
+      const wardName = wardAgainst(conditionsOfToken(getPlacementFromStore(payload.placementId)), { sourceId: String(payload.sourceId), abilityName: String(payload.abilityName || '') });
+      const untouched = wardName ? getZeroDamageResult(payload.placementId) : null;
+      if (untouched) {
+        announceToChat(`${untouched.name || 'The creature'} takes none of that damage (${wardName}).`);
+        resolve?.({ ...untouched, originalAmount: askedAmount, amount: 0, damageType: payload.damageType || '', negated: true });
+        return;
+      }
+    }
     // A protector takes their part of it first (stamina-rules.js); what is left is this creature's.
     const amount = payload.redirected === true ? askedAmount : await damageKeptAfterProtector(payload.placementId, askedAmount,
       (toId, part) => dispatchBoardCustom('vtt:automation-apply-damage', 'payload', { ...payload, placementId: toId, amount: part, redirected: true }));
@@ -20761,6 +20773,14 @@ export function mountBoardInteractions(store, routes = {}) {
       resolve?.({ applied: false, immune: true, name });
       return;
     }
+    // Warded against the ability it comes from (ability-ward.js): it does not land.
+    const warded = payload.sourceId && payload.sourceId !== placementId
+      ? wardAgainst(conditionsOfToken(getPlacementFromStore(placementId)), { sourceId: String(payload.sourceId), abilityName: String(payload.abilityName || '') }) : '';
+    if (warded) {
+      announceToChat(`${tokenLabel(getPlacementFromStore(placementId)) || 'The creature'}: ${name === 'hiddenEffect' ? 'that effect' : name} does not land (${warded}).`);
+      resolve?.({ applied: false, negated: true, name });
+      return;
+    }
     const duration = normalizeConditionDurationValue(conditionPayload.duration ?? conditionPayload.type ?? '');
     const condition = {
       name,
@@ -20790,8 +20810,8 @@ export function mountBoardInteractions(store, routes = {}) {
     if (conditionPayload.sourceName || payload.sourceName) {
       condition.sourceName = String(conditionPayload.sourceName || payload.sourceName);
     }
-    if (conditionPayload.sourceAbility) {
-      condition.sourceAbility = String(conditionPayload.sourceAbility);
+    if (conditionPayload.sourceAbility || payload.abilityName) {
+      condition.sourceAbility = String(conditionPayload.sourceAbility || payload.abilityName);
     }
     // The potency it came from (for "the potency is reduced by 1 for the target").
     const fromPotency = normalizeConditionPotency(conditionPayload.potency);
@@ -21620,6 +21640,15 @@ export function mountBoardInteractions(store, routes = {}) {
       return;
     }
 
+    // Warded against the ability it comes from (ability-ward.js): it is not moved.
+    if (sourcePlacement.id !== targetPlacement.id) {
+      const wardName = wardAgainst(conditionsOfToken(targetPlacement), { sourceId: sourcePlacement.id, abilityName: String(payload.abilityName || '') });
+      if (wardName) {
+        announceToChat(`${tokenLabel(targetPlacement) || 'The creature'} is not moved (${wardName}).`);
+        resolve?.({ skipped: true, reason: 'negated', name: tokenLabel(targetPlacement) });
+        return;
+      }
+    }
     let requestedDistance = Math.max(0, Number.parseInt(payload.distance, 10) || 0);
     // "Reduced by the target's Might score": the target's own characteristic changes the distance asked for.
     if (payload.targetAdjust?.attribute) {
@@ -21752,7 +21781,27 @@ export function mountBoardInteractions(store, routes = {}) {
   // (createAbilityLogGuard). VTTBoardCallbacks.abilityLogStats() says how many were written and left out, and how long
   // they took, so it can be looked at after a session.
   const abilityLogGuard = createAbilityLogGuard();
+  // An ability has finished: the wards against it (ability-ward.js) have done their work.
+  function clearWardsAgainst(sourceId, abilityName) {
+    if (!sourceId) return;
+    getPlacementsForActiveScene().forEach((placement) => {
+      const kept = withoutWardsFor(conditionsOfToken(placement), { sourceId, abilityName });
+      if (!kept) return;
+      updatePlacementById(placement.id, (target) => {
+        if (kept.length) { target.conditions = kept; target.condition = kept[0]; } else { delete target.conditions; delete target.condition; }
+      });
+    });
+  }
+  // What an ability has already put on a creature, taken off again (a reaction that cancels the ability).
+  function removeConditionsFromAbility({ placementId, sourceId, abilityName } = {}) {
+    const found = conditionsFromAbility(conditionsOfToken(getPlacementFromStore(placementId)), { sourceId, abilityName });
+    let removed = 0;
+    found.forEach((condition) => { if (removeConditionFromPlacementByCondition(placementId, condition)) removed += 1; });
+    return { removed };
+  }
+
   async function recordAbilityUseOnToken(payload = {}) {
+    try { clearWardsAgainst(String(payload?.sourceId || ''), String(payload?.name || '')); } catch (error) { console.warn('[VTT] wards', error); }
     if (!combatActive) return false;
     const token = payload?.sourceId ? getPlacementFromStore(String(payload.sourceId)) : null;
     if (!token) return false;

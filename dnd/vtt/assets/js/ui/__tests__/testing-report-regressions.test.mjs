@@ -96,6 +96,7 @@ test('forced movement applies Stability and only the larger melee-weapon bonus',
   let selection;
   const deps = {
     getPlacementFromStore: () => ({id:'target'}), resolveAutomationSourcePlacement: value => value,
+    wardAgainst: () => '', ensurePlacementConditions: () => [], // nobody is warded here (ability-ward.test.mjs covers that)
     getAutomationMoveVerb: () => 'push', getAutomationMoveVerbLabel: () => 'Push', getAutomationMoveBaseVerb: (verb) => verb,
     getAutomationTraitsForPlacement: async () => ({size:2,stability:1}),
     getAutomationSizeRank: Number, automationForcedMoveSizeRank: (traits) => Number(traits?.size), resolveAutomationForcedMovementDistance,

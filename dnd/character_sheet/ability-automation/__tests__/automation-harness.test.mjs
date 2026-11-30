@@ -1467,6 +1467,7 @@ test('runner applies numeric damage weakness from a failed potency rider', async
         },
         sourceId: 'caster-1',
         sourceName: 'Cal',
+        abilityName: 'Purifying Fire',
       },
     ]);
   } finally {
