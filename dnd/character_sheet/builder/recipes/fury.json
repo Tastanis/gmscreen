@@ -1,0 +1,5281 @@
+{
+ "fury-brutal-slam": {
+  "name": "Brutal Slam",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "primary",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 3,
+         "attribute": "Might"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 1
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "attribute": "Might"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 2
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 9,
+         "attribute": "Might"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 4
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "fury-hit-and-run": {
+  "name": "Hit and Run",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "primary",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 2,
+         "attribute": "Might"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5,
+         "attribute": "Might"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 7,
+         "attribute": "Might"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Agility",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "shift",
+       "distance": 1,
+       "label": "You can shift 1 square."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-impaled": {
+  "name": "Impaled!",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     },
+     "promptTitle": "Impaled!",
+     "promptText": "Choose one creature of your size or smaller."
+    },
+    {
+     "type": "effect",
+     "target": "primary",
+     "effects": [
+      {
+       "kind": "ifTarget",
+       "sizeVsSelf": "sameOrSmaller",
+       "question": "Is {target} your size or smaller?",
+       "then": [],
+       "else": [
+        {
+         "kind": "note",
+         "text": "Impaled! targets a creature of your size or smaller; this target is larger than you."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "powerRoll",
+     "target": "primary",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 2,
+         "attribute": "Might"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Might",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "grabbed",
+           "duration": "endOfEncounter"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5,
+         "attribute": "Might"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Might",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "grabbed",
+           "duration": "endOfEncounter"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 7,
+         "attribute": "Might"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Might",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "grabbed",
+           "duration": "endOfEncounter"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "fury-to-the-death": {
+  "name": "To the Death!",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "primary",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 3,
+         "attribute": "Might"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "attribute": "Might"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 9,
+         "attribute": "Might"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "primary",
+     "effects": [
+      {
+       "kind": "surgeGain",
+       "amount": 2,
+       "target": "self"
+      },
+      {
+       "kind": "tellDirector",
+       "text": "{target} can make an opportunity attack against {user} as a free triggered action."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-back": {
+  "name": "Back!",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Area",
+    "Melee",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "area",
+     "mode": "area",
+     "predicate": "enemy",
+     "shape": "burst",
+     "size": 1,
+     "distance": {
+      "form": "burst",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "area",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 8
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 1
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 11
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 3
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "fury-out-of-the-way": {
+  "name": "Out of the Way!",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "primary",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 3,
+         "attribute": "Might"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "slide",
+         "distance": 2
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5,
+         "attribute": "Might"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "slide",
+         "distance": 3
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 8,
+         "attribute": "Might"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "slide",
+         "distance": 5
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "primary",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "When you slide the target you can move into any square they leave. If an opportunity attack damages you while you move this way, the target takes the same damage: move and apply that damage by hand."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-tide-of-death": {
+  "name": "Tide of Death",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Melee",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Move in a straight line; enemy squares are not difficult terrain for this move. You can end it in a creature's space and move that creature to an adjacent unoccupied space (by hand)."
+      },
+      {
+       "kind": "move",
+       "verb": "move",
+       "distance": "speed",
+       "alongPath": {
+        "throughGroup": "swept",
+        "predicate": "enemy"
+       }
+      }
+     ]
+    },
+    {
+     "type": "powerRoll",
+     "target": "swept",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 2
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 3
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "target",
+     "name": "last",
+     "mode": "token",
+     "predicate": "enemy",
+     "count": {
+      "value": 1,
+      "mode": "upTo"
+     },
+     "optional": true,
+     "promptTitle": "Tide of Death",
+     "promptText": "If your move triggered opportunity attacks, pick the last target you damaged. Otherwise skip."
+    },
+    {
+     "type": "effect",
+     "target": "last",
+     "effects": [
+      {
+       "kind": "choose",
+       "prompt": "How many opportunity attacks did you trigger during the move? (More than 4: add the rest by hand.)",
+       "options": [
+        {
+         "label": "None",
+         "effects": [
+          {
+           "kind": "note",
+           "text": "No opportunity attacks triggered: no extra damage."
+          }
+         ]
+        },
+        {
+         "label": "1",
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 0,
+           "attribute": "Might",
+           "multiplier": 1
+          }
+         ]
+        },
+        {
+         "label": "2",
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 0,
+           "attribute": "Might",
+           "multiplier": 2
+          }
+         ]
+        },
+        {
+         "label": "3",
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 0,
+           "attribute": "Might",
+           "multiplier": 3
+          }
+         ]
+        },
+        {
+         "label": "4",
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 0,
+           "attribute": "Might",
+           "multiplier": 4
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-your-entrails-are-your-extrails": {
+  "name": "Your Entrails Are Your Extrails!",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "primary",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 3,
+         "attribute": "Might"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Might",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "bleeding",
+           "duration": "saveEnds",
+           "riders": [
+            {
+             "id": "entrails",
+             "when": "turnEnd",
+             "whose": "source",
+             "target": "bearer",
+             "effects": [
+              {
+               "kind": "damage",
+               "amount": 0,
+               "attribute": "Might"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5,
+         "attribute": "Might"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Might",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "bleeding",
+           "duration": "saveEnds",
+           "riders": [
+            {
+             "id": "entrails",
+             "when": "turnEnd",
+             "whose": "source",
+             "target": "bearer",
+             "effects": [
+              {
+               "kind": "damage",
+               "amount": 0,
+               "attribute": "Might"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 8,
+         "attribute": "Might"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Might",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "bleeding",
+           "duration": "saveEnds",
+           "riders": [
+            {
+             "id": "entrails",
+             "when": "turnEnd",
+             "whose": "source",
+             "target": "bearer",
+             "effects": [
+              {
+               "kind": "damage",
+               "amount": 0,
+               "attribute": "Might"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "fury-blood-for-blood": {
+  "name": "Blood for Blood!",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "primary",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 4,
+         "attribute": "Might"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Might",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "bleeding",
+           "duration": "saveEnds"
+          },
+          {
+           "kind": "condition",
+           "name": "weakened",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "attribute": "Might"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Might",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "bleeding",
+           "duration": "saveEnds"
+          },
+          {
+           "kind": "condition",
+           "name": "weakened",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 10,
+         "attribute": "Might"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Might",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "bleeding",
+           "duration": "saveEnds"
+          },
+          {
+           "kind": "condition",
+           "name": "weakened",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "primary",
+     "effects": [
+      {
+       "kind": "ifPrompt",
+       "question": "Deal 1d6 damage to yourself to deal an extra 1d6 damage to {target}?",
+       "yesLabel": "Yes",
+       "noLabel": "No",
+       "then": [
+        {
+         "kind": "damage",
+         "amount": 0,
+         "amountDice": "1d6",
+         "target": "self",
+         "raw": true
+        },
+        {
+         "kind": "damage",
+         "amount": 0,
+         "amountDice": "1d6",
+         "target": "primary"
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-make-peace-with-your-god": {
+  "name": "Make Peace With Your God!",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "surgeGain",
+       "amount": 1
+      },
+      {
+       "kind": "buff",
+       "label": "Make Peace With Your God!",
+       "tier": 3,
+       "appliesTo": "abilityRolls",
+       "duration": "endOfTurn",
+       "consume": "nextRoll"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-thunder-roar": {
+  "name": "Thunder Roar",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Area",
+    "Melee",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "area",
+     "mode": "area",
+     "predicate": "enemy",
+     "shape": "line",
+     "length": 5,
+     "distance": {
+      "form": "line",
+      "value": 5,
+      "secondary": 1,
+      "within": 1
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Force move the targets one at a time, starting with the target nearest to you; they can be pushed into other targets in the same line."
+      }
+     ]
+    },
+    {
+     "type": "powerRoll",
+     "target": "area",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 2
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 9
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 4
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 13
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 6
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "fury-to-the-uttermost-end": {
+  "name": "To the Uttermost End",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "primary",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 7,
+         "attribute": "Might"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 11,
+         "attribute": "Might"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 16,
+         "attribute": "Might"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "primary",
+     "effects": [
+      {
+       "kind": "ifTarget",
+       "who": "self",
+       "stamina": "winded",
+       "question": "Are you winded or dying?",
+       "then": [
+        {
+         "kind": "spend",
+         "resource": "Ferocity",
+         "amount": 1,
+         "maxAmount": "available",
+         "prompt": "Spend Ferocity: while winded, this strike deals an extra 1d6 damage for each ferocity spent (1d10 each while you are dying). You then lose 1d6 Stamina.",
+         "effects": [
+          {
+           "kind": "note",
+           "text": "Roll 1d6 for each ferocity spent (1d10 each if you are dying) and add it to this strike's damage, then you lose 1d6 Stamina: roll and apply both by hand."
+          }
+         ]
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-demon-unleashed": {
+  "name": "Demon Unleashed",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Magic"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "aura",
+       "radius": 1,
+       "color": "#b91c1c",
+       "affects": "enemy",
+       "requires": {
+        "notDying": true
+       },
+       "triggers": [
+        {
+         "event": "occupantTurnStart"
+        }
+       ],
+       "effects": [
+        {
+         "kind": "note",
+         "text": "Demon Unleashed: this enemy starts its turn adjacent to the fury. If its Presence is below the fury's strong potency, it is frightened until the end of its turn (check and apply by hand)."
+        }
+       ],
+       "expires": {
+        "event": "combatEnd",
+        "whose": "any"
+       }
+      },
+      {
+       "kind": "note",
+       "text": "Demon Unleashed lasts until the end of the encounter or until you are dying: switch the aura off by hand if you are dying."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-face-the-storm": {
+  "name": "Face the Storm!",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Magic"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "buff",
+       "label": "Face the Storm! (only against an enemy taunted by you)",
+       "potencyBonus": 1,
+       "appliesTo": "abilityRolls",
+       "duration": "endOfEncounter",
+       "consume": "duration"
+      },
+      {
+       "kind": "condition",
+       "name": "other",
+       "duration": "untilDying",
+       "text": "Face the Storm!: melee strike targets with P below average are taunted (EoT); rolled damage against enemies you taunt deals extra damage equal to twice your Might"
+      },
+      {
+       "kind": "note",
+       "text": "Face the Storm!, until the end of the encounter or until you are dying: each creature you make a melee strike against who has Presence below your average potency is taunted until the end of their next turn (apply by hand). An ability that deals rolled damage against an enemy taunted by you deals extra damage equal to twice your Might (add by hand) and has +1 potency (the buff, ticked in the roll window: untick it against other targets)."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-steelbreaker": {
+  "name": "Steelbreaker",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Magic"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "temporaryStamina",
+       "amount": 20
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-you-are-already-dead": {
+  "name": "You Are Already Dead",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "effect",
+     "target": "primary",
+     "effects": [
+      {
+       "kind": "ifTarget",
+       "keyword": [
+        "leader",
+        "solo"
+       ],
+       "question": "Is {target} a leader or solo creature?",
+       "then": [
+        {
+         "kind": "surgeGain",
+         "amount": 3,
+         "target": "self"
+        },
+        {
+         "kind": "freeStrike",
+         "asPowerRoll": true,
+         "against": "creature",
+         "text": "You can make a melee free strike against the target of You Are Already Dead."
+        }
+       ],
+       "else": [
+        {
+         "kind": "condition",
+         "name": "other",
+         "duration": "endOfTurn",
+         "text": "Already dead: reduced to 0 Stamina at the end of its next turn",
+         "riders": [
+          {
+           "id": "already-dead",
+           "when": "turnEnd",
+           "target": "bearer",
+           "effects": [
+            {
+             "kind": "setStamina",
+             "to": 0
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-debilitating-strike": {
+  "name": "Debilitating Strike",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "primary",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 10,
+         "attribute": "Might"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Might",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 14,
+         "attribute": "Might"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Might",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 20,
+         "attribute": "Might"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Might",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "branch",
+     "condition": {
+      "kind": "target",
+      "target": "primary",
+      "condition": "slowed",
+      "conditionFrom": "self"
+     },
+     "then": [
+      {
+       "type": "effect",
+       "target": "primary",
+       "effects": [
+        {
+         "kind": "note",
+         "text": "While slowed this way, the target takes 1 damage for every square it moves, including forced movement. This is counted until the end of the encounter: once the slowed ends, undo any later damage from it by hand."
+        }
+       ]
+      },
+      {
+       "type": "trigger",
+       "target": "primary",
+       "condition": "The target moves while slowed by Debilitating Strike: 1 damage for every square.",
+       "match": {
+        "event": "move",
+        "filter": {
+         "whose": "target",
+         "minDistance": 1
+        }
+       },
+       "autoResolve": true,
+       "effectTarget": "target",
+       "expires": {
+        "event": "combatEnd",
+        "whose": "any"
+       },
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 0,
+         "amountFrom": {
+          "source": "triggeringMovement"
+         }
+        }
+       ]
+      },
+      {
+       "type": "trigger",
+       "target": "primary",
+       "condition": "The target is force moved while slowed by Debilitating Strike: 1 damage for every square.",
+       "match": {
+        "event": "forcedMovement",
+        "filter": {
+         "whose": "target",
+         "minDistance": 1
+        }
+       },
+       "autoResolve": true,
+       "effectTarget": "target",
+       "expires": {
+        "event": "combatEnd",
+        "whose": "any"
+       },
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 0,
+         "amountFrom": {
+          "source": "triggeringForcedMovement"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-my-turn": {
+  "name": "My Turn!",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "trigger",
+     "condition": "A creature causes you to be winded.",
+     "resolve": "popup",
+     "usesTriggeredAction": true,
+     "match": {
+      "event": "winded",
+      "filter": {
+       "whose": "self"
+      }
+     }
+    },
+    {
+     "type": "trigger",
+     "condition": "A creature causes you to be dying.",
+     "resolve": "popup",
+     "usesTriggeredAction": true,
+     "match": {
+      "event": "dying",
+      "filter": {
+       "whose": "self"
+      }
+     }
+    },
+    {
+     "type": "trigger",
+     "condition": "A creature damages you while you are winded or dying.",
+     "match": {
+      "event": "damage",
+      "filter": {
+       "whose": "self",
+       "minAmount": 1
+      }
+     }
+    },
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     },
+     "promptTitle": "My Turn!",
+     "promptText": "Pick the triggering creature."
+    },
+    {
+     "type": "powerRoll",
+     "target": "primary",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "attribute": "Might"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 9,
+         "attribute": "Might"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 13,
+         "attribute": "Might"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "ifPrompt",
+       "question": "Spend a Recovery?",
+       "yesLabel": "Spend a Recovery",
+       "noLabel": "No",
+       "target": "self",
+       "then": [
+        {
+         "kind": "heal",
+         "recoveries": 1,
+         "target": "self"
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-rebounding-storm": {
+  "name": "Rebounding Storm",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 2,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "primary",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 9
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 3,
+         "onCollision": [
+          {
+           "kind": "forcedMovement",
+           "verb": "slide",
+           "distance": 3,
+           "upTo": true,
+           "target": "moved"
+          },
+          {
+           "kind": "note",
+           "text": "Rebounding Storm: after the collision damage, the target is pushed back the way it came for only the squares that were left of this push; if it collides again, repeat with what is still left (by hand)."
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 14
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 5,
+         "onCollision": [
+          {
+           "kind": "forcedMovement",
+           "verb": "slide",
+           "distance": 5,
+           "upTo": true,
+           "target": "moved"
+          },
+          {
+           "kind": "note",
+           "text": "Rebounding Storm: after the collision damage, the target is pushed back the way it came for only the squares that were left of this push; if it collides again, repeat with what is still left (by hand)."
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 19
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 7,
+         "onCollision": [
+          {
+           "kind": "forcedMovement",
+           "verb": "slide",
+           "distance": 7,
+           "upTo": true,
+           "target": "moved"
+          },
+          {
+           "kind": "note",
+           "text": "Rebounding Storm: after the collision damage, the target is pushed back the way it came for only the squares that were left of this push; if it collides again, repeat with what is still left (by hand)."
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "fury-to-stone": {
+  "name": "To Stone!",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Magic",
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "primary",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 9,
+         "attribute": "Might"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Might",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 13,
+         "attribute": "Might"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Might",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 18,
+         "attribute": "Might"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Might",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "restrained",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "primary",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "To Stone!: while the target is slowed this way, any other effect that would make it slowed makes it restrained by this ability instead. A creature who fails the saving throw while restrained this way is petrified until given a supernatural cure or until you reverse it (no action). Apply both by hand."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-elemental-ferocity": {
+  "name": "Elemental Ferocity",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Magic"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "temporaryStamina",
+       "amount": 10
+      }
+     ]
+    },
+    {
+     "type": "choice",
+     "name": "element",
+     "prompt": "Elemental Ferocity: choose the damage type.",
+     "options": [
+      {
+       "id": "acid",
+       "label": "Acid",
+       "cards": [
+        {
+         "type": "effect",
+         "target": "self",
+         "effects": [
+          {
+           "kind": "note",
+           "text": "Elemental Ferocity (acid): until the end of the encounter or until you are dying, an enemy who damages you takes 10 acid damage. If that damage reduces the enemy to 0 Stamina, you gain 10 temporary Stamina (add by hand). It stops when you are dying; damage from a creature that is not an enemy is undone by hand."
+          }
+         ]
+        },
+        {
+         "type": "trigger",
+         "condition": "An enemy damages you.",
+         "match": {
+          "event": "damage",
+          "filter": {
+           "whose": "self",
+           "minAmount": 1,
+           "excludeSelf": true
+          }
+         },
+         "autoResolve": true,
+         "effectTarget": "eventSource",
+         "expires": {
+          "event": "combatEnd",
+          "whose": "any"
+         },
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 10,
+           "damageType": "acid",
+           "target": "eventSource"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "cold",
+       "label": "Cold",
+       "cards": [
+        {
+         "type": "effect",
+         "target": "self",
+         "effects": [
+          {
+           "kind": "note",
+           "text": "Elemental Ferocity (cold): until the end of the encounter or until you are dying, an enemy who damages you takes 10 cold damage. If that damage reduces the enemy to 0 Stamina, you gain 10 temporary Stamina (add by hand). It stops when you are dying; damage from a creature that is not an enemy is undone by hand."
+          }
+         ]
+        },
+        {
+         "type": "trigger",
+         "condition": "An enemy damages you.",
+         "match": {
+          "event": "damage",
+          "filter": {
+           "whose": "self",
+           "minAmount": 1,
+           "excludeSelf": true
+          }
+         },
+         "autoResolve": true,
+         "effectTarget": "eventSource",
+         "expires": {
+          "event": "combatEnd",
+          "whose": "any"
+         },
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 10,
+           "damageType": "cold",
+           "target": "eventSource"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "corruption",
+       "label": "Corruption",
+       "cards": [
+        {
+         "type": "effect",
+         "target": "self",
+         "effects": [
+          {
+           "kind": "note",
+           "text": "Elemental Ferocity (corruption): until the end of the encounter or until you are dying, an enemy who damages you takes 10 corruption damage. If that damage reduces the enemy to 0 Stamina, you gain 10 temporary Stamina (add by hand). It stops when you are dying; damage from a creature that is not an enemy is undone by hand."
+          }
+         ]
+        },
+        {
+         "type": "trigger",
+         "condition": "An enemy damages you.",
+         "match": {
+          "event": "damage",
+          "filter": {
+           "whose": "self",
+           "minAmount": 1,
+           "excludeSelf": true
+          }
+         },
+         "autoResolve": true,
+         "effectTarget": "eventSource",
+         "expires": {
+          "event": "combatEnd",
+          "whose": "any"
+         },
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 10,
+           "damageType": "corruption",
+           "target": "eventSource"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "fire",
+       "label": "Fire",
+       "cards": [
+        {
+         "type": "effect",
+         "target": "self",
+         "effects": [
+          {
+           "kind": "note",
+           "text": "Elemental Ferocity (fire): until the end of the encounter or until you are dying, an enemy who damages you takes 10 fire damage. If that damage reduces the enemy to 0 Stamina, you gain 10 temporary Stamina (add by hand). It stops when you are dying; damage from a creature that is not an enemy is undone by hand."
+          }
+         ]
+        },
+        {
+         "type": "trigger",
+         "condition": "An enemy damages you.",
+         "match": {
+          "event": "damage",
+          "filter": {
+           "whose": "self",
+           "minAmount": 1,
+           "excludeSelf": true
+          }
+         },
+         "autoResolve": true,
+         "effectTarget": "eventSource",
+         "expires": {
+          "event": "combatEnd",
+          "whose": "any"
+         },
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 10,
+           "damageType": "fire",
+           "target": "eventSource"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "lightning",
+       "label": "Lightning",
+       "cards": [
+        {
+         "type": "effect",
+         "target": "self",
+         "effects": [
+          {
+           "kind": "note",
+           "text": "Elemental Ferocity (lightning): until the end of the encounter or until you are dying, an enemy who damages you takes 10 lightning damage. If that damage reduces the enemy to 0 Stamina, you gain 10 temporary Stamina (add by hand). It stops when you are dying; damage from a creature that is not an enemy is undone by hand."
+          }
+         ]
+        },
+        {
+         "type": "trigger",
+         "condition": "An enemy damages you.",
+         "match": {
+          "event": "damage",
+          "filter": {
+           "whose": "self",
+           "minAmount": 1,
+           "excludeSelf": true
+          }
+         },
+         "autoResolve": true,
+         "effectTarget": "eventSource",
+         "expires": {
+          "event": "combatEnd",
+          "whose": "any"
+         },
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 10,
+           "damageType": "lightning",
+           "target": "eventSource"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "poison",
+       "label": "Poison",
+       "cards": [
+        {
+         "type": "effect",
+         "target": "self",
+         "effects": [
+          {
+           "kind": "note",
+           "text": "Elemental Ferocity (poison): until the end of the encounter or until you are dying, an enemy who damages you takes 10 poison damage. If that damage reduces the enemy to 0 Stamina, you gain 10 temporary Stamina (add by hand). It stops when you are dying; damage from a creature that is not an enemy is undone by hand."
+          }
+         ]
+        },
+        {
+         "type": "trigger",
+         "condition": "An enemy damages you.",
+         "match": {
+          "event": "damage",
+          "filter": {
+           "whose": "self",
+           "minAmount": 1,
+           "excludeSelf": true
+          }
+         },
+         "autoResolve": true,
+         "effectTarget": "eventSource",
+         "expires": {
+          "event": "combatEnd",
+          "whose": "any"
+         },
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 10,
+           "damageType": "poison",
+           "target": "eventSource"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "sonic",
+       "label": "Sonic",
+       "cards": [
+        {
+         "type": "effect",
+         "target": "self",
+         "effects": [
+          {
+           "kind": "note",
+           "text": "Elemental Ferocity (sonic): until the end of the encounter or until you are dying, an enemy who damages you takes 10 sonic damage. If that damage reduces the enemy to 0 Stamina, you gain 10 temporary Stamina (add by hand). It stops when you are dying; damage from a creature that is not an enemy is undone by hand."
+          }
+         ]
+        },
+        {
+         "type": "trigger",
+         "condition": "An enemy damages you.",
+         "match": {
+          "event": "damage",
+          "filter": {
+           "whose": "self",
+           "minAmount": 1,
+           "excludeSelf": true
+          }
+         },
+         "autoResolve": true,
+         "effectTarget": "eventSource",
+         "expires": {
+          "event": "combatEnd",
+          "whose": "any"
+         },
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 10,
+           "damageType": "sonic",
+           "target": "eventSource"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-overkill": {
+  "name": "Overkill",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Magic",
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "effect",
+     "target": "primary",
+     "effects": [
+      {
+       "kind": "ifTarget",
+       "keyword": "minion",
+       "question": "Is {target} a minion?",
+       "then": [
+        {
+         "kind": "setStamina",
+         "to": 0
+        }
+       ],
+       "else": [
+        {
+         "kind": "ifTarget",
+         "stamina": "winded",
+         "notKeyword": [
+          "leader",
+          "solo"
+         ],
+         "question": "Is {target} winded and not a leader or solo creature?",
+         "then": [
+          {
+           "kind": "setStamina",
+           "to": 0
+          }
+         ],
+         "else": []
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "powerRoll",
+     "target": "primary",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "attribute": "Might"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 10,
+         "attribute": "Might"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 14,
+         "attribute": "Might"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "primary",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "If the target is killed by this damage, you can deal any damage over what was required to kill it to another creature within 5 squares of the target: apply by hand."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-primordial-rage": {
+  "name": "Primordial Rage",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Magic"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "choose",
+       "prompt": "Primordial Rage: choose the damage type.",
+       "options": [
+        {
+         "label": "Acid",
+         "effects": [
+          {
+           "kind": "condition",
+           "name": "other",
+           "duration": "untilDying",
+           "text": "Primordial Rage (acid): one target of each ability you use takes an extra 15 acid damage; when you gain ferocity from taking damage, the source takes 5 acid damage"
+          },
+          {
+           "kind": "note",
+           "text": "Primordial Rage (acid), until the end of the encounter or until you are dying: choose one target of any ability you use, that target takes an extra 15 acid damage; whenever you gain ferocity from taking damage, the source of the damage takes 5 acid damage. Apply both by hand."
+          }
+         ]
+        },
+        {
+         "label": "Cold",
+         "effects": [
+          {
+           "kind": "condition",
+           "name": "other",
+           "duration": "untilDying",
+           "text": "Primordial Rage (cold): one target of each ability you use takes an extra 15 cold damage; when you gain ferocity from taking damage, the source takes 5 cold damage"
+          },
+          {
+           "kind": "note",
+           "text": "Primordial Rage (cold), until the end of the encounter or until you are dying: choose one target of any ability you use, that target takes an extra 15 cold damage; whenever you gain ferocity from taking damage, the source of the damage takes 5 cold damage. Apply both by hand."
+          }
+         ]
+        },
+        {
+         "label": "Corruption",
+         "effects": [
+          {
+           "kind": "condition",
+           "name": "other",
+           "duration": "untilDying",
+           "text": "Primordial Rage (corruption): one target of each ability you use takes an extra 15 corruption damage; when you gain ferocity from taking damage, the source takes 5 corruption damage"
+          },
+          {
+           "kind": "note",
+           "text": "Primordial Rage (corruption), until the end of the encounter or until you are dying: choose one target of any ability you use, that target takes an extra 15 corruption damage; whenever you gain ferocity from taking damage, the source of the damage takes 5 corruption damage. Apply both by hand."
+          }
+         ]
+        },
+        {
+         "label": "Fire",
+         "effects": [
+          {
+           "kind": "condition",
+           "name": "other",
+           "duration": "untilDying",
+           "text": "Primordial Rage (fire): one target of each ability you use takes an extra 15 fire damage; when you gain ferocity from taking damage, the source takes 5 fire damage"
+          },
+          {
+           "kind": "note",
+           "text": "Primordial Rage (fire), until the end of the encounter or until you are dying: choose one target of any ability you use, that target takes an extra 15 fire damage; whenever you gain ferocity from taking damage, the source of the damage takes 5 fire damage. Apply both by hand."
+          }
+         ]
+        },
+        {
+         "label": "Lightning",
+         "effects": [
+          {
+           "kind": "condition",
+           "name": "other",
+           "duration": "untilDying",
+           "text": "Primordial Rage (lightning): one target of each ability you use takes an extra 15 lightning damage; when you gain ferocity from taking damage, the source takes 5 lightning damage"
+          },
+          {
+           "kind": "note",
+           "text": "Primordial Rage (lightning), until the end of the encounter or until you are dying: choose one target of any ability you use, that target takes an extra 15 lightning damage; whenever you gain ferocity from taking damage, the source of the damage takes 5 lightning damage. Apply both by hand."
+          }
+         ]
+        },
+        {
+         "label": "Poison",
+         "effects": [
+          {
+           "kind": "condition",
+           "name": "other",
+           "duration": "untilDying",
+           "text": "Primordial Rage (poison): one target of each ability you use takes an extra 15 poison damage; when you gain ferocity from taking damage, the source takes 5 poison damage"
+          },
+          {
+           "kind": "note",
+           "text": "Primordial Rage (poison), until the end of the encounter or until you are dying: choose one target of any ability you use, that target takes an extra 15 poison damage; whenever you gain ferocity from taking damage, the source of the damage takes 5 poison damage. Apply both by hand."
+          }
+         ]
+        },
+        {
+         "label": "Sonic",
+         "effects": [
+          {
+           "kind": "condition",
+           "name": "other",
+           "duration": "untilDying",
+           "text": "Primordial Rage (sonic): one target of each ability you use takes an extra 15 sonic damage; when you gain ferocity from taking damage, the source takes 5 sonic damage"
+          },
+          {
+           "kind": "note",
+           "text": "Primordial Rage (sonic), until the end of the encounter or until you are dying: choose one target of any ability you use, that target takes an extra 15 sonic damage; whenever you gain ferocity from taking damage, the source of the damage takes 5 sonic damage. Apply both by hand."
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-relentless-death": {
+  "name": "Relentless Death",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Magic",
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "move",
+       "verb": "shift",
+       "distance": "speed",
+       "alongPath": {
+        "adjacent": [
+         {
+          "kind": "damage",
+          "amount": 0,
+          "attribute": "Might",
+          "multiplier": 2
+         }
+        ],
+        "adjacentGroup": "reaped",
+        "predicate": "enemy"
+       }
+      }
+     ]
+    },
+    {
+     "type": "powerRoll",
+     "target": "reaped",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "kill",
+         "ifStaminaAtMost": 8
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "kill",
+         "ifStaminaAtMost": 11
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "kill",
+         "ifStaminaAtMost": 17
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "You gain 1 ferocity for each target who dies as a result of this ability (maximum 11 ferocity): add it by hand."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-lines-of-force": {
+  "name": "Lines of Force",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Magic",
+    "Melee"
+   ],
+   "cards": [
+    {
+     "type": "trigger",
+     "condition": "You would be force moved.",
+     "match": {
+      "event": "forcedMovement",
+      "filter": {
+       "whose": "self",
+       "includeResisted": true
+      }
+     }
+    },
+    {
+     "type": "trigger",
+     "condition": "A creature within 1 square of you would be force moved.",
+     "match": {
+      "event": "forcedMovement",
+      "filter": {
+       "whose": "any",
+       "withinSquares": 1,
+       "includeResisted": true
+      }
+     }
+    },
+    {
+     "type": "branch",
+     "condition": {
+      "kind": "prompt",
+      "question": "Lines of Force: select a new target of the same size or smaller within 1 square to be force moved instead?",
+      "yesLabel": "New target",
+      "noLabel": "Same target"
+     },
+     "then": [
+      {
+       "type": "target",
+       "name": "redirect",
+       "mode": "token",
+       "predicate": "creature",
+       "count": {
+        "value": 1,
+        "mode": "exact"
+       },
+       "distance": {
+        "form": "melee",
+        "value": 1
+       },
+       "promptTitle": "Lines of Force",
+       "promptText": "Pick the new target (same size or smaller than the original target) to be force moved instead."
+      },
+      {
+       "type": "effect",
+       "target": "redirect",
+       "effects": [
+        {
+         "kind": "note",
+         "text": "Lines of Force: undo the original forced movement. You are now the source of it: force move the new target by hand to a destination you choose, as the original type or as a push, for the original distance plus your Might score."
+        },
+        {
+         "kind": "spend",
+         "resource": "Ferocity",
+         "amount": 1,
+         "prompt": "Spend 1 Ferocity: the forced movement distance gains a bonus equal to twice your Might score instead?",
+         "effects": [
+          {
+           "kind": "note",
+           "text": "The bonus to the forced movement distance is twice your Might score instead."
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "type": "effect",
+       "target": "eventTarget",
+       "effects": [
+        {
+         "kind": "amendForcedMovement",
+         "attribute": "Might",
+         "target": "eventTarget",
+         "spend": {
+          "resource": "Ferocity",
+          "amount": 1,
+          "multiplier": 2,
+          "prompt": "Spend 1 Ferocity: the bonus is twice your Might score instead?"
+         }
+        },
+        {
+         "kind": "note",
+         "text": "Lines of Force: you become the source of this forced movement, choose its destination, and can push the target instead of using the original forced movement type (place it by hand if the picker is not yours)."
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-special-delivery": {
+  "name": "Special Delivery",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Melee",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "ally",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     },
+     "promptTitle": "Special Delivery",
+     "promptText": "Choose one willing ally."
+    },
+    {
+     "type": "effect",
+     "target": "primary",
+     "effects": [
+      {
+       "kind": "forcedMovement",
+       "verb": "verticalPush",
+       "distance": 4,
+       "upTo": true,
+       "ignoreStability": true
+      },
+      {
+       "kind": "note",
+       "text": "Special Delivery: the target takes no damage from colliding with creatures or objects during this forced movement (undo any by hand). Its free strike deals extra damage equal to your Might score (add by hand)."
+      },
+      {
+       "kind": "freeStrike",
+       "ask": "target",
+       "against": "creature",
+       "text": "At the end of the movement, the target can make a free strike that deals extra damage equal to the fury's Might score."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-wrecking-ball": {
+  "name": "Wrecking Ball",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Melee",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Wrecking Ball: move in a straight line. You can move through mundane structures, including walls, which are difficult terrain for you. Destroy each square of structure you move through and leave a square of difficult terrain there (change the map by hand)."
+      },
+      {
+       "kind": "move",
+       "verb": "move",
+       "distance": "speed",
+       "alongPath": {
+        "adjacentGroup": "battered",
+        "predicate": "enemy"
+       }
+      }
+     ]
+    },
+    {
+     "type": "powerRoll",
+     "target": "battered",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 1
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 2
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 3
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "fury-avalanche-impact": {
+  "name": "Avalanche Impact",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Magic"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "ifPrompt",
+       "target": "self",
+       "question": "Avalanche Impact: jump up to your maximum jump distance. Move your token to where you land, then continue.",
+       "yesLabel": "Landed",
+       "noLabel": "Stay here",
+       "then": [
+        {
+         "kind": "note",
+         "text": "Avalanche Impact: the power roll targets each creature adjacent to the space where you landed."
+        }
+       ],
+       "else": []
+      }
+     ]
+    },
+    {
+     "type": "target",
+     "name": "impact",
+     "mode": "token",
+     "predicate": "creature",
+     "count": "all",
+     "near": {
+      "group": "self",
+      "within": 1
+     },
+     "promptTitle": "Avalanche Impact",
+     "promptText": "Each creature adjacent to the space where you land."
+    },
+    {
+     "type": "powerRoll",
+     "target": "impact",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 4
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 1
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 7
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 2
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 11
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 3
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "fury-force-of-storms": {
+  "name": "Force of Storms",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "primary",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 7,
+         "attribute": "Might"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 3
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 11,
+         "attribute": "Might"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 5
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 16,
+         "attribute": "Might"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 7
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "target",
+     "name": "blast",
+     "mode": "token",
+     "predicate": "creature",
+     "count": "all",
+     "near": {
+      "group": "primary",
+      "within": 2,
+      "includeSelf": true
+     },
+     "promptTitle": "Force of Storms",
+     "promptText": "Each creature within 2 squares of the target where it ended its forced movement is pushed 3 squares."
+    },
+    {
+     "type": "effect",
+     "target": "blast",
+     "effects": [
+      {
+       "kind": "forcedMovement",
+       "verb": "push",
+       "distance": 3,
+       "from": "primary"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-death-comes-for-you-all": {
+  "name": "Death Comes for You All!",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Area",
+    "Magic",
+    "Melee",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "area",
+     "mode": "area",
+     "predicate": "enemy",
+     "shape": "burst",
+     "size": 3,
+     "distance": {
+      "form": "burst",
+      "value": 3
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "area",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 7
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 3,
+         "onCollision": [
+          {
+           "kind": "ifPrompt",
+           "question": "Was the target hurled through an object by this forced movement?",
+           "yesLabel": "Yes",
+           "noLabel": "No",
+           "then": [
+            {
+             "kind": "damage",
+             "amount": 10,
+             "target": "moved"
+            }
+           ],
+           "else": []
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 10
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 5,
+         "onCollision": [
+          {
+           "kind": "ifPrompt",
+           "question": "Was the target hurled through an object by this forced movement?",
+           "yesLabel": "Yes",
+           "noLabel": "No",
+           "then": [
+            {
+             "kind": "damage",
+             "amount": 10,
+             "target": "moved"
+            }
+           ],
+           "else": []
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 15
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 7,
+         "onCollision": [
+          {
+           "kind": "ifPrompt",
+           "question": "Was the target hurled through an object by this forced movement?",
+           "yesLabel": "Yes",
+           "noLabel": "No",
+           "then": [
+            {
+             "kind": "damage",
+             "amount": 10,
+             "target": "moved"
+            }
+           ],
+           "else": []
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "fury-primordial-vortex": {
+  "name": "Primordial Vortex",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Area",
+    "Magic",
+    "Melee",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "area",
+     "mode": "area",
+     "predicate": "enemy",
+     "shape": "burst",
+     "size": 3,
+     "distance": {
+      "form": "burst",
+      "value": 3
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "area",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 3
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "verticalPull",
+         "distance": 3,
+         "onCollision": [
+          {
+           "kind": "note",
+           "text": "Primordial Vortex: if this forced movement slammed the target into you, you take no damage from the collision and the target takes the damage you would have taken (fix by hand)."
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "verticalPull",
+         "distance": 5,
+         "onCollision": [
+          {
+           "kind": "note",
+           "text": "Primordial Vortex: if this forced movement slammed the target into you, you take no damage from the collision and the target takes the damage you would have taken (fix by hand)."
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 8
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "verticalPull",
+         "distance": 7,
+         "onCollision": [
+          {
+           "kind": "note",
+           "text": "Primordial Vortex: if this forced movement slammed the target into you, you take no damage from the collision and the target takes the damage you would have taken (fix by hand)."
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "fury-death-death": {
+  "name": "Death … Death!",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "primary",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 3,
+         "attribute": "Might"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Presence",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "saveEnds"
+          },
+          {
+           "kind": "condition",
+           "name": "frightened",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5,
+         "attribute": "Might"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Presence",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "saveEnds"
+          },
+          {
+           "kind": "condition",
+           "name": "frightened",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 8,
+         "attribute": "Might"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Presence",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "saveEnds"
+          },
+          {
+           "kind": "condition",
+           "name": "frightened",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "fury-phalanx-breaker": {
+  "name": "Phalanx-Breaker",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Melee",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "move",
+       "verb": "shift",
+       "distance": "speed",
+       "alongPath": {
+        "adjacentGroup": "broken",
+        "predicate": "enemy"
+       }
+      },
+      {
+       "kind": "note",
+       "text": "Phalanx-Breaker targets up to three enemies you moved adjacent to during the shift: keep at most three."
+      }
+     ]
+    },
+    {
+     "type": "powerRoll",
+     "target": "broken",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 2
+        },
+        {
+         "kind": "potency",
+         "attribute": "Agility",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 4
+        },
+        {
+         "kind": "potency",
+         "attribute": "Agility",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6
+        },
+        {
+         "kind": "potency",
+         "attribute": "Agility",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "fury-death-strike": {
+  "name": "Death Strike",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "trigger",
+     "condition": "You reduce a creature to 0 Stamina with a strike.",
+     "match": {
+      "event": "staminaZero",
+      "filter": {
+       "whose": "any"
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Death Strike: target a creature adjacent to you with the same strike, using the same power roll as the triggering strike. Do not roll again: set the roll to the triggering strike's result."
+      },
+      {
+       "kind": "grantAbility",
+       "target": "self",
+       "ability": "triggering",
+       "free": true,
+       "text": "Death Strike: use the triggering strike again against a creature adjacent to you, with the same power roll."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-seek-and-destroy": {
+  "name": "Seek and Destroy",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "shift",
+       "distance": "speed",
+       "label": "You shift up to your speed."
+      }
+     ]
+    },
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "primary",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 4,
+         "attribute": "Might"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Presence",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "frightened",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "attribute": "Might"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Presence",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "frightened",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 10,
+         "attribute": "Might"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Presence",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "frightened",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "branch",
+     "condition": {
+      "kind": "target",
+      "target": "primary",
+      "stamina": "winded",
+      "notKeyword": [
+       "leader",
+       "solo"
+      ],
+      "question": "Is the target winded and not a leader or solo creature?"
+     },
+     "then": [
+      {
+       "type": "branch",
+       "condition": {
+        "kind": "prompt",
+        "question": "Was the target winded by this strike (not already winded before it)?",
+        "yesLabel": "Yes",
+        "noLabel": "No"
+       },
+       "then": [
+        {
+         "type": "effect",
+         "target": "primary",
+         "effects": [
+          {
+           "kind": "setStamina",
+           "to": 0
+          }
+         ]
+        },
+        {
+         "type": "target",
+         "name": "cowed",
+         "mode": "token",
+         "predicate": "enemy",
+         "count": {
+          "value": 1,
+          "mode": "exact"
+         },
+         "optional": true,
+         "distance": {
+          "form": "ranged",
+          "value": 5
+         },
+         "promptTitle": "Seek and Destroy",
+         "promptText": "Choose an enemy within 5 squares of you."
+        },
+        {
+         "type": "effect",
+         "target": "cowed",
+         "effects": [
+          {
+           "kind": "potency",
+           "attribute": "Presence",
+           "level": "average",
+           "onFail": [
+            {
+             "kind": "condition",
+             "name": "frightened",
+             "duration": "saveEnds"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-primordial-bane": {
+  "name": "Primordial Bane",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Magic",
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "primary",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 11,
+         "attribute": "Might"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 16,
+         "attribute": "Might"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 21,
+         "attribute": "Might"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "primary",
+     "effects": [
+      {
+       "kind": "choose",
+       "prompt": "Primordial Bane: choose the damage type.",
+       "options": [
+        {
+         "label": "Acid",
+         "effects": [
+          {
+           "kind": "buff",
+           "label": "Primordial Bane (no acid immunity)",
+           "removeImmunity": "acid",
+           "duration": "saveEnds"
+          },
+          {
+           "kind": "condition",
+           "name": "damageWeakness",
+           "duration": "saveEnds",
+           "amount": 10,
+           "damageType": "acid"
+          }
+         ]
+        },
+        {
+         "label": "Cold",
+         "effects": [
+          {
+           "kind": "buff",
+           "label": "Primordial Bane (no cold immunity)",
+           "removeImmunity": "cold",
+           "duration": "saveEnds"
+          },
+          {
+           "kind": "condition",
+           "name": "damageWeakness",
+           "duration": "saveEnds",
+           "amount": 10,
+           "damageType": "cold"
+          }
+         ]
+        },
+        {
+         "label": "Corruption",
+         "effects": [
+          {
+           "kind": "buff",
+           "label": "Primordial Bane (no corruption immunity)",
+           "removeImmunity": "corruption",
+           "duration": "saveEnds"
+          },
+          {
+           "kind": "condition",
+           "name": "damageWeakness",
+           "duration": "saveEnds",
+           "amount": 10,
+           "damageType": "corruption"
+          }
+         ]
+        },
+        {
+         "label": "Fire",
+         "effects": [
+          {
+           "kind": "buff",
+           "label": "Primordial Bane (no fire immunity)",
+           "removeImmunity": "fire",
+           "duration": "saveEnds"
+          },
+          {
+           "kind": "condition",
+           "name": "damageWeakness",
+           "duration": "saveEnds",
+           "amount": 10,
+           "damageType": "fire"
+          }
+         ]
+        },
+        {
+         "label": "Lightning",
+         "effects": [
+          {
+           "kind": "buff",
+           "label": "Primordial Bane (no lightning immunity)",
+           "removeImmunity": "lightning",
+           "duration": "saveEnds"
+          },
+          {
+           "kind": "condition",
+           "name": "damageWeakness",
+           "duration": "saveEnds",
+           "amount": 10,
+           "damageType": "lightning"
+          }
+         ]
+        },
+        {
+         "label": "Poison",
+         "effects": [
+          {
+           "kind": "buff",
+           "label": "Primordial Bane (no poison immunity)",
+           "removeImmunity": "poison",
+           "duration": "saveEnds"
+          },
+          {
+           "kind": "condition",
+           "name": "damageWeakness",
+           "duration": "saveEnds",
+           "amount": 10,
+           "damageType": "poison"
+          }
+         ]
+        },
+        {
+         "label": "Sonic",
+         "effects": [
+          {
+           "kind": "buff",
+           "label": "Primordial Bane (no sonic immunity)",
+           "removeImmunity": "sonic",
+           "duration": "saveEnds"
+          },
+          {
+           "kind": "condition",
+           "name": "damageWeakness",
+           "duration": "saveEnds",
+           "amount": 10,
+           "damageType": "sonic"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "kind": "note",
+       "text": "Primordial Bane: the lost immunity and the weakness 10 are one effect (save ends). When the target saves against one, take the other off by hand."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-shower-of-blood": {
+  "name": "Shower of Blood",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "primary",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 12,
+         "attribute": "Might"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 18,
+         "attribute": "Might"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 24,
+         "attribute": "Might"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "target",
+     "name": "distracted",
+     "mode": "token",
+     "predicate": "enemy",
+     "count": "all",
+     "near": {
+      "group": "self",
+      "within": 5
+     },
+     "promptTitle": "Shower of Blood",
+     "promptText": "Each enemy within 5 squares of you is distracted until the end of the round."
+    },
+    {
+     "type": "effect",
+     "target": "distracted",
+     "effects": [
+      {
+       "kind": "buff",
+       "label": "Distracted (Shower of Blood)",
+       "noTriggeredActions": true,
+       "potencyResist": -1,
+       "duration": "endOfTurn",
+       "consume": "duration"
+      },
+      {
+       "kind": "buff",
+       "label": "Distracted: edge against (Shower of Blood)",
+       "modifier": "edge",
+       "side": "against",
+       "appliesTo": "abilityRolls",
+       "duration": "endOfTurn",
+       "consume": "duration"
+      }
+     ]
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Shower of Blood: distracted lasts until the end of the round, not to the end of each creature's turn. Take it off at the end of the round, or put it back on a creature whose turn ends first, by hand."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-furious-change": {
+  "name": "Furious Change",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [],
+   "cards": [
+    {
+     "type": "trigger",
+     "condition": "You lose Stamina and are not dying.",
+     "resolve": "popup",
+     "usesTriggeredAction": true,
+     "match": {
+      "event": "staminaChange",
+      "filter": {
+       "whose": "self",
+       "direction": "down"
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "temporaryStamina",
+       "amount": 0,
+       "attribute": "Might"
+      },
+      {
+       "kind": "note",
+       "text": "Furious Change: you can enter your animal form or hybrid form (change your token and sheet by hand)."
+      },
+      {
+       "kind": "spend",
+       "resource": "Ferocity",
+       "amount": 1,
+       "prompt": "Spend 1 Ferocity: if you are not dying, you can spend a Recovery?",
+       "effects": [
+        {
+         "kind": "heal",
+         "recoveries": 1,
+         "target": "self"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-aspect-of-the-wild": {
+  "name": "Aspect of the Wild",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Magic"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Aspect of the Wild: shapeshift into the animal defined by your stormwight kit, into your hybrid form, or back into your true form (change your token and sheet by hand). In animal or hybrid form you can speak as usual and to animals who share your form; in a negotiation with an animal while in animal form, treat your Renown as 2 higher."
+      },
+      {
+       "kind": "spend",
+       "resource": "Ferocity",
+       "amount": 1,
+       "prompt": "Spend 1 Ferocity: as a free maneuver, shapeshift a second time?",
+       "effects": [
+        {
+         "kind": "note",
+         "text": "As a free maneuver, shapeshift a second time: into another animal form, into your hybrid form, or back into your true form (by hand)."
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-apex-predator": {
+  "name": "Apex Predator",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "primary",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 4,
+         "attribute": "Might"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Intuition",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "attribute": "Might"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Intuition",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 10,
+         "attribute": "Might"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Intuition",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "primary",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Apex Predator: the target can't be hidden from you for 24 hours (the table keeps track)."
+      }
+     ]
+    },
+    {
+     "type": "trigger",
+     "target": "primary",
+     "condition": "The target of Apex Predator willingly moves.",
+     "match": {
+      "event": "move",
+      "filter": {
+       "whose": "target",
+       "minDistance": 1
+      }
+     },
+     "autoResolve": true,
+     "effectTarget": "self",
+     "expires": {
+      "event": "combatEnd",
+      "whose": "any"
+     },
+     "effects": [
+      {
+       "kind": "note",
+       "target": "self",
+       "text": "Apex Predator: the target willingly moved. You can use a free triggered action to move (move your token by hand)."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-visceral-roar": {
+  "name": "Visceral Roar",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Area",
+    "Magic"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "area",
+     "mode": "area",
+     "predicate": "enemy",
+     "shape": "burst",
+     "size": 2,
+     "distance": {
+      "form": "burst",
+      "value": 2
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "area",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 2,
+         "damageTypeOptions": [
+          "cold",
+          "corruption",
+          "fire",
+          "lightning"
+         ]
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 1
+        },
+        {
+         "kind": "potency",
+         "attribute": "Might",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5,
+         "damageTypeOptions": [
+          "cold",
+          "corruption",
+          "fire",
+          "lightning"
+         ]
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 2
+        },
+        {
+         "kind": "potency",
+         "attribute": "Might",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 7,
+         "damageTypeOptions": [
+          "cold",
+          "corruption",
+          "fire",
+          "lightning"
+         ]
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 3
+        },
+        {
+         "kind": "potency",
+         "attribute": "Might",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "fury-pounce": {
+  "name": "Pounce",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Magic",
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "primary",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 8
+        },
+        {
+         "kind": "potency",
+         "attribute": "Might",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "grabbed",
+           "duration": "endOfEncounter",
+           "riders": [
+            {
+             "id": "pounce",
+             "when": "turnStart",
+             "whose": "source",
+             "target": "bearer",
+             "effects": [
+              {
+               "kind": "damage",
+               "amount": 0,
+               "attribute": "Might",
+               "multiplier": 2
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 13
+        },
+        {
+         "kind": "potency",
+         "attribute": "Might",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "grabbed",
+           "duration": "endOfEncounter",
+           "riders": [
+            {
+             "id": "pounce",
+             "when": "turnStart",
+             "whose": "source",
+             "target": "bearer",
+             "effects": [
+              {
+               "kind": "damage",
+               "amount": 0,
+               "attribute": "Might",
+               "multiplier": 2
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 17
+        },
+        {
+         "kind": "potency",
+         "attribute": "Might",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "grabbed",
+           "duration": "endOfEncounter",
+           "riders": [
+            {
+             "id": "pounce",
+             "when": "turnStart",
+             "whose": "source",
+             "target": "bearer",
+             "effects": [
+              {
+               "kind": "damage",
+               "amount": 0,
+               "attribute": "Might",
+               "multiplier": 2
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "shift",
+       "distance": 4,
+       "label": "You can shift up to 4 squares, bringing the target with you."
+      },
+      {
+       "kind": "note",
+       "text": "Pounce: the target comes with you when you shift. A grabbed target follows by itself; one that is not grabbed is moved along by hand."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-riders-on-the-storm": {
+  "name": "Riders on the Storm",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Area",
+    "Magic"
+   ],
+   "cards": [
+    {
+     "type": "choice",
+     "name": "primordial",
+     "prompt": "Riders on the Storm: your primordial damage type (from your stormwight kit).",
+     "options": [
+      {
+       "id": "cold",
+       "label": "Cold",
+       "cards": [
+        {
+         "type": "effect",
+         "target": "self",
+         "effects": [
+          {
+           "kind": "aura",
+           "radius": 3,
+           "color": "#38bdf8",
+           "affects": "enemy",
+           "requires": {
+            "notDying": true
+           },
+           "triggers": [
+            {
+             "event": "turnEnd",
+             "whose": "self"
+            }
+           ],
+           "effects": [
+            {
+             "kind": "damage",
+             "amount": 0,
+             "attribute": "Might",
+             "multiplier": 2,
+             "damageType": "cold"
+            }
+           ],
+           "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+           }
+          },
+          {
+           "kind": "buff",
+           "target": "self",
+           "label": "Riders on the Storm",
+           "fly": true,
+           "duration": "endOfEncounter",
+           "consume": "duration"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "corruption",
+       "label": "Corruption",
+       "cards": [
+        {
+         "type": "effect",
+         "target": "self",
+         "effects": [
+          {
+           "kind": "aura",
+           "radius": 3,
+           "color": "#38bdf8",
+           "affects": "enemy",
+           "requires": {
+            "notDying": true
+           },
+           "triggers": [
+            {
+             "event": "turnEnd",
+             "whose": "self"
+            }
+           ],
+           "effects": [
+            {
+             "kind": "damage",
+             "amount": 0,
+             "attribute": "Might",
+             "multiplier": 2,
+             "damageType": "corruption"
+            }
+           ],
+           "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+           }
+          },
+          {
+           "kind": "buff",
+           "target": "self",
+           "label": "Riders on the Storm",
+           "fly": true,
+           "duration": "endOfEncounter",
+           "consume": "duration"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "fire",
+       "label": "Fire",
+       "cards": [
+        {
+         "type": "effect",
+         "target": "self",
+         "effects": [
+          {
+           "kind": "aura",
+           "radius": 3,
+           "color": "#38bdf8",
+           "affects": "enemy",
+           "requires": {
+            "notDying": true
+           },
+           "triggers": [
+            {
+             "event": "turnEnd",
+             "whose": "self"
+            }
+           ],
+           "effects": [
+            {
+             "kind": "damage",
+             "amount": 0,
+             "attribute": "Might",
+             "multiplier": 2,
+             "damageType": "fire"
+            }
+           ],
+           "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+           }
+          },
+          {
+           "kind": "buff",
+           "target": "self",
+           "label": "Riders on the Storm",
+           "fly": true,
+           "duration": "endOfEncounter",
+           "consume": "duration"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "lightning",
+       "label": "Lightning",
+       "cards": [
+        {
+         "type": "effect",
+         "target": "self",
+         "effects": [
+          {
+           "kind": "aura",
+           "radius": 3,
+           "color": "#38bdf8",
+           "affects": "enemy",
+           "requires": {
+            "notDying": true
+           },
+           "triggers": [
+            {
+             "event": "turnEnd",
+             "whose": "self"
+            }
+           ],
+           "effects": [
+            {
+             "kind": "damage",
+             "amount": 0,
+             "attribute": "Might",
+             "multiplier": 2,
+             "damageType": "lightning"
+            }
+           ],
+           "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+           }
+          },
+          {
+           "kind": "buff",
+           "target": "self",
+           "label": "Riders on the Storm",
+           "fly": true,
+           "duration": "endOfEncounter",
+           "consume": "duration"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Riders on the Storm lasts until the end of the encounter or until you are dying (switch the aura and your flight off by hand if you are dying). Each ally who starts or ends their turn in the aura can also fly until the start of their next turn or until the effect ends (by hand)."
+      },
+      {
+       "kind": "note",
+       "text": "Special: used outside of combat without spending ferocity, you must spend 1 uninterrupted minute summoning a primordial storm that fills the area, and you take 1d6 damage before the ability takes effect. The storm lasts for 1 hour or until a combat encounter begins."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-death-rattle": {
+  "name": "Death Rattle",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Area",
+    "Magic"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "area",
+     "mode": "area",
+     "predicate": "enemy",
+     "shape": "burst",
+     "size": 3,
+     "distance": {
+      "form": "burst",
+      "value": 3
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "area",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 4,
+         "damageType": "psychic"
+        },
+        {
+         "kind": "ifTarget",
+         "keyword": "minion",
+         "question": "Is {target} a minion?",
+         "then": [
+          {
+           "kind": "setStamina",
+           "to": 0
+          }
+         ],
+         "else": []
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "damageType": "psychic"
+        },
+        {
+         "kind": "ifTarget",
+         "keyword": "minion",
+         "question": "Is {target} a minion?",
+         "then": [
+          {
+           "kind": "setStamina",
+           "to": 0
+          }
+         ],
+         "else": []
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 10,
+         "damageType": "psychic"
+        },
+        {
+         "kind": "ifTarget",
+         "notKeyword": [
+          "leader",
+          "solo"
+         ],
+         "question": "Is {target} neither a leader nor a solo creature? (Yes = it is winded.)",
+         "then": [
+          {
+           "kind": "setStamina",
+           "to": "winded"
+          }
+         ],
+         "else": []
+        },
+        {
+         "kind": "ifTarget",
+         "keyword": "minion",
+         "question": "Is {target} a minion?",
+         "then": [
+          {
+           "kind": "setStamina",
+           "to": 0
+          }
+         ],
+         "else": []
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "branch",
+     "condition": {
+      "kind": "roll",
+      "tier": [
+       "tier2",
+       "tier3"
+      ]
+     },
+     "then": [
+      {
+       "type": "target",
+       "name": "rattled",
+       "mode": "token",
+       "predicate": "enemy",
+       "count": {
+        "value": 1,
+        "mode": "upTo"
+       },
+       "optional": true,
+       "distance": {
+        "form": "burst",
+        "value": 3
+       },
+       "promptTitle": "Death Rattle",
+       "promptText": "Pick one winded target who is not a leader or solo creature: it is reduced to 0 Stamina."
+      },
+      {
+       "type": "effect",
+       "target": "rattled",
+       "effects": [
+        {
+         "kind": "ifTarget",
+         "stamina": "winded",
+         "notKeyword": [
+          "leader",
+          "solo"
+         ],
+         "question": "Is {target} winded and not a leader or solo creature?",
+         "then": [
+          {
+           "kind": "setStamina",
+           "to": 0
+          }
+         ],
+         "else": [
+          {
+           "kind": "note",
+           "text": "Death Rattle: only a winded target who is not a leader or solo creature is reduced to 0 Stamina."
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-deluge": {
+  "name": "Deluge",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Area",
+    "Magic",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "area",
+     "mode": "area",
+     "predicate": "enemy",
+     "shape": "cube",
+     "size": 5,
+     "distance": {
+      "form": "cube",
+      "value": 5,
+      "within": 10
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "area",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 7,
+         "damageTypeOptions": [
+          "cold",
+          "corruption",
+          "fire",
+          "lightning"
+         ],
+         "ignoreImmunity": true
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 10,
+         "damageTypeOptions": [
+          "cold",
+          "corruption",
+          "fire",
+          "lightning"
+         ],
+         "ignoreImmunity": true
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 15,
+         "damageTypeOptions": [
+          "cold",
+          "corruption",
+          "fire",
+          "lightning"
+         ],
+         "ignoreImmunity": true
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "fury-bear-claws": {
+  "name": "Bear Claws",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "primary",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 2,
+         "attribute": "Might"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Might",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "grabbed",
+           "duration": "endOfEncounter"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5,
+         "attribute": "Might"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Might",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "grabbed",
+           "duration": "endOfEncounter"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 11,
+         "attribute": "Might"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Might",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "grabbed",
+           "duration": "endOfEncounter"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "fury-wing-buffet": {
+  "name": "Wing Buffet",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Area",
+    "Melee",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "choice",
+     "name": "shiftWhen",
+     "prompt": "Wing Buffet: shift up to 2 squares before or after the power roll?",
+     "options": [
+      {
+       "id": "before",
+       "label": "Shift before the roll",
+       "cards": [
+        {
+         "type": "effect",
+         "target": "self",
+         "effects": [
+          {
+           "kind": "shift",
+           "distance": 2,
+           "label": "You can shift up to 2 squares."
+          }
+         ]
+        },
+        {
+         "type": "target",
+         "name": "area",
+         "mode": "area",
+         "predicate": "enemy",
+         "shape": "burst",
+         "size": 1,
+         "distance": {
+          "form": "burst",
+          "value": 1
+         }
+        },
+        {
+         "type": "powerRoll",
+         "target": "area",
+         "attribute": "Agility",
+         "targetTiers": true,
+         "tiers": {
+          "tier1": {
+           "effects": [
+            {
+             "kind": "damage",
+             "amount": 3
+            }
+           ]
+          },
+          "tier2": {
+           "effects": [
+            {
+             "kind": "damage",
+             "amount": 6
+            }
+           ]
+          },
+          "tier3": {
+           "effects": [
+            {
+             "kind": "damage",
+             "amount": 8
+            }
+           ]
+          }
+         }
+        }
+       ]
+      },
+      {
+       "id": "after",
+       "label": "Shift after the roll",
+       "cards": [
+        {
+         "type": "target",
+         "name": "area",
+         "mode": "area",
+         "predicate": "enemy",
+         "shape": "burst",
+         "size": 1,
+         "distance": {
+          "form": "burst",
+          "value": 1
+         }
+        },
+        {
+         "type": "powerRoll",
+         "target": "area",
+         "attribute": "Agility",
+         "targetTiers": true,
+         "tiers": {
+          "tier1": {
+           "effects": [
+            {
+             "kind": "damage",
+             "amount": 3
+            }
+           ]
+          },
+          "tier2": {
+           "effects": [
+            {
+             "kind": "damage",
+             "amount": 6
+            }
+           ]
+          },
+          "tier3": {
+           "effects": [
+            {
+             "kind": "damage",
+             "amount": 8
+            }
+           ]
+          }
+         }
+        },
+        {
+         "type": "effect",
+         "target": "self",
+         "effects": [
+          {
+           "kind": "shift",
+           "distance": 2,
+           "label": "You can shift up to 2 squares."
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "fury-driving-pounce": {
+  "name": "Driving Pounce",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "primary",
+     "attribute": "Agility",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 4,
+         "attribute": "Agility"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 7,
+         "attribute": "Agility"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 1
+        },
+        {
+         "kind": "shift",
+         "distance": 1,
+         "label": "You can shift up to the same number of squares that you pushed the target."
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 9,
+         "attribute": "Agility"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 2
+        },
+        {
+         "kind": "shift",
+         "distance": 2,
+         "label": "You can shift up to the same number of squares that you pushed the target."
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "fury-unbalancing-attack": {
+  "name": "Unbalancing Attack",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "primary",
+     "attribute": "Might",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 4,
+         "attribute": "Might"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Agility",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "prone",
+           "duration": "instantaneous"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 7,
+         "attribute": "Might"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Agility",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "prone",
+           "duration": "instantaneous"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 9,
+         "attribute": "Might"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Agility",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "prone",
+           "duration": "instantaneous"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ }
+}

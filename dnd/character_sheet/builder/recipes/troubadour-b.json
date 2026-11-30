@@ -1,0 +1,2998 @@
+{
+  "troubadour-radical-fantasia": {
+    "name": "Radical Fantasia",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic",
+        "Performance"
+      ],
+      "cards": [
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "aura",
+              "radius": 5,
+              "toggle": true,
+              "color": "#f472b6",
+              "affects": "selfAndAlly",
+              "expires": {
+                "event": "combatEnd",
+                "whose": "any"
+              },
+              "triggers": [
+                {
+                  "event": "occupantTurnStart"
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "buff",
+                  "label": "Radical Fantasia",
+                  "ignoreDifficultTerrain": true,
+                  "duration": "endOfTurn",
+                  "consume": "duration"
+                },
+                {
+                  "kind": "note",
+                  "text": "Radical Fantasia: until the end of this turn, any ability this creature uses that imposes forced movement gains +2 to the forced movement distance (add it by hand)."
+                }
+              ],
+              "text": "You and each ally who starts their turn in the aura ignores difficult terrain and gains +2 forced movement distance on their abilities until the end of their turn. Once per combat round, each target can use a triggered action as a free triggered action."
+            }
+          ]
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "While Radical Fantasia is active, once per combat round you and each ally in the aura can use a triggered action as a free triggered action: track this by hand."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-choreography": {
+    "name": "Choreography",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic",
+        "Performance"
+      ],
+      "cards": [
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "aura",
+              "radius": 5,
+              "toggle": true,
+              "color": "#38bdf8",
+              "affects": "selfAndAlly",
+              "expires": {
+                "event": "combatEnd",
+                "whose": "any"
+              },
+              "triggers": [
+                {
+                  "event": "occupantTurnStart"
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "buff",
+                  "label": "Choreography",
+                  "speedBonus": 2,
+                  "duration": "endOfTurn",
+                  "consume": "duration"
+                }
+              ],
+              "text": "You and each ally who starts their turn in the aura gains a +2 bonus to speed until the end of their turn."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-revitalizing-limerick": {
+    "name": "Revitalizing Limerick",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic",
+        "Performance"
+      ],
+      "cards": [
+        {
+          "type": "choice",
+          "name": "limerick",
+          "prompt": "Revitalizing Limerick",
+          "options": [
+            {
+              "id": "perform",
+              "label": "Start or stop the performance",
+              "keywords": [
+                "Area",
+                "Magic",
+                "Performance"
+              ],
+              "cards": [
+                {
+                  "type": "effect",
+                  "target": "self",
+                  "effects": [
+                    {
+                      "kind": "aura",
+                      "radius": 5,
+                      "toggle": true,
+                      "color": "#4ade80",
+                      "affects": "selfAndAlly",
+                      "expires": {
+                        "event": "combatEnd",
+                        "whose": "any"
+                      },
+                      "triggers": [
+                        {
+                          "event": "turnEnd",
+                          "whose": "self"
+                        }
+                      ],
+                      "effects": [
+                        {
+                          "kind": "note",
+                          "text": "Revitalizing Limerick: the troubadour can choose up to their Presence score of targets in the aura; each chosen target can spend a Recovery. Use Revitalizing Limerick again and pick \"End of your turn\" to choose them."
+                        }
+                      ],
+                      "text": "At the end of each of your turns, choose up to your Presence score of targets in the aura (you and allies). Each chosen target can spend a Recovery."
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "recover",
+              "label": "End of your turn: choose targets",
+              "keywords": [
+                "Area",
+                "Magic",
+                "Performance"
+              ],
+              "cards": [
+                {
+                  "type": "target",
+                  "name": "chosen",
+                  "mode": "token",
+                  "predicate": "selfOrAlly",
+                  "count": {
+                    "value": {
+                      "source": "attribute",
+                      "name": "Presence"
+                    },
+                    "mode": "upTo"
+                  },
+                  "distance": {
+                    "form": "aura",
+                    "value": 5
+                  },
+                  "promptTitle": "Revitalizing Limerick",
+                  "promptText": "Choose up to your Presence score of targets in the aura. Each can spend a Recovery."
+                },
+                {
+                  "type": "effect",
+                  "target": "chosen",
+                  "effects": [
+                    {
+                      "kind": "ifPrompt",
+                      "ask": "target",
+                      "question": "Does {target} spend a Recovery?",
+                      "yesLabel": "Spend a Recovery",
+                      "noLabel": "No",
+                      "then": [
+                        {
+                          "kind": "heal",
+                          "recoveries": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-spotlight": {
+    "name": "Spotlight",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic",
+        "Performance"
+      ],
+      "cards": [
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "aura",
+              "radius": 5,
+              "toggle": true,
+              "color": "#facc15",
+              "affects": "selfAndAlly",
+              "expires": {
+                "event": "combatEnd",
+                "whose": "any"
+              },
+              "triggers": [
+                {
+                  "event": "occupantTurnStart"
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "note",
+                  "text": "Spotlight: this creature gains 1 of their Heroic Resource (add it by hand). It disappears at the end of their turn if they have not spent it."
+                }
+              ],
+              "text": "You and each ally who starts their turn in the aura gains 1 of their Heroic Resource, which disappears at the end of their turn if they do not spend it."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-jam-session": {
+    "name": "Jam Session",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "predicate": "enemy",
+          "shape": "burst",
+          "size": 5,
+          "distance": {
+            "form": "burst",
+            "value": 5
+          }
+        },
+        {
+          "type": "powerRoll",
+          "target": "area",
+          "attribute": "Presence",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 8,
+                  "damageType": "sonic"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 11,
+                  "damageType": "sonic"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 15,
+                  "damageType": "sonic"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "target",
+          "name": "everyone",
+          "mode": "token",
+          "predicate": "creature",
+          "count": "all",
+          "near": {
+            "group": "self",
+            "within": 5,
+            "includeSelf": true
+          },
+          "promptTitle": "Jam Session",
+          "promptText": "Each creature within 5 squares gains +5 speed until the end of their next turn."
+        },
+        {
+          "type": "effect",
+          "target": "everyone",
+          "effects": [
+            {
+              "kind": "buff",
+              "label": "Jam Session",
+              "speedBonus": 5,
+              "duration": "endOfTurn",
+              "consume": "duration"
+            },
+            {
+              "kind": "note",
+              "text": "While under Jam Session, each of these creatures must use their full movement during their turn."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-melt-their-faces": {
+    "name": "Melt Their Faces",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Melee",
+        "Ranged",
+        "Strike"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creatureOrObject",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "meleeOrRanged",
+            "value": 1,
+            "secondary": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "target": "target",
+          "attribute": "Presence",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 12,
+                  "attribute": "P",
+                  "damageType": "sonic"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "push",
+                  "distance": 5,
+                  "ignoreStability": true
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 16,
+                  "attribute": "P",
+                  "damageType": "sonic"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "push",
+                  "distance": 10,
+                  "ignoreStability": true
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 22,
+                  "attribute": "P",
+                  "damageType": "sonic"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "push",
+                  "distance": 15,
+                  "ignoreStability": true
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "troubadour-artful-flourish": {
+    "name": "Artful Flourish",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Melee",
+        "Strike",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "choice",
+          "name": "extraTargets",
+          "prompt": "Artful Flourish: spend drama to target one additional creature or object for every 2 drama spent?",
+          "options": [
+            {
+              "id": "two",
+              "label": "Two targets (no drama)",
+              "keywords": [
+                "Melee",
+                "Strike",
+                "Weapon"
+              ],
+              "cards": [
+                {
+                  "type": "target",
+                  "name": "targets",
+                  "mode": "token",
+                  "predicate": "creatureOrObject",
+                  "count": {
+                    "value": 2,
+                    "mode": "exact"
+                  },
+                  "distance": {
+                    "form": "melee",
+                    "value": 1
+                  }
+                }
+              ]
+            },
+            {
+              "id": "three",
+              "label": "Three targets (2 drama)",
+              "keywords": [
+                "Melee",
+                "Strike",
+                "Weapon"
+              ],
+              "cards": [
+                {
+                  "type": "effect",
+                  "target": "self",
+                  "effects": [
+                    {
+                      "kind": "resourceGain",
+                      "resource": "Drama",
+                      "amount": -2
+                    }
+                  ]
+                },
+                {
+                  "type": "target",
+                  "name": "targets",
+                  "mode": "token",
+                  "predicate": "creatureOrObject",
+                  "count": {
+                    "value": 3,
+                    "mode": "exact"
+                  },
+                  "distance": {
+                    "form": "melee",
+                    "value": 1
+                  }
+                }
+              ]
+            },
+            {
+              "id": "four",
+              "label": "Four targets (4 drama)",
+              "keywords": [
+                "Melee",
+                "Strike",
+                "Weapon"
+              ],
+              "cards": [
+                {
+                  "type": "effect",
+                  "target": "self",
+                  "effects": [
+                    {
+                      "kind": "resourceGain",
+                      "resource": "Drama",
+                      "amount": -4
+                    }
+                  ]
+                },
+                {
+                  "type": "target",
+                  "name": "targets",
+                  "mode": "token",
+                  "predicate": "creatureOrObject",
+                  "count": {
+                    "value": 4,
+                    "mode": "exact"
+                  },
+                  "distance": {
+                    "form": "melee",
+                    "value": 1
+                  }
+                }
+              ]
+            },
+            {
+              "id": "five",
+              "label": "Five targets (6 drama)",
+              "keywords": [
+                "Melee",
+                "Strike",
+                "Weapon"
+              ],
+              "cards": [
+                {
+                  "type": "effect",
+                  "target": "self",
+                  "effects": [
+                    {
+                      "kind": "resourceGain",
+                      "resource": "Drama",
+                      "amount": -6
+                    }
+                  ]
+                },
+                {
+                  "type": "target",
+                  "name": "targets",
+                  "mode": "token",
+                  "predicate": "creatureOrObject",
+                  "count": {
+                    "value": 5,
+                    "mode": "exact"
+                  },
+                  "distance": {
+                    "form": "melee",
+                    "value": 1
+                  }
+                }
+              ]
+            },
+            {
+              "id": "six",
+              "label": "Six targets (8 drama)",
+              "keywords": [
+                "Melee",
+                "Strike",
+                "Weapon"
+              ],
+              "cards": [
+                {
+                  "type": "effect",
+                  "target": "self",
+                  "effects": [
+                    {
+                      "kind": "resourceGain",
+                      "resource": "Drama",
+                      "amount": -8
+                    }
+                  ]
+                },
+                {
+                  "type": "target",
+                  "name": "targets",
+                  "mode": "token",
+                  "predicate": "creatureOrObject",
+                  "count": {
+                    "value": 6,
+                    "mode": "exact"
+                  },
+                  "distance": {
+                    "form": "melee",
+                    "value": 1
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "powerRoll",
+          "target": "targets",
+          "attribute": "Agility",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 2
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 7
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "shift",
+              "distance": 3
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-cutting-sarcasm": {
+    "name": "Cutting Sarcasm",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged",
+        "Strike",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "target": "target",
+          "attribute": "Presence",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 2,
+                  "attribute": "P",
+                  "damageType": "psychic"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "P",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "bleeding",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5,
+                  "attribute": "P",
+                  "damageType": "psychic"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "P",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "bleeding",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 7,
+                  "attribute": "P",
+                  "damageType": "psychic"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "P",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "bleeding",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "troubadour-instigator": {
+    "name": "Instigator",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Melee",
+        "Strike",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "melee",
+            "value": 1
+          }
+        },
+        {
+          "type": "powerRoll",
+          "target": "target",
+          "attribute": "Presence",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 3,
+                  "attribute": "P"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 6,
+                  "attribute": "P"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 9,
+                  "attribute": "P"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "target": "target",
+          "effects": [
+            {
+              "kind": "choose",
+              "prompt": "Who is {target} taunted by until the end of their next turn?",
+              "options": [
+                {
+                  "label": "Taunted by you",
+                  "effects": [
+                    {
+                      "kind": "condition",
+                      "name": "taunted",
+                      "duration": "endOfTurn"
+                    }
+                  ]
+                },
+                {
+                  "label": "Taunted by a willing ally adjacent to you",
+                  "effects": [
+                    {
+                      "kind": "condition",
+                      "name": "taunted",
+                      "duration": "endOfTurn"
+                    },
+                    {
+                      "kind": "note",
+                      "text": "Instigator: the target is taunted by the willing ally adjacent to the troubadour, not by the troubadour. Treat that ally as the source of the taunt."
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-witty-banter": {
+    "name": "Witty Banter",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Melee",
+        "Ranged",
+        "Strike"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "meleeOrRanged",
+            "value": 1,
+            "secondary": 5
+          }
+        },
+        {
+          "type": "powerRoll",
+          "target": "target",
+          "attribute": "Presence",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 4,
+                  "attribute": "P",
+                  "damageType": "psychic"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5,
+                  "attribute": "P",
+                  "damageType": "psychic"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 7,
+                  "attribute": "P",
+                  "damageType": "psychic"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "target",
+          "name": "friend",
+          "mode": "token",
+          "predicate": "ally",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          },
+          "optional": true,
+          "promptTitle": "Witty Banter",
+          "promptText": "One ally within 10 squares can end one effect on them that a save ends or that ends at the end of their turn."
+        },
+        {
+          "type": "effect",
+          "target": "friend",
+          "effects": [
+            {
+              "kind": "endConditionChoice"
+            },
+            {
+              "kind": "spend",
+              "resource": "Drama",
+              "amount": 1,
+              "prompt": "Spend 1 Drama: the chosen ally can spend a Recovery?",
+              "effects": [
+                {
+                  "kind": "heal",
+                  "recoveries": 1,
+                  "target": "friend"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-harsh-critic": {
+    "name": "Harsh Critic",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Melee",
+        "Ranged",
+        "Strike"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creatureOrObject",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "meleeOrRanged",
+            "value": 1,
+            "secondary": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "target": "target",
+          "attribute": "Presence",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 7,
+                  "attribute": "P",
+                  "damageType": "sonic"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 10,
+                  "attribute": "P",
+                  "damageType": "sonic"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 13,
+                  "attribute": "P",
+                  "damageType": "sonic"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "target": "target",
+          "effects": [
+            {
+              "kind": "condition",
+              "name": "other",
+              "duration": "startOfTurn",
+              "text": "Harsh Critic: the first ability this creature uses loses its non-damage tier effects"
+            },
+            {
+              "kind": "note",
+              "text": "Harsh Critic: the first time the target uses an ability before the start of your next turn, negate by hand every effect of that ability's tier outcomes other than damage, for all its targets. Effects that happen regardless of the power roll work as usual."
+            }
+          ]
+        },
+        {
+          "type": "trigger",
+          "target": "target",
+          "resolve": "auto",
+          "effectTarget": "target",
+          "condition": "The target of Harsh Critic uses an ability before the start of your next turn.",
+          "match": {
+            "event": "actionUsed",
+            "filter": {
+              "whose": "target"
+            }
+          },
+          "expires": {
+            "event": "turnStart",
+            "whose": "self",
+            "count": 1
+          },
+          "effects": [
+            {
+              "kind": "note",
+              "text": "Harsh Critic: if this is the first ability this creature has used since Harsh Critic, the effects of its tier outcomes other than damage are negated for all targets. Effects that always happen work as usual."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-hypnotic-overtones": {
+    "name": "Hypnotic Overtones",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "choice",
+          "name": "burstSize",
+          "prompt": "Hypnotic Overtones: spend drama to increase the size of the burst by 1 for every 2 drama spent?",
+          "options": [
+            {
+              "id": "burst2",
+              "label": "Burst 2 (no drama)",
+              "keywords": [
+                "Area",
+                "Magic"
+              ],
+              "cards": [
+                {
+                  "type": "target",
+                  "name": "area",
+                  "mode": "area",
+                  "predicate": "enemy",
+                  "shape": "burst",
+                  "size": 2,
+                  "distance": {
+                    "form": "burst",
+                    "value": 2
+                  }
+                }
+              ]
+            },
+            {
+              "id": "burst3",
+              "label": "Burst 3 (2 drama)",
+              "keywords": [
+                "Area",
+                "Magic"
+              ],
+              "cards": [
+                {
+                  "type": "effect",
+                  "target": "self",
+                  "effects": [
+                    {
+                      "kind": "resourceGain",
+                      "resource": "Drama",
+                      "amount": -2
+                    }
+                  ]
+                },
+                {
+                  "type": "target",
+                  "name": "area",
+                  "mode": "area",
+                  "predicate": "enemy",
+                  "shape": "burst",
+                  "size": 3,
+                  "distance": {
+                    "form": "burst",
+                    "value": 3
+                  }
+                }
+              ]
+            },
+            {
+              "id": "burst4",
+              "label": "Burst 4 (4 drama)",
+              "keywords": [
+                "Area",
+                "Magic"
+              ],
+              "cards": [
+                {
+                  "type": "effect",
+                  "target": "self",
+                  "effects": [
+                    {
+                      "kind": "resourceGain",
+                      "resource": "Drama",
+                      "amount": -4
+                    }
+                  ]
+                },
+                {
+                  "type": "target",
+                  "name": "area",
+                  "mode": "area",
+                  "predicate": "enemy",
+                  "shape": "burst",
+                  "size": 4,
+                  "distance": {
+                    "form": "burst",
+                    "value": 4
+                  }
+                }
+              ]
+            },
+            {
+              "id": "burst5",
+              "label": "Burst 5 (6 drama)",
+              "keywords": [
+                "Area",
+                "Magic"
+              ],
+              "cards": [
+                {
+                  "type": "effect",
+                  "target": "self",
+                  "effects": [
+                    {
+                      "kind": "resourceGain",
+                      "resource": "Drama",
+                      "amount": -6
+                    }
+                  ]
+                },
+                {
+                  "type": "target",
+                  "name": "area",
+                  "mode": "area",
+                  "predicate": "enemy",
+                  "shape": "burst",
+                  "size": 5,
+                  "distance": {
+                    "form": "burst",
+                    "value": 5
+                  }
+                }
+              ]
+            },
+            {
+              "id": "burst6",
+              "label": "Burst 6 (8 drama)",
+              "keywords": [
+                "Area",
+                "Magic"
+              ],
+              "cards": [
+                {
+                  "type": "effect",
+                  "target": "self",
+                  "effects": [
+                    {
+                      "kind": "resourceGain",
+                      "resource": "Drama",
+                      "amount": -8
+                    }
+                  ]
+                },
+                {
+                  "type": "target",
+                  "name": "area",
+                  "mode": "area",
+                  "predicate": "enemy",
+                  "shape": "burst",
+                  "size": 6,
+                  "distance": {
+                    "form": "burst",
+                    "value": 6
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "powerRoll",
+          "target": "area",
+          "attribute": "Presence",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "forcedMovement",
+                  "verb": "slide",
+                  "distance": 1
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "I",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "dazed",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "forcedMovement",
+                  "verb": "slide",
+                  "distance": 1
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "I",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "dazed",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "forcedMovement",
+                  "verb": "slide",
+                  "distance": 2
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "I",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "dazed",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "troubadour-quick-rewrite": {
+    "name": "Quick Rewrite",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "predicate": "enemy",
+          "shape": "cube",
+          "size": 3,
+          "distance": {
+            "form": "cube",
+            "value": 3,
+            "within": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "target": "area",
+          "attribute": "Presence",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 4
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "P",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "slowed",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "P",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "slowed",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 6
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "P",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "restrained",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "persistent",
+          "target": "area",
+          "label": "Quick Rewrite",
+          "cost": 0,
+          "tickAt": "never",
+          "difficultTerrain": true,
+          "terrainFor": "enemies",
+          "effects": []
+        }
+      ]
+    }
+  },
+  "troubadour-upstage": {
+    "name": "Upstage",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Melee",
+        "Strike",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "move",
+              "verb": "shift",
+              "distance": "speed",
+              "alongPath": {
+                "adjacentGroup": "upstaged",
+                "predicate": "enemy"
+              }
+            }
+          ]
+        },
+        {
+          "type": "powerRoll",
+          "target": "upstaged",
+          "attribute": [
+            "A",
+            "P"
+          ],
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "condition",
+                  "name": "taunted",
+                  "duration": "endOfTurn"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "A",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "prone",
+                      "duration": "instantaneous"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "condition",
+                  "name": "taunted",
+                  "duration": "endOfTurn"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "A",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "prone",
+                      "duration": "instantaneous"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "condition",
+                  "name": "taunted",
+                  "duration": "endOfTurn"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "A",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "prone",
+                      "duration": "endOfTurn",
+                      "text": "and can't stand"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "troubadour-dramatic-reversal": {
+    "name": "Dramatic Reversal",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "predicate": "selfAndAlly",
+          "shape": "burst",
+          "size": 3,
+          "distance": {
+            "form": "burst",
+            "value": 3
+          }
+        },
+        {
+          "type": "powerRoll",
+          "target": "area",
+          "attribute": "Presence",
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "move",
+                  "verb": "shift",
+                  "distance": 1
+                },
+                {
+                  "kind": "freeStrike",
+                  "ask": "target",
+                  "against": "enemy",
+                  "text": "The target can make a free strike."
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "move",
+                  "verb": "shift",
+                  "distance": 2
+                },
+                {
+                  "kind": "buff",
+                  "label": "Dramatic Reversal",
+                  "modifier": "edge",
+                  "appliesTo": "strikes",
+                  "duration": "endOfTurn"
+                },
+                {
+                  "kind": "freeStrike",
+                  "ask": "target",
+                  "against": "enemy",
+                  "text": "The target can make a free strike that gains an edge."
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "move",
+                  "verb": "shift",
+                  "distance": 3
+                },
+                {
+                  "kind": "buff",
+                  "label": "Dramatic Reversal",
+                  "modifier": "edge",
+                  "appliesTo": "strikes",
+                  "duration": "endOfTurn"
+                },
+                {
+                  "kind": "freeStrike",
+                  "ask": "target",
+                  "against": "enemy",
+                  "text": "The target can make a free strike that gains an edge."
+                },
+                {
+                  "kind": "ifPrompt",
+                  "ask": "target",
+                  "question": "Does {target} spend a Recovery?",
+                  "yesLabel": "Spend a Recovery",
+                  "noLabel": "No",
+                  "then": [
+                    {
+                      "kind": "heal",
+                      "recoveries": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "troubadour-fake-your-death": {
+    "name": "Fake Your Death",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "condition",
+              "name": "invisible",
+              "duration": "endOfTurn",
+              "turnOf": "source"
+            },
+            {
+              "kind": "buff",
+              "label": "Fake Your Death",
+              "speedBonus": 3,
+              "ignoreDifficultTerrain": true,
+              "duration": "endOfTurn",
+              "turnOf": "source",
+              "consume": "duration"
+            },
+            {
+              "kind": "note",
+              "text": "Fake Your Death: a magical illusion of your corpse falls in the space you were in. The illusion, your invisibility and the Fake Your Death bonus all end early if the illusion is interacted with, you take damage, or you use a main action or a maneuver: remove them by hand then."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-flip-the-script": {
+    "name": "Flip the Script",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "predicate": "selfAndAlly",
+          "shape": "burst",
+          "size": 3,
+          "distance": {
+            "form": "burst",
+            "value": 3
+          }
+        },
+        {
+          "type": "effect",
+          "target": "area",
+          "effects": [
+            {
+              "kind": "move",
+              "verb": "teleport",
+              "distance": 5,
+              "then": [
+                {
+                  "kind": "endCondition",
+                  "condition": "slowed",
+                  "pick": "all"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-method-acting": {
+    "name": "Method Acting",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Melee",
+        "Strike",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "melee",
+            "value": 1
+          }
+        },
+        {
+          "type": "powerRoll",
+          "target": "target",
+          "attribute": "Agility",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 6,
+                  "attribute": "A"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "P",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "weakened",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 10,
+                  "attribute": "A"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "P",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "weakened",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 14,
+                  "attribute": "A"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "P",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "weakened",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "target": "target",
+          "effects": [
+            {
+              "kind": "ifPrompt",
+              "question": "Become bleeding (save ends) to deal an extra 5 corruption damage to {target}?",
+              "yesLabel": "Bleed for 5 extra",
+              "noLabel": "No",
+              "then": [
+                {
+                  "kind": "condition",
+                  "name": "bleeding",
+                  "duration": "saveEnds",
+                  "target": "self"
+                },
+                {
+                  "kind": "damage",
+                  "amount": 5,
+                  "damageType": "corruption",
+                  "target": "target"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-extensive-rewrites": {
+    "name": "Extensive Rewrites",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "predicate": "enemy",
+          "shape": "burst",
+          "size": 4,
+          "distance": {
+            "form": "burst",
+            "value": 4
+          }
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "Extensive Rewrites: instead of sliding a target, you can swap its location with another target, as long as each fits into the other's space (skip its slide and move both tokens by hand). You can't slide targets into other creatures or objects with this ability."
+            }
+          ]
+        },
+        {
+          "type": "powerRoll",
+          "target": "area",
+          "attribute": "Presence",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "potency",
+                  "attribute": "P",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "forcedMovement",
+                      "verb": "slide",
+                      "distance": 3,
+                      "ignoreStability": true
+                    }
+                  ],
+                  "onResist": [
+                    {
+                      "kind": "forcedMovement",
+                      "verb": "slide",
+                      "distance": 3
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "potency",
+                  "attribute": "P",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "forcedMovement",
+                      "verb": "slide",
+                      "distance": 5,
+                      "ignoreStability": true
+                    }
+                  ],
+                  "onResist": [
+                    {
+                      "kind": "forcedMovement",
+                      "verb": "slide",
+                      "distance": 5
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "potency",
+                  "attribute": "P",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "forcedMovement",
+                      "verb": "slide",
+                      "distance": 7,
+                      "ignoreStability": true
+                    }
+                  ],
+                  "onResist": [
+                    {
+                      "kind": "forcedMovement",
+                      "verb": "slide",
+                      "distance": 7
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "troubadour-infernal-gavotte": {
+    "name": "Infernal Gavotte",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic",
+        "Melee",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "predicate": "enemy",
+          "shape": "burst",
+          "size": 3,
+          "distance": {
+            "form": "burst",
+            "value": 3
+          }
+        },
+        {
+          "type": "powerRoll",
+          "target": "area",
+          "attribute": "Presence",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5,
+                  "damageType": "fire"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "A",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "weakened",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 7,
+                  "damageType": "fire"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "A",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "weakened",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 10,
+                  "damageType": "fire"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "A",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "weakened",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "target",
+          "name": "allies",
+          "mode": "token",
+          "predicate": "ally",
+          "count": "all",
+          "near": {
+            "group": "self",
+            "within": 3,
+            "confirm": false
+          }
+        },
+        {
+          "type": "effect",
+          "target": "allies",
+          "effects": [
+            {
+              "kind": "move",
+              "verb": "shift",
+              "distance": 2
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-star-solo": {
+    "name": "Star Solo",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Melee",
+        "Ranged",
+        "Strike",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creatureOrObject",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "meleeOrRanged",
+            "value": 1,
+            "secondary": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "target": "target",
+          "attribute": "Presence",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5,
+                  "attribute": "P",
+                  "damageTypeOptions": [
+                    "untyped",
+                    "sonic"
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 8,
+                  "attribute": "P",
+                  "damageTypeOptions": [
+                    "untyped",
+                    "sonic"
+                  ]
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "push",
+                  "distance": 3
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 11,
+                  "attribute": "P",
+                  "damageTypeOptions": [
+                    "untyped",
+                    "sonic"
+                  ]
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "push",
+                  "distance": 5
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "target": "target",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "Star Solo: you can use this ability against the same target for the next 2 combat rounds without spending drama (give the drama back by hand on those uses)."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-we-meet-at-last": {
+    "name": "We Meet at Last",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "effect",
+          "target": "target",
+          "effects": [
+            {
+              "kind": "condition",
+              "name": "other",
+              "duration": "endOfEncounter",
+              "text": "We Meet at Last: linked to the troubadour"
+            },
+            {
+              "kind": "note",
+              "text": "We Meet at Last: until the end of the encounter, you and the target can target each other with abilities even beyond distance, using 10 squares in place of those abilities' distances. The target can't be force moved by an ability used beyond its distance this way. Judge these by hand."
+            }
+          ]
+        },
+        {
+          "type": "trigger",
+          "target": "target",
+          "resolve": "popup",
+          "condition": "Once on each of your turns (free maneuver): send the We Meet at Last target a motivating or dispiriting message.",
+          "match": {
+            "event": "turnStart",
+            "filter": {
+              "whose": "self"
+            }
+          },
+          "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+          }
+        },
+        {
+          "type": "target",
+          "name": "message",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          },
+          "optional": true,
+          "promptTitle": "We Meet at Last: message",
+          "promptText": "Once on each of your turns (free maneuver): pick the We Meet at Last target to send a message, or Skip."
+        },
+        {
+          "type": "effect",
+          "target": "message",
+          "effects": [
+            {
+              "kind": "choose",
+              "prompt": "We Meet at Last: which message does {target} get?",
+              "options": [
+                {
+                  "label": "Motivating: 2 surges",
+                  "effects": [
+                    {
+                      "kind": "surgeGain",
+                      "amount": 2
+                    }
+                  ]
+                },
+                {
+                  "label": "Dispiriting: bane on next ability roll",
+                  "effects": [
+                    {
+                      "kind": "buff",
+                      "label": "We Meet at Last",
+                      "modifier": "bane",
+                      "appliesTo": "abilityRolls",
+                      "duration": "startOfTurn",
+                      "consume": "nextRoll"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-action-hero": {
+    "name": "Action Hero",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Melee",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "predicate": "enemy",
+          "shape": "burst",
+          "size": 3,
+          "distance": {
+            "form": "burst",
+            "value": 3
+          }
+        },
+        {
+          "type": "powerRoll",
+          "target": "area",
+          "attribute": "Agility",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "ifRoll",
+                  "critical": true,
+                  "then": [],
+                  "else": [
+                    {
+                      "kind": "ifTarget",
+                      "notKeyword": "minion",
+                      "then": [
+                        {
+                          "kind": "staminaFloor",
+                          "amount": 1,
+                          "duration": "endOfTurn"
+                        }
+                      ],
+                      "else": []
+                    }
+                  ]
+                },
+                {
+                  "kind": "damage",
+                  "amount": 10
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "ifRoll",
+                  "critical": true,
+                  "then": [],
+                  "else": [
+                    {
+                      "kind": "ifTarget",
+                      "notKeyword": "minion",
+                      "then": [
+                        {
+                          "kind": "staminaFloor",
+                          "amount": 1,
+                          "duration": "endOfTurn"
+                        }
+                      ],
+                      "else": []
+                    }
+                  ]
+                },
+                {
+                  "kind": "damage",
+                  "amount": 14
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "ifRoll",
+                  "critical": true,
+                  "then": [],
+                  "else": [
+                    {
+                      "kind": "ifTarget",
+                      "notKeyword": "minion",
+                      "then": [
+                        {
+                          "kind": "staminaFloor",
+                          "amount": 1,
+                          "duration": "endOfTurn"
+                        }
+                      ],
+                      "else": []
+                    }
+                  ]
+                },
+                {
+                  "kind": "damage",
+                  "amount": 20
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "Action Hero: unless the roll was a critical hit, this ability can't reduce a non-minion target below 1 Stamina. The \"can't drop below 1 Stamina\" effect it put on those targets is only for this ability: remove it from them now."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-continuity-error": {
+    "name": "Continuity Error",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creatureOrObject",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          },
+          "eligible": [
+            {
+              "relation": "enemy"
+            },
+            {
+              "kind": "object"
+            }
+          ]
+        },
+        {
+          "type": "effect",
+          "target": "target",
+          "effects": [
+            {
+              "kind": "tellDirector",
+              "text": "{user} splits {target} into two separate entities. Halve {target}'s current Stamina, then place a copy of it with that same Stamina in an unoccupied space {user} chooses within 10 squares of {user}. If it is a creature, the copy is a new creature under your control."
+            },
+            {
+              "kind": "condition",
+              "name": "weakened",
+              "duration": "endOfEncounter",
+              "riders": [
+                {
+                  "id": "continuity-error",
+                  "when": "turnStart",
+                  "target": "bearer",
+                  "effects": [
+                    {
+                      "kind": "damage",
+                      "amount": 0,
+                      "amountDice": "1d6",
+                      "damageType": "corruption"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "note",
+              "text": "Continuity Error: the second entity is also weakened and takes 1d6 corruption damage at the start of each of its turns (apply by hand). If either entity is reduced to 0 Stamina, the other persists as the original and the effect ends. If both entities occupy the same space, they merge, combine their current Stamina, and the effect ends."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-love-song": {
+    "name": "Love Song",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creatureOrObject",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "effect",
+          "target": "target",
+          "effects": [
+            {
+              "kind": "temporaryStamina",
+              "amount": 20
+            },
+            {
+              "kind": "protect",
+              "share": "all",
+              "duration": "endOfEncounter"
+            },
+            {
+              "kind": "note",
+              "text": "Love Song: taking the target's damage is your choice each time, and only while you are within 10 squares of the target. When you choose not to (or are out of distance), move that damage back to the target by hand."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-patter-song": {
+    "name": "Patter Song",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "powerRoll",
+          "target": "self",
+          "attribute": "Presence",
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "note",
+                  "text": "Patter Song: one ally within 10 squares can take their turn immediately after yours."
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "note",
+                  "text": "Patter Song: two allies within 10 squares can take their turns immediately after yours, in any order."
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "note",
+                  "text": "Patter Song: three allies within 10 squares can take their turns immediately after yours, in any order. One of those allies can have already taken a turn this combat round."
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "target",
+          "name": "allies",
+          "mode": "token",
+          "predicate": "ally",
+          "count": {
+            "byTier": [
+              1,
+              2,
+              3
+            ]
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          },
+          "promptTitle": "Patter Song",
+          "promptText": "Choose the allies who take their turns immediately after yours."
+        },
+        {
+          "type": "effect",
+          "target": "allies",
+          "effects": [
+            {
+              "kind": "condition",
+              "name": "other",
+              "duration": "endOfTurn",
+              "text": "Patter Song: takes their turn immediately after the troubadour"
+            },
+            {
+              "kind": "note",
+              "text": "Patter Song: when the troubadour's turn ends, start these allies' turns one after another in the order they choose, before anyone else acts."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-dramatic-reveal": {
+    "name": "Dramatic Reveal",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "condition",
+              "name": "other",
+              "duration": "endOfEncounter",
+              "text": "Dramatic Reveal"
+            }
+          ]
+        },
+        {
+          "type": "trigger",
+          "resolve": "popup",
+          "effectTarget": "self",
+          "condition": "You reduce a creature to 0 Stamina using an ability (free triggered action).",
+          "match": {
+            "event": "staminaZero",
+            "filter": {
+              "whose": "any"
+            }
+          },
+          "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+          },
+          "effects": [
+            {
+              "kind": "note",
+              "text": "Dramatic Reveal: only when you reduced the creature to 0 Stamina with an ability. Teleport one ally who is within that ability's distance into the creature's space (move the ally's token by hand)."
+            },
+            {
+              "kind": "choose",
+              "target": "self",
+              "prompt": "Dramatic Reveal: who makes the melee free strike?",
+              "options": [
+                {
+                  "label": "You",
+                  "effects": [
+                    {
+                      "kind": "freeStrike",
+                      "target": "self",
+                      "asPowerRoll": true,
+                      "against": "enemy",
+                      "text": "You make a melee free strike."
+                    }
+                  ]
+                },
+                {
+                  "label": "The teleported ally",
+                  "effects": [
+                    {
+                      "kind": "note",
+                      "text": "Dramatic Reveal: the teleported ally makes a melee free strike (use their Free Strike from their own sheet)."
+                    }
+                  ]
+                },
+                {
+                  "label": "Nobody",
+                  "effects": [
+                    {
+                      "kind": "note",
+                      "text": "Dramatic Reveal: no free strike made."
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-power-ballad": {
+    "name": "Power Ballad",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "selfOrAlly",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "effect",
+          "target": "target",
+          "effects": [
+            {
+              "kind": "condition",
+              "name": "other",
+              "duration": "endOfEncounter",
+              "text": "Power Ballad: while winded, can deal half the damage taken back to its source"
+            }
+          ]
+        },
+        {
+          "type": "trigger",
+          "target": "target",
+          "effectTarget": "eventTarget",
+          "condition": "The Power Ballad target takes damage while winded (their free triggered action).",
+          "match": {
+            "event": "damage",
+            "filter": {
+              "whose": "target",
+              "minAmount": 1
+            }
+          },
+          "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+          },
+          "effects": [
+            {
+              "kind": "ifTarget",
+              "target": "eventTarget",
+              "stamina": "winded",
+              "then": [
+                {
+                  "kind": "damage",
+                  "target": "eventSource",
+                  "amount": 0,
+                  "amountFrom": {
+                    "source": "triggeringDamage",
+                    "fraction": 0.5,
+                    "rounding": "down"
+                  }
+                }
+              ],
+              "else": [
+                {
+                  "kind": "note",
+                  "text": "Power Ballad: the target is not winded, so no damage is dealt back."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-saved-in-the-edit": {
+    "name": "Saved in the Edit",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "condition",
+              "name": "other",
+              "duration": "endOfEncounter",
+              "text": "Saved in the Edit"
+            },
+            {
+              "kind": "note",
+              "text": "Saved in the Edit: this also triggers whenever you enable a creature to spend a Recovery. The board only watches your damage, so for a Recovery give that creature the chosen effect by hand. If several targets set it off at once, each gets the same effect."
+            }
+          ]
+        },
+        {
+          "type": "trigger",
+          "resolve": "popup",
+          "effectTarget": "eventTarget",
+          "condition": "You deal rolled damage to a creature or object, or enable a creature to spend a Recovery (free triggered action).",
+          "match": {
+            "event": "damageDealt",
+            "filter": {
+              "whose": "self",
+              "minAmount": 1
+            }
+          },
+          "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+          },
+          "effects": [
+            {
+              "kind": "choose",
+              "target": "eventTarget",
+              "prompt": "Saved in the Edit: choose one effect for {target} until the start of your next turn.",
+              "options": [
+                {
+                  "label": "Damage weakness = Presence",
+                  "effects": [
+                    {
+                      "kind": "condition",
+                      "name": "damageWeakness",
+                      "amount": 0,
+                      "attribute": "Presence",
+                      "duration": "startOfTurn",
+                      "target": "eventTarget"
+                    },
+                    {
+                      "kind": "note",
+                      "text": "Saved in the Edit: this weakness counts against any magic, psionic, or weapon ability."
+                    }
+                  ]
+                },
+                {
+                  "label": "Damage immunity = Presence",
+                  "effects": [
+                    {
+                      "kind": "condition",
+                      "name": "damageImmunity",
+                      "amount": 0,
+                      "attribute": "Presence",
+                      "duration": "startOfTurn",
+                      "target": "eventTarget"
+                    }
+                  ]
+                },
+                {
+                  "label": "+Presence stability, -Presence speed",
+                  "effects": [
+                    {
+                      "kind": "buff",
+                      "target": "eventTarget",
+                      "label": "Saved in the Edit: steady",
+                      "stabilityBonus": 0,
+                      "attribute": "Presence",
+                      "duration": "startOfTurn",
+                      "consume": "duration"
+                    },
+                    {
+                      "kind": "note",
+                      "text": "Saved in the Edit: the target also has a penalty to speed equal to your Presence score until the start of your next turn (apply by hand)."
+                    }
+                  ]
+                },
+                {
+                  "label": "+Presence speed, -Presence stability",
+                  "effects": [
+                    {
+                      "kind": "condition",
+                      "name": "other",
+                      "text": "Saved in the Edit: quick",
+                      "duration": "startOfTurn",
+                      "target": "eventTarget"
+                    },
+                    {
+                      "kind": "note",
+                      "text": "Saved in the Edit: the target has a bonus to speed and a penalty to stability, each equal to your Presence score, until the start of your next turn (apply by hand)."
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-the-show-must-go-on": {
+    "name": "The Show Must Go On",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "predicate": "enemy",
+          "shape": "cube",
+          "size": 5,
+          "distance": {
+            "form": "cube",
+            "value": 5,
+            "within": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "target": "area",
+          "attribute": "Presence",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 6
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "P",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "other",
+                      "duration": "endOfTurn",
+                      "text": "can't willingly leave the area of The Show Must Go On"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 8
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "P",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "other",
+                      "duration": "saveEnds",
+                      "text": "can't willingly leave the area of The Show Must Go On"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 12
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "P",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "other",
+                      "duration": "saveEnds",
+                      "text": "can't willingly leave the area of The Show Must Go On"
+                    }
+                  ],
+                  "onResist": [
+                    {
+                      "kind": "condition",
+                      "name": "other",
+                      "duration": "endOfTurn",
+                      "text": "can't willingly leave the area of The Show Must Go On"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "target",
+          "name": "allies",
+          "mode": "token",
+          "predicate": "ally",
+          "count": "all",
+          "near": {
+            "group": "self",
+            "within": 10,
+            "confirm": false
+          }
+        },
+        {
+          "type": "effect",
+          "target": "allies",
+          "effects": [
+            {
+              "kind": "buff",
+              "label": "The Show Must Go On",
+              "tier": 2,
+              "appliesTo": "tests",
+              "duration": "startOfTurn",
+              "consume": "nextRoll"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

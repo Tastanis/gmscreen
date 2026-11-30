@@ -1,0 +1,3457 @@
+{
+  "conduit-healing-grace": {
+    "name": "Healing Grace",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "targets",
+          "mode": "token",
+          "predicate": "selfOrAlly",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "target",
+          "name": "more",
+          "mode": "token",
+          "predicate": "ally",
+          "count": {
+            "value": 4,
+            "mode": "upTo"
+          },
+          "optional": true,
+          "excludeGroups": [
+            "targets"
+          ],
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          },
+          "promptTitle": "Additional Allies",
+          "promptText": "Each additional ally costs 1 Piety. Skip for none."
+        },
+        {
+          "type": "effect",
+          "target": [
+            "targets",
+            "more"
+          ],
+          "effects": [
+            {
+              "kind": "ifPrompt",
+              "ask": "target",
+              "question": "Does {target} spend a Recovery?",
+              "yesLabel": "Spend a Recovery",
+              "noLabel": "No",
+              "then": [
+                {
+                  "kind": "heal",
+                  "recoveries": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "effect",
+          "target": "targets",
+          "effects": [
+            {
+              "kind": "spend",
+              "resource": "Piety",
+              "amount": 1,
+              "prompt": "Spend 1 Piety for an enhancement?",
+              "effects": [
+                {
+                  "kind": "choose",
+                  "prompt": "Choose one enhancement for this Piety.",
+                  "options": [
+                    {
+                      "label": "One additional ally (already picked)",
+                      "effects": [
+                        {
+                          "kind": "note",
+                          "text": "1 Piety pays for one additional ally targeted by this use."
+                        }
+                      ]
+                    },
+                    {
+                      "label": "End one save-ends effect on the first target",
+                      "effects": [
+                        {
+                          "kind": "endCondition",
+                          "duration": "saveEnds",
+                          "count": 1,
+                          "target": "targets"
+                        }
+                      ]
+                    },
+                    {
+                      "label": "End one end-of-turn effect on the first target",
+                      "effects": [
+                        {
+                          "kind": "endCondition",
+                          "duration": "endOfTurn",
+                          "count": 1,
+                          "target": "targets"
+                        }
+                      ]
+                    },
+                    {
+                      "label": "The first target stands up",
+                      "effects": [
+                        {
+                          "kind": "endCondition",
+                          "condition": "prone",
+                          "count": 1,
+                          "target": "targets"
+                        }
+                      ]
+                    },
+                    {
+                      "label": "The first target spends 1 more Recovery",
+                      "effects": [
+                        {
+                          "kind": "heal",
+                          "recoveries": 1,
+                          "target": "targets"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "kind": "spend",
+                  "resource": "Piety",
+                  "amount": 1,
+                  "prompt": "Spend 1 more Piety for another enhancement?",
+                  "effects": [
+                    {
+                      "kind": "choose",
+                      "prompt": "Choose one enhancement for this Piety.",
+                      "options": [
+                        {
+                          "label": "One additional ally (already picked)",
+                          "effects": [
+                            {
+                              "kind": "note",
+                              "text": "1 Piety pays for one additional ally targeted by this use."
+                            }
+                          ]
+                        },
+                        {
+                          "label": "End one save-ends effect on the first target",
+                          "effects": [
+                            {
+                              "kind": "endCondition",
+                              "duration": "saveEnds",
+                              "count": 1,
+                              "target": "targets"
+                            }
+                          ]
+                        },
+                        {
+                          "label": "End one end-of-turn effect on the first target",
+                          "effects": [
+                            {
+                              "kind": "endCondition",
+                              "duration": "endOfTurn",
+                              "count": 1,
+                              "target": "targets"
+                            }
+                          ]
+                        },
+                        {
+                          "label": "The first target stands up",
+                          "effects": [
+                            {
+                              "kind": "endCondition",
+                              "condition": "prone",
+                              "count": 1,
+                              "target": "targets"
+                            }
+                          ]
+                        },
+                        {
+                          "label": "The first target spends 1 more Recovery",
+                          "effects": [
+                            {
+                              "kind": "heal",
+                              "recoveries": 1,
+                              "target": "targets"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "spend",
+                      "resource": "Piety",
+                      "amount": 1,
+                      "prompt": "Spend 1 more Piety for another enhancement?",
+                      "effects": [
+                        {
+                          "kind": "choose",
+                          "prompt": "Choose one enhancement for this Piety.",
+                          "options": [
+                            {
+                              "label": "One additional ally (already picked)",
+                              "effects": [
+                                {
+                                  "kind": "note",
+                                  "text": "1 Piety pays for one additional ally targeted by this use."
+                                }
+                              ]
+                            },
+                            {
+                              "label": "End one save-ends effect on the first target",
+                              "effects": [
+                                {
+                                  "kind": "endCondition",
+                                  "duration": "saveEnds",
+                                  "count": 1,
+                                  "target": "targets"
+                                }
+                              ]
+                            },
+                            {
+                              "label": "End one end-of-turn effect on the first target",
+                              "effects": [
+                                {
+                                  "kind": "endCondition",
+                                  "duration": "endOfTurn",
+                                  "count": 1,
+                                  "target": "targets"
+                                }
+                              ]
+                            },
+                            {
+                              "label": "The first target stands up",
+                              "effects": [
+                                {
+                                  "kind": "endCondition",
+                                  "condition": "prone",
+                                  "count": 1,
+                                  "target": "targets"
+                                }
+                              ]
+                            },
+                            {
+                              "label": "The first target spends 1 more Recovery",
+                              "effects": [
+                                {
+                                  "kind": "heal",
+                                  "recoveries": 1,
+                                  "target": "targets"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "spend",
+                          "resource": "Piety",
+                          "amount": 1,
+                          "prompt": "Spend 1 more Piety for another enhancement?",
+                          "effects": [
+                            {
+                              "kind": "choose",
+                              "prompt": "Choose one enhancement for this Piety.",
+                              "options": [
+                                {
+                                  "label": "One additional ally (already picked)",
+                                  "effects": [
+                                    {
+                                      "kind": "note",
+                                      "text": "1 Piety pays for one additional ally targeted by this use."
+                                    }
+                                  ]
+                                },
+                                {
+                                  "label": "End one save-ends effect on the first target",
+                                  "effects": [
+                                    {
+                                      "kind": "endCondition",
+                                      "duration": "saveEnds",
+                                      "count": 1,
+                                      "target": "targets"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "label": "End one end-of-turn effect on the first target",
+                                  "effects": [
+                                    {
+                                      "kind": "endCondition",
+                                      "duration": "endOfTurn",
+                                      "count": 1,
+                                      "target": "targets"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "label": "The first target stands up",
+                                  "effects": [
+                                    {
+                                      "kind": "endCondition",
+                                      "condition": "prone",
+                                      "count": 1,
+                                      "target": "targets"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "label": "The first target spends 1 more Recovery",
+                                  "effects": [
+                                    {
+                                      "kind": "heal",
+                                      "recoveries": 1,
+                                      "target": "targets"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "note",
+                              "text": "Each further Piety spent buys one more enhancement, applied by hand."
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "note",
+              "text": "An enhancement for an additional ally instead of the first target (end an effect, stand up, 1 more Recovery) is applied by hand."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-ray-of-wrath": {
+    "name": "Ray of Wrath",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged",
+        "Strike"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creatureOrObject",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Intuition",
+          "target": "target",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 2,
+                  "attribute": "I",
+                  "damageTypeOptions": [
+                    "untyped",
+                    "holy"
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 4,
+                  "attribute": "I",
+                  "damageTypeOptions": [
+                    "untyped",
+                    "holy"
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 6,
+                  "attribute": "I",
+                  "damageTypeOptions": [
+                    "untyped",
+                    "holy"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "conduit-word-of-guidance": {
+    "name": "Word of Guidance",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "trigger",
+          "condition": "The target makes an ability roll for a damage-dealing ability.",
+          "match": {
+            "event": "actionUsed",
+            "filter": {
+              "whose": "ally",
+              "excludeSelf": true,
+              "withinSquares": 10
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "target": "eventActor",
+          "effects": [
+            {
+              "kind": "spend",
+              "resource": "Piety",
+              "amount": 1,
+              "prompt": "Spend 1 Piety: the power roll has a double edge instead of an edge?",
+              "effects": [
+                {
+                  "kind": "buff",
+                  "target": "eventActor",
+                  "label": "Word of Guidance",
+                  "modifier": "doubleEdge",
+                  "appliesTo": "abilityRolls",
+                  "duration": "endOfTurn",
+                  "consume": "nextRoll"
+                }
+              ],
+              "else": [
+                {
+                  "kind": "buff",
+                  "target": "eventActor",
+                  "label": "Word of Guidance",
+                  "modifier": "edge",
+                  "appliesTo": "abilityRolls",
+                  "duration": "endOfTurn",
+                  "consume": "nextRoll"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-word-of-judgment": {
+    "name": "Word of Judgment",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "trigger",
+          "condition": "The target would take damage from an ability that uses a power roll.",
+          "match": {
+            "event": "targeted",
+            "filter": {
+              "whose": "ally",
+              "excludeSelf": true,
+              "withinSquares": 10
+            }
+          }
+        },
+        {
+          "type": "target",
+          "name": "ally",
+          "mode": "token",
+          "predicate": "ally",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          },
+          "promptTitle": "Pick the Ally",
+          "promptText": "Choose the ally who would take the damage."
+        },
+        {
+          "type": "effect",
+          "target": "ally",
+          "effects": [
+            {
+              "kind": "spend",
+              "resource": "Piety",
+              "amount": 1,
+              "prompt": "Spend 1 Piety: the power roll has a double bane against the target instead of a bane?",
+              "effects": [
+                {
+                  "kind": "buff",
+                  "target": "ally",
+                  "label": "Word of Judgment",
+                  "modifier": "doubleBane",
+                  "side": "against",
+                  "appliesTo": "abilityRolls",
+                  "duration": "endOfTurn",
+                  "consume": "nextRoll"
+                }
+              ],
+              "else": [
+                {
+                  "kind": "buff",
+                  "target": "ally",
+                  "label": "Word of Judgment",
+                  "modifier": "bane",
+                  "side": "against",
+                  "appliesTo": "abilityRolls",
+                  "duration": "endOfTurn",
+                  "consume": "nextRoll"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-blessed-light": {
+    "name": "Blessed Light",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged",
+        "Strike"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creatureOrObject",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Intuition",
+          "target": "target",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 3,
+                  "attribute": "I",
+                  "damageType": "holy"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5,
+                  "attribute": "I",
+                  "damageType": "holy"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 8,
+                  "attribute": "I",
+                  "damageType": "holy"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "target",
+          "name": "ally",
+          "mode": "token",
+          "predicate": "ally",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          },
+          "promptTitle": "Pick Ally to Gain Surges",
+          "promptText": "Choose one ally to gain surges equal to the tier rolled."
+        },
+        {
+          "type": "effect",
+          "target": "ally",
+          "effects": [
+            {
+              "kind": "ifRoll",
+              "tier": "tier1",
+              "then": [
+                {
+                  "kind": "surgeGain",
+                  "amount": 1
+                }
+              ]
+            },
+            {
+              "kind": "ifRoll",
+              "tier": "tier2",
+              "then": [
+                {
+                  "kind": "surgeGain",
+                  "amount": 2
+                }
+              ]
+            },
+            {
+              "kind": "ifRoll",
+              "tier": "tier3",
+              "then": [
+                {
+                  "kind": "surgeGain",
+                  "amount": 3
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-drain": {
+    "name": "Drain",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Melee",
+        "Strike"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "melee",
+            "value": 1
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Intuition",
+          "target": "target",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 2,
+                  "attribute": "I",
+                  "damageType": "corruption"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5,
+                  "attribute": "I",
+                  "damageType": "corruption"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 7,
+                  "attribute": "I",
+                  "damageType": "corruption"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "target",
+          "name": "friend",
+          "mode": "token",
+          "predicate": "selfOrAlly",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "melee",
+            "value": 1
+          },
+          "promptTitle": "Pick Who Can Spend a Recovery",
+          "promptText": "Choose yourself or one ally within distance."
+        },
+        {
+          "type": "effect",
+          "target": "friend",
+          "effects": [
+            {
+              "kind": "ifPrompt",
+              "ask": "target",
+              "question": "Does {target} spend a Recovery?",
+              "yesLabel": "Spend a Recovery",
+              "noLabel": "No",
+              "then": [
+                {
+                  "kind": "heal",
+                  "recoveries": 1
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-holy-lash": {
+    "name": "Holy Lash",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged",
+        "Strike"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creatureOrObject",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Intuition",
+          "target": "target",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 3,
+                  "attribute": "I",
+                  "damageType": "holy"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "verticalPull",
+                  "distance": 2
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5,
+                  "attribute": "I",
+                  "damageType": "holy"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "verticalPull",
+                  "distance": 3
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 8,
+                  "attribute": "I",
+                  "damageType": "holy"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "verticalPull",
+                  "distance": 4
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "conduit-lightfall": {
+    "name": "Lightfall",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "predicate": "enemy",
+          "shape": "burst",
+          "size": 2,
+          "distance": {
+            "form": "burst",
+            "value": 2
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Intuition",
+          "target": "area",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 2,
+                  "damageType": "holy"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 3,
+                  "damageType": "holy"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5,
+                  "damageType": "holy"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "target",
+          "name": "movers",
+          "mode": "token",
+          "predicate": "selfAndAlly",
+          "count": "all",
+          "near": {
+            "group": "self",
+            "within": 2,
+            "includeSelf": true
+          },
+          "promptTitle": "Pick Who Teleports",
+          "promptText": "You and each ally in the area can teleport to an unoccupied space in the area."
+        },
+        {
+          "type": "effect",
+          "target": "movers",
+          "effects": [
+            {
+              "kind": "teleport",
+              "distance": 2,
+              "rangeOrigin": "area"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-sacrificial-offer": {
+    "name": "Sacrificial Offer",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged",
+        "Strike"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Intuition",
+          "target": "target",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 2,
+                  "attribute": "I",
+                  "damageType": "corruption"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 4,
+                  "attribute": "I",
+                  "damageType": "corruption"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 6,
+                  "attribute": "I",
+                  "damageType": "corruption"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "target",
+          "name": "friend",
+          "mode": "token",
+          "predicate": "selfOrAlly",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          },
+          "promptTitle": "Pick Who Can Impose a Bane",
+          "promptText": "Choose yourself or one ally within distance."
+        },
+        {
+          "type": "effect",
+          "target": "friend",
+          "effects": [
+            {
+              "kind": "ifDistance",
+              "from": "self",
+              "to": "friend",
+              "max": 0,
+              "then": [
+                {
+                  "kind": "buff",
+                  "label": "Sacrificial Offer",
+                  "modifier": "bane",
+                  "side": "against",
+                  "appliesTo": "abilityRolls",
+                  "duration": "endOfTurn",
+                  "consume": "nextRoll",
+                  "turnOf": "source"
+                }
+              ],
+              "else": [
+                {
+                  "kind": "buff",
+                  "label": "Sacrificial Offer",
+                  "modifier": "bane",
+                  "side": "against",
+                  "appliesTo": "abilityRolls",
+                  "duration": "endOfTurn",
+                  "consume": "nextRoll"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-staggering-curse": {
+    "name": "Staggering Curse",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Melee",
+        "Strike"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creatureOrObject",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "melee",
+            "value": 1
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Intuition",
+          "target": "target",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 3,
+                  "attribute": "I",
+                  "damageType": "holy"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "slide",
+                  "distance": 1
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5,
+                  "attribute": "I",
+                  "damageType": "holy"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "slide",
+                  "distance": 2
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 8,
+                  "attribute": "I",
+                  "damageType": "holy"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "slide",
+                  "distance": 3
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "conduit-warriors-prayer": {
+    "name": "Warrior’s Prayer",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged",
+        "Strike"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Intuition",
+          "target": "target",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 3,
+                  "attribute": "I",
+                  "damageType": "holy"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 6,
+                  "attribute": "I",
+                  "damageType": "holy"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 9,
+                  "attribute": "I",
+                  "damageType": "holy"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "target",
+          "name": "friend",
+          "mode": "token",
+          "predicate": "selfOrAlly",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          },
+          "promptTitle": "Pick Who Gains Temporary Stamina",
+          "promptText": "Choose yourself or one ally within distance."
+        },
+        {
+          "type": "effect",
+          "target": "friend",
+          "effects": [
+            {
+              "kind": "temporaryStamina",
+              "amount": 0,
+              "attribute": "I"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-wither": {
+    "name": "Wither",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged",
+        "Strike"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creatureOrObject",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Intuition",
+          "target": "target",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 3,
+                  "attribute": "I",
+                  "damageType": "corruption"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "P",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "buff",
+                      "label": "Wither",
+                      "modifier": "bane",
+                      "appliesTo": "abilityRolls",
+                      "duration": "endOfEncounter",
+                      "consume": "nextRoll"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5,
+                  "attribute": "I",
+                  "damageType": "corruption"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "P",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "buff",
+                      "label": "Wither",
+                      "modifier": "bane",
+                      "appliesTo": "abilityRolls",
+                      "duration": "endOfEncounter",
+                      "consume": "nextRoll"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 8,
+                  "attribute": "I",
+                  "damageType": "corruption"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "P",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "buff",
+                      "label": "Wither",
+                      "modifier": "bane",
+                      "appliesTo": "abilityRolls",
+                      "duration": "endOfEncounter",
+                      "consume": "nextRoll"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "conduit-call-the-thunder-down": {
+    "name": "Call the Thunder Down",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "predicate": "enemy",
+          "shape": "cube",
+          "size": 3,
+          "distance": {
+            "form": "cube",
+            "value": 3,
+            "within": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Intuition",
+          "target": "area",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 2,
+                  "damageType": "sonic"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "push",
+                  "distance": 1
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 3,
+                  "damageType": "sonic"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "push",
+                  "distance": 2
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5,
+                  "damageType": "sonic"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "push",
+                  "distance": 3
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "target",
+          "name": "allies",
+          "mode": "token",
+          "predicate": "ally",
+          "count": {
+            "value": 8,
+            "mode": "upTo"
+          },
+          "optional": true,
+          "rangeOrigin": "area",
+          "distance": {
+            "form": "ranged",
+            "value": 3
+          },
+          "promptTitle": "Pick Willing Allies to Push",
+          "promptText": "Pick each willing ally in the area to push the same distance, or Skip."
+        },
+        {
+          "type": "effect",
+          "target": "allies",
+          "effects": [
+            {
+              "kind": "ifRoll",
+              "tier": "tier1",
+              "then": [
+                {
+                  "kind": "forcedMovement",
+                  "verb": "push",
+                  "distance": 1,
+                  "ignoreStability": true
+                }
+              ]
+            },
+            {
+              "kind": "ifRoll",
+              "tier": "tier2",
+              "then": [
+                {
+                  "kind": "forcedMovement",
+                  "verb": "push",
+                  "distance": 2,
+                  "ignoreStability": true
+                }
+              ]
+            },
+            {
+              "kind": "ifRoll",
+              "tier": "tier3",
+              "then": [
+                {
+                  "kind": "forcedMovement",
+                  "verb": "push",
+                  "distance": 3,
+                  "ignoreStability": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-font-of-wrath": {
+    "name": "Font of Wrath",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "spot",
+          "mode": "area",
+          "predicate": "enemy",
+          "shape": "cube",
+          "size": 2,
+          "distance": {
+            "form": "cube",
+            "value": 2,
+            "within": 10
+          },
+          "promptTitle": "Place the Spirit",
+          "promptText": "Choose an unoccupied 2 by 2 space within 10 squares for the spirit."
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "summon",
+              "name": "Font of Wrath",
+              "at": "spot"
+            }
+          ]
+        },
+        {
+          "type": "target",
+          "name": "zone",
+          "mode": "area",
+          "predicate": "enemy",
+          "shape": "cube",
+          "size": 6,
+          "rangeOrigin": "spot",
+          "distance": {
+            "form": "cube",
+            "value": 6,
+            "within": 10
+          },
+          "promptTitle": "Place the Spirit's Area",
+          "promptText": "Place the 6 by 6 area centered on the spirit (every square within 2 squares of it)."
+        },
+        {
+          "type": "persistent",
+          "target": "zone",
+          "label": "Font of Wrath",
+          "cost": 0,
+          "tickAt": "never",
+          "expires": {
+            "event": "turnEnd",
+            "whose": "self",
+            "count": 2
+          },
+          "triggers": [
+            "onEnter",
+            "onOccupantTurnStart"
+          ],
+          "effects": [
+            {
+              "kind": "damage",
+              "amount": 0,
+              "attribute": "I",
+              "damageType": "holy"
+            }
+          ]
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "The spirit can't be harmed and lasts until the end of your next turn (the Director removes its token then). You and your allies can move through its space, but enemies can't."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-judgments-hammer": {
+    "name": "Judgment’s Hammer",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged",
+        "Strike"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creatureOrObject",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Intuition",
+          "target": "target",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 3,
+                  "attribute": "I",
+                  "damageType": "holy"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "A",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "prone",
+                      "duration": "instantaneous"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 6,
+                  "attribute": "I",
+                  "damageType": "holy"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "A",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "prone",
+                      "duration": "instantaneous"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 9,
+                  "attribute": "I",
+                  "damageType": "holy"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "A",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "prone",
+                      "duration": "saveEnds",
+                      "text": "and can't stand"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "conduit-violence-will-not-aid-thee": {
+    "name": "Violence Will Not Aid Thee",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged",
+        "Strike"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Intuition",
+          "target": "target",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 3,
+                  "attribute": "I",
+                  "damageType": "lightning"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 6,
+                  "attribute": "I",
+                  "damageType": "lightning"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 9,
+                  "attribute": "I",
+                  "damageType": "lightning"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "target": "target",
+          "effects": [
+            {
+              "kind": "condition",
+              "name": "other",
+              "duration": "saveEnds",
+              "text": "Violence Will Not Aid Thee: takes 1d10 lightning damage the first time on a turn it deals damage to another creature"
+            }
+          ]
+        },
+        {
+          "type": "trigger",
+          "target": "target",
+          "condition": "The first time on a turn that the target deals damage to another creature.",
+          "match": {
+            "event": "damageDealt",
+            "filter": {
+              "whose": "target",
+              "minAmount": 1
+            }
+          },
+          "autoResolve": true,
+          "effectTarget": "eventSource",
+          "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+          },
+          "effects": [
+            {
+              "kind": "note",
+              "text": "Violence Will Not Aid Thee: if this is the first time this turn the cursed creature dealt damage to another creature, and it has not saved against the effect, it takes 1d10 lightning damage."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-corruptions-curse": {
+    "name": "Corruption’s Curse",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged",
+        "Strike"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creatureOrObject",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Intuition",
+          "target": "target",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 3,
+                  "attribute": "I",
+                  "damageType": "corruption"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "M",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "damageWeakness",
+                      "duration": "saveEnds",
+                      "amount": 5
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 6,
+                  "attribute": "I",
+                  "damageType": "corruption"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "M",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "damageWeakness",
+                      "duration": "saveEnds",
+                      "amount": 5
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 9,
+                  "attribute": "I",
+                  "damageType": "corruption"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "M",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "damageWeakness",
+                      "duration": "saveEnds",
+                      "amount": 5
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "conduit-curse-of-terror": {
+    "name": "Curse of Terror",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged",
+        "Strike"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Intuition",
+          "target": "target",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 6,
+                  "attribute": "I",
+                  "damageType": "holy"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "I",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "frightened",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 9,
+                  "attribute": "I",
+                  "damageType": "holy"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "I",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "frightened",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 13,
+                  "attribute": "I",
+                  "damageType": "holy"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "I",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "frightened",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "conduit-faith-is-our-armor": {
+    "name": "Faith Is Our Armor",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "targets",
+          "mode": "token",
+          "predicate": "selfOrAlly",
+          "count": {
+            "value": 4,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          },
+          "promptTitle": "Pick Four Allies",
+          "promptText": "Choose four allies. You can pick yourself in place of one of them."
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Intuition",
+          "target": "targets",
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "temporaryStamina",
+                  "amount": 5
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "temporaryStamina",
+                  "amount": 10
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "temporaryStamina",
+                  "amount": 15
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "conduit-sermon-of-grace": {
+    "name": "Sermon of Grace",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "predicate": "ally",
+          "shape": "burst",
+          "size": 4,
+          "distance": {
+            "form": "burst",
+            "value": 4
+          }
+        },
+        {
+          "type": "effect",
+          "target": "area",
+          "effects": [
+            {
+              "kind": "ifPrompt",
+              "ask": "target",
+              "question": "Does {target} spend a Recovery?",
+              "yesLabel": "Spend a Recovery",
+              "noLabel": "No",
+              "then": [
+                {
+                  "kind": "heal",
+                  "recoveries": 1
+                }
+              ]
+            },
+            {
+              "kind": "ifPrompt",
+              "ask": "target",
+              "question": "Does {target} use a free triggered action to end one effect on them or to stand up?",
+              "yesLabel": "Yes",
+              "noLabel": "No",
+              "then": [
+                {
+                  "kind": "choose",
+                  "prompt": "Choose one for {target}.",
+                  "options": [
+                    {
+                      "label": "End one save-ends effect",
+                      "effects": [
+                        {
+                          "kind": "endCondition",
+                          "duration": "saveEnds",
+                          "count": 1
+                        }
+                      ]
+                    },
+                    {
+                      "label": "End one end-of-turn effect",
+                      "effects": [
+                        {
+                          "kind": "endCondition",
+                          "duration": "endOfTurn",
+                          "count": 1
+                        }
+                      ]
+                    },
+                    {
+                      "label": "Stand up",
+                      "effects": [
+                        {
+                          "kind": "endCondition",
+                          "condition": "prone",
+                          "count": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-fear-of-the-gods": {
+    "name": "Fear of the Gods",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "predicate": "enemy",
+          "shape": "cube",
+          "size": 5,
+          "distance": {
+            "form": "cube",
+            "value": 5,
+            "within": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Intuition",
+          "target": "area",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 6,
+                  "damageType": "psychic"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "I",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "frightened",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 9,
+                  "damageType": "psychic"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "I",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "frightened",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 13,
+                  "damageType": "psychic"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "I",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "frightened",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "Each frightened target is frightened of you, or of a creature you choose within 10 squares: if you choose another creature, the Director sets it as the source of the fear by hand."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-saints-raiment": {
+    "name": "Saint’s Raiment",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "ally",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "effect",
+          "target": "target",
+          "effects": [
+            {
+              "kind": "temporaryStamina",
+              "amount": 20
+            },
+            {
+              "kind": "surgeGain",
+              "amount": 3
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-soul-siphon": {
+    "name": "Soul Siphon",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged",
+        "Strike"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "enemy",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Intuition",
+          "target": "target",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 7,
+                  "attribute": "I",
+                  "damageType": "corruption"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 10,
+                  "attribute": "I",
+                  "damageType": "corruption"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 15,
+                  "attribute": "I",
+                  "damageType": "corruption"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "target",
+          "name": "ally",
+          "mode": "token",
+          "predicate": "ally",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          },
+          "promptTitle": "Pick Ally to Spend Recoveries",
+          "promptText": "Choose one ally within distance who can spend any number of Recoveries."
+        },
+        {
+          "type": "effect",
+          "target": "ally",
+          "effects": [
+            {
+              "kind": "ifPrompt",
+              "ask": "target",
+              "question": "Does {target} spend a Recovery?",
+              "yesLabel": "Spend a Recovery",
+              "noLabel": "No",
+              "then": [
+                {
+                  "kind": "heal",
+                  "recoveries": 1
+                },
+                {
+                  "kind": "ifPrompt",
+                  "ask": "target",
+                  "question": "Does {target} spend another Recovery?",
+                  "yesLabel": "Spend a Recovery",
+                  "noLabel": "No more",
+                  "then": [
+                    {
+                      "kind": "heal",
+                      "recoveries": 1
+                    },
+                    {
+                      "kind": "ifPrompt",
+                      "ask": "target",
+                      "question": "Does {target} spend another Recovery?",
+                      "yesLabel": "Spend a Recovery",
+                      "noLabel": "No more",
+                      "then": [
+                        {
+                          "kind": "heal",
+                          "recoveries": 1
+                        },
+                        {
+                          "kind": "ifPrompt",
+                          "ask": "target",
+                          "question": "Does {target} spend another Recovery?",
+                          "yesLabel": "Spend a Recovery",
+                          "noLabel": "No more",
+                          "then": [
+                            {
+                              "kind": "heal",
+                              "recoveries": 1
+                            },
+                            {
+                              "kind": "note",
+                              "text": "Any further Recoveries the target wants to spend are spent on their sheet by hand."
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-words-of-wrath-and-grace": {
+    "name": "Words of Wrath and Grace",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "predicate": "enemy",
+          "shape": "burst",
+          "size": 5,
+          "distance": {
+            "form": "burst",
+            "value": 5
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Intuition",
+          "target": "area",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 2,
+                  "damageType": "holy"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5,
+                  "damageType": "holy"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 7,
+                  "damageType": "holy"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "target",
+          "name": "allies",
+          "mode": "token",
+          "predicate": "ally",
+          "count": "all",
+          "near": {
+            "group": "self",
+            "within": 5,
+            "confirm": false
+          }
+        },
+        {
+          "type": "effect",
+          "target": "allies",
+          "effects": [
+            {
+              "kind": "ifPrompt",
+              "ask": "target",
+              "question": "Does {target} spend a Recovery?",
+              "yesLabel": "Spend a Recovery",
+              "noLabel": "No",
+              "then": [
+                {
+                  "kind": "heal",
+                  "recoveries": 1
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-beacon-of-grace": {
+    "name": "Beacon of Grace",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged",
+        "Strike"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Intuition",
+          "target": "target",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 8,
+                  "attribute": "I",
+                  "damageType": "holy"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 13,
+                  "attribute": "I",
+                  "damageType": "holy"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 17,
+                  "attribute": "I",
+                  "damageType": "holy"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "target": "target",
+          "effects": [
+            {
+              "kind": "condition",
+              "name": "other",
+              "duration": "endOfEncounter",
+              "text": "Beacon of Grace: whenever the conduit or their ally damages this creature using an ability, that creature can spend a Recovery"
+            }
+          ]
+        },
+        {
+          "type": "trigger",
+          "target": "target",
+          "condition": "You or any ally damages the target using an ability.",
+          "match": {
+            "event": "damage",
+            "filter": {
+              "whose": "target",
+              "minAmount": 1
+            }
+          },
+          "autoResolve": true,
+          "effectTarget": "eventSource",
+          "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+          },
+          "effects": [
+            {
+              "kind": "note",
+              "text": "Beacon of Grace: if the conduit or one of their allies dealt this damage using an ability, that creature can spend a Recovery."
+            }
+          ]
+        },
+        {
+          "type": "trigger",
+          "target": "target",
+          "condition": "The target is reduced to 0 Stamina before the end of the encounter.",
+          "match": {
+            "event": "staminaZero",
+            "filter": {
+              "whose": "target"
+            }
+          },
+          "autoResolve": true,
+          "effectTarget": "self",
+          "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+          },
+          "effects": [
+            {
+              "kind": "note",
+              "text": "Beacon of Grace: the target is at 0 Stamina. The conduit can use a free triggered action to move this effect to another creature within 10 squares; the Director moves the Beacon of Grace condition to it by hand."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-penance": {
+    "name": "Penance",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "predicate": "enemy",
+          "shape": "cube",
+          "size": 4,
+          "distance": {
+            "form": "cube",
+            "value": 4,
+            "within": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Intuition",
+          "target": "area",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 4,
+                  "damageType": "corruption"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "I",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "prone",
+                      "duration": "saveEnds",
+                      "text": "and can't stand"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 7,
+                  "damageType": "corruption"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "I",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "prone",
+                      "duration": "saveEnds",
+                      "text": "and can't stand"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 11,
+                  "damageType": "corruption"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "I",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "prone",
+                      "duration": "saveEnds",
+                      "text": "and can't stand"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "conduit-sanctuary": {
+    "name": "Sanctuary",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "selfOrAlly",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "effect",
+          "target": "target",
+          "effects": [
+            {
+              "kind": "ifPrompt",
+              "ask": "target",
+              "question": "Does {target} spend a Recovery?",
+              "yesLabel": "Spend a Recovery",
+              "noLabel": "No",
+              "then": [
+                {
+                  "kind": "heal",
+                  "recoveries": 1
+                },
+                {
+                  "kind": "ifPrompt",
+                  "ask": "target",
+                  "question": "Does {target} spend another Recovery?",
+                  "yesLabel": "Spend a Recovery",
+                  "noLabel": "No more",
+                  "then": [
+                    {
+                      "kind": "heal",
+                      "recoveries": 1
+                    },
+                    {
+                      "kind": "ifPrompt",
+                      "ask": "target",
+                      "question": "Does {target} spend another Recovery?",
+                      "yesLabel": "Spend a Recovery",
+                      "noLabel": "No more",
+                      "then": [
+                        {
+                          "kind": "heal",
+                          "recoveries": 1
+                        },
+                        {
+                          "kind": "ifPrompt",
+                          "ask": "target",
+                          "question": "Does {target} spend another Recovery?",
+                          "yesLabel": "Spend a Recovery",
+                          "noLabel": "No more",
+                          "then": [
+                            {
+                              "kind": "heal",
+                              "recoveries": 1
+                            },
+                            {
+                              "kind": "note",
+                              "text": "Any further Recoveries the target wants to spend are spent on their sheet by hand."
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "banish",
+              "duration": "startOfTurn",
+              "turnOf": "target",
+              "label": "Sanctuary"
+            },
+            {
+              "kind": "note",
+              "text": "At the start of their next turn the target reappears in the space they left, or in the nearest unoccupied space of their choice if it is occupied."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-vessel-of-retribution": {
+    "name": "Vessel of Retribution",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "selfOrAlly",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "effect",
+          "target": "target",
+          "effects": [
+            {
+              "kind": "aura",
+              "target": "target",
+              "radius": 5,
+              "color": "#facc15",
+              "affects": "enemy",
+              "triggers": [
+                {
+                  "event": "winded",
+                  "whose": "self",
+                  "target": "occupants"
+                },
+                {
+                  "event": "dying",
+                  "whose": "self",
+                  "target": "occupants"
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 15,
+                  "damageType": "holy"
+                }
+              ],
+              "expires": {
+                "event": "combatEnd",
+                "whose": "any"
+              }
+            },
+            {
+              "kind": "note",
+              "text": "Vessel of Retribution goes off only the first time the target is winded or dying this encounter: once it has dealt its damage, switch its aura off on the target's token."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-arise": {
+    "name": "Arise!",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "selfOrAlly",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "effect",
+          "target": "target",
+          "effects": [
+            {
+              "kind": "ifPrompt",
+              "ask": "target",
+              "question": "Does {target} spend a Recovery?",
+              "yesLabel": "Spend a Recovery",
+              "noLabel": "No",
+              "then": [
+                {
+                  "kind": "heal",
+                  "recoveries": 1
+                },
+                {
+                  "kind": "ifPrompt",
+                  "ask": "target",
+                  "question": "Does {target} spend another Recovery?",
+                  "yesLabel": "Spend a Recovery",
+                  "noLabel": "No more",
+                  "then": [
+                    {
+                      "kind": "heal",
+                      "recoveries": 1
+                    },
+                    {
+                      "kind": "ifPrompt",
+                      "ask": "target",
+                      "question": "Does {target} spend another Recovery?",
+                      "yesLabel": "Spend a Recovery",
+                      "noLabel": "No more",
+                      "then": [
+                        {
+                          "kind": "heal",
+                          "recoveries": 1
+                        },
+                        {
+                          "kind": "ifPrompt",
+                          "ask": "target",
+                          "question": "Does {target} spend another Recovery?",
+                          "yesLabel": "Spend a Recovery",
+                          "noLabel": "No more",
+                          "then": [
+                            {
+                              "kind": "heal",
+                              "recoveries": 1
+                            },
+                            {
+                              "kind": "note",
+                              "text": "Any further Recoveries the target wants to spend are spent on their sheet by hand."
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "endCondition",
+              "duration": "saveEnds",
+              "pick": "all"
+            },
+            {
+              "kind": "endCondition",
+              "duration": "endOfTurn",
+              "pick": "all"
+            },
+            {
+              "kind": "endCondition",
+              "condition": "prone",
+              "count": 1
+            },
+            {
+              "kind": "condition",
+              "name": "other",
+              "duration": "untilDying",
+              "text": "Arise!: gains 3 surges at the start of each of their turns",
+              "riders": [
+                {
+                  "id": "arise-surges",
+                  "when": "turnStart",
+                  "target": "bearer",
+                  "effects": [
+                    {
+                      "kind": "surgeGain",
+                      "amount": 3
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-blessing-of-steel": {
+    "name": "Blessing of Steel",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "predicate": "selfAndAlly",
+          "shape": "aura",
+          "size": 5,
+          "distance": {
+            "form": "aura",
+            "value": 5
+          }
+        },
+        {
+          "type": "effect",
+          "target": "area",
+          "effects": [
+            {
+              "kind": "buff",
+              "label": "Blessing of Steel",
+              "modifier": "bane",
+              "side": "against",
+              "appliesTo": "abilityRolls",
+              "duration": "endOfEncounter",
+              "consume": "duration"
+            },
+            {
+              "kind": "condition",
+              "name": "damageImmunity",
+              "duration": "endOfEncounter",
+              "amount": 5
+            }
+          ]
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "aura",
+              "target": "self",
+              "enabled": true,
+              "radius": 5,
+              "color": "#93c5fd",
+              "expires": {
+                "event": "combatEnd",
+                "whose": "any"
+              }
+            },
+            {
+              "kind": "note",
+              "text": "Blessing of Steel is an aura: an ally who enters it later gains the bane on rolls against them and damage immunity 5, and a creature who leaves it loses them, by hand."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-blessing-of-the-blade": {
+    "name": "Blessing of the Blade",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "aura",
+              "target": "self",
+              "enabled": true,
+              "radius": 5,
+              "color": "#facc15",
+              "affects": "selfAndAlly",
+              "requires": {
+                "notDying": true
+              },
+              "triggers": [
+                {
+                  "event": "turnEnd",
+                  "whose": "self"
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "surgeGain",
+                  "amount": 3
+                }
+              ],
+              "expires": {
+                "event": "combatEnd",
+                "whose": "any"
+              }
+            },
+            {
+              "kind": "note",
+              "text": "Blessing of the Blade ends for good if you are dying: switch the aura off then."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-drag-the-unworthy": {
+    "name": "Drag the Unworthy",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged",
+        "Strike"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creatureOrObject",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Intuition",
+          "target": "target",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 9,
+                  "attribute": "I",
+                  "damageType": "holy"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "slide",
+                  "distance": 3
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 13,
+                  "attribute": "I",
+                  "damageType": "holy"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "slide",
+                  "distance": 4
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 18,
+                  "attribute": "I",
+                  "damageType": "holy"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "slide",
+                  "distance": 6
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "target",
+          "name": "passed",
+          "mode": "token",
+          "predicate": "ally",
+          "count": "all",
+          "near": {
+            "group": "target",
+            "within": 1
+          },
+          "optional": true,
+          "promptTitle": "Allies the Target Came Adjacent To",
+          "promptText": "Allies next to where the target ended are picked. Add each other ally it came adjacent to during the forced movement, then Done."
+        },
+        {
+          "type": "effect",
+          "target": "passed",
+          "effects": [
+            {
+              "kind": "ifPrompt",
+              "ask": "target",
+              "question": "Does {target} spend a Recovery?",
+              "yesLabel": "Spend a Recovery",
+              "noLabel": "No",
+              "then": [
+                {
+                  "kind": "heal",
+                  "recoveries": 1
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-statue-of-power": {
+    "name": "Statue of Power",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "spot",
+          "mode": "area",
+          "predicate": "selfAndAlly",
+          "shape": "cube",
+          "size": 2,
+          "distance": {
+            "form": "cube",
+            "value": 2,
+            "within": 10
+          },
+          "promptTitle": "Place the Statue",
+          "promptText": "Choose an unoccupied 2 by 2 space within 10 squares for the statue."
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "summon",
+              "name": "Statue of Power",
+              "at": "spot"
+            }
+          ]
+        },
+        {
+          "type": "target",
+          "name": "zone",
+          "mode": "area",
+          "predicate": "selfAndAlly",
+          "shape": "cube",
+          "size": 8,
+          "rangeOrigin": "spot",
+          "distance": {
+            "form": "cube",
+            "value": 8,
+            "within": 10
+          },
+          "promptTitle": "Place the Statue's Area",
+          "promptText": "Place the 8 by 8 area centered on the statue (every square within 3 squares of it)."
+        },
+        {
+          "type": "persistent",
+          "target": "zone",
+          "label": "Statue of Power",
+          "cost": 0,
+          "tickAt": "never",
+          "expires": "endOfEncounter",
+          "triggers": [
+            "onOccupantTurnStart"
+          ],
+          "effects": [
+            {
+              "kind": "surgeGain",
+              "amount": 1
+            }
+          ]
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "While within 3 squares of the statue, you and each ally gain 1 surge at the start of your own turns. The statue lasts until the end of the encounter, is destroyed if it takes 20 or more damage, and has immunity all to poison and psychic damage."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-gods-machine": {
+    "name": "Gods’ Machine",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "spot",
+          "mode": "area",
+          "predicate": "enemy",
+          "shape": "cube",
+          "size": 2,
+          "distance": {
+            "form": "cube",
+            "value": 2,
+            "within": 10
+          },
+          "promptTitle": "Place the Machine",
+          "promptText": "Choose an unoccupied 2 by 2 space within 10 squares for the machine."
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "summon",
+              "name": "Gods’ Machine",
+              "at": "spot"
+            }
+          ]
+        },
+        {
+          "type": "target",
+          "name": "adjacent",
+          "mode": "token",
+          "predicate": "enemy",
+          "count": {
+            "value": 12,
+            "mode": "upTo"
+          },
+          "optional": true,
+          "rangeOrigin": "spot",
+          "distance": {
+            "form": "melee",
+            "value": 1
+          },
+          "promptTitle": "Pick Enemies Adjacent to the Machine",
+          "promptText": "Pick each enemy adjacent to the machine."
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Intuition",
+          "target": "adjacent",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 3
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 8
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "The machine has 50 Stamina and immunity all to poison and psychic damage; it disappears at the end of the encounter, if its Stamina drops to 0, or if you are dying. Once on each later turn you can use a free maneuver to move it up to your Intuition score in squares and repeat the power roll (Intuition: 3 / 5 / 8 damage) against each enemy adjacent to it, by hand."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-divine-dragon": {
+    "name": "Divine Dragon",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "spot",
+          "mode": "area",
+          "predicate": "enemy",
+          "shape": "cube",
+          "size": 4,
+          "distance": {
+            "form": "cube",
+            "value": 4,
+            "within": 10
+          },
+          "promptTitle": "Place the Dragon",
+          "promptText": "Choose an unoccupied 4 by 4 space within 10 squares for the dragon."
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "summon",
+              "name": "Divine Dragon",
+              "at": "spot"
+            },
+            {
+              "kind": "note",
+              "text": "The dragon has speed 6 and can fly, stability 4, 100 Stamina, immunity all to fire damage, and uses your characteristics; it disappears at the end of the encounter, if its Stamina drops to 0, or if you are dying."
+            },
+            {
+              "kind": "note",
+              "text": "On later turns, by hand: as a main action the dragon breathes fire in a 3 cube within 1 square of it (Intuition roll against each enemy in the area: 5 / 9 / 12 fire damage); as a maneuver it moves up to its speed or makes a melee weapon claw strike against an adjacent creature or object (Intuition roll: 3 / 5 / 8 + Intuition damage), which it can also make as a free strike."
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

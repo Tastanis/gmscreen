@@ -1,0 +1,6260 @@
+{
+ "talent-accelerate": {
+  "name": "Accelerate",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "choice",
+     "name": "who",
+     "prompt": "Accelerate: who shifts?",
+     "options": [
+      {
+       "id": "self",
+       "label": "Yourself",
+       "cards": [
+        {
+         "type": "effect",
+         "target": "self",
+         "effects": [
+          {
+           "kind": "shift",
+           "distance": 0,
+           "attribute": "Reason"
+          },
+          {
+           "kind": "spend",
+           "resource": "Clarity",
+           "amount": 2,
+           "prompt": "Accelerate: spend 2 clarity so the target can use a maneuver?",
+           "effects": [
+            {
+             "kind": "grantAbility",
+             "which": "maneuver",
+             "target": "self",
+             "refundIfDeclined": false
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "other",
+       "label": "Another creature",
+       "cards": [
+        {
+         "type": "target",
+         "name": "target",
+         "mode": "token",
+         "predicate": "creature",
+         "count": {
+          "value": 1,
+          "mode": "exact"
+         },
+         "optional": false,
+         "distance": {
+          "form": "ranged",
+          "value": 10
+         },
+         "promptTitle": "Accelerate",
+         "promptText": "Choose one creature within 10."
+        },
+        {
+         "type": "effect",
+         "target": "target",
+         "effects": [
+          {
+           "kind": "note",
+           "text": "Accelerate: the target shifts up to a number of squares equal to your Reason score (move it by hand)."
+          },
+          {
+           "kind": "spend",
+           "resource": "Clarity",
+           "amount": 2,
+           "prompt": "Accelerate: spend 2 clarity so the target can use a maneuver?",
+           "effects": [
+            {
+             "kind": "grantAbility",
+             "which": "maneuver",
+             "refundIfDeclined": false
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-again": {
+  "name": "Again",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "trigger",
+     "condition": "The target makes an ability roll.",
+     "match": {
+      "event": "powerRoll",
+      "filter": {
+       "whose": "any",
+       "withinSquares": 10
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "effects": [
+      {
+       "kind": "reroll",
+       "keep": "new"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-applied-chronometrics": {
+  "name": "Applied Chronometrics",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Chronopathy",
+    "Psionic",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "powerRoll",
+     "attribute": "Presence",
+     "target": "self",
+     "tiers": {
+      "tier1": {
+       "effects": []
+      },
+      "tier2": {
+       "effects": []
+      },
+      "tier3": {
+       "effects": []
+      }
+     }
+    },
+    {
+     "type": "target",
+     "name": "hastened",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "byTier": [
+       2,
+       3,
+       4
+      ]
+     },
+     "optional": false,
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Applied Chronometrics",
+     "promptText": "Choose creatures within 10 (two, three or four by tier); one of them can be you."
+    },
+    {
+     "type": "effect",
+     "target": "hastened",
+     "effects": [
+      {
+       "kind": "endCondition",
+       "condition": "dazed",
+       "count": 1
+      },
+      {
+       "kind": "buff",
+       "label": "Applied Chronometrics",
+       "speedBonus": 5,
+       "conditionImmunity": [
+        "dazed"
+       ],
+       "duration": "startOfTurn",
+       "consume": "duration"
+      },
+      {
+       "kind": "extraAction",
+       "action": "maneuver",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "buff",
+         "label": "Applied Chronometrics (strained)",
+         "speedHalved": true,
+         "duration": "endOfEncounter",
+         "consume": "duration",
+         "target": "self"
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-slow": {
+  "name": "Slow",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Chronopathy",
+    "Psionic",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "buff",
+         "label": "Slow (strained): potency +1",
+         "potencyBonus": 1,
+         "duration": "endOfTurn",
+         "consume": "nextRoll",
+         "target": "self"
+        },
+        {
+         "kind": "damage",
+         "amount": 0,
+         "amountDice": "1d6",
+         "damageType": "untyped",
+         "raw": true,
+         "target": "self"
+        },
+        {
+         "kind": "note",
+         "text": "Slow (strained): at the start of each combat round while any target is affected by Slow, you take 1d6 damage. You can end the effect on all affected targets at any time (no action required)."
+        }
+       ],
+       "else": []
+      }
+     ]
+    },
+    {
+     "type": "target",
+     "name": "slowed",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 3,
+      "mode": "exact"
+     },
+     "optional": false,
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Slow",
+     "promptText": "Choose three creatures or objects within 10."
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Presence",
+     "target": "slowed",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          },
+          {
+           "kind": "buff",
+           "label": "Slow: no triggered actions while its speed is reduced by Slow (remove when that ends)",
+           "noTriggeredActions": true,
+           "duration": "endOfEncounter",
+           "consume": "duration"
+          }
+         ],
+         "onResist": [
+          {
+           "kind": "buff",
+           "label": "Slow: speed halved, no triggered actions",
+           "speedHalved": true,
+           "noTriggeredActions": true,
+           "duration": "saveEnds",
+           "consume": "duration"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "buff",
+           "label": "Slow: speed 0, no triggered actions",
+           "speedSet": 0,
+           "noTriggeredActions": true,
+           "duration": "saveEnds",
+           "consume": "duration"
+          }
+         ],
+         "onResist": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          },
+          {
+           "kind": "buff",
+           "label": "Slow: no triggered actions while its speed is reduced by Slow (remove when that ends)",
+           "noTriggeredActions": true,
+           "duration": "endOfEncounter",
+           "consume": "duration"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "buff",
+           "label": "Slow: speed 0, no triggered actions",
+           "speedSet": 0,
+           "noTriggeredActions": true,
+           "duration": "saveEnds",
+           "consume": "duration"
+          }
+         ],
+         "onResist": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          },
+          {
+           "kind": "buff",
+           "label": "Slow: no triggered actions while its speed is reduced by Slow (remove when that ends)",
+           "noTriggeredActions": true,
+           "duration": "endOfEncounter",
+           "consume": "duration"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "talent-fate": {
+  "name": "Fate",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Chronopathy",
+    "Psionic",
+    "Melee"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "enemy",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "optional": false,
+     "distance": {
+      "form": "melee",
+      "value": 2
+     },
+     "promptTitle": "Fate",
+     "promptText": "Choose one enemy within 2."
+    },
+    {
+     "type": "effect",
+     "target": "primary",
+     "effects": [
+      {
+       "kind": "condition",
+       "name": "damageWeakness",
+       "duration": "endOfTurn",
+       "amount": 5,
+       "turnOf": "source"
+      }
+     ]
+    },
+    {
+     "type": "trigger",
+     "target": "primary",
+     "condition": "The target takes damage while it has the damage weakness from Fate: it is knocked prone.",
+     "match": {
+      "event": "damage",
+      "filter": {
+       "whose": "target",
+       "minAmount": 1
+      }
+     },
+     "expires": {
+      "event": "turnEnd",
+      "whose": "self",
+      "count": 1,
+      "skipCurrent": true
+     },
+     "autoResolve": true,
+     "effects": [
+      {
+       "kind": "condition",
+       "name": "prone",
+       "duration": "instantaneous",
+       "target": "target"
+      }
+     ]
+    },
+    {
+     "type": "branch",
+     "condition": {
+      "kind": "strained"
+     },
+     "then": [
+      {
+       "type": "powerRoll",
+       "attribute": "Presence",
+       "target": "primary",
+       "tiers": {
+        "tier1": {
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 8,
+           "attribute": "P",
+           "damageType": "psychic"
+          }
+         ]
+        },
+        "tier2": {
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 13,
+           "attribute": "P",
+           "damageType": "psychic"
+          }
+         ]
+        },
+        "tier3": {
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 17,
+           "attribute": "P",
+           "damageType": "psychic"
+          }
+         ]
+        }
+       }
+      },
+      {
+       "type": "effect",
+       "target": "self",
+       "effects": [
+        {
+         "kind": "condition",
+         "name": "weakened",
+         "duration": "saveEnds",
+         "target": "self"
+        },
+        {
+         "kind": "note",
+         "text": "Fate (strained): this use has the Strike keyword."
+        }
+       ]
+      }
+     ],
+     "else": []
+    }
+   ]
+  }
+ },
+ "talent-stasis-field": {
+  "name": "Stasis Field",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Chronopathy",
+    "Psionic",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "field",
+     "mode": "area",
+     "predicate": "enemy",
+     "shape": "cube",
+     "size": 4,
+     "distance": {
+      "form": "cube",
+      "value": 4,
+      "within": 10
+     },
+     "promptTitle": "Stasis Field",
+     "promptText": "Place a 4 cube within 10. The power roll targets each enemy in it."
+    },
+    {
+     "type": "persistent",
+     "target": "field",
+     "label": "Stasis Field",
+     "cost": 0,
+     "tickAt": "never",
+     "expiresAt": "startOfTurn",
+     "effects": []
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Stasis Field: until the start of your next turn the area is frozen in time. Each object in it is restrained and can't fall; creatures in it who are reduced to 0 Stamina or would die stay alive, and objects in it reduced to 0 Stamina remain undestroyed."
+      }
+     ]
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Presence",
+     "target": "field",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "startOfTurn"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "buff",
+           "label": "Stasis Field: speed 0",
+           "speedSet": 0,
+           "duration": "startOfTurn",
+           "consume": "duration"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "restrained",
+           "duration": "startOfTurn"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "condition",
+         "name": "restrained",
+         "duration": "startOfTurn",
+         "target": "self"
+        },
+        {
+         "kind": "note",
+         "text": "Stasis Field (strained): any creature or object force moved in the area takes 2 corruption damage for each square of the area they enter, and creatures and objects restrained in the area can be force moved."
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-stasis-shield": {
+  "name": "Stasis Shield",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "trigger",
+     "condition": "The target takes damage.",
+     "match": {
+      "event": "damage",
+      "filter": {
+       "whose": "any",
+       "minAmount": 1,
+       "withinSquares": 10
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "eventTarget",
+     "effects": [
+      {
+       "kind": "teleport",
+       "target": "eventTarget",
+       "distance": 1,
+       "rangeOrigin": "self"
+      },
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "heal",
+         "target": "eventTarget",
+         "amountFrom": {
+          "source": "triggeringDamage"
+         }
+        },
+        {
+         "kind": "damage",
+         "amount": 0,
+         "damageType": "untyped",
+         "raw": true,
+         "target": "self",
+         "amountFrom": {
+          "source": "triggeringDamage"
+         }
+        },
+        {
+         "kind": "note",
+         "text": "Stasis Shield (strained): you can't target yourself. You take the triggering damage (in its own damage type) and any additional effects instead of the target: move those effects to yourself by hand."
+        }
+       ],
+       "else": [
+        {
+         "kind": "ifPrompt",
+         "question": "Stasis Shield: did the teleport get {target} out of harm's way?",
+         "yesLabel": "Yes: no damage",
+         "noLabel": "No",
+         "target": "eventTarget",
+         "then": [
+          {
+           "kind": "ifDistance",
+           "from": "self",
+           "to": "eventTarget",
+           "max": 0,
+           "then": [
+            {
+             "kind": "negateTriggering"
+            }
+           ],
+           "else": [
+            {
+             "kind": "heal",
+             "target": "eventTarget",
+             "amountFrom": {
+              "source": "triggeringDamage"
+             }
+            },
+            {
+             "kind": "note",
+             "text": "Stasis Shield: the target also suffers no additional effects of the triggering ability; take any off by hand."
+            }
+           ]
+          }
+         ],
+         "else": []
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-acceleration-field": {
+  "name": "Acceleration Field",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Chronopathy",
+    "Psionic",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "allies",
+     "mode": "token",
+     "predicate": "ally",
+     "count": {
+      "value": 3,
+      "mode": "exact"
+     },
+     "optional": false,
+     "distance": {
+      "form": "ranged",
+      "value": 5
+     },
+     "promptTitle": "Acceleration Field",
+     "promptText": "Choose three allies within 5."
+    },
+    {
+     "type": "effect",
+     "target": "allies",
+     "effects": [
+      {
+       "kind": "ifPrompt",
+       "ask": "target",
+       "question": "Acceleration Field: does {target} use a main action now as a free triggered action? (They lose their main action on their next turn.)",
+       "yesLabel": "Use a main action",
+       "noLabel": "No",
+       "then": [
+        {
+         "kind": "grantAbility",
+         "which": "main",
+         "refundIfDeclined": false
+        },
+        {
+         "kind": "condition",
+         "name": "other",
+         "text": "Acceleration Field: no main action this turn",
+         "duration": "endOfTurn"
+        }
+       ],
+       "else": []
+      }
+     ]
+    },
+    {
+     "type": "branch",
+     "condition": {
+      "kind": "strained"
+     },
+     "then": [
+      {
+       "type": "target",
+       "name": "foes",
+       "mode": "area",
+       "predicate": "enemy",
+       "shape": "burst",
+       "size": 5,
+       "distance": {
+        "form": "burst",
+        "value": 5
+       },
+       "promptTitle": "Acceleration Field (strained)",
+       "promptText": "The power roll targets you and each enemy within 5."
+      },
+      {
+       "type": "powerRoll",
+       "attribute": "Presence",
+       "target": "foes",
+       "targetTiers": true,
+       "oncePerRoll": {
+        "tier1": [
+         {
+          "kind": "damage",
+          "amount": 4,
+          "damageType": "corruption",
+          "target": "self"
+         },
+         {
+          "kind": "condition",
+          "name": "slowed",
+          "duration": "saveEnds",
+          "target": "self"
+         }
+        ],
+        "tier2": [
+         {
+          "kind": "damage",
+          "amount": 6,
+          "damageType": "corruption",
+          "target": "self"
+         },
+         {
+          "kind": "condition",
+          "name": "slowed",
+          "duration": "saveEnds",
+          "target": "self"
+         }
+        ],
+        "tier3": [
+         {
+          "kind": "damage",
+          "amount": 10,
+          "damageType": "corruption",
+          "target": "self"
+         },
+         {
+          "kind": "condition",
+          "name": "slowed",
+          "duration": "saveEnds",
+          "target": "self"
+         }
+        ]
+       },
+       "tiers": {
+        "tier1": {
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 4,
+           "damageType": "corruption"
+          },
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        },
+        "tier2": {
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 6,
+           "damageType": "corruption"
+          },
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        },
+        "tier3": {
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 10,
+           "damageType": "corruption"
+          },
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       }
+      }
+     ],
+     "else": []
+    }
+   ]
+  }
+ },
+ "talent-borrow-from-the-future": {
+  "name": "Borrow From the Future",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Chronopathy",
+    "Psionic"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "allies",
+     "mode": "area",
+     "predicate": "ally",
+     "shape": "burst",
+     "size": 2,
+     "distance": {
+      "form": "burst",
+      "value": 2
+     },
+     "promptTitle": "Borrow From the Future",
+     "promptText": "Each ally within 2 is a target."
+    },
+    {
+     "type": "effect",
+     "target": "allies",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Borrow From the Future: the targets share 6 of their Heroic Resource among themselves as you determine (no target gains more than 3); add it on each target's sheet by hand. You can't gain any clarity until the end of the next combat round."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-minor-telekinesis": {
+  "name": "Minor Telekinesis",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "spend",
+       "resource": "Clarity",
+       "amount": 2,
+       "prompt": "Minor Telekinesis: spend clarity to target something larger (+1 size for every 2 clarity)?",
+       "effects": [
+        {
+         "kind": "note",
+         "text": "Minor Telekinesis: the size of the creature or object you can target is 1 larger for every 2 clarity spent."
+        }
+       ],
+       "maxAmount": "available"
+      }
+     ]
+    },
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "optional": false,
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Minor Telekinesis",
+     "promptText": "Choose yourself or one size 1 creature or object within 10 (1 size larger for every 2 clarity spent)."
+    },
+    {
+     "type": "effect",
+     "target": "target",
+     "effects": [
+      {
+       "kind": "spend",
+       "resource": "Clarity",
+       "amount": 3,
+       "prompt": "Minor Telekinesis: spend 3 clarity to vertical slide the target?",
+       "effects": [
+        {
+         "kind": "forcedMovement",
+         "verb": "verticalSlide",
+         "distance": 0,
+         "attribute": "Reason",
+         "upTo": true
+        }
+       ],
+       "else": [
+        {
+         "kind": "forcedMovement",
+         "verb": "slide",
+         "distance": 0,
+         "attribute": "Reason",
+         "upTo": true
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-repel": {
+  "name": "Repel",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "trigger",
+     "condition": "The target takes damage.",
+     "match": {
+      "event": "damage",
+      "filter": {
+       "whose": "ally",
+       "minAmount": 1,
+       "withinSquares": 10
+      }
+     }
+    },
+    {
+     "type": "trigger",
+     "condition": "The target is force moved.",
+     "match": {
+      "event": "forcedMovement",
+      "filter": {
+       "whose": "ally",
+       "withinSquares": 10
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "eventTarget",
+     "effects": [
+      {
+       "kind": "choose",
+       "prompt": "Repel: choose the effect for {target}.",
+       "options": [
+        {
+         "label": "Take half the triggering damage",
+         "effects": [
+          {
+           "kind": "halveTriggeringDamage",
+           "rounding": "down"
+          }
+         ]
+        },
+        {
+         "label": "Reduce the forced movement",
+         "effects": [
+          {
+           "kind": "note",
+           "text": "Repel: the distance of the triggering forced movement is reduced by a number of squares equal to your Reason score (put the target back by hand)."
+          },
+          {
+           "kind": "ifPrompt",
+           "question": "Repel: was the forced movement reduced to 0 squares, and does the target push its source?",
+           "yesLabel": "Push the source",
+           "noLabel": "No",
+           "then": [
+            {
+             "kind": "forcedMovement",
+             "verb": "push",
+             "distance": 0,
+             "attribute": "Reason",
+             "upTo": true,
+             "target": "eventSource"
+            },
+            {
+             "kind": "note",
+             "text": "Repel: this push is made by the target of Repel, up to your Reason score in squares, away from that target."
+            }
+           ],
+           "else": []
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-gravitic-burst": {
+  "name": "Gravitic Burst",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Psionic",
+    "Telekinesis"
+   ],
+   "cards": [
+    {
+     "type": "branch",
+     "condition": {
+      "kind": "strained"
+     },
+     "then": [
+      {
+       "type": "target",
+       "name": "area",
+       "mode": "area",
+       "predicate": "enemy",
+       "shape": "burst",
+       "size": 2,
+       "distance": {
+        "form": "burst",
+        "value": 2
+       },
+       "promptTitle": "Gravitic Burst (strained)",
+       "promptText": "Each enemy within 2 is a target."
+      }
+     ],
+     "else": [
+      {
+       "type": "target",
+       "name": "area",
+       "mode": "area",
+       "predicate": "enemy",
+       "shape": "burst",
+       "size": 1,
+       "distance": {
+        "form": "burst",
+        "value": 1
+       },
+       "promptTitle": "Gravitic Burst",
+       "promptText": "Each enemy within 1 is a target."
+      }
+     ]
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Reason",
+     "target": "area",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 3,
+         "damageType": "untyped"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "verticalPush",
+         "distance": 2
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "damageType": "untyped"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "verticalPush",
+         "distance": 4
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 9,
+         "damageType": "untyped"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "verticalPush",
+         "distance": 6
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "condition",
+         "name": "weakened",
+         "duration": "endOfTurn",
+         "target": "self"
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-levity-and-gravity": {
+  "name": "Levity and Gravity",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic",
+    "Ranged",
+    "Strike",
+    "Telekinesis"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "optional": false,
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Levity and Gravity",
+     "promptText": "Choose one creature or object within 10."
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Reason",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "attribute": "R",
+         "damageType": "untyped"
+        },
+        {
+         "kind": "potency",
+         "attribute": "M",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "prone",
+           "duration": "instantaneous"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 10,
+         "attribute": "R",
+         "damageType": "untyped"
+        },
+        {
+         "kind": "potency",
+         "attribute": "M",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "prone",
+           "duration": "instantaneous"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 14,
+         "attribute": "R",
+         "damageType": "untyped"
+        },
+        {
+         "kind": "potency",
+         "attribute": "M",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "prone",
+           "duration": "saveEnds",
+           "text": "and can't stand"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "damage",
+         "amount": 0,
+         "damageType": "untyped",
+         "raw": true,
+         "target": "self",
+         "amountFrom": {
+          "source": "damageDealt",
+          "fraction": 0.5,
+          "rounding": "down"
+         }
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-gravitic-well": {
+  "name": "Gravitic Well",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Psionic",
+    "Ranged",
+    "Telekinesis"
+   ],
+   "cards": [
+    {
+     "type": "branch",
+     "condition": {
+      "kind": "strained"
+     },
+     "then": [
+      {
+       "type": "target",
+       "name": "well",
+       "mode": "area",
+       "predicate": "creatureOrObject",
+       "shape": "cube",
+       "size": 6,
+       "distance": {
+        "form": "cube",
+        "value": 6,
+        "within": 10
+       },
+       "promptTitle": "Gravitic Well (strained)",
+       "promptText": "Place a 6 cube within 10. It targets each enemy and object in it, and also you and each ally."
+      }
+     ],
+     "else": [
+      {
+       "type": "target",
+       "name": "well",
+       "mode": "area",
+       "predicate": "creatureOrObject",
+       "shape": "cube",
+       "size": 4,
+       "distance": {
+        "form": "cube",
+        "value": 4,
+        "within": 10
+       },
+       "promptTitle": "Gravitic Well",
+       "promptText": "Place a 4 cube within 10. Each enemy and object in it is a target.",
+       "eligible": [
+        {
+         "relation": "enemy"
+        },
+        {
+         "kind": "object"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Gravitic Well: targets closest to the center of the area are pulled first."
+      },
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "note",
+         "text": "Gravitic Well (strained): you and each ally within distance are also targets; apply the tier's damage and pull by hand to any of them the area did not catch."
+        }
+       ],
+       "else": []
+      }
+     ]
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Reason",
+     "target": "well",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "damageType": "untyped"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "verticalPull",
+         "distance": 5,
+         "from": "area"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 9,
+         "damageType": "untyped"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "verticalPull",
+         "distance": 7,
+         "from": "area"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 13,
+         "damageType": "untyped"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "verticalPull",
+         "distance": 10,
+         "from": "area"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "talent-greater-kinetic-grip": {
+  "name": "Greater Kinetic Grip",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic",
+    "Ranged",
+    "Strike",
+    "Telekinesis"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "optional": false,
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Greater Kinetic Grip",
+     "promptText": "Choose one creature or object within 10."
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Reason",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "ifStrained",
+         "then": [
+          {
+           "kind": "potency",
+           "attribute": "M",
+           "level": "weak",
+           "onFail": [
+            {
+             "kind": "forcedMovement",
+             "verb": "verticalSlide",
+             "distance": 4,
+             "attribute": "Reason",
+             "ignoreStability": true
+            }
+           ],
+           "onResist": [
+            {
+             "kind": "forcedMovement",
+             "verb": "slide",
+             "distance": 4,
+             "attribute": "Reason",
+             "ignoreStability": true
+            }
+           ]
+          }
+         ],
+         "else": [
+          {
+           "kind": "potency",
+           "attribute": "M",
+           "level": "weak",
+           "onFail": [
+            {
+             "kind": "forcedMovement",
+             "verb": "verticalSlide",
+             "distance": 4,
+             "attribute": "Reason"
+            }
+           ],
+           "onResist": [
+            {
+             "kind": "forcedMovement",
+             "verb": "slide",
+             "distance": 4,
+             "attribute": "Reason"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "ifStrained",
+         "then": [
+          {
+           "kind": "potency",
+           "attribute": "M",
+           "level": "average",
+           "onFail": [
+            {
+             "kind": "forcedMovement",
+             "verb": "verticalSlide",
+             "distance": 8,
+             "attribute": "Reason",
+             "ignoreStability": true
+            }
+           ],
+           "onResist": [
+            {
+             "kind": "forcedMovement",
+             "verb": "slide",
+             "distance": 8,
+             "attribute": "Reason",
+             "ignoreStability": true
+            }
+           ]
+          }
+         ],
+         "else": [
+          {
+           "kind": "potency",
+           "attribute": "M",
+           "level": "average",
+           "onFail": [
+            {
+             "kind": "forcedMovement",
+             "verb": "verticalSlide",
+             "distance": 8,
+             "attribute": "Reason"
+            }
+           ],
+           "onResist": [
+            {
+             "kind": "forcedMovement",
+             "verb": "slide",
+             "distance": 8,
+             "attribute": "Reason"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "ifStrained",
+         "then": [
+          {
+           "kind": "potency",
+           "attribute": "M",
+           "level": "strong",
+           "onFail": [
+            {
+             "kind": "forcedMovement",
+             "verb": "verticalSlide",
+             "distance": 12,
+             "attribute": "Reason",
+             "ignoreStability": true
+            }
+           ],
+           "onResist": [
+            {
+             "kind": "forcedMovement",
+             "verb": "slide",
+             "distance": 12,
+             "attribute": "Reason",
+             "ignoreStability": true
+            }
+           ]
+          }
+         ],
+         "else": [
+          {
+           "kind": "potency",
+           "attribute": "M",
+           "level": "strong",
+           "onFail": [
+            {
+             "kind": "forcedMovement",
+             "verb": "verticalSlide",
+             "distance": 12,
+             "attribute": "Reason"
+            }
+           ],
+           "onResist": [
+            {
+             "kind": "forcedMovement",
+             "verb": "slide",
+             "distance": 12,
+             "attribute": "Reason"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "kind": "condition",
+         "name": "prone",
+         "duration": "instantaneous"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "damage",
+         "amount": 0,
+         "amountDice": "2d6",
+         "damageType": "untyped",
+         "raw": true,
+         "target": "self"
+        },
+        {
+         "kind": "condition",
+         "name": "weakened",
+         "duration": "saveEnds",
+         "target": "self"
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-levitation-field": {
+  "name": "Levitation Field",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Psionic"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "allies",
+     "mode": "area",
+     "predicate": "ally",
+     "shape": "burst",
+     "size": 3,
+     "distance": {
+      "form": "burst",
+      "value": 3
+     },
+     "promptTitle": "Levitation Field",
+     "promptText": "Each ally within 3 is a target."
+    },
+    {
+     "type": "effect",
+     "target": "allies",
+     "effects": [
+      {
+       "kind": "spend",
+       "resource": "Clarity",
+       "amount": 5,
+       "prompt": "Levitation Field: spend 5 clarity so the effects last for 1 hour instead?",
+       "effects": [
+        {
+         "kind": "buff",
+         "label": "Levitation Field: can fly for 1 hour; stability 0 while flying",
+         "fly": true,
+         "duration": "endOfEncounter",
+         "consume": "duration"
+        },
+        {
+         "kind": "note",
+         "text": "Levitation Field: the effects last for 1 hour; take the flying off by hand when the hour is up."
+        }
+       ],
+       "else": [
+        {
+         "kind": "buff",
+         "label": "Levitation Field: can fly; stability 0 while flying",
+         "fly": true,
+         "duration": "startOfTurn",
+         "consume": "duration"
+        }
+       ]
+      },
+      {
+       "kind": "move",
+       "verb": "shift",
+       "distance": "speed"
+      },
+      {
+       "kind": "note",
+       "text": "Levitation Field: while flying, a target's stability is reduced to 0 and can't be increased."
+      }
+     ]
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "shift",
+       "distance": "speed"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-fulcrum": {
+  "name": "Fulcrum",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Psionic",
+    "Telekinesis"
+   ],
+   "cards": [
+    {
+     "type": "powerRoll",
+     "attribute": "Reason",
+     "target": "self",
+     "tiers": {
+      "tier1": {
+       "effects": []
+      },
+      "tier2": {
+       "effects": []
+      },
+      "tier3": {
+       "effects": []
+      }
+     }
+    },
+    {
+     "type": "branch",
+     "condition": {
+      "kind": "strained"
+     },
+     "then": [
+      {
+       "type": "branch",
+       "condition": {
+        "kind": "prompt",
+        "question": "Fulcrum (strained): reduce the size of the burst by 2 (to a minimum of 1 burst) to give the forced movement distance a +2 bonus?",
+        "yesLabel": "Smaller burst, +2 distance",
+        "noLabel": "No"
+       },
+       "then": [
+        {
+         "type": "branch",
+         "condition": {
+          "kind": "roll",
+          "tier": "tier1"
+         },
+         "then": [
+          {
+           "type": "target",
+           "name": "area",
+           "mode": "area",
+           "predicate": "creatureOrObject",
+           "shape": "burst",
+           "size": 1,
+           "distance": {
+            "form": "burst",
+            "value": 1
+           },
+           "promptTitle": "Fulcrum",
+           "promptText": "Each enemy and object within 1 is a target (objects of size 1L or smaller only).",
+           "eligible": [
+            {
+             "relation": "enemy"
+            },
+            {
+             "kind": "object"
+            }
+           ]
+          }
+         ],
+         "else": [
+          {
+           "type": "branch",
+           "condition": {
+            "kind": "roll",
+            "tier": "tier2"
+           },
+           "then": [
+            {
+             "type": "target",
+             "name": "area",
+             "mode": "area",
+             "predicate": "creatureOrObject",
+             "shape": "burst",
+             "size": 1,
+             "distance": {
+              "form": "burst",
+              "value": 1
+             },
+             "promptTitle": "Fulcrum",
+             "promptText": "Each enemy and object within 1 is a target (objects of size 1L or smaller only).",
+             "eligible": [
+              {
+               "relation": "enemy"
+              },
+              {
+               "kind": "object"
+              }
+             ]
+            }
+           ],
+           "else": [
+            {
+             "type": "target",
+             "name": "area",
+             "mode": "area",
+             "predicate": "creatureOrObject",
+             "shape": "burst",
+             "size": 2,
+             "distance": {
+              "form": "burst",
+              "value": 2
+             },
+             "promptTitle": "Fulcrum",
+             "promptText": "Each enemy and object within 2 is a target (objects of size 1L or smaller only).",
+             "eligible": [
+              {
+               "relation": "enemy"
+              },
+              {
+               "kind": "object"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "effect",
+         "target": "area",
+         "effects": [
+          {
+           "kind": "forcedMovement",
+           "verb": "verticalPush",
+           "distance": 8
+          }
+         ]
+        }
+       ],
+       "else": [
+        {
+         "type": "branch",
+         "condition": {
+          "kind": "roll",
+          "tier": "tier1"
+         },
+         "then": [
+          {
+           "type": "target",
+           "name": "area",
+           "mode": "area",
+           "predicate": "creatureOrObject",
+           "shape": "burst",
+           "size": 2,
+           "distance": {
+            "form": "burst",
+            "value": 2
+           },
+           "promptTitle": "Fulcrum",
+           "promptText": "Each enemy and object within 2 is a target (objects of size 1L or smaller only).",
+           "eligible": [
+            {
+             "relation": "enemy"
+            },
+            {
+             "kind": "object"
+            }
+           ]
+          }
+         ],
+         "else": [
+          {
+           "type": "branch",
+           "condition": {
+            "kind": "roll",
+            "tier": "tier2"
+           },
+           "then": [
+            {
+             "type": "target",
+             "name": "area",
+             "mode": "area",
+             "predicate": "creatureOrObject",
+             "shape": "burst",
+             "size": 3,
+             "distance": {
+              "form": "burst",
+              "value": 3
+             },
+             "promptTitle": "Fulcrum",
+             "promptText": "Each enemy and object within 3 is a target (objects of size 1L or smaller only).",
+             "eligible": [
+              {
+               "relation": "enemy"
+              },
+              {
+               "kind": "object"
+              }
+             ]
+            }
+           ],
+           "else": [
+            {
+             "type": "target",
+             "name": "area",
+             "mode": "area",
+             "predicate": "creatureOrObject",
+             "shape": "burst",
+             "size": 4,
+             "distance": {
+              "form": "burst",
+              "value": 4
+             },
+             "promptTitle": "Fulcrum",
+             "promptText": "Each enemy and object within 4 is a target (objects of size 1L or smaller only).",
+             "eligible": [
+              {
+               "relation": "enemy"
+              },
+              {
+               "kind": "object"
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "effect",
+         "target": "area",
+         "effects": [
+          {
+           "kind": "forcedMovement",
+           "verb": "verticalPush",
+           "distance": 6
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "type": "branch",
+       "condition": {
+        "kind": "roll",
+        "tier": "tier1"
+       },
+       "then": [
+        {
+         "type": "target",
+         "name": "area",
+         "mode": "area",
+         "predicate": "creatureOrObject",
+         "shape": "burst",
+         "size": 2,
+         "distance": {
+          "form": "burst",
+          "value": 2
+         },
+         "promptTitle": "Fulcrum",
+         "promptText": "Each enemy and object within 2 is a target (objects of size 1L or smaller only).",
+         "eligible": [
+          {
+           "relation": "enemy"
+          },
+          {
+           "kind": "object"
+          }
+         ]
+        }
+       ],
+       "else": [
+        {
+         "type": "branch",
+         "condition": {
+          "kind": "roll",
+          "tier": "tier2"
+         },
+         "then": [
+          {
+           "type": "target",
+           "name": "area",
+           "mode": "area",
+           "predicate": "creatureOrObject",
+           "shape": "burst",
+           "size": 3,
+           "distance": {
+            "form": "burst",
+            "value": 3
+           },
+           "promptTitle": "Fulcrum",
+           "promptText": "Each enemy and object within 3 is a target (objects of size 1L or smaller only).",
+           "eligible": [
+            {
+             "relation": "enemy"
+            },
+            {
+             "kind": "object"
+            }
+           ]
+          }
+         ],
+         "else": [
+          {
+           "type": "target",
+           "name": "area",
+           "mode": "area",
+           "predicate": "creatureOrObject",
+           "shape": "burst",
+           "size": 4,
+           "distance": {
+            "form": "burst",
+            "value": 4
+           },
+           "promptTitle": "Fulcrum",
+           "promptText": "Each enemy and object within 4 is a target (objects of size 1L or smaller only).",
+           "eligible": [
+            {
+             "relation": "enemy"
+            },
+            {
+             "kind": "object"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "effect",
+       "target": "area",
+       "effects": [
+        {
+         "kind": "forcedMovement",
+         "verb": "verticalPush",
+         "distance": 6
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "note",
+         "text": "Fulcrum (strained): you take half the total damage all targets take from the forced movement (add it up and apply it by hand)."
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-gravitic-nova": {
+  "name": "Gravitic Nova",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Psionic",
+    "Telekinesis"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "area",
+     "mode": "area",
+     "predicate": "creatureOrObject",
+     "shape": "burst",
+     "size": 3,
+     "distance": {
+      "form": "burst",
+      "value": 3
+     },
+     "promptTitle": "Gravitic Nova",
+     "promptText": "Each enemy and object within 3 is a target.",
+     "eligible": [
+      {
+       "relation": "enemy"
+      },
+      {
+       "kind": "object"
+      }
+     ]
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Reason",
+     "target": "area",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "ifRoll",
+         "critical": true,
+         "then": [
+          {
+           "kind": "damage",
+           "amount": 16,
+           "damageType": "untyped"
+          }
+         ],
+         "else": [
+          {
+           "kind": "damage",
+           "amount": 6,
+           "damageType": "untyped"
+          }
+         ]
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 7
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "ifRoll",
+         "critical": true,
+         "then": [
+          {
+           "kind": "damage",
+           "amount": 19,
+           "damageType": "untyped"
+          }
+         ],
+         "else": [
+          {
+           "kind": "damage",
+           "amount": 9,
+           "damageType": "untyped"
+          }
+         ]
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 10
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "ifRoll",
+         "critical": true,
+         "then": [
+          {
+           "kind": "damage",
+           "amount": 23,
+           "damageType": "untyped"
+          }
+         ],
+         "else": [
+          {
+           "kind": "damage",
+           "amount": 13,
+           "damageType": "untyped"
+          }
+         ]
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 15
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "ifRoll",
+       "critical": true,
+       "then": [
+        {
+         "kind": "note",
+         "text": "Gravitic Nova: critical hit. The size of the area increases by 3 (a 6 burst): apply this tier's damage, with the extra 10, and its push by hand to each enemy and object the 3 burst did not reach."
+        }
+       ],
+       "else": []
+      },
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "condition",
+         "name": "weakened",
+         "duration": "saveEnds",
+         "target": "self"
+        },
+        {
+         "kind": "ifRoll",
+         "critical": true,
+         "then": [
+          {
+           "kind": "kill",
+           "target": "self"
+          }
+         ],
+         "else": []
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-overwhelm": {
+  "name": "Overwhelm",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic",
+    "Ranged",
+    "Strike",
+    "Telepathy"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "optional": false,
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Overwhelm",
+     "promptText": "Choose one creature within 10."
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Reason",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "attribute": "R",
+         "damageType": "psychic"
+        },
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 10,
+         "attribute": "R",
+         "damageType": "psychic"
+        },
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "weakened",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 14,
+         "attribute": "R",
+         "damageType": "psychic"
+        },
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "buff",
+         "label": "Overwhelm (crying): no triggered actions or free strikes until the end of the target's next turn (remove then)",
+         "noTriggeredActions": true,
+         "duration": "endOfEncounter",
+         "consume": "duration",
+         "target": "self"
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-synaptic-conditioning": {
+  "name": "Synaptic Conditioning",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic",
+    "Melee",
+    "Strike",
+    "Telepathy"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "optional": false,
+     "distance": {
+      "form": "melee",
+      "value": 2
+     },
+     "promptTitle": "Synaptic Conditioning",
+     "promptText": "Choose one creature within 2."
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Reason",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 10,
+         "damageType": "psychic"
+        },
+        {
+         "kind": "buff",
+         "label": "Synaptic Conditioning: bane on ability rolls made to harm the talent or their allies",
+         "modifier": "bane",
+         "appliesTo": "abilityRolls",
+         "duration": "saveEnds",
+         "consume": "duration"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 14,
+         "damageType": "psychic"
+        },
+        {
+         "kind": "buff",
+         "label": "Synaptic Conditioning: double bane on ability rolls made to harm the talent or their allies",
+         "modifier": "doubleBane",
+         "appliesTo": "abilityRolls",
+         "duration": "saveEnds",
+         "consume": "duration"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 20,
+         "damageType": "psychic"
+        },
+        {
+         "kind": "condition",
+         "name": "other",
+         "text": "Synaptic Conditioning: considers the talent and their allies to be its allies when using abilities and features",
+         "duration": "saveEnds"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "condition",
+         "name": "other",
+         "text": "Synaptic Conditioning (strained): while the target is under its effect, you don't consider your enemies to be your enemies when using your abilities and features (remove when it ends)",
+         "duration": "endOfEncounter",
+         "target": "self"
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-synaptic-dissipation": {
+  "name": "Synaptic Dissipation",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic",
+    "Ranged",
+    "Strike",
+    "Telepathy"
+   ],
+   "cards": [
+    {
+     "type": "powerRoll",
+     "attribute": "Reason",
+     "target": "self",
+     "tiers": {
+      "tier1": {
+       "effects": []
+      },
+      "tier2": {
+       "effects": []
+      },
+      "tier3": {
+       "effects": []
+      }
+     }
+    },
+    {
+     "type": "target",
+     "name": "blinded",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "byTier": [
+       2,
+       3,
+       5
+      ]
+     },
+     "optional": false,
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Synaptic Dissipation",
+     "promptText": "Choose creatures within 10 (two, three or five by tier)."
+    },
+    {
+     "type": "effect",
+     "target": "blinded",
+     "effects": [
+      {
+       "kind": "condition",
+       "name": "other",
+       "text": "Synaptic Dissipation: the talent and the talent's allies are invisible to this creature",
+       "duration": "startOfTurn"
+      }
+     ]
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "note",
+         "text": "Synaptic Dissipation (strained): the effect ends early if you take damage from an enemy's ability (remove it from each target by hand)."
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-resonant-mind-spike": {
+  "name": "Resonant Mind Spike",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic",
+    "Ranged",
+    "Strike",
+    "Telepathy"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "optional": false,
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Resonant Mind Spike",
+     "promptText": "Choose one creature within 10. This ability ignores cover and concealment."
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Resonant Mind Spike ignores cover and concealment: switch off any bane for them in the roll window."
+      }
+     ]
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Reason",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 15,
+         "attribute": "R",
+         "damageType": "psychic"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 24,
+         "attribute": "R",
+         "damageType": "psychic"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 28,
+         "attribute": "R",
+         "damageType": "psychic"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "ifRoll",
+         "naturalMin": 17,
+         "then": [
+          {
+           "kind": "note",
+           "text": "Resonant Mind Spike (strained): a natural 17 or higher is a critical hit."
+          }
+         ],
+         "else": []
+        },
+        {
+         "kind": "damage",
+         "amount": 0,
+         "damageType": "untyped",
+         "raw": true,
+         "ignoreImmunity": true,
+         "target": "self",
+         "amountFrom": {
+          "source": "damageDealt",
+          "fraction": 0.5,
+          "rounding": "down"
+         }
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-synaptic-terror": {
+  "name": "Synaptic Terror",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Psionic",
+    "Telepathy"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "friends",
+     "mode": "area",
+     "predicate": "selfAndAlly",
+     "shape": "burst",
+     "size": 3,
+     "distance": {
+      "form": "burst",
+      "value": 3
+     },
+     "promptTitle": "Synaptic Terror: allies",
+     "promptText": "You and each ally within 3."
+    },
+    {
+     "type": "effect",
+     "target": "friends",
+     "effects": [
+      {
+       "kind": "buff",
+       "label": "Synaptic Terror: power rolls can't be lower than tier 2",
+       "tier": 2,
+       "appliesTo": "abilityRolls",
+       "duration": "startOfTurn",
+       "consume": "duration"
+      }
+     ]
+    },
+    {
+     "type": "target",
+     "name": "foes",
+     "mode": "area",
+     "predicate": "enemy",
+     "shape": "burst",
+     "size": 3,
+     "distance": {
+      "form": "burst",
+      "value": 3
+     },
+     "promptTitle": "Synaptic Terror: enemies",
+     "promptText": "Each enemy within 3 is affected by the power roll."
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Reason",
+     "target": "foes",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "potency",
+         "attribute": "R",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "frightened",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "potency",
+         "attribute": "R",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "frightened",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "potency",
+         "attribute": "R",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "frightened",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "note",
+         "text": "Synaptic Terror: you can't use this ability if doing so would cause you to have negative clarity."
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-entropic-bolt": {
+  "name": "Entropic Bolt",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Chronopathy",
+    "Psionic",
+    "Ranged",
+    "Strike"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "optional": false,
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Entropic Bolt",
+     "promptText": "Choose one creature or object within 10."
+    },
+    {
+     "type": "effect",
+     "target": "primary",
+     "effects": [
+      {
+       "kind": "ifCounter",
+       "name": "entropic bolt",
+       "who": "target",
+       "min": 1,
+       "max": 1,
+       "then": [
+        {
+         "kind": "buff",
+         "label": "Entropic Bolt: +1 corruption damage (target hit 1 time before)",
+         "damageBonus": 1,
+         "duration": "endOfTurn",
+         "consume": "nextRoll",
+         "target": "self"
+        }
+       ],
+       "else": []
+      },
+      {
+       "kind": "ifCounter",
+       "name": "entropic bolt",
+       "who": "target",
+       "min": 2,
+       "max": 2,
+       "then": [
+        {
+         "kind": "buff",
+         "label": "Entropic Bolt: +2 corruption damage (target hit 2 times before)",
+         "damageBonus": 2,
+         "duration": "endOfTurn",
+         "consume": "nextRoll",
+         "target": "self"
+        }
+       ],
+       "else": []
+      },
+      {
+       "kind": "ifCounter",
+       "name": "entropic bolt",
+       "who": "target",
+       "min": 3,
+       "max": 3,
+       "then": [
+        {
+         "kind": "buff",
+         "label": "Entropic Bolt: +3 corruption damage (target hit 3 times before)",
+         "damageBonus": 3,
+         "duration": "endOfTurn",
+         "consume": "nextRoll",
+         "target": "self"
+        }
+       ],
+       "else": []
+      },
+      {
+       "kind": "ifCounter",
+       "name": "entropic bolt",
+       "who": "target",
+       "min": 4,
+       "max": 4,
+       "then": [
+        {
+         "kind": "buff",
+         "label": "Entropic Bolt: +4 corruption damage (target hit 4 times before)",
+         "damageBonus": 4,
+         "duration": "endOfTurn",
+         "consume": "nextRoll",
+         "target": "self"
+        }
+       ],
+       "else": []
+      },
+      {
+       "kind": "ifCounter",
+       "name": "entropic bolt",
+       "who": "target",
+       "min": 5,
+       "then": [
+        {
+         "kind": "buff",
+         "label": "Entropic Bolt: +5 corruption damage (target hit 5 or more times before)",
+         "damageBonus": 5,
+         "duration": "endOfTurn",
+         "consume": "nextRoll",
+         "target": "self"
+        },
+        {
+         "kind": "note",
+         "text": "Entropic Bolt: the target takes an extra 1 corruption damage for each time it was targeted by this ability before in this encounter; past 5, add the rest by hand."
+        }
+       ],
+       "else": []
+      }
+     ]
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Presence",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 2,
+         "attribute": "P",
+         "damageType": "corruption"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 3,
+         "attribute": "P",
+         "damageType": "corruption"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5,
+         "attribute": "P",
+         "damageType": "corruption"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "primary",
+     "effects": [
+      {
+       "kind": "counter",
+       "name": "entropic bolt",
+       "op": "add",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "ifRoll",
+         "tier": [
+          "tier2",
+          "tier3"
+         ],
+         "then": [
+          {
+           "kind": "resourceGain",
+           "resource": "Clarity",
+           "amount": 1
+          }
+         ],
+         "else": []
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-hoarfrost": {
+  "name": "Hoarfrost",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Cryokinesis",
+    "Psionic",
+    "Ranged",
+    "Strike"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "optional": false,
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Hoarfrost",
+     "promptText": "Choose one creature within 10."
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Reason",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 2,
+         "attribute": "R",
+         "damageType": "cold"
+        },
+        {
+         "kind": "potency",
+         "attribute": "M",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "ifStrained",
+           "then": [
+            {
+             "kind": "condition",
+             "name": "restrained",
+             "duration": "endOfTurn"
+            }
+           ],
+           "else": [
+            {
+             "kind": "condition",
+             "name": "slowed",
+             "duration": "endOfTurn"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 4,
+         "attribute": "R",
+         "damageType": "cold"
+        },
+        {
+         "kind": "potency",
+         "attribute": "M",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "ifStrained",
+           "then": [
+            {
+             "kind": "condition",
+             "name": "restrained",
+             "duration": "endOfTurn"
+            }
+           ],
+           "else": [
+            {
+             "kind": "condition",
+             "name": "slowed",
+             "duration": "endOfTurn"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "attribute": "R",
+         "damageType": "cold"
+        },
+        {
+         "kind": "potency",
+         "attribute": "M",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "ifStrained",
+           "then": [
+            {
+             "kind": "condition",
+             "name": "restrained",
+             "duration": "endOfTurn"
+            }
+           ],
+           "else": [
+            {
+             "kind": "condition",
+             "name": "slowed",
+             "duration": "endOfTurn"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "condition",
+         "name": "slowed",
+         "duration": "endOfTurn",
+         "turnOf": "source",
+         "target": "self"
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-kinetic-grip": {
+  "name": "Kinetic Grip",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic",
+    "Ranged",
+    "Telekinesis"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "optional": false,
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Kinetic Grip",
+     "promptText": "Choose one creature or object within 10."
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Reason",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "ifStrained",
+         "then": [
+          {
+           "kind": "forcedMovement",
+           "verb": "verticalPush",
+           "distance": 2,
+           "attribute": "Reason"
+          }
+         ],
+         "else": [
+          {
+           "kind": "forcedMovement",
+           "verb": "slide",
+           "distance": 2,
+           "attribute": "Reason"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "ifStrained",
+         "then": [
+          {
+           "kind": "forcedMovement",
+           "verb": "verticalPush",
+           "distance": 4,
+           "attribute": "Reason"
+          }
+         ],
+         "else": [
+          {
+           "kind": "forcedMovement",
+           "verb": "slide",
+           "distance": 4,
+           "attribute": "Reason"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "ifStrained",
+         "then": [
+          {
+           "kind": "forcedMovement",
+           "verb": "verticalPush",
+           "distance": 6,
+           "attribute": "Reason"
+          }
+         ],
+         "else": [
+          {
+           "kind": "forcedMovement",
+           "verb": "slide",
+           "distance": 6,
+           "attribute": "Reason"
+          }
+         ]
+        },
+        {
+         "kind": "condition",
+         "name": "prone",
+         "duration": "instantaneous"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "talent-kinetic-pulse": {
+  "name": "Kinetic Pulse",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Psionic",
+    "Telepathy"
+   ],
+   "cards": [
+    {
+     "type": "branch",
+     "condition": {
+      "kind": "strained"
+     },
+     "then": [
+      {
+       "type": "target",
+       "name": "area",
+       "mode": "area",
+       "predicate": "enemy",
+       "shape": "burst",
+       "size": 3,
+       "distance": {
+        "form": "burst",
+        "value": 3
+       },
+       "promptTitle": "Kinetic Pulse (strained)",
+       "promptText": "Each enemy within 3 is a target."
+      }
+     ],
+     "else": [
+      {
+       "type": "target",
+       "name": "area",
+       "mode": "area",
+       "predicate": "enemy",
+       "shape": "burst",
+       "size": 1,
+       "distance": {
+        "form": "burst",
+        "value": 1
+       },
+       "promptTitle": "Kinetic Pulse",
+       "promptText": "Each enemy within 1 is a target."
+      }
+     ]
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Reason",
+     "target": "area",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 2,
+         "damageType": "psychic"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5,
+         "damageType": "psychic"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 1
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 7,
+         "damageType": "psychic"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 2
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "condition",
+         "name": "bleeding",
+         "duration": "startOfTurn",
+         "target": "self"
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-optic-blast": {
+  "name": "Optic Blast",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Metamorphosis",
+    "Psionic",
+    "Ranged",
+    "Strike"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "surgeGain",
+         "amount": 1,
+         "target": "self"
+        }
+       ],
+       "else": []
+      }
+     ]
+    },
+    {
+     "type": "target",
+     "name": "targets",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 2,
+      "mode": "exact"
+     },
+     "optional": false,
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Optic Blast",
+     "promptText": "Choose one creature or object within 10. Only if it is, carries or wears a solid reflective surface, also choose one more creature or object within 3 of it; otherwise click Done."
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Reason",
+     "target": "targets",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 2,
+         "attribute": "R",
+         "damageType": "untyped"
+        },
+        {
+         "kind": "potency",
+         "attribute": "M",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "prone",
+           "duration": "instantaneous"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 4,
+         "attribute": "R",
+         "damageType": "untyped"
+        },
+        {
+         "kind": "potency",
+         "attribute": "M",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "prone",
+           "duration": "instantaneous"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "attribute": "R",
+         "damageType": "untyped"
+        },
+        {
+         "kind": "potency",
+         "attribute": "M",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "prone",
+           "duration": "instantaneous"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "damage",
+         "amount": 0,
+         "attribute": "R",
+         "damageType": "untyped",
+         "raw": true,
+         "ignoreImmunity": true,
+         "target": "self"
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-spirit-sword": {
+  "name": "Spirit Sword",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Animapathy",
+    "Melee",
+    "Psionic",
+    "Strike"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "optional": false,
+     "distance": {
+      "form": "melee",
+      "value": 2
+     },
+     "promptTitle": "Spirit Sword",
+     "promptText": "Choose one creature or object within 2."
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Presence",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "ifStrained",
+         "then": [
+          {
+           "kind": "damage",
+           "amount": 6,
+           "attribute": "P",
+           "damageType": "untyped"
+          }
+         ],
+         "else": [
+          {
+           "kind": "damage",
+           "amount": 3,
+           "attribute": "P",
+           "damageType": "untyped"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "ifStrained",
+         "then": [
+          {
+           "kind": "damage",
+           "amount": 9,
+           "attribute": "P",
+           "damageType": "untyped"
+          }
+         ],
+         "else": [
+          {
+           "kind": "damage",
+           "amount": 6,
+           "attribute": "P",
+           "damageType": "untyped"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "ifStrained",
+         "then": [
+          {
+           "kind": "damage",
+           "amount": 12,
+           "attribute": "P",
+           "damageType": "untyped"
+          }
+         ],
+         "else": [
+          {
+           "kind": "damage",
+           "amount": 9,
+           "attribute": "P",
+           "damageType": "untyped"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "surgeGain",
+       "amount": 1,
+       "target": "self"
+      },
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "damage",
+         "amount": 3,
+         "damageType": "untyped",
+         "raw": true,
+         "ignoreImmunity": true,
+         "target": "self"
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-awe": {
+  "name": "Awe",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic",
+    "Ranged",
+    "Strike",
+    "Telepathy"
+   ],
+   "cards": [
+    {
+     "type": "choice",
+     "name": "side",
+     "prompt": "Awe: is the target an ally or an enemy?",
+     "options": [
+      {
+       "id": "ally",
+       "label": "An ally",
+       "cards": [
+        {
+         "type": "target",
+         "name": "friend",
+         "mode": "token",
+         "predicate": "ally",
+         "count": {
+          "value": 1,
+          "mode": "exact"
+         },
+         "optional": false,
+         "distance": {
+          "form": "ranged",
+          "value": 10
+         },
+         "promptTitle": "Awe",
+         "promptText": "Choose one ally within 10."
+        },
+        {
+         "type": "effect",
+         "target": "friend",
+         "effects": [
+          {
+           "kind": "note",
+           "text": "Awe: the target gains temporary Stamina equal to three times your Presence score (set it by hand)."
+          },
+          {
+           "kind": "endConditionChoice"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "enemy",
+       "label": "An enemy",
+       "cards": [
+        {
+         "type": "target",
+         "name": "primary",
+         "mode": "token",
+         "predicate": "enemy",
+         "count": {
+          "value": 1,
+          "mode": "exact"
+         },
+         "optional": false,
+         "distance": {
+          "form": "ranged",
+          "value": 10
+         },
+         "promptTitle": "Awe",
+         "promptText": "Choose one enemy within 10."
+        },
+        {
+         "type": "powerRoll",
+         "attribute": "Presence",
+         "target": "primary",
+         "tiers": {
+          "tier1": {
+           "effects": [
+            {
+             "kind": "damage",
+             "amount": 3,
+             "attribute": "P",
+             "damageType": "psychic"
+            },
+            {
+             "kind": "potency",
+             "attribute": "I",
+             "level": "weak",
+             "onFail": [
+              {
+               "kind": "condition",
+               "name": "frightened",
+               "duration": "saveEnds"
+              }
+             ]
+            }
+           ]
+          },
+          "tier2": {
+           "effects": [
+            {
+             "kind": "damage",
+             "amount": 6,
+             "attribute": "P",
+             "damageType": "psychic"
+            },
+            {
+             "kind": "potency",
+             "attribute": "I",
+             "level": "average",
+             "onFail": [
+              {
+               "kind": "condition",
+               "name": "frightened",
+               "duration": "saveEnds"
+              }
+             ]
+            }
+           ]
+          },
+          "tier3": {
+           "effects": [
+            {
+             "kind": "damage",
+             "amount": 9,
+             "attribute": "P",
+             "damageType": "psychic"
+            },
+            {
+             "kind": "potency",
+             "attribute": "I",
+             "level": "strong",
+             "onFail": [
+              {
+               "kind": "condition",
+               "name": "frightened",
+               "duration": "saveEnds"
+              }
+             ]
+            }
+           ]
+          }
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-choke": {
+  "name": "Choke",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic",
+    "Ranged",
+    "Strike",
+    "Telekinesis"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "optional": false,
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Choke",
+     "promptText": "Choose one creature within 10."
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Reason",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 3,
+         "attribute": "R",
+         "damageType": "untyped"
+        },
+        {
+         "kind": "potency",
+         "attribute": "M",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5,
+         "attribute": "R",
+         "damageType": "untyped"
+        },
+        {
+         "kind": "potency",
+         "attribute": "M",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 8,
+         "attribute": "R",
+         "damageType": "untyped"
+        },
+        {
+         "kind": "potency",
+         "attribute": "M",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "restrained",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "primary",
+     "effects": [
+      {
+       "kind": "ifTarget",
+       "condition": "restrained",
+       "conditionFrom": "self",
+       "then": [
+        {
+         "kind": "forcedMovement",
+         "verb": "verticalPull",
+         "distance": 2,
+         "upTo": true,
+         "ignoreStability": true
+        }
+       ],
+       "else": [
+        {
+         "kind": "forcedMovement",
+         "verb": "verticalPull",
+         "distance": 2,
+         "upTo": true
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-precognition": {
+  "name": "Precognition",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Chronopathy",
+    "Melee",
+    "Psionic"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "friend",
+     "mode": "token",
+     "predicate": "selfOrAlly",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "optional": false,
+     "distance": {
+      "form": "melee",
+      "value": 2
+     },
+     "promptTitle": "Precognition",
+     "promptText": "Choose yourself or one ally within 2."
+    },
+    {
+     "type": "effect",
+     "target": "friend",
+     "effects": [
+      {
+       "kind": "buff",
+       "label": "Precognition: ability rolls against this creature take a bane",
+       "modifier": "bane",
+       "side": "against",
+       "appliesTo": "abilityRolls",
+       "duration": "startOfTurn",
+       "consume": "duration"
+      }
+     ]
+    },
+    {
+     "type": "trigger",
+     "target": "friend",
+     "resolve": "popup",
+     "condition": "The target of Precognition takes damage: they can use a triggered action to make a free strike against the source of the damage.",
+     "match": {
+      "event": "damage",
+      "filter": {
+       "whose": "target",
+       "minAmount": 1
+      }
+     },
+     "expires": {
+      "event": "turnStart",
+      "whose": "self",
+      "count": 1
+     },
+     "effects": [
+      {
+       "kind": "freeStrike",
+       "target": "eventTarget",
+       "ask": "target",
+       "against": "enemy",
+       "text": "the target of Precognition can use a triggered action to make a free strike against the source of the damage"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-inertia-soak": {
+  "name": "Inertia Soak",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic",
+    "Ranged",
+    "Telekinesis"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "friend",
+     "mode": "token",
+     "predicate": "selfOrAlly",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "optional": false,
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Inertia Soak",
+     "promptText": "Choose yourself or one ally within 10."
+    },
+    {
+     "type": "effect",
+     "target": "friend",
+     "effects": [
+      {
+       "kind": "buff",
+       "label": "Inertia Soak: ignores difficult terrain; no damage from forced movement",
+       "ignoreDifficultTerrain": true,
+       "duration": "startOfTurn",
+       "consume": "duration"
+      },
+      {
+       "kind": "note",
+       "text": "Inertia Soak: until the start of your next turn the target takes no damage from forced movement, and whenever they enter a square they can push one adjacent creature up to a number of squares equal to your Reason score (ignoring an ally's stability). A creature can be force moved this way only once a turn."
+      }
+     ]
+    },
+    {
+     "type": "branch",
+     "condition": {
+      "kind": "strained"
+     },
+     "then": [
+      {
+       "type": "effect",
+       "target": "self",
+       "effects": [
+        {
+         "kind": "condition",
+         "name": "weakened",
+         "duration": "saveEnds",
+         "target": "self"
+        },
+        {
+         "kind": "note",
+         "text": "Inertia Soak (strained): while you are weakened this way, whenever you are force moved, the forced movement distance gains a +5 bonus."
+        }
+       ]
+      },
+      {
+       "type": "trigger",
+       "resolve": "popup",
+       "condition": "You are force moved while weakened by Inertia Soak: the forced movement distance gains a +5 bonus.",
+       "match": {
+        "event": "forcedMovement",
+        "filter": {
+         "whose": "self",
+         "includeResisted": true
+        }
+       },
+       "expires": {
+        "event": "combatEnd",
+        "whose": "any"
+       },
+       "effects": [
+        {
+         "kind": "amendForcedMovement",
+         "distance": 5,
+         "target": "eventTarget"
+        }
+       ]
+      }
+     ],
+     "else": []
+    }
+   ]
+  }
+ },
+ "talent-iron": {
+  "name": "Iron",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Metamorphosis",
+    "Psionic",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "friend",
+     "mode": "token",
+     "predicate": "selfOrAlly",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "optional": false,
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Iron",
+     "promptText": "Choose yourself or one ally within 10."
+    },
+    {
+     "type": "effect",
+     "target": "friend",
+     "effects": [
+      {
+       "kind": "buff",
+       "label": "Iron: stability bonus (remove when the temporary Stamina from Iron is gone)",
+       "stabilityBonus": 0,
+       "attribute": "Reason",
+       "duration": "endOfEncounter",
+       "consume": "duration"
+      },
+      {
+       "kind": "temporaryStamina",
+       "amount": 10
+      },
+      {
+       "kind": "surgeGain",
+       "amount": 2
+      }
+     ]
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "condition",
+         "name": "other",
+         "text": "Iron (strained): can't use maneuvers",
+         "duration": "saveEnds",
+         "target": "self"
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-perfect-clarity": {
+  "name": "Perfect Clarity",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic",
+    "Ranged",
+    "Telepathy"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "friend",
+     "mode": "token",
+     "predicate": "selfOrAlly",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "optional": false,
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Perfect Clarity",
+     "promptText": "Choose yourself or one ally within 10."
+    },
+    {
+     "type": "effect",
+     "target": "friend",
+     "effects": [
+      {
+       "kind": "buff",
+       "label": "Perfect Clarity: +3 speed",
+       "speedBonus": 3,
+       "duration": "startOfTurn",
+       "consume": "duration"
+      },
+      {
+       "kind": "buff",
+       "label": "Perfect Clarity: double edge on the next power roll",
+       "modifier": "doubleEdge",
+       "appliesTo": "abilityRolls",
+       "duration": "startOfTurn",
+       "consume": "nextRoll"
+      }
+     ]
+    },
+    {
+     "type": "trigger",
+     "target": "friend",
+     "resolve": "popup",
+     "condition": "The target of Perfect Clarity obtains a tier 3 outcome on the power roll that had its double edge: you gain 1 clarity.",
+     "match": {
+      "event": "powerRoll",
+      "filter": {
+       "whose": "target",
+       "tier": 3
+      }
+     },
+     "expires": {
+      "event": "turnStart",
+      "whose": "self",
+      "count": 1
+     },
+     "effects": [
+      {
+       "kind": "resourceGain",
+       "resource": "Clarity",
+       "amount": 1,
+       "target": "self"
+      }
+     ]
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "damage",
+         "amount": 0,
+         "amountDice": "1d6",
+         "damageType": "untyped",
+         "raw": true,
+         "target": "self"
+        },
+        {
+         "kind": "buff",
+         "label": "Perfect Clarity (strained): can't use triggered actions",
+         "noTriggeredActions": true,
+         "duration": "saveEnds",
+         "consume": "duration",
+         "target": "self"
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-fling-through-time": {
+  "name": "Fling Through Time",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Chronopathy",
+    "Psionic",
+    "Ranged",
+    "Strike"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "optional": false,
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Fling Through Time",
+     "promptText": "Choose one creature or object within 10."
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Presence",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 3,
+         "attribute": "P",
+         "damageType": "corruption"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "weakened",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5,
+         "attribute": "P",
+         "damageType": "corruption"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "weakened",
+           "duration": "saveEnds"
+          }
+         ]
+        },
+        {
+         "kind": "banish",
+         "duration": "endOfTurn"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 8,
+         "attribute": "P",
+         "damageType": "corruption"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "weakened",
+           "duration": "saveEnds"
+          }
+         ]
+        },
+        {
+         "kind": "banish",
+         "duration": "endOfTurn"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "damage",
+         "amount": 0,
+         "amountDice": "2d6",
+         "damageType": "untyped",
+         "raw": true,
+         "target": "self"
+        },
+        {
+         "kind": "note",
+         "text": "Fling Through Time (strained): you permanently grow visibly older (the equivalent of 10 years for a human)."
+        },
+        {
+         "kind": "ifRoll",
+         "tier": "tier3",
+         "then": [
+          {
+           "kind": "resourceGain",
+           "resource": "Clarity",
+           "amount": 2
+          }
+         ],
+         "else": []
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-force-orbs": {
+  "name": "Force Orbs",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic",
+    "Ranged",
+    "Strike",
+    "Telekinesis"
+   ],
+   "cards": [
+    {
+     "type": "choice",
+     "name": "mode",
+     "prompt": "Force Orbs: create the orbs, or fire one?",
+     "options": [
+      {
+       "id": "create",
+       "label": "Create the orbs",
+       "keywords": [
+        "Psionic",
+        "Ranged",
+        "Strike",
+        "Telekinesis"
+       ],
+       "cards": [
+        {
+         "type": "effect",
+         "target": "self",
+         "effects": [
+          {
+           "kind": "ifStrained",
+           "then": [
+            {
+             "kind": "counter",
+             "name": "force orbs",
+             "op": "set",
+             "amount": 5,
+             "target": "self"
+            },
+            {
+             "kind": "condition",
+             "name": "damageImmunity",
+             "duration": "endOfEncounter",
+             "amount": 1,
+             "stacks": true,
+             "target": "self"
+            },
+            {
+             "kind": "condition",
+             "name": "damageImmunity",
+             "duration": "endOfEncounter",
+             "amount": 1,
+             "stacks": true,
+             "target": "self"
+            },
+            {
+             "kind": "condition",
+             "name": "damageImmunity",
+             "duration": "endOfEncounter",
+             "amount": 1,
+             "stacks": true,
+             "target": "self"
+            },
+            {
+             "kind": "condition",
+             "name": "damageImmunity",
+             "duration": "endOfEncounter",
+             "amount": 1,
+             "stacks": true,
+             "target": "self"
+            },
+            {
+             "kind": "condition",
+             "name": "damageImmunity",
+             "duration": "endOfEncounter",
+             "amount": 1,
+             "stacks": true,
+             "target": "self"
+            },
+            {
+             "kind": "condition",
+             "name": "weakened",
+             "duration": "endOfEncounter",
+             "target": "self"
+            },
+            {
+             "kind": "note",
+             "text": "Force Orbs (strained): you are weakened while you have any orbs active; take weakened off when the last orb is gone."
+            }
+           ],
+           "else": [
+            {
+             "kind": "counter",
+             "name": "force orbs",
+             "op": "set",
+             "amount": 3,
+             "target": "self"
+            },
+            {
+             "kind": "condition",
+             "name": "damageImmunity",
+             "duration": "endOfEncounter",
+             "amount": 1,
+             "stacks": true,
+             "target": "self"
+            },
+            {
+             "kind": "condition",
+             "name": "damageImmunity",
+             "duration": "endOfEncounter",
+             "amount": 1,
+             "stacks": true,
+             "target": "self"
+            },
+            {
+             "kind": "condition",
+             "name": "damageImmunity",
+             "duration": "endOfEncounter",
+             "amount": 1,
+             "stacks": true,
+             "target": "self"
+            }
+           ]
+          },
+          {
+           "kind": "note",
+           "text": "Force Orbs: each orb is one \"damage immunity 1\" on your token, and they add up. Once on each of your turns you can use a free maneuver to fire an orb: use Force Orbs again and choose \"Fire an orb\" (that use costs no clarity and no main action)."
+          }
+         ]
+        },
+        {
+         "type": "trigger",
+         "autoResolve": true,
+         "condition": "You take damage while you have Force Orbs: you lose 1 orb.",
+         "match": {
+          "event": "damage",
+          "filter": {
+           "whose": "self",
+           "minAmount": 1
+          }
+         },
+         "expires": {
+          "event": "combatEnd",
+          "whose": "any"
+         },
+         "effects": [
+          {
+           "kind": "counter",
+           "name": "force orbs",
+           "op": "spend",
+           "amount": 1,
+           "target": "self"
+          },
+          {
+           "kind": "note",
+           "text": "Force Orbs: you took damage and lose 1 orb. Take one \"damage immunity 1\" off your token.",
+           "target": "self"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "fire",
+       "label": "Fire an orb (free maneuver, once a turn)",
+       "keywords": [
+        "Psionic",
+        "Ranged",
+        "Strike",
+        "Telekinesis"
+       ],
+       "cards": [
+        {
+         "type": "target",
+         "name": "primary",
+         "mode": "token",
+         "predicate": "creatureOrObject",
+         "count": {
+          "value": 1,
+          "mode": "exact"
+         },
+         "optional": false,
+         "distance": {
+          "form": "ranged",
+          "value": 5
+         },
+         "promptTitle": "Force Orbs: fire an orb",
+         "promptText": "Choose one creature or object within 5."
+        },
+        {
+         "type": "powerRoll",
+         "attribute": "Reason",
+         "target": "primary",
+         "tiers": {
+          "tier1": {
+           "effects": [
+            {
+             "kind": "damage",
+             "amount": 2,
+             "damageType": "untyped"
+            }
+           ]
+          },
+          "tier2": {
+           "effects": [
+            {
+             "kind": "damage",
+             "amount": 3,
+             "damageType": "untyped"
+            }
+           ]
+          },
+          "tier3": {
+           "effects": [
+            {
+             "kind": "damage",
+             "amount": 5,
+             "damageType": "untyped"
+            }
+           ]
+          }
+         }
+        },
+        {
+         "type": "effect",
+         "target": "self",
+         "effects": [
+          {
+           "kind": "counter",
+           "name": "force orbs",
+           "op": "spend",
+           "amount": 1,
+           "target": "self"
+          },
+          {
+           "kind": "note",
+           "text": "Force Orbs: you lose the orb you fired. Take one \"damage immunity 1\" off your token. Firing an orb is a free maneuver, once on each of your turns: give back any clarity or main action this use took."
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-soul-burn": {
+  "name": "Soul Burn",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Animapathy",
+    "Psionic",
+    "Ranged",
+    "Strike"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "buff",
+         "label": "Soul Burn (strained): potency +1",
+         "potencyBonus": 1,
+         "duration": "endOfTurn",
+         "consume": "nextRoll",
+         "target": "self"
+        },
+        {
+         "kind": "surgeGain",
+         "amount": 3,
+         "target": "self"
+        }
+       ],
+       "else": []
+      }
+     ]
+    },
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "optional": false,
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Soul Burn",
+     "promptText": "Choose one creature within 10."
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Presence",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "attribute": "P",
+         "damageType": "untyped"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 10,
+         "attribute": "P",
+         "damageType": "untyped"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 14,
+         "attribute": "P",
+         "damageType": "untyped"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "primary",
+     "effects": [
+      {
+       "kind": "buff",
+       "label": "Soul Burn: bane on Presence tests",
+       "modifier": "bane",
+       "appliesTo": "tests",
+       "duration": "endOfEncounter",
+       "consume": "duration"
+      }
+     ]
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "damage",
+         "amount": 0,
+         "amountDice": "2d6",
+         "damageType": "untyped",
+         "raw": true,
+         "target": "self"
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-exothermic-shield": {
+  "name": "Exothermic Shield",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Pyrokinesis",
+    "Psionic",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "friend",
+     "mode": "token",
+     "predicate": "selfOrAlly",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "optional": false,
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Exothermic Shield",
+     "promptText": "Choose yourself or one ally within 10."
+    },
+    {
+     "type": "effect",
+     "target": "friend",
+     "effects": [
+      {
+       "kind": "condition",
+       "name": "damageImmunity",
+       "duration": "startOfTurn",
+       "amount": 10,
+       "damageType": "cold"
+      },
+      {
+       "kind": "condition",
+       "name": "damageImmunity",
+       "duration": "startOfTurn",
+       "amount": 10,
+       "damageType": "fire"
+      },
+      {
+       "kind": "condition",
+       "name": "other",
+       "text": "Exothermic Shield: strikes deal extra fire damage equal to twice the talent's Reason score (add by hand)",
+       "duration": "startOfTurn"
+      },
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "surgeGain",
+         "amount": 2
+        }
+       ],
+       "else": []
+      }
+     ]
+    },
+    {
+     "type": "trigger",
+     "target": "friend",
+     "autoResolve": true,
+     "condition": "An enemy uses a melee ability against the target of Exothermic Shield: the enemy takes 5 fire damage.",
+     "match": {
+      "event": "powerRoll",
+      "filter": {
+       "whose": "enemy",
+       "targetWhose": "target",
+       "keywordsAny": [
+        "Melee"
+       ]
+      }
+     },
+     "expires": {
+      "event": "turnStart",
+      "whose": "self",
+      "count": 1
+     },
+     "effects": [
+      {
+       "kind": "damage",
+       "amount": 5,
+       "damageType": "fire",
+       "target": "eventActor"
+      }
+     ]
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Exothermic Shield: an enemy that uses a melee ability with no power roll against the target also takes 5 fire damage (apply by hand)."
+      },
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "condition",
+         "name": "weakened",
+         "duration": "saveEnds",
+         "target": "self"
+        },
+        {
+         "kind": "condition",
+         "name": "slowed",
+         "duration": "saveEnds",
+         "target": "self"
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-hypersonic": {
+  "name": "Hypersonic",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Charge",
+    "Psionic",
+    "Telekinesis"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "line",
+     "mode": "area",
+     "predicate": "enemy",
+     "shape": "line",
+     "length": 5,
+     "size": 2,
+     "distance": {
+      "form": "line",
+      "value": 5,
+      "secondary": 2,
+      "within": 1
+     },
+     "promptTitle": "Hypersonic",
+     "promptText": "Place a 5 x 2 line within 1. Each enemy in it is a target."
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "teleport",
+       "target": "self",
+       "distance": 6
+      },
+      {
+       "kind": "note",
+       "text": "Hypersonic: teleport to a square on the opposite side of the area before making the power roll."
+      }
+     ]
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Reason",
+     "target": "line",
+     "targetTiers": true,
+     "oncePerRoll": {
+      "tier2": [
+       {
+        "kind": "ifStrained",
+        "then": [
+         {
+          "kind": "condition",
+          "name": "slowed",
+          "duration": "endOfTurn",
+          "target": "self"
+         }
+        ],
+        "else": []
+       }
+      ],
+      "tier3": [
+       {
+        "kind": "ifStrained",
+        "then": [
+         {
+          "kind": "condition",
+          "name": "slowed",
+          "duration": "endOfTurn",
+          "target": "self"
+         }
+        ],
+        "else": []
+       }
+      ]
+     },
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 12,
+         "damageType": "sonic"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 18,
+         "damageType": "sonic"
+        },
+        {
+         "kind": "ifStrained",
+         "then": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "endOfTurn"
+          }
+         ],
+         "else": []
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 24,
+         "damageType": "sonic"
+        },
+        {
+         "kind": "ifStrained",
+         "then": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "endOfTurn"
+          }
+         ],
+         "else": []
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "talent-mind-snare": {
+  "name": "Mind Snare",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic",
+    "Ranged",
+    "Strike",
+    "Telepathy"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "optional": false,
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Mind Snare",
+     "promptText": "Choose one creature within 10."
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Reason",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 10,
+         "attribute": "R",
+         "damageType": "psychic"
+        },
+        {
+         "kind": "potency",
+         "attribute": "R",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 14,
+         "attribute": "R",
+         "damageType": "psychic"
+        },
+        {
+         "kind": "potency",
+         "attribute": "R",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 20,
+         "attribute": "R",
+         "damageType": "psychic"
+        },
+        {
+         "kind": "potency",
+         "attribute": "R",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "branch",
+     "condition": {
+      "kind": "target",
+      "condition": "slowed",
+      "conditionFrom": "self",
+      "target": "primary"
+     },
+     "then": [
+      {
+       "type": "branch",
+       "condition": {
+        "kind": "strained"
+       },
+       "then": [
+        {
+         "type": "trigger",
+         "target": "primary",
+         "resolve": "popup",
+         "condition": "The target willingly leaves squares while slowed by Mind Snare: it takes 5 psychic damage for each square.",
+         "match": {
+          "event": "move",
+          "filter": {
+           "whose": "target",
+           "minDistance": 1
+          }
+         },
+         "expires": {
+          "event": "combatEnd",
+          "whose": "any"
+         },
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 0,
+           "damageType": "psychic",
+           "target": "eventActor",
+           "amountFrom": {
+            "source": "triggeringMovement",
+            "multiplier": 5
+           }
+          }
+         ]
+        },
+        {
+         "type": "effect",
+         "target": "self",
+         "effects": [
+          {
+           "kind": "buff",
+           "label": "Mind Snare (strained): double bane on your ability rolls against the snared target while it is slowed this way (remove when that ends)",
+           "modifier": "doubleBane",
+           "appliesTo": "abilityRolls",
+           "duration": "endOfEncounter",
+           "consume": "duration",
+           "target": "self"
+          }
+         ]
+        }
+       ],
+       "else": [
+        {
+         "type": "trigger",
+         "target": "primary",
+         "resolve": "popup",
+         "condition": "The target willingly leaves squares while slowed by Mind Snare: it takes 3 psychic damage for each square.",
+         "match": {
+          "event": "move",
+          "filter": {
+           "whose": "target",
+           "minDistance": 1
+          }
+         },
+         "expires": {
+          "event": "combatEnd",
+          "whose": "any"
+         },
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 0,
+           "damageType": "psychic",
+           "target": "eventActor",
+           "amountFrom": {
+            "source": "triggeringMovement",
+            "multiplier": 3
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "else": []
+    }
+   ]
+  }
+ },
+ "talent-soulbound": {
+  "name": "Soulbound",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Animapathy",
+    "Psionic",
+    "Ranged",
+    "Strike"
+   ],
+   "cards": [
+    {
+     "type": "branch",
+     "condition": {
+      "kind": "strained"
+     },
+     "then": [
+      {
+       "type": "target",
+       "name": "bound",
+       "mode": "token",
+       "predicate": "enemy",
+       "count": {
+        "value": 3,
+        "mode": "exact"
+       },
+       "optional": false,
+       "distance": {
+        "form": "ranged",
+        "value": 10
+       },
+       "promptTitle": "Soulbound (strained)",
+       "promptText": "Choose three enemies within 10. You are also a target."
+      }
+     ],
+     "else": [
+      {
+       "type": "target",
+       "name": "bound",
+       "mode": "token",
+       "predicate": "enemy",
+       "count": {
+        "value": 2,
+        "mode": "exact"
+       },
+       "optional": false,
+       "distance": {
+        "form": "ranged",
+        "value": 10
+       },
+       "promptTitle": "Soulbound",
+       "promptText": "Choose two enemies within 10."
+      }
+     ]
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Presence",
+     "target": "bound",
+     "targetTiers": true,
+     "oncePerRoll": {
+      "tier1": [
+       {
+        "kind": "ifStrained",
+        "then": [
+         {
+          "kind": "damage",
+          "amount": 8,
+          "damageType": "untyped",
+          "target": "self"
+         },
+         {
+          "kind": "potency",
+          "attribute": "A",
+          "level": "weak",
+          "onFail": [
+           {
+            "kind": "condition",
+            "name": "other",
+            "text": "Stitched (Soulbound)",
+            "duration": "saveEnds",
+            "target": "self"
+           }
+          ],
+          "target": "self"
+         }
+        ],
+        "else": []
+       }
+      ],
+      "tier2": [
+       {
+        "kind": "ifStrained",
+        "then": [
+         {
+          "kind": "damage",
+          "amount": 13,
+          "damageType": "untyped",
+          "target": "self"
+         },
+         {
+          "kind": "potency",
+          "attribute": "A",
+          "level": "average",
+          "onFail": [
+           {
+            "kind": "condition",
+            "name": "other",
+            "text": "Stitched (Soulbound)",
+            "duration": "saveEnds",
+            "target": "self"
+           }
+          ],
+          "target": "self"
+         }
+        ],
+        "else": []
+       }
+      ],
+      "tier3": [
+       {
+        "kind": "ifStrained",
+        "then": [
+         {
+          "kind": "damage",
+          "amount": 17,
+          "damageType": "untyped",
+          "target": "self"
+         },
+         {
+          "kind": "potency",
+          "attribute": "A",
+          "level": "strong",
+          "onFail": [
+           {
+            "kind": "condition",
+            "name": "other",
+            "text": "Stitched (Soulbound)",
+            "duration": "saveEnds",
+            "target": "self"
+           }
+          ],
+          "target": "self"
+         }
+        ],
+        "else": []
+       }
+      ]
+     },
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 8,
+         "damageType": "untyped"
+        },
+        {
+         "kind": "potency",
+         "attribute": "A",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "other",
+           "text": "Stitched (Soulbound)",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 13,
+         "damageType": "untyped"
+        },
+        {
+         "kind": "potency",
+         "attribute": "A",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "other",
+           "text": "Stitched (Soulbound)",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 17,
+         "damageType": "untyped"
+        },
+        {
+         "kind": "potency",
+         "attribute": "A",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "other",
+           "text": "Stitched (Soulbound)",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Soulbound: if any target becomes stitched to another, all the targets are stitched together: put \"Stitched (Soulbound)\" on the others by hand; it ends for all when the save ends it."
+      },
+      {
+       "kind": "note",
+       "text": "Soulbound: while stitched together, a target takes a bane on power rolls while not adjacent to a creature they're stitched to. Whenever a stitched target takes damage that wasn't dealt by or also taken by another stitched target, each other stitched target takes half the damage the first one took (apply by hand)."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-doubt": {
+  "name": "Doubt",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Animapathy",
+    "Psionic",
+    "Ranged",
+    "Strike"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "optional": false,
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Doubt",
+     "promptText": "Choose one creature or object within 10."
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Presence",
+     "target": "primary",
+     "bonuses": [
+      {
+       "label": "Doubt: the target has a soul (switch off if it has none)",
+       "modifier": "edge"
+      }
+     ],
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 10,
+         "attribute": "P",
+         "damageType": "untyped"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "weakened",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 14,
+         "attribute": "P",
+         "damageType": "untyped"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "weakened",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 20,
+         "attribute": "P",
+         "damageType": "untyped"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "weakened",
+           "duration": "saveEnds"
+          },
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "primary",
+     "effects": [
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "note",
+         "text": "Doubt (strained): you feel dispirited until you finish a respite."
+        },
+        {
+         "kind": "ifRoll",
+         "tier": "tier3",
+         "then": [
+          {
+           "kind": "condition",
+           "name": "damageWeakness",
+           "duration": "saveEnds",
+           "amount": 5,
+           "target": "primary"
+          },
+          {
+           "kind": "condition",
+           "name": "damageWeakness",
+           "duration": "saveEnds",
+           "amount": 5,
+           "target": "self"
+          }
+         ],
+         "else": []
+        }
+       ],
+       "else": []
+      }
+     ]
+    },
+    {
+     "type": "target",
+     "name": "doubted",
+     "mode": "token",
+     "predicate": "selfOrAlly",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "optional": false,
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Doubt: double edge",
+     "promptText": "Choose yourself or one ally within 10 to have a double edge on their next power roll."
+    },
+    {
+     "type": "effect",
+     "target": "doubted",
+     "effects": [
+      {
+       "kind": "buff",
+       "label": "Doubt: double edge on the next power roll",
+       "modifier": "doubleEdge",
+       "appliesTo": "abilityRolls",
+       "duration": "endOfEncounter",
+       "consume": "nextRoll"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-mindwipe": {
+  "name": "Mindwipe",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Psionic",
+    "Strike",
+    "Telepathy"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "optional": false,
+     "distance": {
+      "form": "melee",
+      "value": 2
+     },
+     "promptTitle": "Mindwipe",
+     "promptText": "Choose one creature within 2."
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Reason",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 12,
+         "attribute": "R",
+         "damageType": "untyped"
+        },
+        {
+         "kind": "potency",
+         "attribute": "R",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "buff",
+           "label": "Mindwipe: bane on the next power roll",
+           "modifier": "bane",
+           "appliesTo": "abilityRolls",
+           "duration": "endOfEncounter",
+           "consume": "nextRoll"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 17,
+         "attribute": "R",
+         "damageType": "untyped"
+        },
+        {
+         "kind": "potency",
+         "attribute": "R",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "buff",
+           "label": "Mindwipe: bane on power rolls",
+           "modifier": "bane",
+           "appliesTo": "abilityRolls",
+           "duration": "saveEnds",
+           "consume": "duration"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 23,
+         "attribute": "R",
+         "damageType": "untyped"
+        },
+        {
+         "kind": "potency",
+         "attribute": "R",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "buff",
+           "label": "Mindwipe: double bane on power rolls",
+           "modifier": "doubleBane",
+           "appliesTo": "abilityRolls",
+           "duration": "saveEnds",
+           "consume": "duration"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "primary",
+     "effects": [
+      {
+       "kind": "condition",
+       "name": "other",
+       "text": "Mindwipe: can't communicate with anyone",
+       "duration": "endOfEncounter"
+      }
+     ]
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "damage",
+         "amount": 0,
+         "amountDice": "3d6",
+         "damageType": "untyped",
+         "raw": true,
+         "target": "self"
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-rejuvenate": {
+  "name": "Rejuvenate",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Chronopathy",
+    "Psionic",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "friend",
+     "mode": "token",
+     "predicate": "selfOrAlly",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "optional": false,
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Rejuvenate",
+     "promptText": "Choose yourself or one ally within 10."
+    },
+    {
+     "type": "effect",
+     "target": "friend",
+     "effects": [
+      {
+       "kind": "choose",
+       "prompt": "Rejuvenate: choose two of the three effects for {target}.",
+       "options": [
+        {
+         "label": "Spend Recoveries; gain 1 Heroic Resource and end effects",
+         "effects": [
+          {
+           "kind": "heal",
+           "recoveries": 1
+          },
+          {
+           "kind": "note",
+           "text": "Rejuvenate: the target can spend any number of Recoveries; spend any more than the first from their sheet."
+          },
+          {
+           "kind": "note",
+           "text": "Rejuvenate: the target gains 1 of their Heroic Resource (add it on their sheet)."
+          },
+          {
+           "kind": "endCondition",
+           "duration": "saveEnds",
+           "pick": "all"
+          },
+          {
+           "kind": "endCondition",
+           "duration": "endOfTurn",
+           "pick": "all"
+          }
+         ]
+        },
+        {
+         "label": "Spend Recoveries; gain 2 surges and +3 speed",
+         "effects": [
+          {
+           "kind": "heal",
+           "recoveries": 1
+          },
+          {
+           "kind": "note",
+           "text": "Rejuvenate: the target can spend any number of Recoveries; spend any more than the first from their sheet."
+          },
+          {
+           "kind": "surgeGain",
+           "amount": 2
+          },
+          {
+           "kind": "buff",
+           "label": "Rejuvenate: +3 speed",
+           "speedBonus": 3,
+           "duration": "endOfEncounter",
+           "consume": "duration"
+          }
+         ]
+        },
+        {
+         "label": "Gain 1 Heroic Resource and end effects; gain 2 surges and +3 speed",
+         "effects": [
+          {
+           "kind": "note",
+           "text": "Rejuvenate: the target gains 1 of their Heroic Resource (add it on their sheet)."
+          },
+          {
+           "kind": "endCondition",
+           "duration": "saveEnds",
+           "pick": "all"
+          },
+          {
+           "kind": "endCondition",
+           "duration": "endOfTurn",
+           "pick": "all"
+          },
+          {
+           "kind": "surgeGain",
+           "amount": 2
+          },
+          {
+           "kind": "buff",
+           "label": "Rejuvenate: +3 speed",
+           "speedBonus": 3,
+           "duration": "endOfEncounter",
+           "consume": "duration"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "note",
+         "text": "Rejuvenate (strained): you and the target both permanently grow visibly younger (the equivalent of 20 human years, to the minimum of an 18-year-old)."
+        }
+       ],
+       "else": []
+      }
+     ]
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "condition",
+         "name": "weakened",
+         "duration": "saveEnds",
+         "target": "self"
+        },
+        {
+         "kind": "condition",
+         "name": "slowed",
+         "duration": "saveEnds",
+         "target": "self"
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "talent-steel": {
+  "name": "Steel",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Metamorphosis",
+    "Psionic",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "friend",
+     "mode": "token",
+     "predicate": "selfOrAlly",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "optional": false,
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Steel",
+     "promptText": "Choose yourself or one ally within 10."
+    },
+    {
+     "type": "effect",
+     "target": "friend",
+     "effects": [
+      {
+       "kind": "condition",
+       "name": "damageImmunity",
+       "duration": "startOfTurn",
+       "amount": 5
+      },
+      {
+       "kind": "buff",
+       "label": "Steel: can't be made slowed or weakened",
+       "conditionImmunity": [
+        "slowed",
+        "weakened"
+       ],
+       "duration": "startOfTurn",
+       "consume": "duration"
+      }
+     ]
+    },
+    {
+     "type": "trigger",
+     "target": "friend",
+     "resolve": "popup",
+     "condition": "The target of Steel force moves a creature or object: the forced movement distance gains a +5 bonus.",
+     "match": {
+      "event": "forcedMovementDealt",
+      "filter": {
+       "whose": "target",
+       "includeResisted": true
+      }
+     },
+     "expires": {
+      "event": "turnStart",
+      "whose": "self",
+      "count": 1
+     },
+     "effects": [
+      {
+       "kind": "amendForcedMovement",
+       "distance": 5,
+       "target": "eventTarget"
+      }
+     ]
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "condition",
+         "name": "other",
+         "text": "Steel (strained): can't use maneuvers",
+         "duration": "saveEnds",
+         "target": "self"
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

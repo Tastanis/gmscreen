@@ -1,0 +1,2044 @@
+{
+ "elementalist-1-8c": {
+  "name": "Ward of Nature's Affection",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [],
+   "cards": [
+    {
+     "type": "trigger",
+     "condition": "A creature within a number of squares equal to your Reason score deals damage to you.",
+     "match": {
+      "event": "damage",
+      "filter": {
+       "whose": "self",
+       "withinSquares": {
+        "source": "attribute",
+        "name": "Reason"
+       },
+       "minAmount": 1
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "eventSource",
+     "effects": [
+      {
+       "kind": "forcedMovement",
+       "verb": "slide",
+       "distance": 0,
+       "attribute": "Reason",
+       "upTo": true
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "elementalist-ability-3": {
+  "name": "Grasp of Beyond",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Magic",
+    "Melee",
+    "Strike",
+    "Void"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "target",
+     "attribute": "Reason",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 3,
+         "attribute": "Reason",
+         "damageType": "corruption"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "attribute": "Reason",
+         "damageType": "corruption"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 9,
+         "attribute": "Reason",
+         "damageType": "corruption"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "teleport",
+       "target": "self",
+       "distance": {
+        "source": "attribute",
+        "name": "Reason"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "elementalist-ability-9": {
+  "name": "Behold the Mystery",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Area",
+    "Magic",
+    "Ranged",
+    "Void"
+   ],
+   "maintenance": {
+    "cost": 1,
+    "mode": "repeat",
+    "action": "maneuver",
+    "breakOnTurnDamage": {
+     "source": "attribute",
+     "name": "Reason",
+     "multiply": 5,
+     "min": 1
+    }
+   },
+   "cards": [
+    {
+     "type": "target",
+     "name": "area",
+     "mode": "area",
+     "predicate": "enemy",
+     "shape": "cube",
+     "size": 3,
+     "distance": {
+      "form": "cube",
+      "value": 3,
+      "within": 10
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "area",
+     "attribute": "Reason",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 2,
+         "damageType": "psychic"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 4,
+         "damageType": "psychic"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "damageType": "psychic"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "elementalist-ability-11": {
+  "name": "Invigorating Growth",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Green",
+    "Magic",
+    "Ranged",
+    "Strike"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "target",
+     "attribute": "Reason",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 4,
+         "attribute": "Reason",
+         "damageType": "poison"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 7,
+         "attribute": "Reason",
+         "damageType": "poison"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 11,
+         "attribute": "Reason",
+         "damageType": "poison"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "target",
+     "effects": [
+      {
+       "kind": "condition",
+       "name": "other",
+       "text": "Mushrooms: when this creature takes damage, the elementalist and each ally adjacent to it gain 1 surge",
+       "duration": "endOfEncounter"
+      },
+      {
+       "kind": "note",
+       "text": "Mushrooms cover the target. Each time it takes damage you gain 1 surge by itself; give 1 surge to each ally adjacent to the target by hand. The target or a creature adjacent to it can remove the mushrooms as a main action: take the Mushrooms condition off and ignore later surges."
+      }
+     ]
+    },
+    {
+     "type": "trigger",
+     "target": "target",
+     "condition": "The target takes damage while the mushrooms are on them.",
+     "autoResolve": true,
+     "match": {
+      "event": "damage",
+      "filter": {
+       "whose": "target",
+       "minAmount": 1
+      }
+     },
+     "effects": [
+      {
+       "kind": "surgeGain",
+       "amount": 1,
+       "target": "self"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "elementalist-ability-19": {
+  "name": "Translated Through Flame",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Fire",
+    "Magic",
+    "Ranged",
+    "Void"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "friend",
+     "mode": "token",
+     "predicate": "selfOrAlly",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     }
+    },
+    {
+     "type": "effect",
+     "target": "friend",
+     "effects": [
+      {
+       "kind": "teleport",
+       "distance": 10,
+       "rangeOrigin": "self",
+       "previewTargets": {
+        "within": 1,
+        "predicate": "enemy"
+       }
+      }
+     ]
+    },
+    {
+     "type": "target",
+     "name": "splash",
+     "mode": "token",
+     "predicate": "enemy",
+     "near": {
+      "teleport": "landing",
+      "within": 1
+     },
+     "count": "all"
+    },
+    {
+     "type": "powerRoll",
+     "target": "splash",
+     "attribute": "Reason",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 3,
+         "damageType": "fire"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5,
+         "damageType": "fire"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 8,
+         "damageType": "fire"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "elementalist-ability-21": {
+  "name": "Erase",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Magic",
+    "Ranged",
+    "Strike",
+    "Void"
+   ],
+   "cards": [
+    {
+     "type": "powerRoll",
+     "target": "self",
+     "attribute": "Reason",
+     "tiers": {
+      "tier1": {
+       "effects": []
+      },
+      "tier2": {
+       "effects": []
+      },
+      "tier3": {
+       "effects": []
+      }
+     }
+    },
+    {
+     "type": "target",
+     "name": "fading",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "byTier": [
+       1,
+       2,
+       3
+      ]
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Erase",
+     "promptText": "One creature on a tier 1, two on a tier 2, three on a tier 3."
+    },
+    {
+     "type": "effect",
+     "target": "fading",
+     "effects": [
+      {
+       "kind": "condition",
+       "name": "hiddenEffect",
+       "label": "Fading from existence",
+       "duration": "saveEnds",
+       "rider": {
+        "type": "rollModifier",
+        "modifier": "bane",
+        "appliesTo": {
+         "rollEvent": "powerRoll"
+        },
+        "consume": "manual"
+       }
+      },
+      {
+       "kind": "note",
+       "text": "Each target is fading from existence (save ends) and has a bane on power rolls. At the end of its first turn while fading the bane becomes a double bane. At the end of its second turn it fades from existence for 1 hour (the Director takes it off the map), then reappears in its original space or the nearest unoccupied space."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "elementalist-ability-25": {
+  "name": "Combustion Deferred",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Fire",
+    "Magic",
+    "Ranged",
+    "Strike"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "target",
+     "attribute": "Reason",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 8,
+         "attribute": "Reason",
+         "damageType": "fire"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 13,
+         "attribute": "Reason",
+         "damageType": "fire"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 17,
+         "attribute": "Reason",
+         "damageType": "fire"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "target",
+     "effects": [
+      {
+       "kind": "condition",
+       "name": "other",
+       "text": "Combustion Deferred: bursts at the end of its next turn, or at 0 Stamina before then",
+       "duration": "endOfTurn",
+       "riders": [
+        {
+         "id": "combustion-deferred",
+         "when": "turnEnd",
+         "target": "bearer",
+         "effects": [
+          {
+           "kind": "note",
+           "text": "Combustion Deferred goes off: each enemy of the elementalist adjacent to this creature takes fire damage equal to twice the elementalist's Reason score. Each enemy damaged this way gains this same effect."
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "kind": "note",
+       "text": "When the target ends their next turn, or drops to 0 Stamina before then, each enemy adjacent to them takes fire damage equal to twice your Reason score, and each of those enemies gains this same effect (apply by hand)."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "elementalist-ability-28": {
+  "name": "Web of All That's Come Before",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Area",
+    "Magic",
+    "Green",
+    "Ranged"
+   ],
+   "maintenance": {
+    "cost": 1,
+    "mode": "extend",
+    "action": "free",
+    "breakOnTurnDamage": {
+     "source": "attribute",
+     "name": "Reason",
+     "multiply": 5,
+     "min": 1
+    }
+   },
+   "cards": [
+    {
+     "type": "target",
+     "name": "area",
+     "mode": "area",
+     "predicate": "enemy",
+     "shape": "cube",
+     "size": 4,
+     "distance": {
+      "form": "cube",
+      "value": 4,
+      "within": 10
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "area",
+     "attribute": "Reason",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 2,
+         "damageType": "corruption"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Agility",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "restrained",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 3,
+         "damageType": "corruption"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Agility",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "restrained",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5,
+         "damageType": "corruption"
+        },
+        {
+         "kind": "potency",
+         "attribute": "Agility",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "restrained",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "persistent",
+     "target": "area",
+     "label": "Web of All That's Come Before",
+     "cost": 0,
+     "tickAt": "never",
+     "expiresAt": "startOfTurn",
+     "difficultTerrain": true,
+     "tag": "web",
+     "triggers": [
+      "onOccupantTurnEnd"
+     ],
+     "effects": [
+      {
+       "kind": "condition",
+       "name": "restrained",
+       "duration": "saveEnds"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "elementalist-ability-29": {
+  "name": "Luminous Champion Aloft",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Fire",
+    "Green",
+    "Magic",
+    "Ranged",
+    "Void"
+   ],
+   "maintenance": {
+    "cost": 1,
+    "mode": "extend",
+    "action": "free",
+    "breakOnTurnDamage": {
+     "source": "attribute",
+     "name": "Reason",
+     "multiply": 5,
+     "min": 1
+    }
+   },
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "selfOrAlly",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     }
+    },
+    {
+     "type": "effect",
+     "target": "target",
+     "effects": [
+      {
+       "kind": "buff",
+       "label": "Luminous Champion Aloft",
+       "speedBonus": 3,
+       "fly": true,
+       "duration": "startOfTurn"
+      },
+      {
+       "kind": "note",
+       "text": "Until the start of your next turn the target's abilities ignore concealment (untick the Concealed bane on their rolls), and whenever the target gains their Heroic Resource they gain 1 more (add it by hand)."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "elementalist-ability-30": {
+  "name": "Magma Titan",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Fire",
+    "Green",
+    "Magic",
+    "Ranged",
+    "Earth"
+   ],
+   "maintenance": {
+    "cost": 2,
+    "mode": "steps",
+    "action": "free",
+    "breakOnTurnDamage": {
+     "source": "attribute",
+     "name": "Reason",
+     "multiply": 5,
+     "min": 1
+    },
+    "cards": [
+     {
+      "type": "effect",
+      "target": "target",
+      "effects": [
+       {
+        "kind": "ifPrompt",
+        "ask": "target",
+        "question": "Magma Titan: does {target} spend 2 Recoveries?",
+        "yesLabel": "Spend 2 Recoveries",
+        "noLabel": "No",
+        "then": [
+         {
+          "kind": "heal",
+          "recoveries": 2
+         }
+        ],
+        "else": []
+       }
+      ]
+     }
+    ]
+   },
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "selfOrAlly",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     }
+    },
+    {
+     "type": "effect",
+     "target": "target",
+     "effects": [
+      {
+       "kind": "buff",
+       "label": "Magma Titan",
+       "stabilityBonus": 2,
+       "duration": "startOfTurn"
+      },
+      {
+       "kind": "condition",
+       "name": "damageImmunity",
+       "amount": 10,
+       "damageType": "fire",
+       "duration": "startOfTurn"
+      },
+      {
+       "kind": "note",
+       "text": "Until the start of your next turn: the target's size grows by 2 (a size 1 target becomes size 3; the Director resizes the token). Each creature in its new space slides to the nearest unoccupied space, ignoring stability. With no room to grow it grows as much as it can and is restrained until the effect ends."
+      },
+      {
+       "kind": "note",
+       "text": "Also until then: the target's strikes deal extra fire damage equal to twice your Reason score, forced movement the target causes gains +2 squares, and it can use its highest characteristic instead of Might for Might power rolls (all by hand)."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "elementalist-ability-31": {
+  "name": "Meteor",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Earth",
+    "Fire",
+    "Magic",
+    "Void",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "target",
+     "attribute": "Reason",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "teleport",
+         "distance": 4
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "teleport",
+         "distance": 6
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "teleport",
+         "distance": 8
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "target",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "If the target was teleported to a space where they would fall, they fall at once as if their Agility score were 0 (raise the token to the height chosen, then drop it). The fall damage is fire damage, and each enemy within 3 squares of where they land takes the same amount of fire damage (by hand)."
+      }
+     ]
+    },
+    {
+     "type": "target",
+     "name": "crater",
+     "mode": "area",
+     "predicate": "enemy",
+     "shape": "cube",
+     "size": 7,
+     "optional": true,
+     "rangeOrigin": "target",
+     "distance": {
+      "form": "cube",
+      "value": 7,
+      "within": 1
+     },
+     "promptTitle": "Meteor: where the target landed",
+     "promptText": "Centre this on where the target landed from its fall (3 squares around it). Skip if it did not fall."
+    },
+    {
+     "type": "persistent",
+     "target": "crater",
+     "label": "Meteor crater",
+     "cost": 0,
+     "tickAt": "never",
+     "difficultTerrain": true,
+     "expires": "endOfEncounter",
+     "effects": []
+    }
+   ]
+  }
+ },
+ "elementalist-ability-32": {
+  "name": "The Wode Remembers and Returns",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Area",
+    "Green",
+    "Magic",
+    "Earth",
+    "Void"
+   ],
+   "maintenance": {
+    "cost": 2,
+    "mode": "steps",
+    "action": "free",
+    "breakOnTurnDamage": {
+     "source": "attribute",
+     "name": "Reason",
+     "multiply": 5,
+     "min": 1
+    },
+    "cards": [
+     {
+      "type": "target",
+      "name": "revived",
+      "mode": "token",
+      "predicate": "ally",
+      "count": "all",
+      "promptTitle": "The Wode Remembers and Returns",
+      "promptText": "Start of your turn: click each ally in the area, then Done. Each is asked about a Recovery."
+     },
+     {
+      "type": "effect",
+      "target": "revived",
+      "effects": [
+       {
+        "kind": "ifPrompt",
+        "ask": "target",
+        "question": "The Wode Remembers and Returns: does {target} spend a Recovery?",
+        "yesLabel": "Spend a Recovery",
+        "noLabel": "No",
+        "then": [
+         {
+          "kind": "heal",
+          "recoveries": 1
+         }
+        ],
+        "else": []
+       }
+      ]
+     }
+    ]
+   },
+   "cards": [
+    {
+     "type": "target",
+     "name": "area",
+     "mode": "area",
+     "predicate": "creature",
+     "shape": "burst",
+     "size": 4,
+     "distance": {
+      "form": "burst",
+      "value": 4
+     }
+    },
+    {
+     "type": "persistent",
+     "target": "area",
+     "label": "The Wode Remembers and Returns",
+     "cost": 0,
+     "tickAt": "never",
+     "expiresAt": "startOfTurn",
+     "difficultTerrain": true,
+     "terrainFor": "enemies",
+     "effects": []
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "The area is dark and verdant: trees and plants fill its unoccupied spaces until the start of your next turn. Any ally who ends their turn in the area has cover (a bane on strikes against them; by hand)."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "elementalist-ability-33": {
+  "name": "Heart of the Wode",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Green",
+    "Magic",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "tree",
+     "mode": "area",
+     "predicate": "creature",
+     "shape": "cube",
+     "size": 5,
+     "distance": {
+      "form": "cube",
+      "value": 5,
+      "within": 10
+     },
+     "promptTitle": "Heart of the Wode",
+     "promptText": "Place the size 5 tree in an unoccupied space."
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "summon",
+       "name": "Heart of the Wode",
+       "at": "tree"
+      }
+     ]
+    },
+    {
+     "type": "target",
+     "name": "roots",
+     "mode": "area",
+     "predicate": "enemy",
+     "shape": "cube",
+     "size": 11,
+     "rangeOrigin": "tree",
+     "distance": {
+      "form": "cube",
+      "value": 11,
+      "within": 1
+     },
+     "promptTitle": "Heart of the Wode: its reach",
+     "promptText": "Centre this on the tree: it covers the tree and 3 squares around it."
+    },
+    {
+     "type": "persistent",
+     "target": "roots",
+     "label": "Heart of the Wode",
+     "cost": 0,
+     "tickAt": "never",
+     "expires": "endOfEncounter",
+     "triggers": [
+      "onOccupantTurnEnd"
+     ],
+     "effects": [
+      {
+       "kind": "condition",
+       "name": "restrained",
+       "duration": "endOfTurn"
+      }
+     ]
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "The tree has 100 Stamina and can't be force moved. You and any ally can touch it to use the Catch Breath maneuver as a free maneuver. A creature restrained by the tree can use a main action to end that early."
+      },
+      {
+       "kind": "note",
+       "text": "When you start your turn with line of effect to the tree, you can end one effect on yourself that is ended by a saving throw or that ends at the end of your turn, or stand up if prone. Each ally within 10 squares gains the same benefit at the start of their turn."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "elementalist-ability-34": {
+  "name": "Muse of Fire",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Area",
+    "Fire",
+    "Magic",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "area",
+     "mode": "area",
+     "predicate": "enemy",
+     "shape": "cube",
+     "size": 5,
+     "distance": {
+      "form": "cube",
+      "value": 5,
+      "within": 10
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "area",
+     "attribute": "Reason",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 7,
+         "damageType": "fire"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 10,
+         "damageType": "fire"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 15,
+         "damageType": "fire"
+        }
+       ]
+      }
+     },
+     "oncePerRoll": {
+      "tier1": [
+       {
+        "kind": "maliceGain",
+        "amount": -2
+       }
+      ],
+      "tier2": [
+       {
+        "kind": "maliceGain",
+        "amount": -3
+       }
+      ],
+      "tier3": [
+       {
+        "kind": "maliceGain",
+        "amount": -4
+       }
+      ]
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "The Director's Malice can become negative as a result of this ability: if the counter stopped at 0, the Director sets it below 0 by hand."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "elementalist-ability-35": {
+  "name": "Return to Oblivion",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Area",
+    "Magic",
+    "Void",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "vortex",
+     "mode": "area",
+     "predicate": "enemy",
+     "shape": "cube",
+     "size": 1,
+     "distance": {
+      "form": "cube",
+      "value": 1,
+      "within": 10
+     },
+     "promptTitle": "Return to Oblivion",
+     "promptText": "Place the size 1L vortex."
+    },
+    {
+     "type": "persistent",
+     "target": "vortex",
+     "label": "Vortex",
+     "cost": 0,
+     "tickAt": "never",
+     "expires": "endOfEncounter",
+     "triggers": [
+      "onEnter",
+      "onOccupantTurnStart"
+     ],
+     "effects": [
+      {
+       "kind": "condition",
+       "name": "prone",
+       "duration": "instantaneous"
+      }
+     ]
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "The vortex lasts until the end of the encounter. At the start of each round while it is unoccupied, it vertical pulls 3 each enemy within 5 squares of it. At the end of each round, a winded enemy in the vortex who is not a leader or solo creature is instantly destroyed."
+      }
+     ]
+    },
+    {
+     "type": "trigger",
+     "condition": "A combat round starts while the vortex is unoccupied.",
+     "autoResolve": true,
+     "effectTarget": "self",
+     "match": {
+      "event": "roundStart",
+      "filter": {
+       "whose": "any"
+      }
+     },
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Return to Oblivion: if the vortex is unoccupied, it vertical pulls 3 each enemy within 5 squares of it (toward the vortex)."
+      }
+     ]
+    },
+    {
+     "type": "trigger",
+     "condition": "A combat round ends with a winded enemy in the vortex.",
+     "autoResolve": true,
+     "effectTarget": "self",
+     "match": {
+      "event": "roundEnd",
+      "filter": {
+       "whose": "any"
+      }
+     },
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Return to Oblivion: a winded enemy in the vortex who is not a leader or solo creature is instantly destroyed."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "elementalist-ability-36": {
+  "name": "World Torn Asunder",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Area",
+    "Magic",
+    "Earth"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "area",
+     "mode": "area",
+     "predicate": "enemy",
+     "shape": "burst",
+     "size": 5,
+     "distance": {
+      "form": "burst",
+      "value": 5
+     }
+    },
+    {
+     "type": "powerRoll",
+     "target": "area",
+     "attribute": "Reason",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "potency",
+         "attribute": "Might",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "prone",
+           "duration": "instantaneous"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "potency",
+         "attribute": "Might",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "prone",
+           "duration": "instantaneous"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "potency",
+         "attribute": "Might",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "prone",
+           "duration": "instantaneous"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "target",
+     "name": "fissure",
+     "mode": "area",
+     "predicate": "creature",
+     "shape": "line",
+     "length": 10,
+     "width": 2,
+     "distance": {
+      "form": "line",
+      "value": 10,
+      "secondary": 2,
+      "within": 1
+     },
+     "promptTitle": "World Torn Asunder: the fissure",
+     "promptText": "Place the 10 x 2 fissure in the ground adjacent to you."
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "breakTerrain",
+       "area": "fissure",
+       "what": "floor"
+      },
+      {
+       "kind": "note",
+       "text": "The fissure is 6 squares deep. Each creature in it who is prone and size 2 or smaller falls in. Other creatures can enter the fissure or shift to the nearest unoccupied space of their choice outside it. Where the floor could break it has; on solid ground the Director lowers it on the map."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "elementalist-ability-37": {
+  "name": "Earth Rejects You",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Area",
+    "Magic",
+    "Earth",
+    "Ranged"
+   ],
+   "maintenance": {
+    "cost": 2,
+    "mode": "repeat",
+    "action": "maneuver",
+    "breakOnTurnDamage": {
+     "source": "attribute",
+     "name": "Reason",
+     "multiply": 5,
+     "min": 1
+    }
+   },
+   "cards": [
+    {
+     "type": "target",
+     "name": "area",
+     "mode": "area",
+     "predicate": "creatureOrObject",
+     "shape": "cube",
+     "size": 5,
+     "distance": {
+      "form": "cube",
+      "value": 5,
+      "within": 10
+     },
+     "eligible": [
+      {
+       "relation": "enemy"
+      },
+      {
+       "kind": "object"
+      }
+     ]
+    },
+    {
+     "type": "powerRoll",
+     "target": "area",
+     "attribute": "Reason",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 9
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 13
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "elementalist-ability-38": {
+  "name": "The Green Defends Its Servants",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Green",
+    "Magic",
+    "Ranged"
+   ],
+   "maintenance": {
+    "cost": 2,
+    "mode": "extend",
+    "action": "free",
+    "breakOnTurnDamage": {
+     "source": "attribute",
+     "name": "Reason",
+     "multiply": 5,
+     "min": 1
+    }
+   },
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "selfOrAlly",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     }
+    },
+    {
+     "type": "effect",
+     "target": "target",
+     "effects": [
+      {
+       "kind": "temporaryStamina",
+       "amount": 30
+      },
+      {
+       "kind": "condition",
+       "name": "other",
+       "text": "Elemental shield: can take the Defend main action as a maneuver on each of their turns",
+       "duration": "endOfTurn",
+       "turnOf": "source"
+      },
+      {
+       "kind": "note",
+       "text": "The shield lasts until the end of your next turn. The 30 temporary Stamina lasts until it is used up or the effect ends. If that temporary Stamina is used up, the effect ends and the shield explodes: 10 damage to each enemy within 5 squares of the target (by hand)."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "elementalist-ability-39": {
+  "name": "Prism",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Magic",
+    "Void"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Use up to three heroic abilities whose essence costs total 11 or less, at no essence cost. Each offer lists abilities costing 11 or less: keep the total to 11 yourself. Answer Not now to stop early."
+      },
+      {
+       "kind": "grantAbility",
+       "which": "heroic",
+       "maxCost": 11,
+       "free": true,
+       "refundIfDeclined": false,
+       "text": "Prism: first heroic ability, free (three in all, costs totalling 11 or less)."
+      },
+      {
+       "kind": "shift",
+       "distance": 2
+      },
+      {
+       "kind": "grantAbility",
+       "which": "heroic",
+       "maxCost": 11,
+       "free": true,
+       "refundIfDeclined": false,
+       "text": "Prism: second heroic ability, free (costs totalling 11 or less)."
+      },
+      {
+       "kind": "shift",
+       "distance": 2
+      },
+      {
+       "kind": "grantAbility",
+       "which": "heroic",
+       "maxCost": 11,
+       "free": true,
+       "refundIfDeclined": false,
+       "text": "Prism: third heroic ability, free (costs totalling 11 or less)."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "elementalist-ability-40": {
+  "name": "Unquenchable Fire",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Fire",
+    "Magic",
+    "Strike",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "eligible": [
+      {
+       "relation": "enemy"
+      },
+      {
+       "kind": "object"
+      }
+     ]
+    },
+    {
+     "type": "powerRoll",
+     "target": "target",
+     "attribute": "Reason",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 13,
+         "attribute": "Reason",
+         "damageType": "fire",
+         "ignoreImmunity": true
+        },
+        {
+         "kind": "potency",
+         "attribute": "Intuition",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 18,
+         "attribute": "Reason",
+         "damageType": "fire",
+         "ignoreImmunity": true
+        },
+        {
+         "kind": "potency",
+         "attribute": "Intuition",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 25,
+         "attribute": "Reason",
+         "damageType": "fire",
+         "ignoreImmunity": true
+        },
+        {
+         "kind": "potency",
+         "attribute": "Intuition",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "elementalist-sub-1-1-2": {
+  "name": "Motivate Earth",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Earth",
+    "Magic",
+    "Melee"
+   ],
+   "cards": [
+    {
+     "type": "choice",
+     "name": "motivate",
+     "prompt": "Motivate Earth: what do you do?",
+     "options": [
+      {
+       "id": "wall",
+       "label": "Raise a 5 wall",
+       "cards": [
+        {
+         "type": "target",
+         "name": "wall",
+         "mode": "area",
+         "predicate": "creatureOrObject",
+         "shape": "wall",
+         "length": 5,
+         "structure": true,
+         "distance": {
+          "form": "wall",
+          "value": 5,
+          "within": 1
+         },
+         "promptTitle": "Motivate Earth",
+         "promptText": "Place the 5 wall. It must include the square of dirt, stone or metal you touched."
+        },
+        {
+         "type": "effect",
+         "target": "self",
+         "effects": [
+          {
+           "kind": "note",
+           "text": "The wall is made of the same mundane dirt, stone or metal as the square you touched, rises out of the ground and must include that square."
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "open",
+       "label": "Open a 1-square opening",
+       "cards": [
+        {
+         "type": "effect",
+         "target": "self",
+         "effects": [
+          {
+           "kind": "breakTerrain",
+           "count": 1,
+           "within": 1,
+           "what": "wall",
+           "label": "Motivate Earth: open 1 square"
+          },
+          {
+           "kind": "note",
+           "text": "You open a 1-square opening where you touch a structure of mundane dirt, stone or metal that occupies 2 or more squares. If the map does not mark it as breakable, the Director opens it."
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "seal",
+       "label": "Seal an opening",
+       "cards": [
+        {
+         "type": "target",
+         "name": "seal",
+         "mode": "area",
+         "predicate": "creatureOrObject",
+         "shape": "wall",
+         "length": 1,
+         "structure": true,
+         "distance": {
+          "form": "wall",
+          "value": 1,
+          "within": 1
+         },
+         "promptTitle": "Motivate Earth",
+         "promptText": "Place 1 square of wall in the doorway or opening you touch."
+        },
+        {
+         "type": "effect",
+         "target": "self",
+         "effects": [
+          {
+           "kind": "note",
+           "text": "The doorway or opening (1 square or smaller, in a mundane dirt, stone or metal surface) is sealed by the same material as the surface."
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "elementalist-sub-1-3-1": {
+  "name": "Earth Accepts Me",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Earth",
+    "Magic"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "condition",
+       "name": "other",
+       "text": "Inside an object: no line of effect to anything outside it, or from outside to you",
+       "duration": "endOfEncounter"
+      },
+      {
+       "kind": "note",
+       "text": "You step into a mundane dirt, metal or stone object (a wall counts) as large as you or larger, and can stay as long as you like: take the condition off when you exit. Inside you can observe and speak to creatures outside and travel through the object freely (the Director moves your token). If the object is destroyed, you take 10 damage and exit it."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "elementalist-sub-1-5-1b": {
+  "name": "The Mountain Does Not Move",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [],
+   "cards": [
+    {
+     "type": "trigger",
+     "condition": "The target is force moved.",
+     "match": {
+      "event": "forcedMovement",
+      "filter": {
+       "whose": "ally",
+       "excludeSelf": true,
+       "withinSquares": {
+        "source": "abilityRange",
+        "name": "Hurl Element"
+       },
+       "includeResisted": true
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "eventTarget",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Decrease your stability by any amount (to a minimum of 0) and increase the target's stability by the amount you lost, until the end of the round. Change both by hand and re-place the forced move if it now goes less far."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "elementalist-sub-1-7-1": {
+  "name": "Summon Source of Earth",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Earth",
+    "Magic",
+    "Ranged"
+   ],
+   "maintenance": {
+    "cost": 2,
+    "mode": "steps",
+    "action": "free",
+    "breakOnTurnDamage": {
+     "source": "attribute",
+     "name": "Reason",
+     "multiply": 5,
+     "min": 1
+    },
+    "cards": [
+     {
+      "type": "effect",
+      "target": "self",
+      "effects": [
+       {
+        "kind": "note",
+        "text": "Summon Source of Earth persists: the source is not dismissed now and takes another turn right after yours. They are dismissed at the start of your next turn."
+       }
+      ]
+     }
+    ]
+   },
+   "cards": [
+    {
+     "type": "target",
+     "name": "spot",
+     "mode": "area",
+     "predicate": "creature",
+     "shape": "cube",
+     "size": 1,
+     "distance": {
+      "form": "cube",
+      "value": 1,
+      "within": 10
+     },
+     "promptTitle": "Summon Source of Earth",
+     "promptText": "Pick an unoccupied space for the source of earth."
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "summon",
+       "name": "Source of Earth",
+       "at": "spot"
+      },
+      {
+       "kind": "note",
+       "text": "The source takes their turn immediately after you: they move up to their speed and take either a main action or a maneuver. They are dismissed at the start of your next turn (the Director removes the token)."
+      },
+      {
+       "kind": "note",
+       "text": "The source starts an encounter at full Stamina and keeps their current Stamina all encounter, even when dismissed and summoned again (set it by hand); they can't regain Stamina. If their Stamina is reduced to 0, you can't use this ability again until you earn 1 or more Victories."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "elementalist-sub-4-2-1": {
+  "name": "There is No Space Between",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "version": 3,
+   "keywords": [
+    "Magic",
+    "Ranged",
+    "Void"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "portalA",
+     "mode": "area",
+     "predicate": "creature",
+     "shape": "cube",
+     "size": 1,
+     "distance": {
+      "form": "cube",
+      "value": 1,
+      "within": 10
+     },
+     "promptTitle": "There is No Space Between",
+     "promptText": "Place the first size 1 portal in an unoccupied space, no more than 1 square above the ground."
+    },
+    {
+     "type": "persistent",
+     "target": "portalA",
+     "label": "Portal",
+     "cost": 0,
+     "tickAt": "never",
+     "expires": "endOfEncounter",
+     "effects": []
+    },
+    {
+     "type": "target",
+     "name": "portalB",
+     "mode": "area",
+     "predicate": "creature",
+     "shape": "cube",
+     "size": 1,
+     "distance": {
+      "form": "cube",
+      "value": 1,
+      "within": 10
+     },
+     "promptTitle": "There is No Space Between",
+     "promptText": "Place the second size 1 portal in an unoccupied space, no more than 1 square above the ground."
+    },
+    {
+     "type": "persistent",
+     "target": "portalB",
+     "label": "Portal",
+     "cost": 0,
+     "tickAt": "never",
+     "expires": "endOfEncounter",
+     "effects": []
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "The portals last until you move beyond 10 squares from any portal, end the effect as a maneuver, or are dying (use End on each). When you or an ally touches a portal, they can teleport to an unoccupied space of their choice adjacent to the other portal. An enemy force moved into a portal ends its forced movement and emerges from the other portal in an unoccupied space chosen by whoever moved it."
+      },
+      {
+       "kind": "note",
+       "text": "At the start of each of your turns while the portals are active, you can open one new connected portal (use the ability again and place only one). With three or more portals, you and your allies choose which portal to emerge from, and whoever force moves an enemy into a portal chooses its destination portal."
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,3860 @@
+{
+ "censor-ability-1": {
+  "name": "Back Blasphemer!",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Magic",
+    "Melee",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "area",
+     "mode": "area",
+     "shape": "cube",
+     "size": 2,
+     "predicate": "enemy",
+     "distance": {
+      "form": "cube",
+      "value": 2,
+      "within": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Presence",
+     "target": "area",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 2,
+         "damageType": "holy"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 1
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 4,
+         "damageType": "holy"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 2
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "damageType": "holy"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 3
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "censor-ability-2": {
+  "name": "Every Step … Death!",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Magic",
+    "Ranged",
+    "Strike"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Presence",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5,
+         "attribute": "P",
+         "damageType": "psychic"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 7,
+         "attribute": "P",
+         "damageType": "psychic"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 10,
+         "attribute": "P",
+         "damageType": "psychic"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "trigger",
+     "target": "primary",
+     "autoResolve": true,
+     "effectTarget": "eventActor",
+     "condition": "Each time the target willingly moves before the end of your next turn.",
+     "match": {
+      "event": "move",
+      "filter": {
+       "whose": "target",
+       "minDistance": 1
+      }
+     },
+     "expires": {
+      "event": "turnEnd",
+      "whose": "self",
+      "count": 1,
+      "skipCurrent": true
+     },
+     "effects": [
+      {
+       "kind": "damage",
+       "amount": 0,
+       "damageType": "psychic",
+       "amountFrom": {
+        "source": "triggeringMovement"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "censor-ability-3": {
+  "name": "Halt Miscreant!",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Might",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 2,
+         "attribute": "M",
+         "damageType": "holy"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5,
+         "attribute": "M",
+         "damageType": "holy"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 7,
+         "attribute": "M",
+         "damageType": "holy"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "censor-ability-4": {
+  "name": "Your Allies Cannot Save You!",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Might",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 3,
+         "attribute": "M",
+         "damageType": "holy"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5,
+         "attribute": "M",
+         "damageType": "holy"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 8,
+         "attribute": "M",
+         "damageType": "holy"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "target",
+     "name": "adjacent",
+     "mode": "token",
+     "predicate": "enemy",
+     "near": {
+      "group": "primary",
+      "within": 1,
+      "confirm": false
+     },
+     "promptText": "Each enemy adjacent to the target is pushed away from the target."
+    },
+    {
+     "type": "effect",
+     "target": "adjacent",
+     "effects": [
+      {
+       "kind": "forcedMovement",
+       "verb": "push",
+       "distance": 0,
+       "attribute": "Presence",
+       "upTo": true,
+       "from": "primary"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "censor-ability-5": {
+  "name": "Behold a Shield of Faith!",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Might",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 3,
+         "attribute": "M",
+         "damageType": "holy"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "attribute": "M",
+         "damageType": "holy"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 9,
+         "attribute": "M",
+         "damageType": "holy"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "buff",
+       "target": "self",
+       "label": "Behold a Shield of Faith!",
+       "modifier": "bane",
+       "side": "against",
+       "appliesTo": "abilityRolls",
+       "duration": "startOfTurn",
+       "consume": "duration"
+      },
+      {
+       "kind": "note",
+       "text": "Until the start of your next turn, enemies also take a bane on ability rolls made against any ally adjacent to you: add that bane in the roll window by hand."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "censor-ability-6": {
+  "name": "Driving Assault",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Might",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 3,
+         "attribute": "M"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 1
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "attribute": "M"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 3
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 9,
+         "attribute": "M"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 5
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "shift",
+       "distance": "speed",
+       "label": "In a straight line toward the target, after pushing them"
+      },
+      {
+       "kind": "note",
+       "text": "This shift must be in a straight line toward the target."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "censor-ability-7": {
+  "name": "The Gods Punish and Defend",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Magic",
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Might",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5,
+         "attribute": "M",
+         "damageType": "holy"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 8,
+         "attribute": "M",
+         "damageType": "holy"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 11,
+         "attribute": "M",
+         "damageType": "holy"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "target",
+     "name": "healed",
+     "mode": "token",
+     "predicate": "selfOrAlly",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "optional": true,
+     "promptTitle": "Spend a Recovery?",
+     "promptText": "You can spend a Recovery: choose yourself or one ally within 10 squares to regain Stamina equal to your recovery value, or Skip."
+    },
+    {
+     "type": "effect",
+     "target": "healed",
+     "effects": [
+      {
+       "kind": "heal",
+       "recoveries": 1,
+       "recoverySource": "self"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "censor-ability-8": {
+  "name": "Repent!",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Magic",
+    "Ranged",
+    "Strike"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Presence",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5,
+         "attribute": "P",
+         "damageType": "holy"
+        },
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 8,
+         "attribute": "P",
+         "damageType": "holy"
+        },
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 11,
+         "attribute": "P",
+         "damageType": "holy"
+        },
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "censor-ability-9": {
+  "name": "Arrest",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Magic",
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Might",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "attribute": "M",
+         "damageType": "holy"
+        },
+        {
+         "kind": "condition",
+         "name": "grabbed",
+         "duration": "instantaneous"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 9,
+         "attribute": "M",
+         "damageType": "holy"
+        },
+        {
+         "kind": "condition",
+         "name": "grabbed",
+         "duration": "instantaneous"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 13,
+         "attribute": "M",
+         "damageType": "holy"
+        },
+        {
+         "kind": "condition",
+         "name": "grabbed",
+         "duration": "instantaneous"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "trigger",
+     "target": "primary",
+     "effectTarget": "eventActor",
+     "condition": "The target makes a strike against a creature while grabbed this way.",
+     "match": {
+      "event": "actionUsed",
+      "filter": {
+       "whose": "target",
+       "keywordsAny": [
+        "Strike"
+       ]
+      }
+     },
+     "expires": {
+      "event": "combatEnd",
+      "whose": "any"
+     },
+     "effects": [
+      {
+       "kind": "spend",
+       "resource": "Wrath",
+       "amount": 3,
+       "prompt": "Arrest: the target is making a strike while grabbed this way. Spend 3 Wrath to deal holy damage equal to your Presence score to them, then change the target of the strike?",
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 0,
+         "attribute": "P",
+         "damageType": "holy",
+         "target": "eventActor"
+        },
+        {
+         "kind": "tellDirector",
+         "target": "eventActor",
+         "text": "Arrest: {user} changes the target of {target}'s strike to another target within the strike's distance."
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "censor-ability-10": {
+  "name": "Behold the Face of Justice!",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Magic",
+    "Melee",
+    "Ranged",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "meleeOrRanged",
+      "value": 1,
+      "secondary": 5
+     }
+    },
+    {
+     "type": "target",
+     "name": "nearby",
+     "mode": "token",
+     "predicate": "enemy",
+     "near": {
+      "group": "primary",
+      "within": 2,
+      "confirm": false
+     },
+     "promptText": "Each enemy within 2 squares of the target: frightened, pushed and damaged if the target fails the potency."
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Might",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 3,
+         "attribute": "M",
+         "damageType": "holy"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "frightened",
+           "duration": "saveEnds",
+           "target": "nearby"
+          },
+          {
+           "kind": "forcedMovement",
+           "verb": "push",
+           "distance": 2,
+           "upTo": true,
+           "from": "primary",
+           "target": "nearby"
+          },
+          {
+           "kind": "damage",
+           "amount": 0,
+           "attribute": "P",
+           "damageType": "psychic",
+           "target": "nearby"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5,
+         "attribute": "M",
+         "damageType": "holy"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "frightened",
+           "duration": "saveEnds",
+           "target": "nearby"
+          },
+          {
+           "kind": "forcedMovement",
+           "verb": "push",
+           "distance": 2,
+           "upTo": true,
+           "from": "primary",
+           "target": "nearby"
+          },
+          {
+           "kind": "damage",
+           "amount": 0,
+           "attribute": "P",
+           "damageType": "psychic",
+           "target": "nearby"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 8,
+         "attribute": "M",
+         "damageType": "holy"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "frightened",
+           "duration": "saveEnds",
+           "target": "nearby"
+          },
+          {
+           "kind": "forcedMovement",
+           "verb": "push",
+           "distance": 2,
+           "upTo": true,
+           "from": "primary",
+           "target": "nearby"
+          },
+          {
+           "kind": "damage",
+           "amount": 0,
+           "attribute": "P",
+           "damageType": "psychic",
+           "target": "nearby"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "censor-ability-11": {
+  "name": "Censored",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "effect",
+     "target": "primary",
+     "effects": [
+      {
+       "kind": "ifTarget",
+       "stamina": "notWinded",
+       "then": [
+        {
+         "kind": "setScopedFlag",
+         "scope": "turn",
+         "key": "censored-not-winded-before"
+        }
+       ],
+       "else": []
+      }
+     ]
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Might",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 2,
+         "attribute": "M",
+         "damageType": "holy"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 3,
+         "attribute": "M",
+         "damageType": "holy"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5,
+         "attribute": "M",
+         "damageType": "holy"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "primary",
+     "effects": [
+      {
+       "kind": "ifScopedFlag",
+       "scope": "turn",
+       "key": "censored-not-winded-before",
+       "source": "self",
+       "target": "target",
+       "mode": "set",
+       "then": [
+        {
+         "kind": "ifTarget",
+         "stamina": "winded",
+         "notKeyword": [
+          "leader",
+          "solo"
+         ],
+         "question": "Was {target} made winded by this ability, and is not a leader or solo creature?",
+         "then": [
+          {
+           "kind": "setStamina",
+           "to": 0
+          }
+         ],
+         "else": []
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "censor-ability-13": {
+  "name": "Edict of Disruptive Isolation",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Magic"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "aura",
+       "enabled": true,
+       "radius": 2,
+       "target": "self",
+       "color": "#f59e0b",
+       "affects": "enemy",
+       "requires": {
+        "notDying": true
+       },
+       "triggers": [
+        {
+         "event": "turnEnd",
+         "whose": "self"
+        }
+       ],
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 0,
+         "attribute": "Presence",
+         "damageType": "holy"
+        },
+        {
+         "kind": "ifMark",
+         "predicate": "targetJudgedBySelf",
+         "markType": "judgment",
+         "then": [
+          {
+           "kind": "damage",
+           "amount": 0,
+           "amountDice": "2d6",
+           "damageType": "holy"
+          }
+         ],
+         "else": [
+          {
+           "kind": "note",
+           "text": "Edict of Disruptive Isolation: if this target is adjacent to any enemy, they take an extra 2d6 holy damage (apply by hand)."
+          }
+         ]
+        }
+       ],
+       "expires": {
+        "event": "combatEnd",
+        "whose": "any"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "censor-ability-14": {
+  "name": "Edict of Perfect Order",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Magic"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "aura",
+       "enabled": true,
+       "radius": 2,
+       "target": "self",
+       "color": "#fde047",
+       "affects": "enemy",
+       "requires": {
+        "notDying": true
+       },
+       "triggers": [
+        {
+         "event": "actionUsed",
+         "target": "eventActor",
+         "whose": "occupant",
+         "filter": {
+          "costIncludes": "Malice"
+         }
+        }
+       ],
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 0,
+         "attribute": "Presence",
+         "multiplier": 3,
+         "damageType": "holy"
+        },
+        {
+         "kind": "ifMark",
+         "predicate": "targetJudgedBySelf",
+         "markType": "judgment",
+         "then": [
+          {
+           "kind": "damage",
+           "amount": 0,
+           "amountDice": "2d6",
+           "damageType": "holy"
+          }
+         ],
+         "else": []
+        }
+       ],
+       "expires": {
+        "event": "combatEnd",
+        "whose": "any"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "censor-ability-16": {
+  "name": "Edict of Stillness",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Magic"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "aura",
+       "enabled": true,
+       "radius": 2,
+       "target": "self",
+       "color": "#60a5fa",
+       "affects": "enemy",
+       "requires": {
+        "notDying": true
+       },
+       "expires": {
+        "event": "combatEnd",
+        "whose": "any"
+       }
+      },
+      {
+       "kind": "note",
+       "text": "Edict of Stillness (until the end of the encounter or until you are dying): whenever an enemy moves or is force moved out of the aura, deal holy damage equal to twice your Presence score to them by hand. A target judged by you who moves willingly takes an extra 2d6 holy damage."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "censor-ability-17": {
+  "name": "Gods Grant Thee Strength",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "selfOrAlly",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     }
+    },
+    {
+     "type": "effect",
+     "target": "primary",
+     "effects": [
+      {
+       "kind": "choose",
+       "prompt": "Gods Grant Thee Strength: choose for {target}.",
+       "options": [
+        {
+         "label": "End save-ends and end-of-turn effects",
+         "effects": [
+          {
+           "kind": "endCondition",
+           "duration": "saveEnds",
+           "pick": "all"
+          },
+          {
+           "kind": "endCondition",
+           "duration": "endOfTurn",
+           "pick": "all"
+          }
+         ]
+        },
+        {
+         "label": "Stand up",
+         "effects": [
+          {
+           "kind": "endCondition",
+           "condition": "prone",
+           "pick": "all"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "kind": "surgeGain",
+       "amount": 2
+      },
+      {
+       "kind": "move",
+       "verb": "shift",
+       "distance": "speed"
+      },
+      {
+       "kind": "note",
+       "text": "This shift ignores difficult terrain."
+      },
+      {
+       "kind": "grantAbility",
+       "which": "signature",
+       "keyword": "Strike",
+       "refundIfDeclined": false,
+       "text": "Gods Grant Thee Strength: you can use a strike signature ability as a free triggered action."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "censor-ability-18": {
+  "name": "Orison of Victory",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "area",
+     "mode": "area",
+     "shape": "burst",
+     "size": 1,
+     "predicate": "selfAndAlly",
+     "distance": {
+      "form": "burst",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Presence",
+     "target": "area",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "surgeGain",
+         "amount": 1
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "surgeGain",
+         "amount": 2
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "surgeGain",
+         "amount": 3
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "area",
+     "effects": [
+      {
+       "kind": "ifPrompt",
+       "ask": "target",
+       "question": "Does {target} end one effect on them that is ended by a saving throw or that ends at the end of their turn, or stand up from prone?",
+       "yesLabel": "Yes",
+       "noLabel": "No",
+       "then": [
+        {
+         "kind": "choose",
+         "prompt": "Choose one for {target}.",
+         "options": [
+          {
+           "label": "End one effect",
+           "effects": [
+            {
+             "kind": "endConditionChoice"
+            }
+           ]
+          },
+          {
+           "label": "Stand up",
+           "effects": [
+            {
+             "kind": "endCondition",
+             "condition": "prone",
+             "pick": "all"
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "censor-ability-19": {
+  "name": "Righteous Judgment",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Might",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 10,
+         "attribute": "M"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 14,
+         "attribute": "M"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 20,
+         "attribute": "M"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "trigger",
+     "autoResolve": true,
+     "effectTarget": "eventSource",
+     "condition": "Until the end of the encounter, whenever any ally deals damage to a target judged by you.",
+     "match": {
+      "event": "damageDealt",
+      "filter": {
+       "whose": "ally",
+       "excludeSelf": true,
+       "targetWhose": "judgedTarget",
+       "minAmount": 1
+      }
+     },
+     "expires": {
+      "event": "combatEnd",
+      "whose": "any"
+     },
+     "effects": [
+      {
+       "kind": "surgeGain",
+       "amount": 1,
+       "target": "eventSource"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "censor-ability-20": {
+  "name": "Shield of the Righteous",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "target",
+     "name": "shielded",
+     "mode": "area",
+     "shape": "burst",
+     "size": 1,
+     "predicate": "selfAndAlly",
+     "distance": {
+      "form": "burst",
+      "value": 1
+     },
+     "promptText": "You and each ally adjacent to you gain temporary Stamina."
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Might",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 10,
+         "attribute": "M"
+        },
+        {
+         "kind": "temporaryStamina",
+         "amount": 10,
+         "target": "shielded"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 14,
+         "attribute": "M"
+        },
+        {
+         "kind": "temporaryStamina",
+         "amount": 15,
+         "target": "shielded"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 20,
+         "attribute": "M"
+        },
+        {
+         "kind": "temporaryStamina",
+         "amount": 20,
+         "target": "shielded"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "censor-ability-21": {
+  "name": "Excommunication",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Might",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 9,
+         "attribute": "M"
+        },
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "weakened",
+           "duration": "saveEnds",
+           "riders": [
+            {
+             "id": "excommunication-blast",
+             "when": "turnEnd",
+             "whose": "source",
+             "target": "bearer",
+             "effects": [
+              {
+               "kind": "note",
+               "text": "Excommunication: the weakened target deals holy damage equal to twice the censor's Presence score to each enemy within 2 squares of them (apply by hand)."
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "kind": "note",
+           "text": "While weakened this way, the target can't be targeted by their allies' abilities."
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 13,
+         "attribute": "M"
+        },
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "weakened",
+           "duration": "saveEnds",
+           "riders": [
+            {
+             "id": "excommunication-blast",
+             "when": "turnEnd",
+             "whose": "source",
+             "target": "bearer",
+             "effects": [
+              {
+               "kind": "note",
+               "text": "Excommunication: the weakened target deals holy damage equal to twice the censor's Presence score to each enemy within 2 squares of them (apply by hand)."
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "kind": "note",
+           "text": "While weakened this way, the target can't be targeted by their allies' abilities."
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 18,
+         "attribute": "M"
+        },
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "weakened",
+           "duration": "saveEnds",
+           "riders": [
+            {
+             "id": "excommunication-blast",
+             "when": "turnEnd",
+             "whose": "source",
+             "target": "bearer",
+             "effects": [
+              {
+               "kind": "note",
+               "text": "Excommunication: the weakened target deals holy damage equal to twice the censor's Presence score to each enemy within 2 squares of them (apply by hand)."
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "kind": "note",
+           "text": "While weakened this way, the target can't be targeted by their allies' abilities."
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "censor-ability-22": {
+  "name": "Hand of the Gods",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Ranged",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Might",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 10,
+         "attribute": "M"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 15,
+         "attribute": "M"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 21,
+         "attribute": "M"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "primary",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Until the end of the encounter, while the target is judged by you, you can choose to make them the source of any of your abilities (measure distance and areas from them by hand). The target also counts as an ally for the purpose of flanking."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "censor-ability-23": {
+  "name": "Pillar of Holy Fire",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Might",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 9,
+         "attribute": "M"
+        },
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "saveEnds",
+           "riders": [
+            {
+             "id": "pillar-of-holy-fire-blast",
+             "when": "turnEnd",
+             "whose": "source",
+             "target": "bearer",
+             "effects": [
+              {
+               "kind": "note",
+               "text": "Pillar of Holy Fire: the dazed target deals holy damage equal to twice the censor's Presence score to each enemy within 2 squares of them (apply by hand)."
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 13,
+         "attribute": "M"
+        },
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "saveEnds",
+           "riders": [
+            {
+             "id": "pillar-of-holy-fire-blast",
+             "when": "turnEnd",
+             "whose": "source",
+             "target": "bearer",
+             "effects": [
+              {
+               "kind": "note",
+               "text": "Pillar of Holy Fire: the dazed target deals holy damage equal to twice the censor's Presence score to each enemy within 2 squares of them (apply by hand)."
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 18,
+         "attribute": "M"
+        },
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "saveEnds",
+           "riders": [
+            {
+             "id": "pillar-of-holy-fire-blast",
+             "when": "turnEnd",
+             "whose": "source",
+             "target": "bearer",
+             "effects": [
+              {
+               "kind": "note",
+               "text": "Pillar of Holy Fire: the dazed target deals holy damage equal to twice the censor's Presence score to each enemy within 2 squares of them (apply by hand)."
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "censor-ability-24": {
+  "name": "Your Allies Turn on You!",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Ranged",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Presence",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5,
+         "attribute": "P"
+        },
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          },
+          {
+           "kind": "note",
+           "text": "While the target is slowed this way: each of their allies who starts their turn within 5 squares of them must use a free maneuver to make a free strike against the target, and each of their allies within 5 squares who can make a triggered free strike against a different creature must make it against the target instead (the Director runs these)."
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 9,
+         "attribute": "P"
+        },
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          },
+          {
+           "kind": "note",
+           "text": "While the target is slowed this way: each of their allies who starts their turn within 5 squares of them must use a free maneuver to make a free strike against the target, and each of their allies within 5 squares who can make a triggered free strike against a different creature must make it against the target instead (the Director runs these)."
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 12,
+         "attribute": "P"
+        },
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          },
+          {
+           "kind": "note",
+           "text": "While the target is slowed this way: each of their allies who starts their turn within 5 squares of them must use a free maneuver to make a free strike against the target, and each of their allies within 5 squares who can make a triggered free strike against a different creature must make it against the target instead (the Director runs these)."
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "censor-sub-1-2-3a": {
+  "name": "It Is Justice You Fear",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Magic",
+    "Ranged",
+    "Strike"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Might",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 8,
+         "attribute": "M",
+         "damageType": "holy"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "ifTarget",
+           "condition": "frightened",
+           "then": [
+            {
+             "kind": "damage",
+             "amount": 0,
+             "attribute": "P",
+             "damageType": "psychic",
+             "multiplier": 2
+            }
+           ],
+           "else": [
+            {
+             "kind": "condition",
+             "name": "frightened",
+             "duration": "saveEnds"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 12,
+         "attribute": "M",
+         "damageType": "holy"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "ifTarget",
+           "condition": "frightened",
+           "then": [
+            {
+             "kind": "damage",
+             "amount": 0,
+             "attribute": "P",
+             "damageType": "psychic",
+             "multiplier": 2
+            }
+           ],
+           "else": [
+            {
+             "kind": "condition",
+             "name": "frightened",
+             "duration": "saveEnds"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 15,
+         "attribute": "M",
+         "damageType": "holy"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "ifTarget",
+           "condition": "frightened",
+           "then": [
+            {
+             "kind": "damage",
+             "amount": 0,
+             "attribute": "P",
+             "damageType": "psychic",
+             "multiplier": 2
+            }
+           ],
+           "else": [
+            {
+             "kind": "condition",
+             "name": "frightened",
+             "duration": "saveEnds"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "censor-sub-1-2-3b": {
+  "name": "Revelator",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Magic"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "area",
+     "mode": "area",
+     "shape": "burst",
+     "size": 3,
+     "predicate": "enemy",
+     "distance": {
+      "form": "burst",
+      "value": 3
+     }
+    },
+    {
+     "type": "effect",
+     "target": "area",
+     "effects": [
+      {
+       "kind": "damage",
+       "amount": 0,
+       "attribute": "P",
+       "damageType": "holy",
+       "multiplier": 2
+      },
+      {
+       "kind": "ifTarget",
+       "condition": "hidden",
+       "then": [
+        {
+         "kind": "endCondition",
+         "condition": "hidden",
+         "pick": "all"
+        },
+        {
+         "kind": "buff",
+         "label": "Revelator: can't become hidden",
+         "conditionImmunity": [
+          "hidden"
+         ],
+         "duration": "startOfTurn"
+        }
+       ],
+       "else": []
+      }
+     ]
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "grantAbility",
+       "target": "self",
+       "ability": "Judgment",
+       "refundIfDeclined": false,
+       "text": "Revelator: you can use your Judgment ability against one target of Revelator as a free triggered action."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "censor-sub-1-4-1a": {
+  "name": "Begone!",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Magic"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "area",
+     "mode": "area",
+     "shape": "burst",
+     "size": 3,
+     "predicate": "enemy",
+     "distance": {
+      "form": "burst",
+      "value": 3
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Presence",
+     "target": "area",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 4,
+         "damageType": "psychic"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "slide",
+         "distance": 3
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "damageType": "psychic"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "slide",
+         "distance": 5
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 8,
+         "damageType": "psychic"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "slide",
+         "distance": 7
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "censor-sub-1-4-1b": {
+  "name": "Pain of Your Own Making",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Magic",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "trigger",
+     "condition": "The target gains a condition or effect that is ended by a saving throw or that ends at the end of their turn.",
+     "match": {
+      "event": "conditionGained",
+      "filter": {
+       "whose": "ally",
+       "withinSquares": 10
+      }
+     },
+     "effects": []
+    },
+    {
+     "type": "target",
+     "name": "afflicted",
+     "mode": "token",
+     "predicate": "selfOrAlly",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Pain of Your Own Making",
+     "promptText": "Choose yourself or the ally who gained the effect."
+    },
+    {
+     "type": "target",
+     "name": "imposer",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "promptTitle": "Pain of Your Own Making",
+     "promptText": "Choose the creature who imposed the effect."
+    },
+    {
+     "type": "effect",
+     "target": "imposer",
+     "effects": [
+      {
+       "kind": "transferCondition",
+       "from": "afflicted",
+       "which": "choose"
+      },
+      {
+       "kind": "damage",
+       "amount": 0,
+       "attribute": "P",
+       "multiplier": 3
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "censor-sub-1-6-1a": {
+  "name": "Banish",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "effect",
+     "target": "primary",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Banish also gains an edge against a creature not native to your current world: add that edge in the roll window by hand."
+      }
+     ]
+    },
+    {
+     "type": "effect",
+     "target": "primary",
+     "effects": [
+      {
+       "kind": "ifPrompt",
+       "question": "Do you know {target}'s true name?",
+       "yesLabel": "Yes: double edge",
+       "noLabel": "No",
+       "target": "self",
+       "then": [
+        {
+         "kind": "buff",
+         "target": "self",
+         "label": "Banish: true name",
+         "modifier": "doubleEdge",
+         "appliesTo": "abilityRolls",
+         "consume": "nextRoll"
+        }
+       ],
+       "else": []
+      }
+     ]
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Might",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5,
+         "attribute": "M"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "banish",
+           "duration": "saveEnds"
+          },
+          {
+           "kind": "note",
+           "text": "While banished, the target is in another manifold of the timescape and can do nothing but make saving throws, taking 10 holy damage each time they make one (apply by hand). If they are reduced to 0 Stamina while banished, they are lost to the timescape."
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 8,
+         "attribute": "M"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "banish",
+           "duration": "saveEnds"
+          },
+          {
+           "kind": "note",
+           "text": "While banished, the target is in another manifold of the timescape and can do nothing but make saving throws, taking 10 holy damage each time they make one (apply by hand). If they are reduced to 0 Stamina while banished, they are lost to the timescape."
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 11,
+         "attribute": "M"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "banish",
+           "duration": "saveEnds"
+          },
+          {
+           "kind": "note",
+           "text": "While banished, the target is in another manifold of the timescape and can do nothing but make saving throws, taking 10 holy damage each time they make one (apply by hand). If they are reduced to 0 Stamina while banished, they are lost to the timescape."
+          }
+         ]
+        }
+       ]
+      }
+     },
+     "bonuses": [
+      {
+       "label": "Banish: demon, devil or undead",
+       "when": {
+        "keyword": [
+         "demon",
+         "devil",
+         "undead"
+        ]
+       },
+       "modifier": "edge"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "censor-sub-1-6-1b": {
+  "name": "Terror Manifest",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Magic",
+    "Ranged",
+    "Strike"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Presence",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 7,
+         "attribute": "P",
+         "damageType": "psychic"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "frightened",
+           "duration": "saveEnds"
+          },
+          {
+           "kind": "ifTarget",
+           "stamina": "winded",
+           "then": [
+            {
+             "kind": "ifTarget",
+             "keyword": [
+              "leader",
+              "solo"
+             ],
+             "then": [
+              {
+               "kind": "damage",
+               "amount": 25,
+               "damageType": "psychic"
+              }
+             ],
+             "else": [
+              {
+               "kind": "setStamina",
+               "to": 0
+              }
+             ]
+            }
+           ],
+           "else": [
+            {
+             "kind": "note",
+             "text": "Terror Manifest: if the target becomes winded while frightened this way, a leader or solo creature takes an extra 25 psychic damage and any other creature is reduced to 0 Stamina (apply by hand)."
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 10,
+         "attribute": "P",
+         "damageType": "psychic"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "frightened",
+           "duration": "saveEnds"
+          },
+          {
+           "kind": "ifTarget",
+           "stamina": "winded",
+           "then": [
+            {
+             "kind": "ifTarget",
+             "keyword": [
+              "leader",
+              "solo"
+             ],
+             "then": [
+              {
+               "kind": "damage",
+               "amount": 25,
+               "damageType": "psychic"
+              }
+             ],
+             "else": [
+              {
+               "kind": "setStamina",
+               "to": 0
+              }
+             ]
+            }
+           ],
+           "else": [
+            {
+             "kind": "note",
+             "text": "Terror Manifest: if the target becomes winded while frightened this way, a leader or solo creature takes an extra 25 psychic damage and any other creature is reduced to 0 Stamina (apply by hand)."
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 13,
+         "attribute": "P",
+         "damageType": "psychic"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "frightened",
+           "duration": "saveEnds"
+          },
+          {
+           "kind": "ifTarget",
+           "stamina": "winded",
+           "then": [
+            {
+             "kind": "ifTarget",
+             "keyword": [
+              "leader",
+              "solo"
+             ],
+             "then": [
+              {
+               "kind": "damage",
+               "amount": 25,
+               "damageType": "psychic"
+              }
+             ],
+             "else": [
+              {
+               "kind": "setStamina",
+               "to": 0
+              }
+             ]
+            }
+           ],
+           "else": [
+            {
+             "kind": "note",
+             "text": "Terror Manifest: if the target becomes winded while frightened this way, a leader or solo creature takes an extra 25 psychic damage and any other creature is reduced to 0 Stamina (apply by hand)."
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "censor-sub-2-2-3a": {
+  "name": "Prescient Grace",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Magic",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "trigger",
+     "condition": "An enemy within 10 squares starts their turn.",
+     "match": {
+      "event": "turnStart",
+      "filter": {
+       "whose": "enemy",
+       "withinSquares": 10
+      }
+     },
+     "effects": []
+    },
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "selfOrAlly",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Prescient Grace",
+     "promptText": "Choose yourself or one ally within 10 squares."
+    },
+    {
+     "type": "effect",
+     "target": "primary",
+     "effects": [
+      {
+       "kind": "ifPrompt",
+       "question": "Spend a Recovery so {target} regains Stamina equal to your recovery value?",
+       "yesLabel": "Spend a Recovery",
+       "noLabel": "No",
+       "then": [
+        {
+         "kind": "heal",
+         "recoveries": 1,
+         "recoverySource": "self"
+        }
+       ],
+       "else": []
+      },
+      {
+       "kind": "ifPrompt",
+       "ask": "target",
+       "question": "Does {target} take their turn now, immediately before the triggering enemy?",
+       "yesLabel": "Take turn now",
+       "noLabel": "No",
+       "then": [
+        {
+         "kind": "startTurn",
+         "target": "primary",
+         "condition": "any"
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "censor-sub-2-2-3b": {
+  "name": "With My Blessing",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Magic",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "selfOrAlly",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     }
+    },
+    {
+     "type": "effect",
+     "target": "primary",
+     "effects": [
+      {
+       "kind": "buff",
+       "label": "With My Blessing",
+       "modifier": "doubleEdge",
+       "appliesTo": "strikes",
+       "duration": "endOfTurn",
+       "consume": "nextRoll"
+      },
+      {
+       "kind": "grantAbility",
+       "which": "signatureOrHeroic",
+       "keyword": "Strike",
+       "discount": 3,
+       "text": "With My Blessing: use a strike signature ability or a strike heroic ability as a free triggered action, with a double edge. A heroic ability costs 3 less (minimum 0)."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "censor-sub-2-4-1a": {
+  "name": "Burden of Evil",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Magic",
+    "Ranged",
+    "Strike"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "enemy",
+     "count": {
+      "value": 3,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Presence",
+     "target": "primary",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "forcedMovement",
+         "verb": "slide",
+         "distance": 3
+        },
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "forcedMovement",
+         "verb": "slide",
+         "distance": 5
+        },
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "forcedMovement",
+         "verb": "slide",
+         "distance": 7
+        },
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "censor-sub-2-4-1b": {
+  "name": "Edict of Peace",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Magic"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "aura",
+       "enabled": true,
+       "radius": 3,
+       "target": "self",
+       "color": "#a7f3d0",
+       "affects": "enemy",
+       "requires": {
+        "notDying": true
+       },
+       "triggers": [
+        {
+         "event": "actionUsed",
+         "target": "eventActor",
+         "whose": "occupant",
+         "filter": {
+          "actionKind": "triggered"
+         }
+        }
+       ],
+       "effects": [
+        {
+         "kind": "note",
+         "text": "Edict of Peace: this creature's triggered action (or free triggered action) is negated. Director: undo it."
+        },
+        {
+         "kind": "damage",
+         "amount": 0,
+         "attribute": "Presence",
+         "damageType": "holy"
+        }
+       ],
+       "expires": {
+        "event": "combatEnd",
+        "whose": "any"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "censor-sub-2-6-1a": {
+  "name": "Blessing and a Curse",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Magic",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "trigger",
+     "condition": "The target makes a power roll.",
+     "match": {
+      "event": "abilityRoll",
+      "filter": {
+       "whose": "any",
+       "withinSquares": 10
+      }
+     },
+     "effects": []
+    },
+    {
+     "type": "target",
+     "name": "other",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "optional": true,
+     "promptTitle": "Blessing and a Curse",
+     "promptText": "You can choose another creature within 10 squares to obtain the opposite outcome on their next power roll, or Skip."
+    },
+    {
+     "type": "effect",
+     "target": "eventActor",
+     "effects": [
+      {
+       "kind": "choose",
+       "prompt": "Blessing and a Curse: which outcome does the triggering power roll obtain?",
+       "options": [
+        {
+         "label": "Tier 1",
+         "effects": [
+          {
+           "kind": "note",
+           "text": "Blessing and a Curse: the triggering power roll obtains a tier 1 outcome. Change its tier by hand."
+          },
+          {
+           "kind": "buff",
+           "target": "other",
+           "label": "Blessing and a Curse: tier 3 on next power roll",
+           "tier": 3,
+           "appliesTo": "abilityRolls",
+           "duration": "endOfEncounter",
+           "consume": "nextRoll"
+          }
+         ]
+        },
+        {
+         "label": "Tier 3",
+         "effects": [
+          {
+           "kind": "note",
+           "text": "Blessing and a Curse: the triggering power roll obtains a tier 3 outcome. Change its tier by hand."
+          },
+          {
+           "kind": "buff",
+           "target": "other",
+           "label": "Blessing and a Curse: tier 1 on next power roll",
+           "tierCap": 1,
+           "appliesTo": "abilityRolls",
+           "duration": "endOfEncounter",
+           "consume": "nextRoll"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "censor-sub-2-6-1b": {
+  "name": "Fulfill Your Destiny",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Magic",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "trigger",
+     "condition": "You or another hero ends their turn.",
+     "match": {
+      "event": "turnEnd",
+      "filter": {
+       "whose": "ally"
+      }
+     },
+     "effects": []
+    },
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "ally",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Fulfill Your Destiny",
+     "promptText": "Choose one ally within 10 squares to take their turn next."
+    },
+    {
+     "type": "effect",
+     "target": "primary",
+     "effects": [
+      {
+       "kind": "endCondition",
+       "pick": "all"
+      },
+      {
+       "kind": "note",
+       "text": "The target also removes any other negative effects on themself."
+      },
+      {
+       "kind": "buff",
+       "label": "Fulfill Your Destiny",
+       "modifier": "doubleEdge",
+       "appliesTo": "abilityRolls",
+       "duration": "endOfTurn",
+       "consume": "duration"
+      },
+      {
+       "kind": "buff",
+       "label": "Fulfill Your Destiny (tests)",
+       "modifier": "doubleEdge",
+       "appliesTo": "tests",
+       "duration": "endOfTurn",
+       "consume": "duration"
+      },
+      {
+       "kind": "startTurn",
+       "target": "primary",
+       "condition": "enemyPickNoActive"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "censor-sub-3-2-3b": {
+  "name": "Sentenced",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Magic",
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Presence",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5,
+         "attribute": "P"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "restrained",
+           "duration": "saveEnds"
+          },
+          {
+           "kind": "note",
+           "text": "While the target is restrained this way, your abilities that impose forced movement can still move them."
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 9,
+         "attribute": "P"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "restrained",
+           "duration": "saveEnds"
+          },
+          {
+           "kind": "note",
+           "text": "While the target is restrained this way, your abilities that impose forced movement can still move them."
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 12,
+         "attribute": "P"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "restrained",
+           "duration": "saveEnds"
+          },
+          {
+           "kind": "note",
+           "text": "While the target is restrained this way, your abilities that impose forced movement can still move them."
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "censor-sub-3-4-1a": {
+  "name": "Congregation",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Might",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 8,
+         "attribute": "M"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 12,
+         "attribute": "M"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 16,
+         "attribute": "M"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "target",
+     "name": "congregation",
+     "mode": "token",
+     "predicate": "ally",
+     "count": {
+      "byTier": [
+       1,
+       1,
+       2
+      ]
+     },
+     "optional": true,
+     "rangeOrigin": "primary",
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Congregation",
+     "promptText": "Choose the ally (two on a tier 3) within 10 squares of the target who uses a strike signature ability against the target."
+    },
+    {
+     "type": "effect",
+     "target": "congregation",
+     "effects": [
+      {
+       "kind": "move",
+       "verb": "shift",
+       "distance": 2
+      },
+      {
+       "kind": "surgeGain",
+       "amount": 2
+      },
+      {
+       "kind": "ifRoll",
+       "tier": [
+        "tier2",
+        "tier3"
+       ],
+       "then": [
+        {
+         "kind": "buff",
+         "label": "Congregation",
+         "modifier": "edge",
+         "appliesTo": "strikes",
+         "duration": "endOfTurn",
+         "consume": "nextRoll"
+        }
+       ],
+       "else": []
+      },
+      {
+       "kind": "grantAbility",
+       "which": "signature",
+       "keyword": "Strike",
+       "refundIfDeclined": false,
+       "text": "Congregation: use a strike signature ability against the target of Congregation as a free triggered action."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "censor-sub-3-4-1b": {
+  "name": "Intercede",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Magic",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "trigger",
+     "condition": "A creature makes a strike against the target.",
+     "match": {
+      "event": "targeted",
+      "filter": {
+       "whose": "ally",
+       "excludeSelf": true,
+       "keywordsAny": [
+        "Strike"
+       ],
+       "withinSquares": 10
+      }
+     },
+     "effects": []
+    },
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "ally",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Intercede",
+     "promptText": "Choose the ally within 10 squares who is the target of the strike."
+    },
+    {
+     "type": "effect",
+     "target": "primary",
+     "effects": [
+      {
+       "kind": "protect",
+       "whole": true,
+       "duration": "endOfTurn"
+      },
+      {
+       "kind": "note",
+       "text": "Intercede: you become the target of the triggering strike instead, even if you aren't a valid target for it, and you take only half its damage: halve the damage you take by hand. This lasts for that one strike only; remove the protection from the ally afterward."
+      },
+      {
+       "kind": "surgeGain",
+       "amount": 3
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "censor-sub-3-6-1a": {
+  "name": "Apostate",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Might",
+     "target": "primary",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 13,
+         "attribute": "M",
+         "damageType": "holy"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 19,
+         "attribute": "M",
+         "damageType": "holy"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 26,
+         "attribute": "M",
+         "damageType": "holy"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "primary",
+     "effects": [
+      {
+       "kind": "condition",
+       "name": "damageWeakness",
+       "amount": 10,
+       "duration": "untilDying"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "censor-sub-3-6-1b": {
+  "name": "Edict of Unyielding Resolve",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Magic"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "aura",
+       "enabled": true,
+       "radius": 2,
+       "target": "self",
+       "color": "#facc15",
+       "affects": "selfAndAlly",
+       "requires": {
+        "notDying": true
+       },
+       "triggers": [
+        {
+         "event": "occupantTurnStart"
+        }
+       ],
+       "effects": [
+        {
+         "kind": "temporaryStamina",
+         "amount": 10
+        }
+       ],
+       "expires": {
+        "event": "combatEnd",
+        "whose": "any"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "domain-love-7-2": {
+  "name": "Guided to Your Side",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Magic",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "bonded",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "promptTitle": "Guided to Your Side",
+     "promptText": "Choose the willing creature you are bonded to with Invocation of the Heart (no line of effect needed, same world)."
+    },
+    {
+     "type": "target",
+     "name": "travelers",
+     "mode": "token",
+     "predicate": "selfAndAlly",
+     "count": {
+      "value": 12,
+      "mode": "upTo"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Guided to Your Side",
+     "promptText": "Choose yourself and each ally within 10 squares to teleport, then Done."
+    },
+    {
+     "type": "effect",
+     "target": "travelers",
+     "effects": [
+      {
+       "kind": "teleport",
+       "distance": 5,
+       "rangeOrigin": "bonded"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "domain-nature-1-1": {
+  "name": "Faithful Friend",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Magic"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "summon",
+       "name": "Faithful Friend",
+       "at": "self"
+      },
+      {
+       "kind": "note",
+       "text": "Faithful Friend: an incorporeal spirit in the form of any animal you have seen. Speed 5, can fly, can't physically interact with the world. While within 10 squares of it you sense everything that type of animal would sense. You can dismiss it at any time (no action). If it takes any damage, it is dismissed and you take 1d10 psychic damage that can't be reduced in any way."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "domain-trickery-4": {
+  "name": "Blessing of Secrets",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Magic"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "aura",
+       "enabled": true,
+       "radius": 3,
+       "target": "self",
+       "color": "#a78bfa",
+       "affects": "selfAndAlly",
+       "toggle": true
+      },
+      {
+       "kind": "note",
+       "text": "Blessing of Secrets: you and each ally in the aura have a double edge on tests made to hide or sneak. The aura lasts until you end it (no action required; use the ability again to switch it off) or until a target harms or deals damage to a creature or object."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "domain-trickery-7": {
+  "name": "Trinity of Trickery",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Magic",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "primary",
+     "mode": "token",
+     "predicate": "selfOrAlly",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     }
+    },
+    {
+     "type": "target",
+     "name": "spot1",
+     "mode": "area",
+     "shape": "cube",
+     "size": 1,
+     "distance": {
+      "form": "cube",
+      "value": 1,
+      "within": 10
+     },
+     "promptText": "Place the first illusory duplicate within 10 squares."
+    },
+    {
+     "type": "target",
+     "name": "spot2",
+     "mode": "area",
+     "shape": "cube",
+     "size": 1,
+     "distance": {
+      "form": "cube",
+      "value": 1,
+      "within": 10
+     },
+     "promptText": "Place the second illusory duplicate within 10 squares."
+    },
+    {
+     "type": "effect",
+     "target": "primary",
+     "effects": [
+      {
+       "kind": "summon",
+       "name": "Illusory Duplicate",
+       "at": "spot1"
+      },
+      {
+       "kind": "summon",
+       "name": "Illusory Duplicate",
+       "at": "spot2"
+      },
+      {
+       "kind": "note",
+       "text": "Trinity of Trickery: the two illusory duplicates of the target last until the end of the encounter. On each of their turns, the target can move each duplicate up to the target's speed. If the target is targeted by an ability, they can use a free triggered action to switch places with a duplicate within their line of effect, making the duplicate the target instead. A duplicate that takes damage is destroyed (remove its token)."
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

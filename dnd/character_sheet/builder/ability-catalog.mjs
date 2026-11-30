@@ -112,6 +112,21 @@ if (typeof process !== 'undefined' && process.argv[1] && import.meta.url.endsWit
   const previous = existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : null;
   const library = JSON.parse(readFileSync(new URL('../../ai-reference/vtt-json/elementalist-levels-1-5.json', here), 'utf8'));
   const { catalog, unplaced } = seedCatalog(rules, { elementalist: library }, previous);
+  // The recipes written by ability id, one file for each class (recipes/*.json: { "<id>": { name, automation } }).
+  // A file whose name begins with "_" holds recipes that came off heroes' own sheets and were played with: read
+  // last, they win over one written from the book for the same ability.
+  const { readdirSync } = await import('node:fs');
+  const folder = new URL('recipes/', here);
+  const known = new Map(abilityIndex(rules).map((entry) => [entry.id, entry]));
+  const files = existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith('.json')).sort((a, b) => (a.startsWith('_') ? 1 : 0) - (b.startsWith('_') ? 1 : 0) || a.localeCompare(b)) : [];
+  for (const name of files) {
+    for (const [id, entry] of Object.entries(JSON.parse(readFileSync(new URL(name, folder), 'utf8')))) {
+      const ability = known.get(id);
+      if (!ability || !entry?.automation) { unplaced.push(`${name}: ${id}`); continue; }
+      catalog.abilities[id] = { name: ability.name, automation: entry.automation };
+    }
+  }
+  catalog.abilities = Object.fromEntries(Object.keys(catalog.abilities).sort().map((key) => [key, catalog.abilities[key]]));
   writeFileSync(out, JSON.stringify(catalog, null, 2) + '\n');
   console.log(`abilities with a recipe: ${Object.keys(catalog.abilities).length} of ${abilityIndex(rules).length}; kits: ${Object.keys(catalog.kits).length} of ${kitIndex(rules).length}`);
   if (unplaced.length) console.log('not abilities in the rules (left out): ' + unplaced.join('; '));
