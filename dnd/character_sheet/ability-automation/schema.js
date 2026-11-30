@@ -329,6 +329,7 @@
     let rawSource = asTrimmedString(input.source) || "triggeringDamage";
     // The squares of the move that set the trigger off: the same field as forced movement's distance.
     if (rawSource === "triggeringMovement" || rawSource === "movedDistance") rawSource = "triggeringForcedMovement";
+    // (The squares the user moved with this ability's own move are "movedSquares".)
     const sourceValid = P.TRIGGER_VALUE_SOURCES.includes(rawSource);
     if (!sourceValid) {
       warnings.push(`${path}.source: "${input.source}" not in ${P.TRIGGER_VALUE_SOURCES.join("/")}. Using triggeringDamage.`);
@@ -1070,7 +1071,12 @@
           if (adjacent.length) along.adjacent = adjacent;
           if (input.alongPath.predicate) along.predicate = pickKnownLoose(input.alongPath.predicate, ["ally", "enemy", "creature"], "creature");
           if (input.alongPath.confirm === false) along.confirm = false;
-          if (through.length || adjacent.length) effect.alongPath = along;
+          // The creatures on the path as target groups for the cards that follow (one power roll against them).
+          for (const key of ["throughGroup", "adjacentGroup", "group"]) {
+            const name = asTrimmedString(input.alongPath[key]);
+            if (name) along[key] = name;
+          }
+          if (through.length || adjacent.length || along.throughGroup || along.adjacentGroup || along.group) effect.alongPath = along;
         }
         if (effect.distance === 0 && !bonus) warnings.push(`${path}: move has no distance.`);
         const target = asTrimmedString(input.target);
