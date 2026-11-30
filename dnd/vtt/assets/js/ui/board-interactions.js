@@ -22036,8 +22036,25 @@ export function mountBoardInteractions(store, routes = {}) {
     summonSquares({ column: request.column, row: request.row, count: request.count, width: size.width, height: size.height }).forEach((square) => {
       const placement = buildPlacementFromTemplate(template, Math.max(0, square.column), Math.max(0, square.row), size);
       Object.assign(placement, summonedFields({ summonerId: summoner?.id || '', summonerName: tokenLabel(summoner), summonerIsHero: isPlayerCharacterPlacement(summoner), ability: request.ability }));
-      placement.levelId = request.levelId || summoner?.levelId || placement.levelId;
-      if (addPlacementToActiveScene(placement)) placed += 1;
+      // Shown to the players: a library monster is built hidden, and the token keeps that in its flags too.
+      if (placement.flags && typeof placement.flags === 'object') placement.flags = { ...placement.flags, hidden: false };
+      // The floor it stands on: the picked square's, else its summoner's, else the one the page is on. A token with
+      // no floor is cut from the players' view (see the note where a token is dropped).
+      placement.levelId = request.levelId || resolvePlacementLevelId(summoner) || getActiveTokenPlacementLevelId(boardApi.getState?.() ?? {}) || BASE_MAP_LEVEL_ID;
+      if (!addPlacementToActiveScene(placement)) return;
+      placed += 1;
+      // A Monster Creator token comes without its stat block: fetched and put on the token, as for a dropped one.
+      if (template.monsterId && !placement.monster) {
+        lookUpMonsterRecord(template.monsterId).then((record) => {
+          if (!record) return;
+          updatePlacementById(placement.id, (target) => {
+            const snapshot = cloneMonsterSnapshot(record);
+            if (snapshot) { target.monster = snapshot; target.metadata = { ...(target.metadata || {}), monsterId: template.monsterId, monster: cloneMonsterSnapshot(record) }; }
+            const stamina = Number(record.stamina ?? record.hp);
+            if (!target.hp?.max && stamina > 0) target.hp = normalizePlacementHitPoints(stamina);
+          });
+        }).catch((error) => console.warn('[VTT] Monster record for a summoned token', error));
+      }
     });
     if (placed) announceToChat(`${tokenLabel(summoner) || 'A creature'} summons ${placed > 1 ? `${placed} ${template.name}` : template.name}${request.ability ? ` (${request.ability})` : ''}.`);
     return { placed, missing: false, name: template.name };
