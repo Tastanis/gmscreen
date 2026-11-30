@@ -137,6 +137,9 @@ function action(a, r, group) {
     );
   return {
     id: a.id,
+    // Which ability of the game this is (ability-catalog.mjs): its recipe is the catalog's, filled in when the sheet
+    // is read, and not written on the sheet. A free-strike copy of an ability keeps the ability's own id here.
+    catalogId: String(a.id).replace(/-free-strike$/, ''),
     name: a.name,
     actionLabel:
       a.type?.free || a.type?.args?.[1]?.free || a.type?.kind === 'Move' || a.type?.kind === 'NoAction'
@@ -534,5 +537,8 @@ export function buildSheet(db, draft) {
         : spike.range.replace(/^Ranged (\d+)$/, '$1 squares');
     speech.text += '<br>Current range · ' + html(distance);
   }
+  // The kit is named for the catalog too: its weapon damage and distance reach this hero's abilities when they are
+  // used (AbilityCatalog.php gives the sheet a feature that carries the kit's rules).
+  if (r.kit?.id) sheet.catalog = { kit: r.kit.id };
   return sheet;
 }
