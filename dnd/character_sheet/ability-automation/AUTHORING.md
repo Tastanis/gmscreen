@@ -1032,6 +1032,27 @@ that skill on the character sheet.
 | `rollFormula` | optional dice formula, defaults to `"2d10"` |
 | `text` | optional reminder text shown in the roll modal |
 
+### More buff kinds: speed set or halved, can't shift, can't use triggers, condition immunity, an immunity removed
+
+All are fields on a `buff`. They last the buff's duration and are not used up by a roll.
+
+```json
+{ "kind": "buff", "label": "Stasis Field", "speedSet": 0, "noShift": true, "duration": "endOfTurn" }
+{ "kind": "buff", "label": "Slow", "speedHalved": true, "duration": "saveEnds" }
+{ "kind": "buff", "label": "Steel", "conditionImmunity": ["dazed", "slowed"], "duration": "endOfEncounter" }
+{ "kind": "buff", "label": "Shower of Blood", "noTriggeredActions": true, "duration": "endOfTurn" }
+{ "kind": "buff", "label": "Primordial Bane", "removeImmunity": "fire", "duration": "endOfEncounter" }
+```
+
+| Field | What it does |
+|---|---|
+| `speedSet` | The creature's speed is this number (0 for "speed is 0"); of several, the lowest. The movement ring and count show it with the buff's name beside it, as Slowed and Grabbed do. Never refuses a move. |
+| `speedHalved` | Its speed is halved (rounded down), after everything that is added. |
+| `noShift` | "Can't shift": the board's reminder when it shifts, naming the buff. |
+| `noTriggeredActions` | "Can't use triggered actions": using one asks "use anyway?", naming the buff. |
+| `conditionImmunity` | Conditions it can't be given (names, or `"all"`). An ability's condition does not land and chat says why. The Director can still put one on by hand. |
+| `removeImmunity` | A damage type (or a list, or `"all"`): its immunity to that damage does not count while the buff lasts. |
+
 ### Roll control: a tier cap, three dice, natural rolls, the tier picking the targets, `reroll`
 
 ```json
