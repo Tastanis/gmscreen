@@ -149,6 +149,7 @@ import { normalMovementDetail } from '../sync-v2/confirmed-movement.js';
 import { setResourceTurn, noteResourceLevel, resourceLevelOf } from './resource-levels.js';
 import { createRequestedTestCoordinator } from './requested-test-coordinator.js';
 import { hasHiddenCondition } from './hiding.js';
+import { staminaFloorFor, damageAllowed, protectorFor, splitDamage, staminaValueFor } from './stamina-rules.js';
 import { grantPhrase, grantableAbilities, withExtraAction, extraActionsLeft, extraActionsAtTurnEnd } from './granted-ability.js';
 import {
   applyCanonicalPrimaryTokenSelection,
@@ -15873,6 +15874,11 @@ export function mountBoardInteractions(store, routes = {}) {
     askTokenOwner: function (payload) { return dispatchBoardCustom('vtt:automation-ask-owner', 'payload', payload); },
     // Acting out of turn (granted-ability.js): another creature uses an ability now; an extra action on a token.
     grantAbility: function (payload) { return grantAbilityToToken(payload || {}); },
+    // Stamina and death rules (stamina-rules.js).
+    killToken: function (payload) { return killTokenByAbility(payload || {}); },
+    setStaminaOnToken: function (payload) { return setStaminaByAbility(payload || {}); },
+    moveCondition: function (payload) { return moveConditionBetweenTokens(payload || {}); },
+    getProtector: function (placementId) { return protectorFor(conditionsOfToken(getPlacementFromStore(placementId)), placementId); },
     grantExtraAction: function (payload) { return grantExtraActionToToken(payload || {}); },
     takeExtraAction: function (payload) { return takeExtraActionFromToken(payload || {}); },
     // Temporary Stamina is kept as Stamina above the maximum: a heal allowed past it (as the ability runner does).
@@ -20482,9 +20488,19 @@ export function mountBoardInteractions(store, routes = {}) {
     const payload = detail.payload && typeof detail.payload === 'object' ? detail.payload : {};
     const resolve = typeof detail.resolve === 'function' ? detail.resolve : null;
     const reject = typeof detail.reject === 'function' ? detail.reject : null;
-    const amount = parseDamageHealAmount(payload.amount);
-    if (!payload.placementId || !amount) {
+    const askedAmount = parseDamageHealAmount(payload.amount);
+    if (!payload.placementId || !askedAmount) {
       reject?.(new Error('Automation damage request is missing a target or amount.'));
+      return;
+    }
+    // A protector takes their part of it first (stamina-rules.js); what is left is this creature's.
+    const amount = payload.redirected === true ? askedAmount : await damageKeptAfterProtector(payload.placementId, askedAmount,
+      (toId, part) => dispatchBoardCustom('vtt:automation-apply-damage', 'payload', { ...payload, placementId: toId, amount: part, redirected: true }));
+    // All of it went to the protector: this creature was not hit (its weakness adds nothing to no damage).
+    if (!amount) {
+      const untouched = getZeroDamageResult(payload.placementId);
+      if (untouched) resolve?.({ ...untouched, originalAmount: askedAmount, amount: 0, damageType: payload.damageType || '', movedToProtector: true });
+      else reject?.(new Error('Unable to update stamina for that token.'));
       return;
     }
     const beforePlacement = getPlacementFromStore(payload.placementId);
@@ -21032,12 +21048,15 @@ export function mountBoardInteractions(store, routes = {}) {
     return picked.length === 1 ? picked[0] : '';
   }
 
-  async function applyManualDamageToPlacement(placementId, amount, damageType = '', { sourceId = '' } = {}) {
+  async function applyManualDamageToPlacement(placementId, amount, damageType = '', { sourceId = '', redirected = false } = {}) {
     const normalizedType = normalizeAutomationDamageType(damageType);
-    const originalAmount = parseDamageHealAmount(amount);
-    if (!placementId || !originalAmount) {
+    const askedAmount = parseDamageHealAmount(amount);
+    if (!placementId || !askedAmount) {
       return null;
     }
+    const originalAmount = redirected ? askedAmount : await damageKeptAfterProtector(placementId, askedAmount,
+      (toId, part) => applyManualDamageToPlacement(toId, part, damageType, { sourceId, redirected: true }));
+    if (!originalAmount) return getZeroDamageResult(placementId);
     const adjustment = await getAutomationDamageAdjustment(placementId, normalizedType);
     const resolution = resolveAutomationDamageAmount({ amount: originalAmount, vulnerability: adjustment.vulnerability, immunity: adjustment.immunity });
     const adjustedAmount = resolution.amount;
@@ -21841,6 +21860,54 @@ export function mountBoardInteractions(store, routes = {}) {
     });
     redrawAfterRuleChange();
     return { taken: true, left: left - 1 };
+  }
+
+  // ---------- Stamina and death rules (stamina-rules.js) ----------
+  function conditionsOfToken(placement) {
+    return ensurePlacementConditions(placement?.conditions ?? placement?.condition ?? null);
+  }
+  // A hit on a protected creature: its protector's part is sent to the protector (who takes it as their own hit,
+  // with their own immunities), and what is left comes back for the creature itself.
+  async function damageKeptAfterProtector(placementId, amount, sendToProtector) {
+    const placement = getPlacementFromStore(placementId);
+    const guard = protectorFor(conditionsOfToken(placement), placementId);
+    const guardToken = guard ? getPlacementFromStore(guard.id) : null;
+    if (!guardToken) return amount;
+    const { kept, moved } = splitDamage(amount, guard.share);
+    if (!moved) return amount;
+    announceToChat(`${tokenLabel(guardToken)} takes ${kept ? `${moved} of ` : ''}the damage meant for ${tokenLabel(placement)}${guard.label ? ` (${guard.label})` : ''}.`);
+    try { await sendToProtector(guard.id, moved); } catch (error) { console.warn('[VTT] protector damage', error); }
+    return kept;
+  }
+  // "The target dies": a monster's Stamina goes to 0 and it is marked dead; a hero's goes to 0 and they are dying.
+  function killTokenByAbility({ placementId } = {}) {
+    const token = placementId ? getPlacementFromStore(String(placementId)) : null;
+    if (!token) return { skipped: true };
+    const hero = isPlayerCharacterPlacement(token);
+    const hp = ensurePlacementHitPoints(token.hp);
+    const left = Math.max(0, parseHitPointNumber(hp.current) ?? 0) + Math.max(0, Number(token.tempStamina) || 0);
+    if (left > 0) applyDamageHealToPlacement(token.id, 'damage', left, { ignoreFloor: true });
+    const markedDead = !hero && isGmUser() && !getMinionSquadForPlacement(token.id);
+    if (markedDead) setPlacementDead(token.id, true);
+    return { killed: true, hero, markedDead };
+  }
+  // "Its Stamina becomes X": never raised by this, only lowered; not damage, so no immunity and no floor.
+  function setStaminaByAbility({ placementId, to } = {}) {
+    const token = placementId ? getPlacementFromStore(String(placementId)) : null;
+    if (!token) return { skipped: true };
+    const hp = ensurePlacementHitPoints(token.hp);
+    const current = parseHitPointNumber(hp.current) ?? 0;
+    const value = staminaValueFor(to, parseHitPointNumber(hp.max) ?? 0);
+    const drop = current - value + Math.max(0, Number(token.tempStamina) || 0);
+    if (current <= value || drop <= 0) return { current, unchanged: true };
+    const result = applyDamageHealToPlacement(token.id, 'damage', drop, { ignoreFloor: true });
+    return { current: result ? result.current : value, previous: current };
+  }
+  function moveConditionBetweenTokens({ fromId, toId, condition } = {}) {
+    if (!fromId || !toId || !condition || !getPlacementFromStore(toId)) return { moved: false };
+    if (!removeConditionFromPlacementByCondition(fromId, condition)) return { moved: false };
+    applyConditionToPlacement(toId, condition);
+    return { moved: true };
   }
 
   function ownerQuestionRecordStands(tokenId, questionId) {
@@ -23230,7 +23297,7 @@ export function mountBoardInteractions(store, routes = {}) {
   // placement.tempStamina). Damage takes temporary Stamina first; healing stops at the maximum and never touches
   // temporary Stamina; gaining temporary Stamina ('temp', or a heal with allowTempHp) keeps the higher of held and
   // gained. The rules are character_sheet/parts/stamina-math.js, the same the sheet uses.
-  function applyDamageHealToPlacement(placementId, mode, amount, { allowTempHp = false, fireStaminaTriggers = true } = {}) {
+  function applyDamageHealToPlacement(placementId, mode, amount, { allowTempHp = false, fireStaminaTriggers = true, ignoreFloor = false } = {}) {
     if (staminaHydrationSceneId && staminaHydrationSceneId === getActiveSceneId()) {
       return null;
     }
@@ -23241,7 +23308,7 @@ export function mountBoardInteractions(store, routes = {}) {
       return null;
     }
 
-    const normalizedAmount = Number.isFinite(amount)
+    let normalizedAmount = Number.isFinite(amount)
       ? Math.max(0, Math.trunc(Math.abs(amount)))
       : null;
     if (!normalizedAmount) {
@@ -23257,6 +23324,21 @@ export function mountBoardInteractions(store, routes = {}) {
         return null;
       }
       return applyMinionSquadDamage(squad, placementId, normalizedAmount);
+    }
+
+    // "Can't be reduced below N Stamina" (stamina-rules.js): the damage is applied and stops there. For abilities,
+    // areas, collisions and damage put in by hand alike; a number typed into the token is the Director's word.
+    if (mode === 'damage' && !ignoreFloor) {
+      const now = getPlacementFromStore(placementId);
+      const floor = staminaFloorFor(conditionsOfToken(now));
+      if (floor > 0) {
+        const allowed = damageAllowed({ current: parseHitPointNumber(ensurePlacementHitPoints(now.hp).current) ?? 0, temp: now.tempStamina, amount: normalizedAmount, floor });
+        if (allowed.stopped > 0) {
+          announceToChat(`${tokenLabel(now) || 'The creature'} can't be reduced below ${floor} Stamina: ${allowed.stopped} damage stopped.`);
+          if (!allowed.amount) return getZeroDamageResult(placementId);
+          normalizedAmount = allowed.amount;
+        }
+      }
     }
 
     let result = null;

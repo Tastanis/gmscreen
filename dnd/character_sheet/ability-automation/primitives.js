@@ -26,6 +26,11 @@
     "hide",
     "searchHidden",
     "grantAbility",
+    "kill",
+    "setStamina",
+    "staminaFloor",
+    "protect",
+    "transferCondition",
     "extraAction",
     "tellDirector",
     "resourceGain",
@@ -789,6 +794,16 @@
         return `the potency of that damage is ${effect.amount || 1} lower for the target`;
       case "floatingText":
         return `floating text: ${effect.text || "message"}`;
+      case "kill":
+        return effect.ifStaminaAtMost != null ? `the target dies if it has ${effect.ifStaminaAtMost === "winded" ? "its winded value" : effect.ifStaminaAtMost} Stamina or less` : "the target dies";
+      case "setStamina":
+        return `Stamina becomes ${effect.to === "winded" ? "its winded value" : effect.to}`;
+      case "staminaFloor":
+        return `can't be reduced below ${effect.amount || 1} Stamina`;
+      case "protect":
+        return `takes ${effect.share === "half" ? "half the" : effect.share === "all" || !effect.share ? "the" : `${effect.share} of the`} damage for the target`;
+      case "transferCondition":
+        return "a condition moves to the target";
       case "grantAbility":
         return `the target can use ${effect.ability || effect.text || `${effect.which || "an"} ability`} now${effect.free ? " at no cost" : ""}`;
       case "extraAction":

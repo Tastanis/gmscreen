@@ -2594,7 +2594,7 @@
       // A buff sent to a group a card of this run picked, with nobody in it ("each ally in the area", and there is
       // none): nobody gets it. Without this it would land on the user, as a buff with no target does.
       if (effect?.kind === "buff" && !targets.length && typeof effectTarget === "string" && Array.isArray(state.groups?.[effectTarget])) continue;
-      await applyEffect(state, effect, targets, ctx);
+      await applyEffect(state, effect, await withProtectors(state, effect, targets), ctx);
     }
   }
 
@@ -2680,6 +2680,16 @@
         return applyStartTurnEffect(state, effect, targets);
       case "grantAbility":
         return applyGrantAbilityEffect(state, effect, targets);
+      case "kill":
+        return applyKillEffect(state, effect, targets);
+      case "setStamina":
+        return applySetStaminaEffect(state, effect, targets);
+      case "staminaFloor":
+        return applyStaminaFloorEffect(state, effect, targets);
+      case "protect":
+        return applyProtectEffect(state, effect, targets);
+      case "transferCondition":
+        return applyTransferConditionEffect(state, effect, targets);
       case "extraAction":
         return applyExtraActionEffect(state, effect, targets);
       case "tellDirector":
@@ -2846,6 +2856,143 @@
       }
       const result = outcome?.routed ? (outcome.answer ? " Done." : " The Director says it can't be done.") : "";
       await postChat(state.context, { message: `${who}: ${told}${result}` });
+    }
+  }
+
+  // ---------- Stamina and death rules ----------
+  // Brandon, November 29, 2026: a kill makes a monster dead and a hero dying (Dead is for monsters only). "Can't be
+  // reduced below 1" stops the damage there. A protector who takes the whole hit, or whom the ability says takes the
+  // ability's damage, has the ability moved onto them; a share of the damage is only damage (the board moves that).
+  function staminaOfToken(placement) {
+    const hp = placement?.hp && typeof placement.hp === "object" ? placement.hp : {};
+    return { current: asInt(hp.current, 0), max: asInt(hp.max, 0) };
+  }
+  function staminaLimitMet(placement, limit) {
+    if (limit === undefined || limit === null || limit === "") return true;
+    const { current, max } = staminaOfToken(placement);
+    const most = String(limit).toLowerCase() === "winded" ? Math.floor(max / 2) : asInt(limit, 0);
+    return current <= most;
+  }
+
+  async function applyKillEffect(state, effect, targets) {
+    const who = `${state.heroName} - ${state.action.name || "Ability"}`;
+    const kill = boardFn(state, "killToken");
+    for (const target of (targets || []).filter((item) => item && item.id)) {
+      const name = target.name || "the target";
+      const live = typeof state.context.getPlacementById === "function" ? await state.context.getPlacementById(target.id) : null;
+      if (effect.ifStaminaAtMost != null && live && !staminaLimitMet(live, effect.ifStaminaAtMost)) {
+        await postChat(state.context, { message: `${who}: ${name} has more than ${String(effect.ifStaminaAtMost).toLowerCase() === "winded" ? "its winded value" : `${effect.ifStaminaAtMost} Stamina`}, so it lives.` });
+        continue;
+      }
+      const result = kill ? await kill({ placementId: target.id, abilityName: state.action.name || "Ability" }) : null;
+      if (!result || result.skipped) {
+        await postChat(state.context, { message: `${who}: ${name} dies (set its Stamina by hand).` });
+      } else if (result.hero) {
+        await postChat(state.context, { message: `${who}: ${name} is dying.` });
+      } else {
+        await postChat(state.context, { message: `${who}: ${name} dies${result.markedDead ? "" : " (Director: mark it dead)"}.` });
+      }
+    }
+  }
+
+  async function applySetStaminaEffect(state, effect, targets) {
+    const who = `${state.heroName} - ${state.action.name || "Ability"}`;
+    const set = boardFn(state, "setStaminaOnToken");
+    const said = String(effect.to).toLowerCase() === "winded" ? "its winded value" : String(effect.to);
+    for (const target of (targets || []).filter((item) => item && item.id)) {
+      const result = set ? await set({ placementId: target.id, to: effect.to }) : null;
+      await postChat(state.context, { message: result && !result.skipped
+        ? `${who}: ${target.name || "the target"}'s Stamina becomes ${result.current}${result.unchanged ? " (it was already there or lower)" : ""}.`
+        : `${who}: ${target.name || "the target"}'s Stamina becomes ${said} (by hand).` });
+    }
+  }
+
+  async function applyStaminaFloorEffect(state, effect, targets) {
+    const list = (targets && targets.length ? targets : [state.sourcePlacement]).filter((item) => item && item.id);
+    const amount = Math.max(1, asInt(effect.amount, 1));
+    await applyConditionEffect(state, {
+      kind: "condition", name: "hiddenEffect", shown: true, label: effect.label || `Can't drop below ${amount} Stamina`,
+      duration: effect.duration || "endOfTurn", ...(effect.turnOf ? { turnOf: effect.turnOf } : {}),
+      rider: { type: "staminaFloor", amount },
+    }, list, {});
+  }
+
+  // "You take the damage instead" as a standing rule: kept on each protected creature, naming its protector.
+  async function applyProtectEffect(state, effect, targets) {
+    const list = (targets || []).filter((item) => item && item.id);
+    const protector = effect.by && effect.by !== "self" ? getTargetGroup(state, effect.by)[0] : state.sourcePlacement;
+    if (!list.length || !protector?.id) return;
+    const share = effect.share === "half" || effect.share === "all" ? effect.share : asInt(effect.share, 0) > 0 ? asInt(effect.share, 0) : "all";
+    const name = protector.name || state.heroName || "The protector";
+    const takes = share === "all" ? (effect.whole ? "what is aimed at them" : "the damage") : share === "half" ? "half the damage" : `${share} of the damage`;
+    await applyConditionEffect(state, {
+      kind: "condition", name: "hiddenEffect", shown: true, label: effect.label || `${name} takes ${takes}`,
+      duration: effect.duration || "endOfEncounter", ...(effect.turnOf ? { turnOf: effect.turnOf } : {}),
+      sourceId: protector.id, sourceName: name,
+      rider: { type: "damageRedirect", share, ...(effect.whole === true && share === "all" ? { whole: true } : {}) },
+    }, list.filter((target) => target.id !== protector.id), {});
+  }
+
+  // The whole ability moves onto a protector who takes the full hit: its damage, its conditions, its forced movement.
+  const MOVED_WITH_THE_HIT = new Set(["damage", "condition", "forcedMovement"]);
+  async function withProtectors(state, effect, targets) {
+    if (!targets.length || !MOVED_WITH_THE_HIT.has(effect?.kind)) return targets;
+    const find = boardFn(state, "getProtector");
+    if (!find) return targets;
+    const isHero = (id) => (typeof state.context.isHeroPlacement === "function" ? Boolean(state.context.isHeroPlacement(id)) : null);
+    const mine = state.sourcePlacement?.id ? isHero(state.sourcePlacement.id) : null;
+    if (!state.protectors) state.protectors = new Map();
+    const out = [];
+    for (const target of targets) {
+      if (!target?.id || target.id === state.sourcePlacement?.id) { out.push(target); continue; }
+      if (!state.protectors.has(target.id)) {
+        let guard = null;
+        // Only what the other side aims at them: an ally's healing or buff stays theirs.
+        if (mine === null || isHero(target.id) !== mine) {
+          try { guard = await find(target.id); } catch (error) { guard = null; }
+        }
+        if (guard && (!guard.id || guard.id === state.sourcePlacement?.id || guard.whole !== true)) guard = null;
+        state.protectors.set(target.id, guard);
+        if (guard) await postChat(state.context, { message: `${state.heroName} - ${state.action.name || "Ability"}: ${guard.name || "its protector"} takes this in ${target.name || "the target"}'s place${guard.label ? ` (${guard.label})` : ""}.` });
+      }
+      const guard = state.protectors.get(target.id);
+      out.push(guard ? { id: guard.id, name: guard.name || "the protector" } : target);
+    }
+    return out;
+  }
+
+  // A condition goes from one creature to another ("you end one effect on yourself and the target gains it").
+  async function applyTransferConditionEffect(state, effect, targets) {
+    const who = `${state.heroName} - ${state.action.name || "Ability"}`;
+    const from = effect.from && effect.from !== "self" ? getTargetGroup(state, effect.from)[0] : state.sourcePlacement;
+    const to = (targets || []).filter((item) => item && item.id && item.id !== from?.id)[0];
+    const move = boardFn(state, "moveCondition");
+    if (!from?.id || !to || !move || typeof state.context.getPlacementById !== "function") {
+      await postChat(state.context, { message: `${who}: move the condition by hand.` });
+      return;
+    }
+    const live = await state.context.getPlacementById(from.id);
+    const all = (Array.isArray(live?.conditions) ? live.conditions : live?.condition ? [live.condition] : [])
+      .filter((condition) => condition && condition.hidden !== true && String(condition.name || "").toLowerCase() !== "hiddeneffect" && String(condition.name || "").toLowerCase() !== "dying");
+    const wanted = String(effect.which || "choose").toLowerCase();
+    let picked = [];
+    if (wanted === "all") picked = all;
+    else if (wanted !== "choose") picked = all.filter((condition) => String(condition.name || "").toLowerCase() === wanted);
+    else if (all.length <= 1) picked = all;
+    else {
+      for (const condition of all) {
+        if (await askAutomationPrompt(state, { question: `Move ${condition.label || condition.name} from ${from.name || "the user"} to ${to.name || "the target"}?`, yesLabel: "Move it", noLabel: "Not this one" }, [to])) { picked = [condition]; break; }
+      }
+    }
+    if (!picked.length) {
+      await postChat(state.context, { message: `${who}: ${from.name || state.heroName} has nothing to move.` });
+      return;
+    }
+    for (const condition of picked) {
+      const result = await move({ fromId: from.id, toId: to.id, condition });
+      await postChat(state.context, { message: result?.moved
+        ? `${who}: ${condition.label || condition.name} moves from ${from.name || state.heroName} to ${to.name || "the target"}.`
+        : `${who}: ${condition.label || condition.name} could not be moved (do it by hand).` });
     }
   }
 
