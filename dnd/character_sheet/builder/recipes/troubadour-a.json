@@ -364,7 +364,7 @@
           "type": "effect",
           "target": "ally",
           "effects": [
-            { "kind": "note", "text": "Rising Tension: the target gains 3 of their Heroic Resource. Add it on their sheet by hand." },
+            { "kind": "resourceGain", "who": "target", "amount": 3 },
             { "kind": "buff", "label": "Rising Tension: double edge on one power roll of your choice next turn", "modifier": "doubleEdge", "appliesTo": "abilityRolls", "duration": "endOfTurn", "consume": "nextRoll" },
             { "kind": "endCondition", "condition": ["slowed", "weakened"], "count": 2, "pick": "all" },
             { "kind": "note", "text": "Rising Tension: the target can immediately take their turn after yours if they have not taken their turn already this round. Start their turn by hand when yours ends." }
@@ -477,7 +477,7 @@
           "type": "effect",
           "target": "self",
           "effects": [
-            { "kind": "note", "text": "Each target's melee free strike deals extra damage equal to twice that creature's highest characteristic score. Add the extra damage by hand." },
+            { "kind": "buff", "target": "self", "label": "Classic Chandelier Stunt: extra damage", "damageBonus": 0, "attribute": "Strongest", "multiplier": 2, "appliesTo": "strikes", "duration": "endOfTurn", "consume": "nextRoll" },
             { "kind": "freeStrike", "asPowerRoll": true, "against": "enemy", "text": "You make a melee free strike that deals extra damage equal to twice your highest characteristic score." }
           ]
         },
@@ -485,6 +485,7 @@
           "type": "effect",
           "target": "partner",
           "effects": [
+            { "kind": "note", "text": "Classic Chandelier Stunt: the ally's melee free strike deals extra damage equal to twice the ally's own highest characteristic score. Add that extra damage by hand." },
             { "kind": "freeStrike", "ask": "target", "against": "enemy", "text": "The ally makes a melee free strike that deals extra damage equal to twice their highest characteristic score." }
           ]
         }
@@ -769,17 +770,9 @@
               "target": "primary",
               "targetTiers": true,
               "tiers": {
-                "tier1": { "effects": [
-                  { "kind": "note", "text": "Thunder Mother tier 1: the target takes lightning damage equal to your level. Apply it by hand." }
-                ] },
-                "tier2": { "effects": [
-                  { "kind": "damage", "amount": 5, "damageType": "lightning" },
-                  { "kind": "note", "text": "Thunder Mother tier 2: lightning damage equal to 5 + your level. 5 was dealt: add lightning damage equal to your level by hand." }
-                ] },
-                "tier3": { "effects": [
-                  { "kind": "damage", "amount": 10, "damageType": "lightning" },
-                  { "kind": "note", "text": "Thunder Mother tier 3: lightning damage equal to 10 + your level. 10 was dealt: add lightning damage equal to your level by hand." }
-                ] }
+                "tier1": { "effects": [ { "kind": "damage", "amount": 0, "attribute": "level", "damageType": "lightning" } ] },
+                "tier2": { "effects": [ { "kind": "damage", "amount": 5, "attribute": "level", "damageType": "lightning" } ] },
+                "tier3": { "effects": [ { "kind": "damage", "amount": 10, "attribute": "level", "damageType": "lightning" } ] }
               }
             }
           ],

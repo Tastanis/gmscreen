@@ -657,12 +657,12 @@
               "modifier": "edge",
               "side": "against",
               "appliesTo": "abilityRolls",
-              "duration": "endOfEncounter",
+              "duration": "untilSourceDying",
               "consume": "duration"
             },
             {
               "kind": "note",
-              "text": "The mark lasts until the end of the encounter, until you are dying, or until you use Mark again. You can end it at will, and it ends if another tactician marks the creature: remove the \"Marked\" edge from the creature when the mark ends. The edge is for you and allies within your line of effect while the marked creature is within your line of effect."
+              "text": "The mark lasts until the end of the encounter, until you are dying, or until you use Mark again. You can end it at will, and it ends if another tactician marks the creature: remove the \"Marked\" edge from the creature if the mark ends before you are dying. The edge is for you and allies within your line of effect while the marked creature is within your line of effect."
             }
           ]
         },
@@ -753,8 +753,10 @@
                       "label": "The creature dealing the damage can shift up to your Reason",
                       "effects": [
                         {
-                          "kind": "note",
-                          "text": "The creature dealing the damage can shift up to a number of squares equal to your Reason score.",
+                          "kind": "move",
+                          "verb": "shift",
+                          "distance": 0,
+                          "attribute": "Reason",
                           "target": "eventSource"
                         }
                       ]
@@ -1354,34 +1356,32 @@
             "event": "combatEnd",
             "whose": "any"
           },
-          "effectTarget": "self",
+          "effects": []
+        },
+        {
+          "type": "target",
+          "name": "chosen",
+          "mode": "token",
+          "predicate": "selfOrAlly",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          },
+          "promptTitle": "Counterstrategy",
+          "promptText": "Choose yourself or one ally within 10 squares to gain 2 of their Heroic Resource."
+        },
+        {
+          "type": "effect",
+          "target": "chosen",
           "effects": [
             {
-              "kind": "choose",
-              "prompt": "Counterstrategy: who gains 2 of their Heroic Resource?",
-              "options": [
-                {
-                  "label": "Yourself",
-                  "effects": [
-                    {
-                      "kind": "resourceGain",
-                      "resource": "Focus",
-                      "amount": 2,
-                      "target": "self"
-                    }
-                  ]
-                },
-                {
-                  "label": "One ally within 10 squares",
-                  "effects": [
-                    {
-                      "kind": "note",
-                      "text": "One ally within 10 squares of you gains 2 of their Heroic Resource: add it on their sheet.",
-                      "target": "self"
-                    }
-                  ]
-                }
-              ]
+              "kind": "resourceGain",
+              "who": "target",
+              "amount": 2
             }
           ]
         }
@@ -3481,6 +3481,14 @@
           "target": "ally",
           "effects": [
             {
+              "kind": "buff",
+              "label": "You’ve Still Got Something Left",
+              "damageBonus": 0,
+              "attribute": "Reason",
+              "appliesTo": "strikes",
+              "duration": "endOfTurn"
+            },
+            {
               "kind": "grantAbility",
               "which": "heroic",
               "keyword": "Strike",
@@ -3489,7 +3497,7 @@
             },
             {
               "kind": "note",
-              "text": "The offer takes 1 off the cost: give back Heroic Resource equal to your Reason score as well (minimum cost 0), and add extra damage equal to your Reason score to that ability by hand."
+              "text": "The offer takes 1 off the cost: give back Heroic Resource equal to your Reason score as well (minimum cost 0) by hand."
             }
           ]
         }

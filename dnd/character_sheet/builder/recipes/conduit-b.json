@@ -27,8 +27,8 @@
         {
           "type": "trigger",
           "target": "allies",
-          "resolve": "auto",
-          "condition": "Until the start of your next turn, a target kills an enemy.",
+          "resolve": "popup",
+          "condition": "Until the start of your next turn, one of the allies targeted by Reap kills an enemy: that ally regains Stamina equal to 5 + your Intuition.",
           "match": {
             "event": "staminaZero",
             "filter": {
@@ -46,16 +46,6 @@
               "target": "eventSource",
               "amount": 5,
               "attribute": "I"
-            }
-          ]
-        },
-        {
-          "type": "effect",
-          "target": "self",
-          "effects": [
-            {
-              "kind": "note",
-              "text": "Reap: until the start of your next turn, each ally targeted regains Stamina equal to 5 + your Intuition each time they kill an enemy. The heal goes to whoever dropped the enemy: take it back if that was not one of the targets."
             }
           ]
         }
@@ -77,9 +67,10 @@
           "effects": [
             {
               "kind": "aura",
+              "id": "enemies",
               "radius": 4,
               "color": "#a78bfa",
-              "affects": "creature",
+              "affects": "enemy",
               "requires": {
                 "notDying": true
               },
@@ -102,11 +93,38 @@
                 "event": "combatEnd",
                 "whose": "any"
               },
-              "text": "At the end of each of your turns you can slide each creature in the aura up to your Intuition. Lasts until the end of the encounter or until you are dying."
+              "text": "At the end of each of your turns you can slide each creature in the aura up to your Intuition (ignoring stability for your allies). Lasts until the end of the encounter or until you are dying."
             },
             {
-              "kind": "note",
-              "text": "Aura of Souls: this slide ignores stability for your allies. When an ally's Stability shortens their slide, place them the full distance by hand."
+              "kind": "aura",
+              "id": "allies",
+              "radius": 4,
+              "color": "#a78bfa",
+              "affects": "ally",
+              "requires": {
+                "notDying": true
+              },
+              "triggers": [
+                {
+                  "event": "turnEnd",
+                  "whose": "self"
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "forcedMovement",
+                  "verb": "slide",
+                  "distance": 0,
+                  "attribute": "Intuition",
+                  "upTo": true,
+                  "ignoreStability": true
+                }
+              ],
+              "expires": {
+                "event": "combatEnd",
+                "whose": "any"
+              },
+              "text": "At the end of each of your turns you can slide each creature in the aura up to your Intuition (ignoring stability for your allies). Lasts until the end of the encounter or until you are dying."
             }
           ]
         }
@@ -193,7 +211,7 @@
                       "kind": "buff",
                       "label": "Blessing of Fate and Destiny",
                       "dice": "keepHigh",
-                      "duration": "endOfEncounter",
+                      "duration": "untilSourceDying",
                       "consume": "duration"
                     }
                   ]
@@ -205,16 +223,12 @@
                       "kind": "buff",
                       "label": "Blessing of Fate and Destiny",
                       "dice": "keepLow",
-                      "duration": "endOfEncounter",
+                      "duration": "untilSourceDying",
                       "consume": "duration"
                     }
                   ]
                 }
               ]
-            },
-            {
-              "kind": "note",
-              "text": "Blessing of Fate and Destiny lasts until the end of the encounter or until you are dying: if you are dying, remove it from each target by hand. With the first effect a target may choose which two of the three dice to use."
             }
           ]
         }
@@ -400,12 +414,12 @@
             {
               "kind": "condition",
               "name": "other",
-              "duration": "endOfEncounter",
+              "duration": "untilSourceDying",
               "text": "Bend Fate: each power roll's outcome is improved by one tier"
             },
             {
               "kind": "note",
-              "text": "Bend Fate: until the end of the encounter or until you are dying, improve the outcome of each of the target's power rolls by one tier in the roll window by hand. If you are dying, remove Bend Fate from the target."
+              "text": "Bend Fate: improve the outcome of each of the target's power rolls by one tier in the roll window by hand."
             }
           ]
         }
@@ -1161,8 +1175,9 @@
           "target": "allies",
           "effects": [
             {
-              "kind": "note",
-              "text": "Lauded by God: each target gains 3 of their own Heroic Resource. Add it on their sheets."
+              "kind": "resourceGain",
+              "who": "target",
+              "amount": 3
             }
           ]
         }
@@ -1202,8 +1217,9 @@
               "turn": "next"
             },
             {
-              "kind": "note",
-              "text": "Alacrity of the Heart: the target also gains 3 of their own Heroic Resource. Add it on their sheet."
+              "kind": "resourceGain",
+              "who": "target",
+              "amount": 3
             }
           ]
         }
@@ -1617,11 +1633,20 @@
           ]
         },
         {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "Sacred Bond: until the end of the encounter, whenever one of you spends a Recovery, the other can use a free triggered action to spend a Recovery too. Do that from the sheets."
+            }
+          ]
+        },
+        {
           "type": "trigger",
           "target": "ally",
-          "resolve": "auto",
-          "effectTarget": "self",
-          "condition": "Your bonded ally takes damage.",
+          "resolve": "popup",
+          "condition": "Your bonded ally takes damage: you can use a free triggered action to take the damage instead.",
           "match": {
             "event": "damage",
             "filter": {
@@ -1635,17 +1660,31 @@
           },
           "effects": [
             {
+              "kind": "heal",
+              "target": "eventTarget",
+              "amountFrom": {
+                "source": "triggeringDamage"
+              }
+            },
+            {
+              "kind": "damage",
+              "target": "self",
+              "raw": true,
+              "amountFrom": {
+                "source": "triggeringDamage"
+              }
+            },
+            {
               "kind": "note",
-              "text": "Sacred Bond: your bonded ally took damage. You can use a free triggered action to take that damage instead: move the damage to you by hand. The ally still suffers any other effects that came with it."
+              "text": "Sacred Bond: you took the damage instead. Your ally still suffers any other effects that came with it."
             }
           ]
         },
         {
           "type": "trigger",
           "target": "ally",
-          "resolve": "auto",
-          "effectTarget": "self",
-          "condition": "You take damage.",
+          "resolve": "popup",
+          "condition": "You take damage: your bonded ally can use a free triggered action to take the damage instead.",
           "match": {
             "event": "damage",
             "filter": {
@@ -1659,18 +1698,15 @@
           },
           "effects": [
             {
-              "kind": "note",
-              "text": "Sacred Bond: you took damage. Your bonded ally can use a free triggered action to take that damage instead: move the damage to them by hand. You still suffer any other effects that came with it."
-            }
-          ]
-        },
-        {
-          "type": "effect",
-          "target": "self",
-          "effects": [
+              "kind": "heal",
+              "target": "self",
+              "amountFrom": {
+                "source": "triggeringDamage"
+              }
+            },
             {
               "kind": "note",
-              "text": "Sacred Bond: until the end of the encounter, whenever one of you spends a Recovery, the other can use a free triggered action to spend a Recovery too. Do that from the sheets."
+              "text": "Sacred Bond: your bonded ally takes that damage instead. Deal the same amount to them by hand. You still suffer any other effects that came with it. (Dismiss this when the damage was the bond moving your ally's hit to you.)"
             }
           ]
         }
@@ -2157,14 +2193,17 @@
           "target": "allies",
           "effects": [
             {
-              "kind": "condition",
-              "name": "other",
+              "kind": "buff",
+              "label": "Morning Light",
+              "damageBonus": 0,
+              "attribute": "Intuition",
+              "appliesTo": "strikes",
               "duration": "endOfTurn",
-              "text": "Morning Light: next strike deals extra fire damage equal to the Conduit's Intuition"
+              "consume": "nextRoll"
             },
             {
               "kind": "note",
-              "text": "Morning Light: each ally in the area deals extra fire damage equal to your Intuition score with their next strike made before the end of their next turn. Add it by hand and remove the reminder once it is used."
+              "text": "Morning Light: the extra damage on that strike is fire damage."
             }
           ]
         }
@@ -2208,11 +2247,45 @@
                 "event": "combatEnd",
                 "whose": "any"
               },
-              "text": "You and each ally in the aura gain 1 surge at the end of each of your turns. Each enemy in the aura takes a bane on power rolls. Lasts until the end of the encounter or until you are dying."
+              "text": "You and each ally in the aura gain 1 surge at the end of each of your turns. Lasts until the end of the encounter or until you are dying.",
+              "id": "allies"
+            },
+            {
+              "kind": "aura",
+              "id": "enemies",
+              "radius": 4,
+              "color": "#fbbf24",
+              "affects": "enemy",
+              "requires": {
+                "notDying": true
+              },
+              "triggers": [
+                {
+                  "event": "enter"
+                },
+                {
+                  "event": "occupantTurnStart"
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "buff",
+                  "label": "Blessing of the Midday Sun",
+                  "modifier": "bane",
+                  "appliesTo": "abilityRolls",
+                  "duration": "endOfTurn",
+                  "consume": "duration"
+                }
+              ],
+              "expires": {
+                "event": "combatEnd",
+                "whose": "any"
+              },
+              "text": "Each enemy in the aura takes a bane on power rolls."
             },
             {
               "kind": "note",
-              "text": "Blessing of the Midday Sun: each enemy in the aura takes a bane on power rolls. Tick a bane in the roll window for an enemy rolling inside the aura."
+              "text": "Blessing of the Midday Sun: the bane is put on an enemy when it enters the aura or starts its turn there, until the end of its turn. Untick it for a roll made outside the aura, and tick a bane by hand for an enemy rolling inside it without one."
             }
           ]
         }
@@ -2557,7 +2630,7 @@
             {
               "kind": "condition",
               "name": "other",
-              "duration": "endOfEncounter",
+              "duration": "untilSourceDying",
               "text": "Blessing of Insight: gains 1 surge at the end of each of the Conduit's turns",
               "riders": [
                 {
@@ -2573,16 +2646,6 @@
                   ]
                 }
               ]
-            }
-          ]
-        },
-        {
-          "type": "effect",
-          "target": "self",
-          "effects": [
-            {
-              "kind": "note",
-              "text": "Blessing of Insight lasts until the end of the encounter or until you are dying: if you are dying, remove it from each target by hand."
             }
           ]
         }

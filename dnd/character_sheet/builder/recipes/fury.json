@@ -1176,8 +1176,16 @@
        ],
        "effects": [
         {
-         "kind": "note",
-         "text": "Demon Unleashed: this enemy starts its turn adjacent to the fury. If its Presence is below the fury's strong potency, it is frightened until the end of its turn (check and apply by hand)."
+         "kind": "potency",
+         "attribute": "Presence",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "frightened",
+           "duration": "endOfTurn"
+          }
+         ]
         }
        ],
        "expires": {
@@ -1210,20 +1218,52 @@
       {
        "kind": "buff",
        "label": "Face the Storm! (only against an enemy taunted by you)",
+       "damageBonus": 0,
+       "attribute": "Might",
+       "multiplier": 2,
        "potencyBonus": 1,
        "appliesTo": "abilityRolls",
-       "duration": "endOfEncounter",
+       "duration": "untilSourceDying",
        "consume": "duration"
       },
       {
-       "kind": "condition",
-       "name": "other",
-       "duration": "untilDying",
-       "text": "Face the Storm!: melee strike targets with P below average are taunted (EoT); rolled damage against enemies you taunt deals extra damage equal to twice your Might"
-      },
-      {
        "kind": "note",
-       "text": "Face the Storm!, until the end of the encounter or until you are dying: each creature you make a melee strike against who has Presence below your average potency is taunted until the end of their next turn (apply by hand). An ability that deals rolled damage against an enemy taunted by you deals extra damage equal to twice your Might (add by hand) and has +1 potency (the buff, ticked in the roll window: untick it against other targets)."
+       "text": "Face the Storm!: the extra damage (twice your Might) and +1 potency are for abilities that deal rolled damage against an enemy taunted by you: untick the buff in the roll window against anyone else. The taunt on your melee strikes stops when you are dying."
+      }
+     ]
+    },
+    {
+     "type": "trigger",
+     "condition": "You make a melee strike against a creature (Face the Storm!).",
+     "resolve": "popup",
+     "match": {
+      "event": "powerRoll",
+      "filter": {
+       "whose": "self",
+       "keywordsAny": [
+        "Melee"
+       ]
+      }
+     },
+     "effectTarget": "eventTarget",
+     "expires": {
+      "event": "combatEnd",
+      "whose": "any"
+     },
+     "effects": [
+      {
+       "kind": "potency",
+       "attribute": "Presence",
+       "level": "average",
+       "target": "eventTarget",
+       "onFail": [
+        {
+         "kind": "condition",
+         "name": "taunted",
+         "duration": "endOfTurn",
+         "target": "eventTarget"
+        }
+       ]
       }
      ]
     }
@@ -2635,7 +2675,16 @@
       },
       {
        "kind": "note",
-       "text": "Special Delivery: the target takes no damage from colliding with creatures or objects during this forced movement (undo any by hand). Its free strike deals extra damage equal to your Might score (add by hand)."
+       "text": "Special Delivery: the target takes no damage from colliding with creatures or objects during this forced movement (undo any by hand)."
+      },
+      {
+       "kind": "buff",
+       "label": "Special Delivery",
+       "damageBonus": 0,
+       "attribute": "Might",
+       "appliesTo": "strikes",
+       "duration": "endOfTurn",
+       "consume": "nextRoll"
       },
       {
        "kind": "freeStrike",
@@ -3849,7 +3898,7 @@
        "label": "Distracted (Shower of Blood)",
        "noTriggeredActions": true,
        "potencyResist": -1,
-       "duration": "endOfTurn",
+       "duration": "endOfRound",
        "consume": "duration"
       },
       {
@@ -3858,18 +3907,8 @@
        "modifier": "edge",
        "side": "against",
        "appliesTo": "abilityRolls",
-       "duration": "endOfTurn",
+       "duration": "endOfRound",
        "consume": "duration"
-      }
-     ]
-    },
-    {
-     "type": "effect",
-     "target": "self",
-     "effects": [
-      {
-       "kind": "note",
-       "text": "Shower of Blood: distracted lasts until the end of the round, not to the end of each creature's turn. Take it off at the end of the round, or put it back on a creature whose turn ends first, by hand."
       }
      ]
     }
@@ -4070,7 +4109,8 @@
     {
      "type": "trigger",
      "target": "primary",
-     "condition": "The target of Apex Predator willingly moves.",
+     "condition": "The target of Apex Predator willingly moves: you can use a free triggered action to move.",
+     "resolve": "popup",
      "match": {
       "event": "move",
       "filter": {
@@ -4078,7 +4118,6 @@
        "minDistance": 1
       }
      },
-     "autoResolve": true,
      "effectTarget": "self",
      "expires": {
       "event": "combatEnd",
@@ -4086,9 +4125,10 @@
      },
      "effects": [
       {
-       "kind": "note",
-       "target": "self",
-       "text": "Apex Predator: the target willingly moved. You can use a free triggered action to move (move your token by hand)."
+       "kind": "move",
+       "verb": "move",
+       "distance": "speed",
+       "target": "self"
       }
      ]
     }
@@ -4406,6 +4446,7 @@
          "effects": [
           {
            "kind": "aura",
+           "id": "enemies",
            "radius": 3,
            "color": "#38bdf8",
            "affects": "enemy",
@@ -4433,11 +4474,43 @@
            }
           },
           {
+           "kind": "aura",
+           "id": "allies",
+           "radius": 3,
+           "color": "#38bdf8",
+           "affects": "ally",
+           "requires": {
+            "notDying": true
+           },
+           "triggers": [
+            {
+             "event": "occupantTurnStart"
+            },
+            {
+             "event": "occupantTurnEnd"
+            }
+           ],
+           "effects": [
+            {
+             "kind": "buff",
+             "label": "Riders on the Storm",
+             "fly": true,
+             "duration": "startOfTurn",
+             "turnOf": "target",
+             "consume": "duration"
+            }
+           ],
+           "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+           }
+          },
+          {
            "kind": "buff",
            "target": "self",
            "label": "Riders on the Storm",
            "fly": true,
-           "duration": "endOfEncounter",
+           "duration": "untilSourceDying",
            "consume": "duration"
           }
          ]
@@ -4454,6 +4527,7 @@
          "effects": [
           {
            "kind": "aura",
+           "id": "enemies",
            "radius": 3,
            "color": "#38bdf8",
            "affects": "enemy",
@@ -4481,11 +4555,43 @@
            }
           },
           {
+           "kind": "aura",
+           "id": "allies",
+           "radius": 3,
+           "color": "#38bdf8",
+           "affects": "ally",
+           "requires": {
+            "notDying": true
+           },
+           "triggers": [
+            {
+             "event": "occupantTurnStart"
+            },
+            {
+             "event": "occupantTurnEnd"
+            }
+           ],
+           "effects": [
+            {
+             "kind": "buff",
+             "label": "Riders on the Storm",
+             "fly": true,
+             "duration": "startOfTurn",
+             "turnOf": "target",
+             "consume": "duration"
+            }
+           ],
+           "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+           }
+          },
+          {
            "kind": "buff",
            "target": "self",
            "label": "Riders on the Storm",
            "fly": true,
-           "duration": "endOfEncounter",
+           "duration": "untilSourceDying",
            "consume": "duration"
           }
          ]
@@ -4502,6 +4608,7 @@
          "effects": [
           {
            "kind": "aura",
+           "id": "enemies",
            "radius": 3,
            "color": "#38bdf8",
            "affects": "enemy",
@@ -4529,11 +4636,43 @@
            }
           },
           {
+           "kind": "aura",
+           "id": "allies",
+           "radius": 3,
+           "color": "#38bdf8",
+           "affects": "ally",
+           "requires": {
+            "notDying": true
+           },
+           "triggers": [
+            {
+             "event": "occupantTurnStart"
+            },
+            {
+             "event": "occupantTurnEnd"
+            }
+           ],
+           "effects": [
+            {
+             "kind": "buff",
+             "label": "Riders on the Storm",
+             "fly": true,
+             "duration": "startOfTurn",
+             "turnOf": "target",
+             "consume": "duration"
+            }
+           ],
+           "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+           }
+          },
+          {
            "kind": "buff",
            "target": "self",
            "label": "Riders on the Storm",
            "fly": true,
-           "duration": "endOfEncounter",
+           "duration": "untilSourceDying",
            "consume": "duration"
           }
          ]
@@ -4550,6 +4689,7 @@
          "effects": [
           {
            "kind": "aura",
+           "id": "enemies",
            "radius": 3,
            "color": "#38bdf8",
            "affects": "enemy",
@@ -4577,11 +4717,43 @@
            }
           },
           {
+           "kind": "aura",
+           "id": "allies",
+           "radius": 3,
+           "color": "#38bdf8",
+           "affects": "ally",
+           "requires": {
+            "notDying": true
+           },
+           "triggers": [
+            {
+             "event": "occupantTurnStart"
+            },
+            {
+             "event": "occupantTurnEnd"
+            }
+           ],
+           "effects": [
+            {
+             "kind": "buff",
+             "label": "Riders on the Storm",
+             "fly": true,
+             "duration": "startOfTurn",
+             "turnOf": "target",
+             "consume": "duration"
+            }
+           ],
+           "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+           }
+          },
+          {
            "kind": "buff",
            "target": "self",
            "label": "Riders on the Storm",
            "fly": true,
-           "duration": "endOfEncounter",
+           "duration": "untilSourceDying",
            "consume": "duration"
           }
          ]
@@ -4596,7 +4768,7 @@
      "effects": [
       {
        "kind": "note",
-       "text": "Riders on the Storm lasts until the end of the encounter or until you are dying (switch the aura and your flight off by hand if you are dying). Each ally who starts or ends their turn in the aura can also fly until the start of their next turn or until the effect ends (by hand)."
+       "text": "Riders on the Storm lasts until the end of the encounter or until you are dying: switch the aura off by hand if you are dying; an ally's flight from it ends then too."
       },
       {
        "kind": "note",

@@ -2701,12 +2701,7 @@
              ]
             }
            ],
-           "else": [
-            {
-             "kind": "note",
-             "text": "Terror Manifest: if the target becomes winded while frightened this way, a leader or solo creature takes an extra 25 psychic damage and any other creature is reduced to 0 Stamina (apply by hand)."
-            }
-           ]
+           "else": []
           }
          ]
         }
@@ -2755,12 +2750,7 @@
              ]
             }
            ],
-           "else": [
-            {
-             "kind": "note",
-             "text": "Terror Manifest: if the target becomes winded while frightened this way, a leader or solo creature takes an extra 25 psychic damage and any other creature is reduced to 0 Stamina (apply by hand)."
-            }
-           ]
+           "else": []
           }
          ]
         }
@@ -2809,18 +2799,59 @@
              ]
             }
            ],
-           "else": [
-            {
-             "kind": "note",
-             "text": "Terror Manifest: if the target becomes winded while frightened this way, a leader or solo creature takes an extra 25 psychic damage and any other creature is reduced to 0 Stamina (apply by hand)."
-            }
-           ]
+           "else": []
           }
          ]
         }
        ]
       }
      }
+    },
+    {
+     "type": "trigger",
+     "target": "primary",
+     "effectTarget": "eventActor",
+     "condition": "The target becomes winded while frightened this way.",
+     "match": {
+      "event": "winded",
+      "filter": {
+       "whose": "target"
+      }
+     },
+     "expires": {
+      "event": "combatEnd",
+      "whose": "any"
+     },
+     "effects": [
+      {
+       "kind": "ifTarget",
+       "condition": "frightened",
+       "conditionFrom": "self",
+       "then": [
+        {
+         "kind": "ifTarget",
+         "keyword": [
+          "leader",
+          "solo"
+         ],
+         "then": [
+          {
+           "kind": "damage",
+           "amount": 25,
+           "damageType": "psychic"
+          }
+         ],
+         "else": [
+          {
+           "kind": "setStamina",
+           "to": 0
+          }
+         ]
+        }
+       ],
+       "else": []
+      }
+     ]
     }
    ]
   }
@@ -3627,7 +3658,7 @@
        "kind": "condition",
        "name": "damageWeakness",
        "amount": 10,
-       "duration": "untilDying"
+       "duration": "untilSourceDying"
       }
      ]
     }

@@ -1728,7 +1728,7 @@
               "kind": "condition",
               "name": "other",
               "duration": "saveEnds",
-              "text": "Violence Will Not Aid Thee: takes 1d10 lightning damage the first time on a turn it deals damage to another creature"
+              "text": "Violence Will Not Aid Thee"
             }
           ]
         },
@@ -1743,7 +1743,7 @@
               "minAmount": 1
             }
           },
-          "autoResolve": true,
+          "resolve": "popup",
           "effectTarget": "eventSource",
           "expires": {
             "event": "combatEnd",
@@ -1751,8 +1751,34 @@
           },
           "effects": [
             {
-              "kind": "note",
-              "text": "Violence Will Not Aid Thee: if this is the first time this turn the cursed creature dealt damage to another creature, and it has not saved against the effect, it takes 1d10 lightning damage."
+              "kind": "ifTarget",
+              "condition": "Violence Will Not Aid Thee",
+              "target": "eventSource",
+              "then": [
+                {
+                  "kind": "ifScopedFlag",
+                  "scope": "turn",
+                  "key": "violence-will-not-aid-thee",
+                  "source": "self",
+                  "target": "target",
+                  "mode": "notSet",
+                  "then": [
+                    {
+                      "kind": "damage",
+                      "amount": 0,
+                      "amountDice": "1d10",
+                      "damageType": "lightning"
+                    },
+                    {
+                      "kind": "setScopedFlag",
+                      "scope": "turn",
+                      "key": "violence-will-not-aid-thee"
+                    }
+                  ],
+                  "else": []
+                }
+              ],
+              "else": []
             }
           ]
         }
@@ -2576,7 +2602,7 @@
               "minAmount": 1
             }
           },
-          "autoResolve": true,
+          "resolve": "popup",
           "effectTarget": "eventSource",
           "expires": {
             "event": "combatEnd",
@@ -2584,8 +2610,19 @@
           },
           "effects": [
             {
-              "kind": "note",
-              "text": "Beacon of Grace: if the conduit or one of their allies dealt this damage using an ability, that creature can spend a Recovery."
+              "kind": "ifPrompt",
+              "ask": "target",
+              "target": "eventSource",
+              "question": "Does {target} spend a Recovery?",
+              "yesLabel": "Spend a Recovery",
+              "noLabel": "No",
+              "then": [
+                {
+                  "kind": "heal",
+                  "recoveries": 1,
+                  "target": "eventSource"
+                }
+              ]
             }
           ]
         },
@@ -2837,42 +2874,57 @@
           }
         },
         {
-          "type": "effect",
+          "type": "trigger",
           "target": "target",
+          "condition": "The first time the target is winded or dying before the end of the encounter (the target is winded).",
+          "match": {
+            "event": "winded",
+            "filter": {
+              "whose": "target"
+            }
+          },
+          "resolve": "popup",
+          "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+          }
+        },
+        {
+          "type": "trigger",
+          "target": "target",
+          "condition": "The first time the target is winded or dying before the end of the encounter (the target is dying).",
+          "match": {
+            "event": "dying",
+            "filter": {
+              "whose": "target"
+            }
+          },
+          "resolve": "popup",
+          "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+          }
+        },
+        {
+          "type": "target",
+          "name": "blast",
+          "mode": "token",
+          "predicate": "enemy",
+          "count": "all",
+          "near": {
+            "group": "eventTarget",
+            "within": 5,
+            "confirm": false
+          }
+        },
+        {
+          "type": "effect",
+          "target": "blast",
           "effects": [
             {
-              "kind": "aura",
-              "target": "target",
-              "radius": 5,
-              "color": "#facc15",
-              "affects": "enemy",
-              "triggers": [
-                {
-                  "event": "winded",
-                  "whose": "self",
-                  "target": "occupants"
-                },
-                {
-                  "event": "dying",
-                  "whose": "self",
-                  "target": "occupants"
-                }
-              ],
-              "effects": [
-                {
-                  "kind": "damage",
-                  "amount": 15,
-                  "damageType": "holy"
-                }
-              ],
-              "expires": {
-                "event": "combatEnd",
-                "whose": "any"
-              }
-            },
-            {
-              "kind": "note",
-              "text": "Vessel of Retribution goes off only the first time the target is winded or dying this encounter: once it has dealt its damage, switch its aura off on the target's token."
+              "kind": "damage",
+              "amount": 15,
+              "damageType": "holy"
             }
           ]
         }

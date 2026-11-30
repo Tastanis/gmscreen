@@ -9,84 +9,42 @@
    ],
    "cards": [
     {
-     "type": "choice",
-     "name": "who",
-     "prompt": "Accelerate: who shifts?",
-     "options": [
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "optional": false,
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Accelerate",
+     "promptText": "Choose yourself or one creature within 10."
+    },
+    {
+     "type": "effect",
+     "target": "target",
+     "effects": [
       {
-       "id": "self",
-       "label": "Yourself",
-       "cards": [
-        {
-         "type": "effect",
-         "target": "self",
-         "effects": [
-          {
-           "kind": "shift",
-           "distance": 0,
-           "attribute": "Reason"
-          },
-          {
-           "kind": "spend",
-           "resource": "Clarity",
-           "amount": 2,
-           "prompt": "Accelerate: spend 2 clarity so the target can use a maneuver?",
-           "effects": [
-            {
-             "kind": "grantAbility",
-             "which": "maneuver",
-             "target": "self",
-             "refundIfDeclined": false
-            }
-           ]
-          }
-         ]
-        }
-       ]
+       "kind": "move",
+       "verb": "shift",
+       "distance": 0,
+       "attribute": "Reason"
       },
       {
-       "id": "other",
-       "label": "Another creature",
-       "cards": [
+       "kind": "spend",
+       "resource": "Clarity",
+       "amount": 2,
+       "prompt": "Accelerate: spend 2 clarity so the target can use a maneuver?",
+       "effects": [
         {
-         "type": "target",
-         "name": "target",
-         "mode": "token",
-         "predicate": "creature",
-         "count": {
-          "value": 1,
-          "mode": "exact"
-         },
-         "optional": false,
-         "distance": {
-          "form": "ranged",
-          "value": 10
-         },
-         "promptTitle": "Accelerate",
-         "promptText": "Choose one creature within 10."
-        },
-        {
-         "type": "effect",
-         "target": "target",
-         "effects": [
-          {
-           "kind": "note",
-           "text": "Accelerate: the target shifts up to a number of squares equal to your Reason score (move it by hand)."
-          },
-          {
-           "kind": "spend",
-           "resource": "Clarity",
-           "amount": 2,
-           "prompt": "Accelerate: spend 2 clarity so the target can use a maneuver?",
-           "effects": [
-            {
-             "kind": "grantAbility",
-             "which": "maneuver",
-             "refundIfDeclined": false
-            }
-           ]
-          }
-         ]
+         "kind": "grantAbility",
+         "which": "maneuver",
+         "refundIfDeclined": false
         }
        ]
       }
@@ -432,33 +390,6 @@
      ]
     },
     {
-     "type": "trigger",
-     "target": "primary",
-     "condition": "The target takes damage while it has the damage weakness from Fate: it is knocked prone.",
-     "match": {
-      "event": "damage",
-      "filter": {
-       "whose": "target",
-       "minAmount": 1
-      }
-     },
-     "expires": {
-      "event": "turnEnd",
-      "whose": "self",
-      "count": 1,
-      "skipCurrent": true
-     },
-     "autoResolve": true,
-     "effects": [
-      {
-       "kind": "condition",
-       "name": "prone",
-       "duration": "instantaneous",
-       "target": "target"
-      }
-     ]
-    },
-    {
      "type": "branch",
      "condition": {
       "kind": "strained"
@@ -503,6 +434,17 @@
       },
       {
        "type": "effect",
+       "target": "primary",
+       "effects": [
+        {
+         "kind": "condition",
+         "name": "prone",
+         "duration": "instantaneous"
+        }
+       ]
+      },
+      {
+       "type": "effect",
        "target": "self",
        "effects": [
         {
@@ -519,6 +461,33 @@
       }
      ],
      "else": []
+    },
+    {
+     "type": "trigger",
+     "target": "primary",
+     "condition": "The target takes damage while it has the damage weakness from Fate: it is knocked prone.",
+     "match": {
+      "event": "damage",
+      "filter": {
+       "whose": "target",
+       "minAmount": 1
+      }
+     },
+     "expires": {
+      "event": "turnEnd",
+      "whose": "self",
+      "count": 1,
+      "skipCurrent": true
+     },
+     "autoResolve": true,
+     "effects": [
+      {
+       "kind": "condition",
+       "name": "prone",
+       "duration": "instantaneous",
+       "target": "eventTarget"
+      }
+     ]
     }
    ]
   }
@@ -3841,8 +3810,10 @@
          "target": "friend",
          "effects": [
           {
-           "kind": "note",
-           "text": "Awe: the target gains temporary Stamina equal to three times your Presence score (set it by hand)."
+           "kind": "temporaryStamina",
+           "amount": 0,
+           "attribute": "Presence",
+           "multiplier": 3
           },
           {
            "kind": "endConditionChoice"
@@ -4371,32 +4342,6 @@
      ]
     },
     {
-     "type": "trigger",
-     "target": "friend",
-     "resolve": "popup",
-     "condition": "The target of Perfect Clarity obtains a tier 3 outcome on the power roll that had its double edge: you gain 1 clarity.",
-     "match": {
-      "event": "powerRoll",
-      "filter": {
-       "whose": "target",
-       "tier": 3
-      }
-     },
-     "expires": {
-      "event": "turnStart",
-      "whose": "self",
-      "count": 1
-     },
-     "effects": [
-      {
-       "kind": "resourceGain",
-       "resource": "Clarity",
-       "amount": 1,
-       "target": "self"
-      }
-     ]
-    },
-    {
      "type": "effect",
      "target": "self",
      "effects": [
@@ -4421,6 +4366,32 @@
         }
        ],
        "else": []
+      }
+     ]
+    },
+    {
+     "type": "trigger",
+     "target": "friend",
+     "resolve": "popup",
+     "condition": "The target of Perfect Clarity obtains a tier 3 outcome on the power roll that had its double edge: you gain 1 clarity.",
+     "match": {
+      "event": "powerRoll",
+      "filter": {
+       "whose": "target",
+       "tier": 3
+      }
+     },
+     "expires": {
+      "event": "turnStart",
+      "whose": "self",
+      "count": 1
+     },
+     "effects": [
+      {
+       "kind": "resourceGain",
+       "resource": "Clarity",
+       "amount": 1,
+       "target": "self"
       }
      ]
     }
@@ -5032,10 +5003,14 @@
        "damageType": "fire"
       },
       {
-       "kind": "condition",
-       "name": "other",
-       "text": "Exothermic Shield: strikes deal extra fire damage equal to twice the talent's Reason score (add by hand)",
-       "duration": "startOfTurn"
+       "kind": "buff",
+       "label": "Exothermic Shield: strikes deal extra fire damage equal to twice the talent's Reason score",
+       "damageBonus": 0,
+       "attribute": "Reason",
+       "multiplier": 2,
+       "appliesTo": "strikes",
+       "duration": "startOfTurn",
+       "consume": "duration"
       },
       {
        "kind": "ifStrained",
@@ -5043,6 +5018,34 @@
         {
          "kind": "surgeGain",
          "amount": 2
+        }
+       ],
+       "else": []
+      }
+     ]
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Exothermic Shield: an enemy that uses a melee ability with no power roll against the target also takes 5 fire damage (apply by hand)."
+      },
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "condition",
+         "name": "weakened",
+         "duration": "saveEnds",
+         "target": "self"
+        },
+        {
+         "kind": "condition",
+         "name": "slowed",
+         "duration": "saveEnds",
+         "target": "self"
         }
        ],
        "else": []
@@ -5075,34 +5078,6 @@
        "amount": 5,
        "damageType": "fire",
        "target": "eventActor"
-      }
-     ]
-    },
-    {
-     "type": "effect",
-     "target": "self",
-     "effects": [
-      {
-       "kind": "note",
-       "text": "Exothermic Shield: an enemy that uses a melee ability with no power roll against the target also takes 5 fire damage (apply by hand)."
-      },
-      {
-       "kind": "ifStrained",
-       "then": [
-        {
-         "kind": "condition",
-         "name": "weakened",
-         "duration": "saveEnds",
-         "target": "self"
-        },
-        {
-         "kind": "condition",
-         "name": "slowed",
-         "duration": "saveEnds",
-         "target": "self"
-        }
-       ],
-       "else": []
       }
      ]
     }
@@ -5359,6 +5334,21 @@
        },
        "then": [
         {
+         "type": "effect",
+         "target": "self",
+         "effects": [
+          {
+           "kind": "buff",
+           "label": "Mind Snare (strained): double bane on your ability rolls against the snared target while it is slowed this way (remove when that ends)",
+           "modifier": "doubleBane",
+           "appliesTo": "abilityRolls",
+           "duration": "endOfEncounter",
+           "consume": "duration",
+           "target": "self"
+          }
+         ]
+        },
+        {
          "type": "trigger",
          "target": "primary",
          "resolve": "popup",
@@ -5384,21 +5374,6 @@
             "source": "triggeringMovement",
             "multiplier": 5
            }
-          }
-         ]
-        },
-        {
-         "type": "effect",
-         "target": "self",
-         "effects": [
-          {
-           "kind": "buff",
-           "label": "Mind Snare (strained): double bane on your ability rolls against the snared target while it is slowed this way (remove when that ends)",
-           "modifier": "doubleBane",
-           "appliesTo": "abilityRolls",
-           "duration": "endOfEncounter",
-           "consume": "duration",
-           "target": "self"
           }
          ]
         }
@@ -6051,8 +6026,9 @@
            "text": "Rejuvenate: the target can spend any number of Recoveries; spend any more than the first from their sheet."
           },
           {
-           "kind": "note",
-           "text": "Rejuvenate: the target gains 1 of their Heroic Resource (add it on their sheet)."
+           "kind": "resourceGain",
+           "who": "target",
+           "amount": 1
           },
           {
            "kind": "endCondition",
@@ -6094,8 +6070,9 @@
          "label": "Gain 1 Heroic Resource and end effects; gain 2 surges and +3 speed",
          "effects": [
           {
-           "kind": "note",
-           "text": "Rejuvenate: the target gains 1 of their Heroic Resource (add it on their sheet)."
+           "kind": "resourceGain",
+           "who": "target",
+           "amount": 1
           },
           {
            "kind": "endCondition",
@@ -6211,6 +6188,25 @@
      ]
     },
     {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "ifStrained",
+       "then": [
+        {
+         "kind": "condition",
+         "name": "other",
+         "text": "Steel (strained): can't use maneuvers",
+         "duration": "saveEnds",
+         "target": "self"
+        }
+       ],
+       "else": []
+      }
+     ]
+    },
+    {
      "type": "trigger",
      "target": "friend",
      "resolve": "popup",
@@ -6232,25 +6228,6 @@
        "kind": "amendForcedMovement",
        "distance": 5,
        "target": "eventTarget"
-      }
-     ]
-    },
-    {
-     "type": "effect",
-     "target": "self",
-     "effects": [
-      {
-       "kind": "ifStrained",
-       "then": [
-        {
-         "kind": "condition",
-         "name": "other",
-         "text": "Steel (strained): can't use maneuvers",
-         "duration": "saveEnds",
-         "target": "self"
-        }
-       ],
-       "else": []
       }
      ]
     }

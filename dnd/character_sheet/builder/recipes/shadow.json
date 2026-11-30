@@ -868,8 +868,16 @@
      ],
      "effects": [
       {
-       "kind": "note",
-       "text": "Stink Bomb gas: this creature started its turn in the area. If its Might is under the Shadow's average potency, it is weakened (save ends)."
+       "kind": "potency",
+       "attribute": "M",
+       "level": "average",
+       "onFail": [
+        {
+         "kind": "condition",
+         "name": "weakened",
+         "duration": "saveEnds"
+        }
+       ]
       }
      ]
     }
@@ -948,7 +956,8 @@
              "kind": "condition",
              "name": "damageImmunity",
              "duration": "endOfEncounter",
-             "amount": 6,
+             "amount": 0,
+             "attribute": "level",
              "damageType": "acid"
             }
            ]
@@ -960,7 +969,8 @@
              "kind": "condition",
              "name": "damageImmunity",
              "duration": "endOfEncounter",
-             "amount": 6,
+             "amount": 0,
+             "attribute": "level",
              "damageType": "fire"
             }
            ]
@@ -972,7 +982,8 @@
              "kind": "condition",
              "name": "damageImmunity",
              "duration": "endOfEncounter",
-             "amount": 6,
+             "amount": 0,
+             "attribute": "level",
              "damageType": "poison"
             }
            ]
@@ -986,16 +997,6 @@
          "text": "One Vial Makes You Better: a creature who keeps the potion must use the Use Consumable maneuver to drink it later (up to 2 Recoveries, and acid, fire or poison immunity equal to the Shadow's level until the end of the encounter). The potion loses its potency at the end of the encounter."
         }
        ]
-      }
-     ]
-    },
-    {
-     "type": "effect",
-     "target": "self",
-     "effects": [
-      {
-       "kind": "note",
-       "text": "One Vial Makes You Better: the immunity equals your level. It is put on as 6 (the level this ability is gained at): if you are a higher level, count it as your level."
       }
      ]
     }

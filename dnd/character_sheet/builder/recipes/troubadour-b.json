@@ -237,18 +237,36 @@
                 "event": "combatEnd",
                 "whose": "any"
               },
-              "triggers": [
-                {
-                  "event": "occupantTurnStart"
-                }
-              ],
-              "effects": [
-                {
-                  "kind": "note",
-                  "text": "Spotlight: this creature gains 1 of their Heroic Resource (add it by hand). It disappears at the end of their turn if they have not spent it."
-                }
-              ],
               "text": "You and each ally who starts their turn in the aura gains 1 of their Heroic Resource, which disappears at the end of their turn if they do not spend it."
+            }
+          ]
+        },
+        {
+          "type": "trigger",
+          "resolve": "popup",
+          "effectTarget": "eventActor",
+          "condition": "You or an ally starts their turn in the Spotlight aura.",
+          "match": {
+            "event": "turnStart",
+            "filter": {
+              "whose": "ally",
+              "insideAura": "Spotlight"
+            }
+          },
+          "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+          },
+          "effects": [
+            {
+              "kind": "resourceGain",
+              "who": "target",
+              "amount": 1,
+              "target": "eventActor"
+            },
+            {
+              "kind": "note",
+              "text": "Spotlight: this 1 Heroic Resource disappears at the end of their turn if they have not spent it (take it back by hand)."
             }
           ]
         }
@@ -2836,8 +2854,14 @@
                       "consume": "duration"
                     },
                     {
-                      "kind": "note",
-                      "text": "Saved in the Edit: the target also has a penalty to speed equal to your Presence score until the start of your next turn (apply by hand)."
+                      "kind": "buff",
+                      "target": "eventTarget",
+                      "label": "Saved in the Edit: slow",
+                      "speedBonus": 0,
+                      "attribute": "Presence",
+                      "multiplier": -1,
+                      "duration": "startOfTurn",
+                      "consume": "duration"
                     }
                   ]
                 },
@@ -2845,15 +2869,17 @@
                   "label": "+Presence speed, -Presence stability",
                   "effects": [
                     {
-                      "kind": "condition",
-                      "name": "other",
-                      "text": "Saved in the Edit: quick",
+                      "kind": "buff",
+                      "target": "eventTarget",
+                      "label": "Saved in the Edit: quick",
+                      "speedBonus": 0,
+                      "attribute": "Presence",
                       "duration": "startOfTurn",
-                      "target": "eventTarget"
+                      "consume": "duration"
                     },
                     {
                       "kind": "note",
-                      "text": "Saved in the Edit: the target has a bonus to speed and a penalty to stability, each equal to your Presence score, until the start of your next turn (apply by hand)."
+                      "text": "Saved in the Edit: the target also has a penalty to stability equal to your Presence score until the start of your next turn (apply by hand)."
                     }
                   ]
                 }

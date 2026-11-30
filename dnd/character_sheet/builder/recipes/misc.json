@@ -25,11 +25,8 @@
        "kind": "damage",
        "amount": 0,
        "amountDice": "1d10",
+       "attribute": "level",
        "damageType": "psychic"
-      },
-      {
-       "kind": "note",
-       "text": "Glowing Eyes deals 1d10 + your level psychic damage: the 1d10 was dealt, add your level to it by hand."
       }
      ]
     }
@@ -71,8 +68,13 @@
      "target": "eventTarget",
      "effects": [
       {
+       "kind": "heal",
+       "amount": 0,
+       "attribute": "level"
+      },
+      {
        "kind": "note",
-       "text": "Draconian Guard (only when the damage came from a strike): reduce the damage from the strike by your level. Give the damaged creature back that much Stamina by hand, up to the damage it took."
+       "text": "Draconian Guard (only when the damage came from a strike): the damage of the strike is reduced by your level, given back here as Stamina. If the strike dealt less than your level, take the difference off again by hand."
       }
      ]
     }
@@ -882,14 +884,46 @@
      "target": "target",
      "effects": [
       {
-       "kind": "condition",
-       "name": "other",
-       "duration": "startOfTurn",
-       "text": "Minor Acceleration: speed bonus equal to the user's Reason, Intuition, or Presence score"
-      },
-      {
-       "kind": "note",
-       "text": "Minor Acceleration: until the start of your next turn the target's speed is higher by your Reason, Intuition, or Presence score (your choice). Count the extra squares by hand when the target moves."
+       "kind": "choose",
+       "prompt": "Speed bonus for {target} equal to which score?",
+       "options": [
+        {
+         "label": "Reason",
+         "effects": [
+          {
+           "kind": "buff",
+           "label": "Minor Acceleration",
+           "speedBonus": 0,
+           "attribute": "Reason",
+           "duration": "startOfTurn"
+          }
+         ]
+        },
+        {
+         "label": "Intuition",
+         "effects": [
+          {
+           "kind": "buff",
+           "label": "Minor Acceleration",
+           "speedBonus": 0,
+           "attribute": "Intuition",
+           "duration": "startOfTurn"
+          }
+         ]
+        },
+        {
+         "label": "Presence",
+         "effects": [
+          {
+           "kind": "buff",
+           "label": "Minor Acceleration",
+           "speedBonus": 0,
+           "attribute": "Presence",
+           "duration": "startOfTurn"
+          }
+         ]
+        }
+       ]
       }
      ]
     }
@@ -1106,14 +1140,18 @@
      "target": "self",
      "effects": [
       {
-       "kind": "condition",
-       "name": "other",
+       "kind": "buff",
+       "target": "self",
+       "label": "Corrupted Spirit",
+       "damageBonus": 0,
+       "attribute": "Strongest",
+       "appliesTo": "abilityRolls",
        "duration": "endOfTurn",
-       "text": "Corrupted Spirit: single-target heroic abilities deal extra corruption damage"
+       "consume": "duration"
       },
       {
        "kind": "note",
-       "text": "Corrupted Spirit: until the end of your turn, whenever you use a damage-dealing heroic ability against a single target, it deals extra corruption damage equal to your highest characteristic score. Add that damage by hand, and take the Corrupted Spirit marker off at the end of this turn if it is still shown."
+       "text": "Corrupted Spirit: the extra damage is corruption damage and is only for a damage-dealing heroic ability used against a single target. Switch Corrupted Spirit off in the roll window for any other roll."
       }
      ]
     }
@@ -1232,12 +1270,9 @@
          "kind": "damage",
          "target": "self",
          "amount": 5,
+         "attribute": "level",
          "damageType": "corruption",
          "raw": true
-        },
-        {
-         "kind": "note",
-         "text": "Contact Spirits: you take corruption damage equal to 5 + your level. The 5 was dealt, add your level to it by hand."
         }
        ]
       },
@@ -1415,19 +1450,19 @@
       "tier1": [
        {
         "kind": "note",
-        "text": "Psychic Blast costs all your Heroic Resources and deals each creature in the area 1 psychic damage for each one spent, to a maximum equal to your level (give back any damage over that). If you were not asked to spend, or spent fewer than all, set your Heroic Resource to 0 and put the damage right by hand."
+        "text": "Psychic Blast costs all your Heroic Resources and deals each creature in the area 1 psychic damage for each one spent, to a maximum equal to your level (give back any damage over that). Spend every one you have: if you spent fewer, set your Heroic Resource to 0 and put the damage right by hand."
        }
       ],
       "tier2": [
        {
         "kind": "note",
-        "text": "Psychic Blast costs all your Heroic Resources and deals each creature in the area 1 psychic damage for each one spent, to a maximum equal to your level + your highest characteristic score (give back any damage over that). If you were not asked to spend, or spent fewer than all, set your Heroic Resource to 0 and put the damage right by hand."
+        "text": "Psychic Blast costs all your Heroic Resources and deals each creature in the area 1 psychic damage for each one spent, to a maximum equal to your level + your highest characteristic score (give back any damage over that). Spend every one you have: if you spent fewer, set your Heroic Resource to 0 and put the damage right by hand."
        }
       ],
       "tier3": [
        {
         "kind": "note",
-        "text": "Psychic Blast costs all your Heroic Resources and deals each creature in the area 1 psychic damage for each one spent. If you were not asked to spend, or spent fewer than all, set your Heroic Resource to 0 and put the damage right by hand."
+        "text": "Psychic Blast costs all your Heroic Resources and deals each creature in the area 1 psychic damage for each one spent. Spend every one you have: if you spent fewer, set your Heroic Resource to 0 and put the damage right by hand."
        }
       ]
      },
@@ -1436,7 +1471,7 @@
        "effects": [
         {
          "kind": "spend",
-         "resource": "Heroic Resource",
+         "resource": "own",
          "amount": 1,
          "maxAmount": "available",
          "timing": "preRoll",
@@ -1455,7 +1490,7 @@
        "effects": [
         {
          "kind": "spend",
-         "resource": "Heroic Resource",
+         "resource": "own",
          "amount": 1,
          "maxAmount": "available",
          "timing": "preRoll",
@@ -1474,7 +1509,7 @@
        "effects": [
         {
          "kind": "spend",
-         "resource": "Heroic Resource",
+         "resource": "own",
          "amount": 1,
          "maxAmount": "available",
          "timing": "preRoll",
@@ -1695,11 +1730,12 @@
       {
        "kind": "damage",
        "amount": 5,
+       "attribute": "level",
        "damageType": "fire"
       },
       {
        "kind": "note",
-       "text": "Posthumous Retirement deals fire damage equal to 5 + your level to each target: the 5 was dealt, add your level to each by hand. You can't use this ability again until you spend 1 minute out of combat resetting the collar."
+       "text": "Posthumous Retirement: you cannot use this ability again until you spend 1 minute out of combat resetting the collar."
       }
      ]
     }

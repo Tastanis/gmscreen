@@ -268,7 +268,7 @@
       },
       {
        "kind": "note",
-       "text": "Mushrooms cover the target. Each time it takes damage you gain 1 surge by itself; give 1 surge to each ally adjacent to the target by hand. The target or a creature adjacent to it can remove the mushrooms as a main action: take the Mushrooms condition off and ignore later surges."
+       "text": "Mushrooms cover the target. The target or a creature adjacent to it can remove them as a main action: take the Mushrooms condition off and dismiss the surge notices after that."
       }
      ]
     },
@@ -276,7 +276,7 @@
      "type": "trigger",
      "target": "target",
      "condition": "The target takes damage while the mushrooms are on them.",
-     "autoResolve": true,
+     "resolve": "popup",
      "match": {
       "event": "damage",
       "filter": {
@@ -289,6 +289,28 @@
        "kind": "surgeGain",
        "amount": 1,
        "target": "self"
+      }
+     ]
+    },
+    {
+     "type": "target",
+     "name": "nearby",
+     "mode": "token",
+     "predicate": "ally",
+     "count": "all",
+     "near": {
+      "group": "eventTarget",
+      "within": 1,
+      "confirm": false
+     }
+    },
+    {
+     "type": "effect",
+     "target": "nearby",
+     "effects": [
+      {
+       "kind": "surgeGain",
+       "amount": 1
       }
      ]
     }
@@ -531,24 +553,87 @@
        "kind": "condition",
        "name": "other",
        "text": "Combustion Deferred: bursts at the end of its next turn, or at 0 Stamina before then",
-       "duration": "endOfTurn",
-       "riders": [
-        {
-         "id": "combustion-deferred",
-         "when": "turnEnd",
-         "target": "bearer",
-         "effects": [
-          {
-           "kind": "note",
-           "text": "Combustion Deferred goes off: each enemy of the elementalist adjacent to this creature takes fire damage equal to twice the elementalist's Reason score. Each enemy damaged this way gains this same effect."
-          }
-         ]
-        }
-       ]
+       "duration": "endOfTurn"
       },
       {
-       "kind": "note",
-       "text": "When the target ends their next turn, or drops to 0 Stamina before then, each enemy adjacent to them takes fire damage equal to twice your Reason score, and each of those enemies gains this same effect (apply by hand)."
+       "kind": "applyMark",
+       "markType": "combustion",
+       "exclusivePerSource": false
+      }
+     ]
+    },
+    {
+     "type": "trigger",
+     "condition": "A creature with Combustion Deferred ends their next turn.",
+     "resolve": "popup",
+     "match": {
+      "event": "turnEnd",
+      "filter": {
+       "whose": "markSource"
+      }
+     },
+     "effects": [
+      {
+       "kind": "endMark",
+       "markType": "combustion",
+       "scope": "target",
+       "target": "eventTarget"
+      }
+     ]
+    },
+    {
+     "type": "trigger",
+     "condition": "A creature with Combustion Deferred drops to 0 Stamina before the end of their next turn.",
+     "resolve": "popup",
+     "match": {
+      "event": "staminaZero",
+      "filter": {
+       "whose": "markSource"
+      }
+     },
+     "effects": [
+      {
+       "kind": "endMark",
+       "markType": "combustion",
+       "scope": "target",
+       "target": "eventTarget"
+      }
+     ]
+    },
+    {
+     "type": "target",
+     "name": "burst",
+     "mode": "token",
+     "predicate": "enemy",
+     "count": "all",
+     "near": {
+      "group": "eventTarget",
+      "within": 1
+     },
+     "promptTitle": "Combustion Deferred",
+     "promptText": "Each enemy adjacent to the creature that burst."
+    },
+    {
+     "type": "effect",
+     "target": "burst",
+     "effects": [
+      {
+       "kind": "damage",
+       "amount": 0,
+       "attribute": "Reason",
+       "multiplier": 2,
+       "damageType": "fire"
+      },
+      {
+       "kind": "condition",
+       "name": "other",
+       "text": "Combustion Deferred: bursts at the end of its next turn, or at 0 Stamina before then",
+       "duration": "endOfTurn"
+      },
+      {
+       "kind": "applyMark",
+       "markType": "combustion",
+       "exclusivePerSource": false
       }
      ]
     }
@@ -821,12 +906,22 @@
        "duration": "startOfTurn"
       },
       {
+       "kind": "buff",
+       "label": "Magma Titan: extra fire damage",
+       "damageBonus": 0,
+       "attribute": "Reason",
+       "multiplier": 2,
+       "appliesTo": "strikes",
+       "consume": "duration",
+       "duration": "startOfTurn"
+      },
+      {
        "kind": "note",
        "text": "Until the start of your next turn: the target's size grows by 2 (a size 1 target becomes size 3; the Director resizes the token). Each creature in its new space slides to the nearest unoccupied space, ignoring stability. With no room to grow it grows as much as it can and is restrained until the effect ends."
       },
       {
        "kind": "note",
-       "text": "Also until then: the target's strikes deal extra fire damage equal to twice your Reason score, forced movement the target causes gains +2 squares, and it can use its highest characteristic instead of Might for Might power rolls (all by hand)."
+       "text": "Also until then: the extra damage on the target's strikes (twice your Reason score, added by itself) is fire damage, forced movement the target causes gains +2 squares, and it can use its highest characteristic instead of Might for Might power rolls (by hand)."
       }
      ]
     }
@@ -1886,8 +1981,99 @@
      "target": "eventTarget",
      "effects": [
       {
+       "kind": "choose",
+       "prompt": "How much of your stability do you give {target} until the end of the round? (No more than you have.)",
+       "options": [
+        {
+         "label": "1",
+         "effects": [
+          {
+           "kind": "buff",
+           "target": "self",
+           "label": "The Mountain Does Not Move",
+           "stabilityBonus": -1,
+           "duration": "endOfRound"
+          },
+          {
+           "kind": "buff",
+           "target": "eventTarget",
+           "label": "The Mountain Does Not Move",
+           "stabilityBonus": 1,
+           "duration": "endOfRound"
+          }
+         ]
+        },
+        {
+         "label": "2",
+         "effects": [
+          {
+           "kind": "buff",
+           "target": "self",
+           "label": "The Mountain Does Not Move",
+           "stabilityBonus": -2,
+           "duration": "endOfRound"
+          },
+          {
+           "kind": "buff",
+           "target": "eventTarget",
+           "label": "The Mountain Does Not Move",
+           "stabilityBonus": 2,
+           "duration": "endOfRound"
+          }
+         ]
+        },
+        {
+         "label": "3",
+         "effects": [
+          {
+           "kind": "buff",
+           "target": "self",
+           "label": "The Mountain Does Not Move",
+           "stabilityBonus": -3,
+           "duration": "endOfRound"
+          },
+          {
+           "kind": "buff",
+           "target": "eventTarget",
+           "label": "The Mountain Does Not Move",
+           "stabilityBonus": 3,
+           "duration": "endOfRound"
+          }
+         ]
+        },
+        {
+         "label": "4",
+         "effects": [
+          {
+           "kind": "buff",
+           "target": "self",
+           "label": "The Mountain Does Not Move",
+           "stabilityBonus": -4,
+           "duration": "endOfRound"
+          },
+          {
+           "kind": "buff",
+           "target": "eventTarget",
+           "label": "The Mountain Does Not Move",
+           "stabilityBonus": 4,
+           "duration": "endOfRound"
+          }
+         ]
+        },
+        {
+         "label": "Another amount",
+         "effects": [
+          {
+           "kind": "note",
+           "text": "Decrease your stability by the amount you choose (to a minimum of 0) and increase the target's stability by the same amount, until the end of the round (by hand)."
+          }
+         ]
+        }
+       ]
+      },
+      {
        "kind": "note",
-       "text": "Decrease your stability by any amount (to a minimum of 0) and increase the target's stability by the amount you lost, until the end of the round. Change both by hand and re-place the forced move if it now goes less far."
+       "text": "The forced move that set this off was already placed: if the target's new stability would have shortened it, move the target back by hand."
       }
      ]
     }

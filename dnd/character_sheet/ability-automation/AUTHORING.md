@@ -1208,6 +1208,34 @@ with `"damageType": "all"`.
 group. `which`: `"choose"` (default; one is moved without asking when there is only one), `"all"`, or a condition's
 name. Hidden effects and dying are never moved.
 
+### Numbers: the user's level, multipliers, another creature's resource
+
+```json
+{ "kind": "damage", "amount": 5, "attribute": "level", "damageType": "fire" }
+{ "kind": "temporaryStamina", "amount": 0, "attribute": "Presence", "multiplier": 3 }
+{ "kind": "move", "verb": "shift", "distance": 0, "attribute": "Reason" }
+{ "kind": "buff", "label": "Exothermic Shield", "damageBonus": 0, "attribute": "Reason", "multiplier": 2, "duration": "endOfEncounter", "consume": "duration" }
+{ "kind": "buff", "label": "Stage Fright", "speedBonus": 0, "attribute": "Presence", "multiplier": -1, "duration": "endOfTurn" }
+{ "kind": "resourceGain", "who": "target", "amount": 2 }
+{ "kind": "resourceGain", "resource": "own", "amount": 1 }
+```
+
+- **`"attribute": "level"`**: the user's level, wherever a characteristic can be added: damage, healing, temporary
+  Stamina, a numeric condition (`damageImmunity` "equal to your level"), forced movement, a buff. A hero's is read
+  from the sheet, a monster's from its stat block.
+- **`multiplier`** with `attribute`: on `damage` (as before), and now on `heal`, `temporaryStamina`, `move` and
+  `buff` ("three times your Presence", "twice your Reason").
+- **`move`** takes `attribute`: added to its `distance` ("shifts up to your Reason score" for a creature the user
+  moves: `"distance": 0, "attribute": "Reason"`).
+- **A `buff`'s `damageBonus` and `speedBonus`** take `attribute`: the user's score, times `multiplier`, added to the
+  number written and worked out when the buff is applied. A negative `multiplier` makes a penalty. It is always the
+  user's score, not the score of the creature the buff is put on.
+- **`resourceGain` with `"who": "target"`**: each target of the effect gains (or, with a negative amount, loses) that
+  much of its **own** Heroic Resource, whatever it is called; no `resource` name. A creature with no sheet has none,
+  and chat says so. Without `who`, it is the user's resource as before.
+- **`"resource": "own"`** (in `resourceGain` and in `spend`): the user's bar whatever it is called, for an ancestry's,
+  a perk's or a complication's ability, which does not know the hero's class.
+
 ### Two more durations: the end of the round, and until the user is dying
 
 On a `condition` or a `buff`:

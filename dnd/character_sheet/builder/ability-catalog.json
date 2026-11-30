@@ -3221,12 +3221,7 @@
                             ]
                           }
                         ],
-                        "else": [
-                          {
-                            "kind": "note",
-                            "text": "Terror Manifest: if the target becomes winded while frightened this way, a leader or solo creature takes an extra 25 psychic damage and any other creature is reduced to 0 Stamina (apply by hand)."
-                          }
-                        ]
+                        "else": []
                       }
                     ]
                   }
@@ -3275,12 +3270,7 @@
                             ]
                           }
                         ],
-                        "else": [
-                          {
-                            "kind": "note",
-                            "text": "Terror Manifest: if the target becomes winded while frightened this way, a leader or solo creature takes an extra 25 psychic damage and any other creature is reduced to 0 Stamina (apply by hand)."
-                          }
-                        ]
+                        "else": []
                       }
                     ]
                   }
@@ -3329,18 +3319,59 @@
                             ]
                           }
                         ],
-                        "else": [
-                          {
-                            "kind": "note",
-                            "text": "Terror Manifest: if the target becomes winded while frightened this way, a leader or solo creature takes an extra 25 psychic damage and any other creature is reduced to 0 Stamina (apply by hand)."
-                          }
-                        ]
+                        "else": []
                       }
                     ]
                   }
                 ]
               }
             }
+          },
+          {
+            "type": "trigger",
+            "target": "primary",
+            "effectTarget": "eventActor",
+            "condition": "The target becomes winded while frightened this way.",
+            "match": {
+              "event": "winded",
+              "filter": {
+                "whose": "target"
+              }
+            },
+            "expires": {
+              "event": "combatEnd",
+              "whose": "any"
+            },
+            "effects": [
+              {
+                "kind": "ifTarget",
+                "condition": "frightened",
+                "conditionFrom": "self",
+                "then": [
+                  {
+                    "kind": "ifTarget",
+                    "keyword": [
+                      "leader",
+                      "solo"
+                    ],
+                    "then": [
+                      {
+                        "kind": "damage",
+                        "amount": 25,
+                        "damageType": "psychic"
+                      }
+                    ],
+                    "else": [
+                      {
+                        "kind": "setStamina",
+                        "to": 0
+                      }
+                    ]
+                  }
+                ],
+                "else": []
+              }
+            ]
           }
         ]
       }
@@ -4196,7 +4227,7 @@
                 "kind": "condition",
                 "name": "damageWeakness",
                 "amount": 10,
-                "duration": "untilDying"
+                "duration": "untilSourceDying"
               }
             ]
           }
@@ -4261,14 +4292,18 @@
             "target": "self",
             "effects": [
               {
-                "kind": "condition",
-                "name": "other",
+                "kind": "buff",
+                "target": "self",
+                "label": "Corrupted Spirit",
+                "damageBonus": 0,
+                "attribute": "Strongest",
+                "appliesTo": "abilityRolls",
                 "duration": "endOfTurn",
-                "text": "Corrupted Spirit: single-target heroic abilities deal extra corruption damage"
+                "consume": "duration"
               },
               {
                 "kind": "note",
-                "text": "Corrupted Spirit: until the end of your turn, whenever you use a damage-dealing heroic ability against a single target, it deals extra corruption damage equal to your highest characteristic score. Add that damage by hand, and take the Corrupted Spirit marker off at the end of this turn if it is still shown."
+                "text": "Corrupted Spirit: the extra damage is corruption damage and is only for a damage-dealing heroic ability used against a single target. Switch Corrupted Spirit off in the roll window for any other roll."
               }
             ]
           }
@@ -4387,12 +4422,9 @@
                     "kind": "damage",
                     "target": "self",
                     "amount": 5,
+                    "attribute": "level",
                     "damageType": "corruption",
                     "raw": true
-                  },
-                  {
-                    "kind": "note",
-                    "text": "Contact Spirits: you take corruption damage equal to 5 + your level. The 5 was dealt, add your level to it by hand."
                   }
                 ]
               },
@@ -4570,19 +4602,19 @@
               "tier1": [
                 {
                   "kind": "note",
-                  "text": "Psychic Blast costs all your Heroic Resources and deals each creature in the area 1 psychic damage for each one spent, to a maximum equal to your level (give back any damage over that). If you were not asked to spend, or spent fewer than all, set your Heroic Resource to 0 and put the damage right by hand."
+                  "text": "Psychic Blast costs all your Heroic Resources and deals each creature in the area 1 psychic damage for each one spent, to a maximum equal to your level (give back any damage over that). Spend every one you have: if you spent fewer, set your Heroic Resource to 0 and put the damage right by hand."
                 }
               ],
               "tier2": [
                 {
                   "kind": "note",
-                  "text": "Psychic Blast costs all your Heroic Resources and deals each creature in the area 1 psychic damage for each one spent, to a maximum equal to your level + your highest characteristic score (give back any damage over that). If you were not asked to spend, or spent fewer than all, set your Heroic Resource to 0 and put the damage right by hand."
+                  "text": "Psychic Blast costs all your Heroic Resources and deals each creature in the area 1 psychic damage for each one spent, to a maximum equal to your level + your highest characteristic score (give back any damage over that). Spend every one you have: if you spent fewer, set your Heroic Resource to 0 and put the damage right by hand."
                 }
               ],
               "tier3": [
                 {
                   "kind": "note",
-                  "text": "Psychic Blast costs all your Heroic Resources and deals each creature in the area 1 psychic damage for each one spent. If you were not asked to spend, or spent fewer than all, set your Heroic Resource to 0 and put the damage right by hand."
+                  "text": "Psychic Blast costs all your Heroic Resources and deals each creature in the area 1 psychic damage for each one spent. Spend every one you have: if you spent fewer, set your Heroic Resource to 0 and put the damage right by hand."
                 }
               ]
             },
@@ -4591,7 +4623,7 @@
                 "effects": [
                   {
                     "kind": "spend",
-                    "resource": "Heroic Resource",
+                    "resource": "own",
                     "amount": 1,
                     "maxAmount": "available",
                     "timing": "preRoll",
@@ -4610,7 +4642,7 @@
                 "effects": [
                   {
                     "kind": "spend",
-                    "resource": "Heroic Resource",
+                    "resource": "own",
                     "amount": 1,
                     "maxAmount": "available",
                     "timing": "preRoll",
@@ -4629,7 +4661,7 @@
                 "effects": [
                   {
                     "kind": "spend",
-                    "resource": "Heroic Resource",
+                    "resource": "own",
                     "amount": 1,
                     "maxAmount": "available",
                     "timing": "preRoll",
@@ -4850,11 +4882,12 @@
               {
                 "kind": "damage",
                 "amount": 5,
+                "attribute": "level",
                 "damageType": "fire"
               },
               {
                 "kind": "note",
-                "text": "Posthumous Retirement deals fire damage equal to 5 + your level to each target: the 5 was dealt, add your level to each by hand. You can't use this ability again until you spend 1 minute out of combat resetting the collar."
+                "text": "Posthumous Retirement: you cannot use this ability again until you spend 1 minute out of combat resetting the collar."
               }
             ]
           }
@@ -5062,8 +5095,9 @@
                 "turn": "next"
               },
               {
-                "kind": "note",
-                "text": "Alacrity of the Heart: the target also gains 3 of their own Heroic Resource. Add it on their sheet."
+                "kind": "resourceGain",
+                "who": "target",
+                "amount": 3
               }
             ]
           }
@@ -5207,9 +5241,10 @@
             "effects": [
               {
                 "kind": "aura",
+                "id": "enemies",
                 "radius": 4,
                 "color": "#a78bfa",
-                "affects": "creature",
+                "affects": "enemy",
                 "requires": {
                   "notDying": true
                 },
@@ -5232,11 +5267,38 @@
                   "event": "combatEnd",
                   "whose": "any"
                 },
-                "text": "At the end of each of your turns you can slide each creature in the aura up to your Intuition. Lasts until the end of the encounter or until you are dying."
+                "text": "At the end of each of your turns you can slide each creature in the aura up to your Intuition (ignoring stability for your allies). Lasts until the end of the encounter or until you are dying."
               },
               {
-                "kind": "note",
-                "text": "Aura of Souls: this slide ignores stability for your allies. When an ally's Stability shortens their slide, place them the full distance by hand."
+                "kind": "aura",
+                "id": "allies",
+                "radius": 4,
+                "color": "#a78bfa",
+                "affects": "ally",
+                "requires": {
+                  "notDying": true
+                },
+                "triggers": [
+                  {
+                    "event": "turnEnd",
+                    "whose": "self"
+                  }
+                ],
+                "effects": [
+                  {
+                    "kind": "forcedMovement",
+                    "verb": "slide",
+                    "distance": 0,
+                    "attribute": "Intuition",
+                    "upTo": true,
+                    "ignoreStability": true
+                  }
+                ],
+                "expires": {
+                  "event": "combatEnd",
+                  "whose": "any"
+                },
+                "text": "At the end of each of your turns you can slide each creature in the aura up to your Intuition (ignoring stability for your allies). Lasts until the end of the encounter or until you are dying."
               }
             ]
           }
@@ -5328,7 +5390,7 @@
                 "minAmount": 1
               }
             },
-            "autoResolve": true,
+            "resolve": "popup",
             "effectTarget": "eventSource",
             "expires": {
               "event": "combatEnd",
@@ -5336,8 +5398,19 @@
             },
             "effects": [
               {
-                "kind": "note",
-                "text": "Beacon of Grace: if the conduit or one of their allies dealt this damage using an ability, that creature can spend a Recovery."
+                "kind": "ifPrompt",
+                "ask": "target",
+                "target": "eventSource",
+                "question": "Does {target} spend a Recovery?",
+                "yesLabel": "Spend a Recovery",
+                "noLabel": "No",
+                "then": [
+                  {
+                    "kind": "heal",
+                    "recoveries": 1,
+                    "target": "eventSource"
+                  }
+                ]
               }
             ]
           },
@@ -5397,12 +5470,12 @@
               {
                 "kind": "condition",
                 "name": "other",
-                "duration": "endOfEncounter",
+                "duration": "untilSourceDying",
                 "text": "Bend Fate: each power roll's outcome is improved by one tier"
               },
               {
                 "kind": "note",
-                "text": "Bend Fate: until the end of the encounter or until you are dying, improve the outcome of each of the target's power rolls by one tier in the roll window by hand. If you are dying, remove Bend Fate from the target."
+                "text": "Bend Fate: improve the outcome of each of the target's power rolls by one tier in the roll window by hand."
               }
             ]
           }
@@ -5676,7 +5749,7 @@
                         "kind": "buff",
                         "label": "Blessing of Fate and Destiny",
                         "dice": "keepHigh",
-                        "duration": "endOfEncounter",
+                        "duration": "untilSourceDying",
                         "consume": "duration"
                       }
                     ]
@@ -5688,16 +5761,12 @@
                         "kind": "buff",
                         "label": "Blessing of Fate and Destiny",
                         "dice": "keepLow",
-                        "duration": "endOfEncounter",
+                        "duration": "untilSourceDying",
                         "consume": "duration"
                       }
                     ]
                   }
                 ]
-              },
-              {
-                "kind": "note",
-                "text": "Blessing of Fate and Destiny lasts until the end of the encounter or until you are dying: if you are dying, remove it from each target by hand. With the first effect a target may choose which two of the three dice to use."
               }
             ]
           }
@@ -5736,7 +5805,7 @@
               {
                 "kind": "condition",
                 "name": "other",
-                "duration": "endOfEncounter",
+                "duration": "untilSourceDying",
                 "text": "Blessing of Insight: gains 1 surge at the end of each of the Conduit's turns",
                 "riders": [
                   {
@@ -5752,16 +5821,6 @@
                     ]
                   }
                 ]
-              }
-            ]
-          },
-          {
-            "type": "effect",
-            "target": "self",
-            "effects": [
-              {
-                "kind": "note",
-                "text": "Blessing of Insight lasts until the end of the encounter or until you are dying: if you are dying, remove it from each target by hand."
               }
             ]
           }
@@ -5992,11 +6051,45 @@
                   "event": "combatEnd",
                   "whose": "any"
                 },
-                "text": "You and each ally in the aura gain 1 surge at the end of each of your turns. Each enemy in the aura takes a bane on power rolls. Lasts until the end of the encounter or until you are dying."
+                "text": "You and each ally in the aura gain 1 surge at the end of each of your turns. Lasts until the end of the encounter or until you are dying.",
+                "id": "allies"
+              },
+              {
+                "kind": "aura",
+                "id": "enemies",
+                "radius": 4,
+                "color": "#fbbf24",
+                "affects": "enemy",
+                "requires": {
+                  "notDying": true
+                },
+                "triggers": [
+                  {
+                    "event": "enter"
+                  },
+                  {
+                    "event": "occupantTurnStart"
+                  }
+                ],
+                "effects": [
+                  {
+                    "kind": "buff",
+                    "label": "Blessing of the Midday Sun",
+                    "modifier": "bane",
+                    "appliesTo": "abilityRolls",
+                    "duration": "endOfTurn",
+                    "consume": "duration"
+                  }
+                ],
+                "expires": {
+                  "event": "combatEnd",
+                  "whose": "any"
+                },
+                "text": "Each enemy in the aura takes a bane on power rolls."
               },
               {
                 "kind": "note",
-                "text": "Blessing of the Midday Sun: each enemy in the aura takes a bane on power rolls. Tick a bane in the roll window for an enemy rolling inside the aura."
+                "text": "Blessing of the Midday Sun: the bane is put on an enemy when it enters the aura or starts its turn there, until the end of its turn. Untick it for a roll made outside the aura, and tick a bane by hand for an enemy rolling inside it without one."
               }
             ]
           }
@@ -7905,8 +7998,9 @@
             "target": "allies",
             "effects": [
               {
-                "kind": "note",
-                "text": "Lauded by God: each target gains 3 of their own Heroic Resource. Add it on their sheets."
+                "kind": "resourceGain",
+                "who": "target",
+                "amount": 3
               }
             ]
           }
@@ -8222,14 +8316,17 @@
             "target": "allies",
             "effects": [
               {
-                "kind": "condition",
-                "name": "other",
+                "kind": "buff",
+                "label": "Morning Light",
+                "damageBonus": 0,
+                "attribute": "Intuition",
+                "appliesTo": "strikes",
                 "duration": "endOfTurn",
-                "text": "Morning Light: next strike deals extra fire damage equal to the Conduit's Intuition"
+                "consume": "nextRoll"
               },
               {
                 "kind": "note",
-                "text": "Morning Light: each ally in the area deals extra fire damage equal to your Intuition score with their next strike made before the end of their next turn. Add it by hand and remove the reminder once it is used."
+                "text": "Morning Light: the extra damage on that strike is fire damage."
               }
             ]
           }
@@ -8773,8 +8870,8 @@
           {
             "type": "trigger",
             "target": "allies",
-            "resolve": "auto",
-            "condition": "Until the start of your next turn, a target kills an enemy.",
+            "resolve": "popup",
+            "condition": "Until the start of your next turn, one of the allies targeted by Reap kills an enemy: that ally regains Stamina equal to 5 + your Intuition.",
             "match": {
               "event": "staminaZero",
               "filter": {
@@ -8792,16 +8889,6 @@
                 "target": "eventSource",
                 "amount": 5,
                 "attribute": "I"
-              }
-            ]
-          },
-          {
-            "type": "effect",
-            "target": "self",
-            "effects": [
-              {
-                "kind": "note",
-                "text": "Reap: until the start of your next turn, each ally targeted regains Stamina equal to 5 + your Intuition each time they kill an enemy. The heal goes to whoever dropped the enemy: take it back if that was not one of the targets."
               }
             ]
           }
@@ -9016,11 +9103,20 @@
             ]
           },
           {
+            "type": "effect",
+            "target": "self",
+            "effects": [
+              {
+                "kind": "note",
+                "text": "Sacred Bond: until the end of the encounter, whenever one of you spends a Recovery, the other can use a free triggered action to spend a Recovery too. Do that from the sheets."
+              }
+            ]
+          },
+          {
             "type": "trigger",
             "target": "ally",
-            "resolve": "auto",
-            "effectTarget": "self",
-            "condition": "Your bonded ally takes damage.",
+            "resolve": "popup",
+            "condition": "Your bonded ally takes damage: you can use a free triggered action to take the damage instead.",
             "match": {
               "event": "damage",
               "filter": {
@@ -9034,17 +9130,31 @@
             },
             "effects": [
               {
+                "kind": "heal",
+                "target": "eventTarget",
+                "amountFrom": {
+                  "source": "triggeringDamage"
+                }
+              },
+              {
+                "kind": "damage",
+                "target": "self",
+                "raw": true,
+                "amountFrom": {
+                  "source": "triggeringDamage"
+                }
+              },
+              {
                 "kind": "note",
-                "text": "Sacred Bond: your bonded ally took damage. You can use a free triggered action to take that damage instead: move the damage to you by hand. The ally still suffers any other effects that came with it."
+                "text": "Sacred Bond: you took the damage instead. Your ally still suffers any other effects that came with it."
               }
             ]
           },
           {
             "type": "trigger",
             "target": "ally",
-            "resolve": "auto",
-            "effectTarget": "self",
-            "condition": "You take damage.",
+            "resolve": "popup",
+            "condition": "You take damage: your bonded ally can use a free triggered action to take the damage instead.",
             "match": {
               "event": "damage",
               "filter": {
@@ -9058,18 +9168,15 @@
             },
             "effects": [
               {
-                "kind": "note",
-                "text": "Sacred Bond: you took damage. Your bonded ally can use a free triggered action to take that damage instead: move the damage to them by hand. You still suffer any other effects that came with it."
-              }
-            ]
-          },
-          {
-            "type": "effect",
-            "target": "self",
-            "effects": [
+                "kind": "heal",
+                "target": "self",
+                "amountFrom": {
+                  "source": "triggeringDamage"
+                }
+              },
               {
                 "kind": "note",
-                "text": "Sacred Bond: until the end of the encounter, whenever one of you spends a Recovery, the other can use a free triggered action to spend a Recovery too. Do that from the sheets."
+                "text": "Sacred Bond: your bonded ally takes that damage instead. Deal the same amount to them by hand. You still suffer any other effects that came with it. (Dismiss this when the damage was the bond moving your ally's hit to you.)"
               }
             ]
           }
@@ -10306,42 +10413,57 @@
             }
           },
           {
-            "type": "effect",
+            "type": "trigger",
             "target": "target",
+            "condition": "The first time the target is winded or dying before the end of the encounter (the target is winded).",
+            "match": {
+              "event": "winded",
+              "filter": {
+                "whose": "target"
+              }
+            },
+            "resolve": "popup",
+            "expires": {
+              "event": "combatEnd",
+              "whose": "any"
+            }
+          },
+          {
+            "type": "trigger",
+            "target": "target",
+            "condition": "The first time the target is winded or dying before the end of the encounter (the target is dying).",
+            "match": {
+              "event": "dying",
+              "filter": {
+                "whose": "target"
+              }
+            },
+            "resolve": "popup",
+            "expires": {
+              "event": "combatEnd",
+              "whose": "any"
+            }
+          },
+          {
+            "type": "target",
+            "name": "blast",
+            "mode": "token",
+            "predicate": "enemy",
+            "count": "all",
+            "near": {
+              "group": "eventTarget",
+              "within": 5,
+              "confirm": false
+            }
+          },
+          {
+            "type": "effect",
+            "target": "blast",
             "effects": [
               {
-                "kind": "aura",
-                "target": "target",
-                "radius": 5,
-                "color": "#facc15",
-                "affects": "enemy",
-                "triggers": [
-                  {
-                    "event": "winded",
-                    "whose": "self",
-                    "target": "occupants"
-                  },
-                  {
-                    "event": "dying",
-                    "whose": "self",
-                    "target": "occupants"
-                  }
-                ],
-                "effects": [
-                  {
-                    "kind": "damage",
-                    "amount": 15,
-                    "damageType": "holy"
-                  }
-                ],
-                "expires": {
-                  "event": "combatEnd",
-                  "whose": "any"
-                }
-              },
-              {
-                "kind": "note",
-                "text": "Vessel of Retribution goes off only the first time the target is winded or dying this encounter: once it has dealt its damage, switch its aura off on the target's token."
+                "kind": "damage",
+                "amount": 15,
+                "damageType": "holy"
               }
             ]
           }
@@ -10418,7 +10540,7 @@
                 "kind": "condition",
                 "name": "other",
                 "duration": "saveEnds",
-                "text": "Violence Will Not Aid Thee: takes 1d10 lightning damage the first time on a turn it deals damage to another creature"
+                "text": "Violence Will Not Aid Thee"
               }
             ]
           },
@@ -10433,7 +10555,7 @@
                 "minAmount": 1
               }
             },
-            "autoResolve": true,
+            "resolve": "popup",
             "effectTarget": "eventSource",
             "expires": {
               "event": "combatEnd",
@@ -10441,8 +10563,34 @@
             },
             "effects": [
               {
-                "kind": "note",
-                "text": "Violence Will Not Aid Thee: if this is the first time this turn the cursed creature dealt damage to another creature, and it has not saved against the effect, it takes 1d10 lightning damage."
+                "kind": "ifTarget",
+                "condition": "Violence Will Not Aid Thee",
+                "target": "eventSource",
+                "then": [
+                  {
+                    "kind": "ifScopedFlag",
+                    "scope": "turn",
+                    "key": "violence-will-not-aid-thee",
+                    "source": "self",
+                    "target": "target",
+                    "mode": "notSet",
+                    "then": [
+                      {
+                        "kind": "damage",
+                        "amount": 0,
+                        "amountDice": "1d10",
+                        "damageType": "lightning"
+                      },
+                      {
+                        "kind": "setScopedFlag",
+                        "scope": "turn",
+                        "key": "violence-will-not-aid-thee"
+                      }
+                    ],
+                    "else": []
+                  }
+                ],
+                "else": []
               }
             ]
           }
@@ -11264,11 +11412,8 @@
                 "kind": "damage",
                 "amount": 0,
                 "amountDice": "1d10",
+                "attribute": "level",
                 "damageType": "psychic"
-              },
-              {
-                "kind": "note",
-                "text": "Glowing Eyes deals 1d10 + your level psychic damage: the 1d10 was dealt, add your level to it by hand."
               }
             ]
           }
@@ -11489,8 +11634,13 @@
             "target": "eventTarget",
             "effects": [
               {
+                "kind": "heal",
+                "amount": 0,
+                "attribute": "level"
+              },
+              {
                 "kind": "note",
-                "text": "Draconian Guard (only when the damage came from a strike): reduce the damage from the strike by your level. Give the damaged creature back that much Stamina by hand, up to the damage it took."
+                "text": "Draconian Guard (only when the damage came from a strike): the damage of the strike is reduced by your level, given back here as Stamina. If the strike dealt less than your level, take the difference off again by hand."
               }
             ]
           }
@@ -12289,7 +12439,7 @@
               },
               {
                 "kind": "note",
-                "text": "Mushrooms cover the target. Each time it takes damage you gain 1 surge by itself; give 1 surge to each ally adjacent to the target by hand. The target or a creature adjacent to it can remove the mushrooms as a main action: take the Mushrooms condition off and ignore later surges."
+                "text": "Mushrooms cover the target. The target or a creature adjacent to it can remove them as a main action: take the Mushrooms condition off and dismiss the surge notices after that."
               }
             ]
           },
@@ -12297,7 +12447,7 @@
             "type": "trigger",
             "target": "target",
             "condition": "The target takes damage while the mushrooms are on them.",
-            "autoResolve": true,
+            "resolve": "popup",
             "match": {
               "event": "damage",
               "filter": {
@@ -12310,6 +12460,28 @@
                 "kind": "surgeGain",
                 "amount": 1,
                 "target": "self"
+              }
+            ]
+          },
+          {
+            "type": "target",
+            "name": "nearby",
+            "mode": "token",
+            "predicate": "ally",
+            "count": "all",
+            "near": {
+              "group": "eventTarget",
+              "within": 1,
+              "confirm": false
+            }
+          },
+          {
+            "type": "effect",
+            "target": "nearby",
+            "effects": [
+              {
+                "kind": "surgeGain",
+                "amount": 1
               }
             ]
           }
@@ -13508,24 +13680,87 @@
                 "kind": "condition",
                 "name": "other",
                 "text": "Combustion Deferred: bursts at the end of its next turn, or at 0 Stamina before then",
-                "duration": "endOfTurn",
-                "riders": [
-                  {
-                    "id": "combustion-deferred",
-                    "when": "turnEnd",
-                    "target": "bearer",
-                    "effects": [
-                      {
-                        "kind": "note",
-                        "text": "Combustion Deferred goes off: each enemy of the elementalist adjacent to this creature takes fire damage equal to twice the elementalist's Reason score. Each enemy damaged this way gains this same effect."
-                      }
-                    ]
-                  }
-                ]
+                "duration": "endOfTurn"
               },
               {
-                "kind": "note",
-                "text": "When the target ends their next turn, or drops to 0 Stamina before then, each enemy adjacent to them takes fire damage equal to twice your Reason score, and each of those enemies gains this same effect (apply by hand)."
+                "kind": "applyMark",
+                "markType": "combustion",
+                "exclusivePerSource": false
+              }
+            ]
+          },
+          {
+            "type": "trigger",
+            "condition": "A creature with Combustion Deferred ends their next turn.",
+            "resolve": "popup",
+            "match": {
+              "event": "turnEnd",
+              "filter": {
+                "whose": "markSource"
+              }
+            },
+            "effects": [
+              {
+                "kind": "endMark",
+                "markType": "combustion",
+                "scope": "target",
+                "target": "eventTarget"
+              }
+            ]
+          },
+          {
+            "type": "trigger",
+            "condition": "A creature with Combustion Deferred drops to 0 Stamina before the end of their next turn.",
+            "resolve": "popup",
+            "match": {
+              "event": "staminaZero",
+              "filter": {
+                "whose": "markSource"
+              }
+            },
+            "effects": [
+              {
+                "kind": "endMark",
+                "markType": "combustion",
+                "scope": "target",
+                "target": "eventTarget"
+              }
+            ]
+          },
+          {
+            "type": "target",
+            "name": "burst",
+            "mode": "token",
+            "predicate": "enemy",
+            "count": "all",
+            "near": {
+              "group": "eventTarget",
+              "within": 1
+            },
+            "promptTitle": "Combustion Deferred",
+            "promptText": "Each enemy adjacent to the creature that burst."
+          },
+          {
+            "type": "effect",
+            "target": "burst",
+            "effects": [
+              {
+                "kind": "damage",
+                "amount": 0,
+                "attribute": "Reason",
+                "multiplier": 2,
+                "damageType": "fire"
+              },
+              {
+                "kind": "condition",
+                "name": "other",
+                "text": "Combustion Deferred: bursts at the end of its next turn, or at 0 Stamina before then",
+                "duration": "endOfTurn"
+              },
+              {
+                "kind": "applyMark",
+                "markType": "combustion",
+                "exclusivePerSource": false
               }
             ]
           }
@@ -14062,12 +14297,22 @@
                 "duration": "startOfTurn"
               },
               {
+                "kind": "buff",
+                "label": "Magma Titan: extra fire damage",
+                "damageBonus": 0,
+                "attribute": "Reason",
+                "multiplier": 2,
+                "appliesTo": "strikes",
+                "consume": "duration",
+                "duration": "startOfTurn"
+              },
+              {
                 "kind": "note",
                 "text": "Until the start of your next turn: the target's size grows by 2 (a size 1 target becomes size 3; the Director resizes the token). Each creature in its new space slides to the nearest unoccupied space, ignoring stability. With no room to grow it grows as much as it can and is restrained until the effect ends."
               },
               {
                 "kind": "note",
-                "text": "Also until then: the target's strikes deal extra fire damage equal to twice your Reason score, forced movement the target causes gains +2 squares, and it can use its highest characteristic instead of Might for Might power rolls (all by hand)."
+                "text": "Also until then: the extra damage on the target's strikes (twice your Reason score, added by itself) is fire damage, forced movement the target causes gains +2 squares, and it can use its highest characteristic instead of Might for Might power rolls (by hand)."
               }
             ]
           }
@@ -15674,8 +15919,99 @@
             "target": "eventTarget",
             "effects": [
               {
+                "kind": "choose",
+                "prompt": "How much of your stability do you give {target} until the end of the round? (No more than you have.)",
+                "options": [
+                  {
+                    "label": "1",
+                    "effects": [
+                      {
+                        "kind": "buff",
+                        "target": "self",
+                        "label": "The Mountain Does Not Move",
+                        "stabilityBonus": -1,
+                        "duration": "endOfRound"
+                      },
+                      {
+                        "kind": "buff",
+                        "target": "eventTarget",
+                        "label": "The Mountain Does Not Move",
+                        "stabilityBonus": 1,
+                        "duration": "endOfRound"
+                      }
+                    ]
+                  },
+                  {
+                    "label": "2",
+                    "effects": [
+                      {
+                        "kind": "buff",
+                        "target": "self",
+                        "label": "The Mountain Does Not Move",
+                        "stabilityBonus": -2,
+                        "duration": "endOfRound"
+                      },
+                      {
+                        "kind": "buff",
+                        "target": "eventTarget",
+                        "label": "The Mountain Does Not Move",
+                        "stabilityBonus": 2,
+                        "duration": "endOfRound"
+                      }
+                    ]
+                  },
+                  {
+                    "label": "3",
+                    "effects": [
+                      {
+                        "kind": "buff",
+                        "target": "self",
+                        "label": "The Mountain Does Not Move",
+                        "stabilityBonus": -3,
+                        "duration": "endOfRound"
+                      },
+                      {
+                        "kind": "buff",
+                        "target": "eventTarget",
+                        "label": "The Mountain Does Not Move",
+                        "stabilityBonus": 3,
+                        "duration": "endOfRound"
+                      }
+                    ]
+                  },
+                  {
+                    "label": "4",
+                    "effects": [
+                      {
+                        "kind": "buff",
+                        "target": "self",
+                        "label": "The Mountain Does Not Move",
+                        "stabilityBonus": -4,
+                        "duration": "endOfRound"
+                      },
+                      {
+                        "kind": "buff",
+                        "target": "eventTarget",
+                        "label": "The Mountain Does Not Move",
+                        "stabilityBonus": 4,
+                        "duration": "endOfRound"
+                      }
+                    ]
+                  },
+                  {
+                    "label": "Another amount",
+                    "effects": [
+                      {
+                        "kind": "note",
+                        "text": "Decrease your stability by the amount you choose (to a minimum of 0) and increase the target's stability by the same amount, until the end of the round (by hand)."
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
                 "kind": "note",
-                "text": "Decrease your stability by any amount (to a minimum of 0) and increase the target's stability by the amount you lost, until the end of the round. Change both by hand and re-place the forced move if it now goes less far."
+                "text": "The forced move that set this off was already placed: if the target's new stability would have shortened it, move the target back by hand."
               }
             ]
           }
@@ -16189,7 +16525,8 @@
           {
             "type": "trigger",
             "target": "primary",
-            "condition": "The target of Apex Predator willingly moves.",
+            "condition": "The target of Apex Predator willingly moves: you can use a free triggered action to move.",
+            "resolve": "popup",
             "match": {
               "event": "move",
               "filter": {
@@ -16197,7 +16534,6 @@
                 "minDistance": 1
               }
             },
-            "autoResolve": true,
             "effectTarget": "self",
             "expires": {
               "event": "combatEnd",
@@ -16205,9 +16541,10 @@
             },
             "effects": [
               {
-                "kind": "note",
-                "target": "self",
-                "text": "Apex Predator: the target willingly moved. You can use a free triggered action to move (move your token by hand)."
+                "kind": "move",
+                "verb": "move",
+                "distance": "speed",
+                "target": "self"
               }
             ]
           }
@@ -17453,8 +17790,16 @@
                 ],
                 "effects": [
                   {
-                    "kind": "note",
-                    "text": "Demon Unleashed: this enemy starts its turn adjacent to the fury. If its Presence is below the fury's strong potency, it is frightened until the end of its turn (check and apply by hand)."
+                    "kind": "potency",
+                    "attribute": "Presence",
+                    "level": "strong",
+                    "onFail": [
+                      {
+                        "kind": "condition",
+                        "name": "frightened",
+                        "duration": "endOfTurn"
+                      }
+                    ]
                   }
                 ],
                 "expires": {
@@ -17893,20 +18238,52 @@
               {
                 "kind": "buff",
                 "label": "Face the Storm! (only against an enemy taunted by you)",
+                "damageBonus": 0,
+                "attribute": "Might",
+                "multiplier": 2,
                 "potencyBonus": 1,
                 "appliesTo": "abilityRolls",
-                "duration": "endOfEncounter",
+                "duration": "untilSourceDying",
                 "consume": "duration"
               },
               {
-                "kind": "condition",
-                "name": "other",
-                "duration": "untilDying",
-                "text": "Face the Storm!: melee strike targets with P below average are taunted (EoT); rolled damage against enemies you taunt deals extra damage equal to twice your Might"
-              },
-              {
                 "kind": "note",
-                "text": "Face the Storm!, until the end of the encounter or until you are dying: each creature you make a melee strike against who has Presence below your average potency is taunted until the end of their next turn (apply by hand). An ability that deals rolled damage against an enemy taunted by you deals extra damage equal to twice your Might (add by hand) and has +1 potency (the buff, ticked in the roll window: untick it against other targets)."
+                "text": "Face the Storm!: the extra damage (twice your Might) and +1 potency are for abilities that deal rolled damage against an enemy taunted by you: untick the buff in the roll window against anyone else. The taunt on your melee strikes stops when you are dying."
+              }
+            ]
+          },
+          {
+            "type": "trigger",
+            "condition": "You make a melee strike against a creature (Face the Storm!).",
+            "resolve": "popup",
+            "match": {
+              "event": "powerRoll",
+              "filter": {
+                "whose": "self",
+                "keywordsAny": [
+                  "Melee"
+                ]
+              }
+            },
+            "effectTarget": "eventTarget",
+            "expires": {
+              "event": "combatEnd",
+              "whose": "any"
+            },
+            "effects": [
+              {
+                "kind": "potency",
+                "attribute": "Presence",
+                "level": "average",
+                "target": "eventTarget",
+                "onFail": [
+                  {
+                    "kind": "condition",
+                    "name": "taunted",
+                    "duration": "endOfTurn",
+                    "target": "eventTarget"
+                  }
+                ]
               }
             ]
           }
@@ -19633,6 +20010,7 @@
                     "effects": [
                       {
                         "kind": "aura",
+                        "id": "enemies",
                         "radius": 3,
                         "color": "#38bdf8",
                         "affects": "enemy",
@@ -19660,11 +20038,43 @@
                         }
                       },
                       {
+                        "kind": "aura",
+                        "id": "allies",
+                        "radius": 3,
+                        "color": "#38bdf8",
+                        "affects": "ally",
+                        "requires": {
+                          "notDying": true
+                        },
+                        "triggers": [
+                          {
+                            "event": "occupantTurnStart"
+                          },
+                          {
+                            "event": "occupantTurnEnd"
+                          }
+                        ],
+                        "effects": [
+                          {
+                            "kind": "buff",
+                            "label": "Riders on the Storm",
+                            "fly": true,
+                            "duration": "startOfTurn",
+                            "turnOf": "target",
+                            "consume": "duration"
+                          }
+                        ],
+                        "expires": {
+                          "event": "combatEnd",
+                          "whose": "any"
+                        }
+                      },
+                      {
                         "kind": "buff",
                         "target": "self",
                         "label": "Riders on the Storm",
                         "fly": true,
-                        "duration": "endOfEncounter",
+                        "duration": "untilSourceDying",
                         "consume": "duration"
                       }
                     ]
@@ -19681,6 +20091,7 @@
                     "effects": [
                       {
                         "kind": "aura",
+                        "id": "enemies",
                         "radius": 3,
                         "color": "#38bdf8",
                         "affects": "enemy",
@@ -19708,11 +20119,43 @@
                         }
                       },
                       {
+                        "kind": "aura",
+                        "id": "allies",
+                        "radius": 3,
+                        "color": "#38bdf8",
+                        "affects": "ally",
+                        "requires": {
+                          "notDying": true
+                        },
+                        "triggers": [
+                          {
+                            "event": "occupantTurnStart"
+                          },
+                          {
+                            "event": "occupantTurnEnd"
+                          }
+                        ],
+                        "effects": [
+                          {
+                            "kind": "buff",
+                            "label": "Riders on the Storm",
+                            "fly": true,
+                            "duration": "startOfTurn",
+                            "turnOf": "target",
+                            "consume": "duration"
+                          }
+                        ],
+                        "expires": {
+                          "event": "combatEnd",
+                          "whose": "any"
+                        }
+                      },
+                      {
                         "kind": "buff",
                         "target": "self",
                         "label": "Riders on the Storm",
                         "fly": true,
-                        "duration": "endOfEncounter",
+                        "duration": "untilSourceDying",
                         "consume": "duration"
                       }
                     ]
@@ -19729,6 +20172,7 @@
                     "effects": [
                       {
                         "kind": "aura",
+                        "id": "enemies",
                         "radius": 3,
                         "color": "#38bdf8",
                         "affects": "enemy",
@@ -19756,11 +20200,43 @@
                         }
                       },
                       {
+                        "kind": "aura",
+                        "id": "allies",
+                        "radius": 3,
+                        "color": "#38bdf8",
+                        "affects": "ally",
+                        "requires": {
+                          "notDying": true
+                        },
+                        "triggers": [
+                          {
+                            "event": "occupantTurnStart"
+                          },
+                          {
+                            "event": "occupantTurnEnd"
+                          }
+                        ],
+                        "effects": [
+                          {
+                            "kind": "buff",
+                            "label": "Riders on the Storm",
+                            "fly": true,
+                            "duration": "startOfTurn",
+                            "turnOf": "target",
+                            "consume": "duration"
+                          }
+                        ],
+                        "expires": {
+                          "event": "combatEnd",
+                          "whose": "any"
+                        }
+                      },
+                      {
                         "kind": "buff",
                         "target": "self",
                         "label": "Riders on the Storm",
                         "fly": true,
-                        "duration": "endOfEncounter",
+                        "duration": "untilSourceDying",
                         "consume": "duration"
                       }
                     ]
@@ -19777,6 +20253,7 @@
                     "effects": [
                       {
                         "kind": "aura",
+                        "id": "enemies",
                         "radius": 3,
                         "color": "#38bdf8",
                         "affects": "enemy",
@@ -19804,11 +20281,43 @@
                         }
                       },
                       {
+                        "kind": "aura",
+                        "id": "allies",
+                        "radius": 3,
+                        "color": "#38bdf8",
+                        "affects": "ally",
+                        "requires": {
+                          "notDying": true
+                        },
+                        "triggers": [
+                          {
+                            "event": "occupantTurnStart"
+                          },
+                          {
+                            "event": "occupantTurnEnd"
+                          }
+                        ],
+                        "effects": [
+                          {
+                            "kind": "buff",
+                            "label": "Riders on the Storm",
+                            "fly": true,
+                            "duration": "startOfTurn",
+                            "turnOf": "target",
+                            "consume": "duration"
+                          }
+                        ],
+                        "expires": {
+                          "event": "combatEnd",
+                          "whose": "any"
+                        }
+                      },
+                      {
                         "kind": "buff",
                         "target": "self",
                         "label": "Riders on the Storm",
                         "fly": true,
-                        "duration": "endOfEncounter",
+                        "duration": "untilSourceDying",
                         "consume": "duration"
                       }
                     ]
@@ -19823,7 +20332,7 @@
             "effects": [
               {
                 "kind": "note",
-                "text": "Riders on the Storm lasts until the end of the encounter or until you are dying (switch the aura and your flight off by hand if you are dying). Each ally who starts or ends their turn in the aura can also fly until the start of their next turn or until the effect ends (by hand)."
+                "text": "Riders on the Storm lasts until the end of the encounter or until you are dying: switch the aura off by hand if you are dying; an ally's flight from it ends then too."
               },
               {
                 "kind": "note",
@@ -20097,7 +20606,7 @@
                 "label": "Distracted (Shower of Blood)",
                 "noTriggeredActions": true,
                 "potencyResist": -1,
-                "duration": "endOfTurn",
+                "duration": "endOfRound",
                 "consume": "duration"
               },
               {
@@ -20106,18 +20615,8 @@
                 "modifier": "edge",
                 "side": "against",
                 "appliesTo": "abilityRolls",
-                "duration": "endOfTurn",
+                "duration": "endOfRound",
                 "consume": "duration"
-              }
-            ]
-          },
-          {
-            "type": "effect",
-            "target": "self",
-            "effects": [
-              {
-                "kind": "note",
-                "text": "Shower of Blood: distracted lasts until the end of the round, not to the end of each creature's turn. Take it off at the end of the round, or put it back on a creature whose turn ends first, by hand."
               }
             ]
           }
@@ -20163,7 +20662,16 @@
               },
               {
                 "kind": "note",
-                "text": "Special Delivery: the target takes no damage from colliding with creatures or objects during this forced movement (undo any by hand). Its free strike deals extra damage equal to your Might score (add by hand)."
+                "text": "Special Delivery: the target takes no damage from colliding with creatures or objects during this forced movement (undo any by hand)."
+              },
+              {
+                "kind": "buff",
+                "label": "Special Delivery",
+                "damageBonus": 0,
+                "attribute": "Might",
+                "appliesTo": "strikes",
+                "duration": "endOfTurn",
+                "consume": "nextRoll"
               },
               {
                 "kind": "freeStrike",
@@ -24875,10 +25383,19 @@
                     "event": "occupantTurnStart"
                   }
                 ],
+                "id": "enemies",
                 "effects": [
                   {
-                    "kind": "note",
-                    "text": "Molecular Rearrangement Field: if this enemy's Intuition is lower than your average potency, it is bleeding (save ends). Apply it by hand."
+                    "kind": "potency",
+                    "attribute": "I",
+                    "level": "average",
+                    "onFail": [
+                      {
+                        "kind": "condition",
+                        "name": "bleeding",
+                        "duration": "saveEnds"
+                      }
+                    ]
                   }
                 ],
                 "expires": {
@@ -24903,6 +25420,7 @@
                     "event": "occupantTurnStart"
                   }
                 ],
+                "id": "allies",
                 "effects": [
                   {
                     "kind": "temporaryStamina",
@@ -31524,7 +32042,8 @@
                             "kind": "condition",
                             "name": "damageImmunity",
                             "duration": "endOfEncounter",
-                            "amount": 6,
+                            "amount": 0,
+                            "attribute": "level",
                             "damageType": "acid"
                           }
                         ]
@@ -31536,7 +32055,8 @@
                             "kind": "condition",
                             "name": "damageImmunity",
                             "duration": "endOfEncounter",
-                            "amount": 6,
+                            "amount": 0,
+                            "attribute": "level",
                             "damageType": "fire"
                           }
                         ]
@@ -31548,7 +32068,8 @@
                             "kind": "condition",
                             "name": "damageImmunity",
                             "duration": "endOfEncounter",
-                            "amount": 6,
+                            "amount": 0,
+                            "attribute": "level",
                             "damageType": "poison"
                           }
                         ]
@@ -31562,16 +32083,6 @@
                     "text": "One Vial Makes You Better: a creature who keeps the potion must use the Use Consumable maneuver to drink it later (up to 2 Recoveries, and acid, fire or poison immunity equal to the Shadow's level until the end of the encounter). The potion loses its potency at the end of the encounter."
                   }
                 ]
-              }
-            ]
-          },
-          {
-            "type": "effect",
-            "target": "self",
-            "effects": [
-              {
-                "kind": "note",
-                "text": "One Vial Makes You Better: the immunity equals your level. It is put on as 6 (the level this ability is gained at): if you are a higher level, count it as your level."
               }
             ]
           }
@@ -32894,8 +33405,16 @@
             ],
             "effects": [
               {
-                "kind": "note",
-                "text": "Stink Bomb gas: this creature started its turn in the area. If its Might is under the Shadow's average potency, it is weakened (save ends)."
+                "kind": "potency",
+                "attribute": "M",
+                "level": "average",
+                "onFail": [
+                  {
+                    "kind": "condition",
+                    "name": "weakened",
+                    "duration": "saveEnds"
+                  }
+                ]
               }
             ]
           }
@@ -34141,7 +34660,8 @@
                 "kind": "applyMark",
                 "exclusivePerSource": false,
                 "transfer": false,
-                "duration": "endOfEncounter"
+                "duration": "endOfEncounter",
+                "markType": "mark"
               },
               {
                 "kind": "tellDirector",
@@ -34464,34 +34984,32 @@
               "event": "combatEnd",
               "whose": "any"
             },
-            "effectTarget": "self",
+            "effects": []
+          },
+          {
+            "type": "target",
+            "name": "chosen",
+            "mode": "token",
+            "predicate": "selfOrAlly",
+            "count": {
+              "value": 1,
+              "mode": "exact"
+            },
+            "distance": {
+              "form": "ranged",
+              "value": 10
+            },
+            "promptTitle": "Counterstrategy",
+            "promptText": "Choose yourself or one ally within 10 squares to gain 2 of their Heroic Resource."
+          },
+          {
+            "type": "effect",
+            "target": "chosen",
             "effects": [
               {
-                "kind": "choose",
-                "prompt": "Counterstrategy: who gains 2 of their Heroic Resource?",
-                "options": [
-                  {
-                    "label": "Yourself",
-                    "effects": [
-                      {
-                        "kind": "resourceGain",
-                        "resource": "Focus",
-                        "amount": 2,
-                        "target": "self"
-                      }
-                    ]
-                  },
-                  {
-                    "label": "One ally within 10 squares",
-                    "effects": [
-                      {
-                        "kind": "note",
-                        "text": "One ally within 10 squares of you gains 2 of their Heroic Resource: add it on their sheet.",
-                        "target": "self"
-                      }
-                    ]
-                  }
-                ]
+                "kind": "resourceGain",
+                "who": "target",
+                "amount": 2
               }
             ]
           }
@@ -34657,7 +35175,8 @@
                 "kind": "applyMark",
                 "exclusivePerSource": false,
                 "transfer": false,
-                "duration": "endOfEncounter"
+                "duration": "endOfEncounter",
+                "markType": "mark"
               },
               {
                 "kind": "freeStrike",
@@ -35015,7 +35534,8 @@
                 "kind": "applyMark",
                 "exclusivePerSource": false,
                 "transfer": false,
-                "duration": "endOfEncounter"
+                "duration": "endOfEncounter",
+                "markType": "mark"
               }
             ]
           },
@@ -35571,7 +36091,8 @@
             "effects": [
               {
                 "kind": "applyMark",
-                "duration": "endOfEncounter"
+                "duration": "endOfEncounter",
+                "markType": "mark"
               },
               {
                 "kind": "buff",
@@ -35579,12 +36100,12 @@
                 "modifier": "edge",
                 "side": "against",
                 "appliesTo": "abilityRolls",
-                "duration": "endOfEncounter",
+                "duration": "untilSourceDying",
                 "consume": "duration"
               },
               {
                 "kind": "note",
-                "text": "The mark lasts until the end of the encounter, until you are dying, or until you use Mark again. You can end it at will, and it ends if another tactician marks the creature: remove the \"Marked\" edge from the creature when the mark ends. The edge is for you and allies within your line of effect while the marked creature is within your line of effect."
+                "text": "The mark lasts until the end of the encounter, until you are dying, or until you use Mark again. You can end it at will, and it ends if another tactician marks the creature: remove the \"Marked\" edge from the creature if the mark ends before you are dying. The edge is for you and allies within your line of effect while the marked creature is within your line of effect."
               }
             ]
           },
@@ -35675,8 +36196,10 @@
                         "label": "The creature dealing the damage can shift up to your Reason",
                         "effects": [
                           {
-                            "kind": "note",
-                            "text": "The creature dealing the damage can shift up to a number of squares equal to your Reason score.",
+                            "kind": "move",
+                            "verb": "shift",
+                            "distance": 0,
+                            "attribute": "Reason",
                             "target": "eventSource"
                           }
                         ]
@@ -35735,7 +36258,8 @@
                 "kind": "applyMark",
                 "exclusivePerSource": false,
                 "transfer": false,
-                "duration": "endOfEncounter"
+                "duration": "endOfEncounter",
+                "markType": "mark"
               }
             ]
           },
@@ -36038,7 +36562,8 @@
                 "kind": "applyMark",
                 "exclusivePerSource": false,
                 "transfer": false,
-                "duration": "endOfEncounter"
+                "duration": "endOfEncounter",
+                "markType": "mark"
               }
             ]
           },
@@ -36913,7 +37438,8 @@
                 "kind": "applyMark",
                 "exclusivePerSource": false,
                 "transfer": false,
-                "duration": "endOfEncounter"
+                "duration": "endOfEncounter",
+                "markType": "mark"
               }
             ]
           },
@@ -36999,7 +37525,8 @@
                 "kind": "applyMark",
                 "exclusivePerSource": false,
                 "transfer": false,
-                "duration": "endOfEncounter"
+                "duration": "endOfEncounter",
+                "markType": "mark"
               }
             ]
           },
@@ -37579,6 +38106,14 @@
             "target": "ally",
             "effects": [
               {
+                "kind": "buff",
+                "label": "You’ve Still Got Something Left",
+                "damageBonus": 0,
+                "attribute": "Reason",
+                "appliesTo": "strikes",
+                "duration": "endOfTurn"
+              },
+              {
                 "kind": "grantAbility",
                 "which": "heroic",
                 "keyword": "Strike",
@@ -37587,7 +38122,7 @@
               },
               {
                 "kind": "note",
-                "text": "The offer takes 1 off the cost: give back Heroic Resource equal to your Reason score as well (minimum cost 0), and add extra damage equal to your Reason score to that ability by hand."
+                "text": "The offer takes 1 off the cost: give back Heroic Resource equal to your Reason score as well (minimum cost 0) by hand."
               }
             ]
           }
@@ -37604,84 +38139,42 @@
         ],
         "cards": [
           {
-            "type": "choice",
-            "name": "who",
-            "prompt": "Accelerate: who shifts?",
-            "options": [
+            "type": "target",
+            "name": "target",
+            "mode": "token",
+            "predicate": "creature",
+            "count": {
+              "value": 1,
+              "mode": "exact"
+            },
+            "optional": false,
+            "distance": {
+              "form": "ranged",
+              "value": 10
+            },
+            "promptTitle": "Accelerate",
+            "promptText": "Choose yourself or one creature within 10."
+          },
+          {
+            "type": "effect",
+            "target": "target",
+            "effects": [
               {
-                "id": "self",
-                "label": "Yourself",
-                "cards": [
-                  {
-                    "type": "effect",
-                    "target": "self",
-                    "effects": [
-                      {
-                        "kind": "shift",
-                        "distance": 0,
-                        "attribute": "Reason"
-                      },
-                      {
-                        "kind": "spend",
-                        "resource": "Clarity",
-                        "amount": 2,
-                        "prompt": "Accelerate: spend 2 clarity so the target can use a maneuver?",
-                        "effects": [
-                          {
-                            "kind": "grantAbility",
-                            "which": "maneuver",
-                            "target": "self",
-                            "refundIfDeclined": false
-                          }
-                        ]
-                      }
-                    ]
-                  }
-                ]
+                "kind": "move",
+                "verb": "shift",
+                "distance": 0,
+                "attribute": "Reason"
               },
               {
-                "id": "other",
-                "label": "Another creature",
-                "cards": [
+                "kind": "spend",
+                "resource": "Clarity",
+                "amount": 2,
+                "prompt": "Accelerate: spend 2 clarity so the target can use a maneuver?",
+                "effects": [
                   {
-                    "type": "target",
-                    "name": "target",
-                    "mode": "token",
-                    "predicate": "creature",
-                    "count": {
-                      "value": 1,
-                      "mode": "exact"
-                    },
-                    "optional": false,
-                    "distance": {
-                      "form": "ranged",
-                      "value": 10
-                    },
-                    "promptTitle": "Accelerate",
-                    "promptText": "Choose one creature within 10."
-                  },
-                  {
-                    "type": "effect",
-                    "target": "target",
-                    "effects": [
-                      {
-                        "kind": "note",
-                        "text": "Accelerate: the target shifts up to a number of squares equal to your Reason score (move it by hand)."
-                      },
-                      {
-                        "kind": "spend",
-                        "resource": "Clarity",
-                        "amount": 2,
-                        "prompt": "Accelerate: spend 2 clarity so the target can use a maneuver?",
-                        "effects": [
-                          {
-                            "kind": "grantAbility",
-                            "which": "maneuver",
-                            "refundIfDeclined": false
-                          }
-                        ]
-                      }
-                    ]
+                    "kind": "grantAbility",
+                    "which": "maneuver",
+                    "refundIfDeclined": false
                   }
                 ]
               }
@@ -38033,8 +38526,10 @@
                     "target": "friend",
                     "effects": [
                       {
-                        "kind": "note",
-                        "text": "Awe: the target gains temporary Stamina equal to three times your Presence score (set it by hand)."
+                        "kind": "temporaryStamina",
+                        "amount": 0,
+                        "attribute": "Presence",
+                        "multiplier": 3
                       },
                       {
                         "kind": "endConditionChoice"
@@ -38784,10 +39279,14 @@
                 "damageType": "fire"
               },
               {
-                "kind": "condition",
-                "name": "other",
-                "text": "Exothermic Shield: strikes deal extra fire damage equal to twice the talent's Reason score (add by hand)",
-                "duration": "startOfTurn"
+                "kind": "buff",
+                "label": "Exothermic Shield: strikes deal extra fire damage equal to twice the talent's Reason score",
+                "damageBonus": 0,
+                "attribute": "Reason",
+                "multiplier": 2,
+                "appliesTo": "strikes",
+                "duration": "startOfTurn",
+                "consume": "duration"
               },
               {
                 "kind": "ifStrained",
@@ -38795,6 +39294,34 @@
                   {
                     "kind": "surgeGain",
                     "amount": 2
+                  }
+                ],
+                "else": []
+              }
+            ]
+          },
+          {
+            "type": "effect",
+            "target": "self",
+            "effects": [
+              {
+                "kind": "note",
+                "text": "Exothermic Shield: an enemy that uses a melee ability with no power roll against the target also takes 5 fire damage (apply by hand)."
+              },
+              {
+                "kind": "ifStrained",
+                "then": [
+                  {
+                    "kind": "condition",
+                    "name": "weakened",
+                    "duration": "saveEnds",
+                    "target": "self"
+                  },
+                  {
+                    "kind": "condition",
+                    "name": "slowed",
+                    "duration": "saveEnds",
+                    "target": "self"
                   }
                 ],
                 "else": []
@@ -38827,34 +39354,6 @@
                 "amount": 5,
                 "damageType": "fire",
                 "target": "eventActor"
-              }
-            ]
-          },
-          {
-            "type": "effect",
-            "target": "self",
-            "effects": [
-              {
-                "kind": "note",
-                "text": "Exothermic Shield: an enemy that uses a melee ability with no power roll against the target also takes 5 fire damage (apply by hand)."
-              },
-              {
-                "kind": "ifStrained",
-                "then": [
-                  {
-                    "kind": "condition",
-                    "name": "weakened",
-                    "duration": "saveEnds",
-                    "target": "self"
-                  },
-                  {
-                    "kind": "condition",
-                    "name": "slowed",
-                    "duration": "saveEnds",
-                    "target": "self"
-                  }
-                ],
-                "else": []
               }
             ]
           }
@@ -38898,33 +39397,6 @@
                 "duration": "endOfTurn",
                 "amount": 5,
                 "turnOf": "source"
-              }
-            ]
-          },
-          {
-            "type": "trigger",
-            "target": "primary",
-            "condition": "The target takes damage while it has the damage weakness from Fate: it is knocked prone.",
-            "match": {
-              "event": "damage",
-              "filter": {
-                "whose": "target",
-                "minAmount": 1
-              }
-            },
-            "expires": {
-              "event": "turnEnd",
-              "whose": "self",
-              "count": 1,
-              "skipCurrent": true
-            },
-            "autoResolve": true,
-            "effects": [
-              {
-                "kind": "condition",
-                "name": "prone",
-                "duration": "instantaneous",
-                "target": "target"
               }
             ]
           },
@@ -38973,6 +39445,17 @@
               },
               {
                 "type": "effect",
+                "target": "primary",
+                "effects": [
+                  {
+                    "kind": "condition",
+                    "name": "prone",
+                    "duration": "instantaneous"
+                  }
+                ]
+              },
+              {
+                "type": "effect",
                 "target": "self",
                 "effects": [
                   {
@@ -38989,6 +39472,33 @@
               }
             ],
             "else": []
+          },
+          {
+            "type": "trigger",
+            "target": "primary",
+            "condition": "The target takes damage while it has the damage weakness from Fate: it is knocked prone.",
+            "match": {
+              "event": "damage",
+              "filter": {
+                "whose": "target",
+                "minAmount": 1
+              }
+            },
+            "expires": {
+              "event": "turnEnd",
+              "whose": "self",
+              "count": 1,
+              "skipCurrent": true
+            },
+            "autoResolve": true,
+            "effects": [
+              {
+                "kind": "condition",
+                "name": "prone",
+                "duration": "instantaneous",
+                "target": "eventTarget"
+              }
+            ]
           }
         ]
       }
@@ -41917,6 +42427,21 @@
                 },
                 "then": [
                   {
+                    "type": "effect",
+                    "target": "self",
+                    "effects": [
+                      {
+                        "kind": "buff",
+                        "label": "Mind Snare (strained): double bane on your ability rolls against the snared target while it is slowed this way (remove when that ends)",
+                        "modifier": "doubleBane",
+                        "appliesTo": "abilityRolls",
+                        "duration": "endOfEncounter",
+                        "consume": "duration",
+                        "target": "self"
+                      }
+                    ]
+                  },
+                  {
                     "type": "trigger",
                     "target": "primary",
                     "resolve": "popup",
@@ -41942,21 +42467,6 @@
                           "source": "triggeringMovement",
                           "multiplier": 5
                         }
-                      }
-                    ]
-                  },
-                  {
-                    "type": "effect",
-                    "target": "self",
-                    "effects": [
-                      {
-                        "kind": "buff",
-                        "label": "Mind Snare (strained): double bane on your ability rolls against the snared target while it is slowed this way (remove when that ends)",
-                        "modifier": "doubleBane",
-                        "appliesTo": "abilityRolls",
-                        "duration": "endOfEncounter",
-                        "consume": "duration",
-                        "target": "self"
                       }
                     ]
                   }
@@ -42673,32 +43183,6 @@
             ]
           },
           {
-            "type": "trigger",
-            "target": "friend",
-            "resolve": "popup",
-            "condition": "The target of Perfect Clarity obtains a tier 3 outcome on the power roll that had its double edge: you gain 1 clarity.",
-            "match": {
-              "event": "powerRoll",
-              "filter": {
-                "whose": "target",
-                "tier": 3
-              }
-            },
-            "expires": {
-              "event": "turnStart",
-              "whose": "self",
-              "count": 1
-            },
-            "effects": [
-              {
-                "kind": "resourceGain",
-                "resource": "Clarity",
-                "amount": 1,
-                "target": "self"
-              }
-            ]
-          },
-          {
             "type": "effect",
             "target": "self",
             "effects": [
@@ -42723,6 +43207,32 @@
                   }
                 ],
                 "else": []
+              }
+            ]
+          },
+          {
+            "type": "trigger",
+            "target": "friend",
+            "resolve": "popup",
+            "condition": "The target of Perfect Clarity obtains a tier 3 outcome on the power roll that had its double edge: you gain 1 clarity.",
+            "match": {
+              "event": "powerRoll",
+              "filter": {
+                "whose": "target",
+                "tier": 3
+              }
+            },
+            "expires": {
+              "event": "turnStart",
+              "whose": "self",
+              "count": 1
+            },
+            "effects": [
+              {
+                "kind": "resourceGain",
+                "resource": "Clarity",
+                "amount": 1,
+                "target": "self"
               }
             ]
           }
@@ -42896,8 +43406,9 @@
                         "text": "Rejuvenate: the target can spend any number of Recoveries; spend any more than the first from their sheet."
                       },
                       {
-                        "kind": "note",
-                        "text": "Rejuvenate: the target gains 1 of their Heroic Resource (add it on their sheet)."
+                        "kind": "resourceGain",
+                        "who": "target",
+                        "amount": 1
                       },
                       {
                         "kind": "endCondition",
@@ -42939,8 +43450,9 @@
                     "label": "Gain 1 Heroic Resource and end effects; gain 2 surges and +3 speed",
                     "effects": [
                       {
-                        "kind": "note",
-                        "text": "Rejuvenate: the target gains 1 of their Heroic Resource (add it on their sheet)."
+                        "kind": "resourceGain",
+                        "who": "target",
+                        "amount": 1
                       },
                       {
                         "kind": "endCondition",
@@ -44570,6 +45082,25 @@
             ]
           },
           {
+            "type": "effect",
+            "target": "self",
+            "effects": [
+              {
+                "kind": "ifStrained",
+                "then": [
+                  {
+                    "kind": "condition",
+                    "name": "other",
+                    "text": "Steel (strained): can't use maneuvers",
+                    "duration": "saveEnds",
+                    "target": "self"
+                  }
+                ],
+                "else": []
+              }
+            ]
+          },
+          {
             "type": "trigger",
             "target": "friend",
             "resolve": "popup",
@@ -44591,25 +45122,6 @@
                 "kind": "amendForcedMovement",
                 "distance": 5,
                 "target": "eventTarget"
-              }
-            ]
-          },
-          {
-            "type": "effect",
-            "target": "self",
-            "effects": [
-              {
-                "kind": "ifStrained",
-                "then": [
-                  {
-                    "kind": "condition",
-                    "name": "other",
-                    "text": "Steel (strained): can't use maneuvers",
-                    "duration": "saveEnds",
-                    "target": "self"
-                  }
-                ],
-                "else": []
               }
             ]
           }
@@ -45321,14 +45833,46 @@
             "target": "target",
             "effects": [
               {
-                "kind": "condition",
-                "name": "other",
-                "duration": "startOfTurn",
-                "text": "Minor Acceleration: speed bonus equal to the user's Reason, Intuition, or Presence score"
-              },
-              {
-                "kind": "note",
-                "text": "Minor Acceleration: until the start of your next turn the target's speed is higher by your Reason, Intuition, or Presence score (your choice). Count the extra squares by hand when the target moves."
+                "kind": "choose",
+                "prompt": "Speed bonus for {target} equal to which score?",
+                "options": [
+                  {
+                    "label": "Reason",
+                    "effects": [
+                      {
+                        "kind": "buff",
+                        "label": "Minor Acceleration",
+                        "speedBonus": 0,
+                        "attribute": "Reason",
+                        "duration": "startOfTurn"
+                      }
+                    ]
+                  },
+                  {
+                    "label": "Intuition",
+                    "effects": [
+                      {
+                        "kind": "buff",
+                        "label": "Minor Acceleration",
+                        "speedBonus": 0,
+                        "attribute": "Intuition",
+                        "duration": "startOfTurn"
+                      }
+                    ]
+                  },
+                  {
+                    "label": "Presence",
+                    "effects": [
+                      {
+                        "kind": "buff",
+                        "label": "Minor Acceleration",
+                        "speedBonus": 0,
+                        "attribute": "Presence",
+                        "duration": "startOfTurn"
+                      }
+                    ]
+                  }
+                ]
               }
             ]
           }
@@ -46066,8 +46610,15 @@
             "target": "self",
             "effects": [
               {
-                "kind": "note",
-                "text": "Each target's melee free strike deals extra damage equal to twice that creature's highest characteristic score. Add the extra damage by hand."
+                "kind": "buff",
+                "target": "self",
+                "label": "Classic Chandelier Stunt: extra damage",
+                "damageBonus": 0,
+                "attribute": "Strongest",
+                "multiplier": 2,
+                "appliesTo": "strikes",
+                "duration": "endOfTurn",
+                "consume": "nextRoll"
               },
               {
                 "kind": "freeStrike",
@@ -46081,6 +46632,10 @@
             "type": "effect",
             "target": "partner",
             "effects": [
+              {
+                "kind": "note",
+                "text": "Classic Chandelier Stunt: the ally's melee free strike deals extra damage equal to twice the ally's own highest characteristic score. Add that extra damage by hand."
+              },
               {
                 "kind": "freeStrike",
                 "ask": "target",
@@ -49381,8 +49936,9 @@
             "target": "ally",
             "effects": [
               {
-                "kind": "note",
-                "text": "Rising Tension: the target gains 3 of their Heroic Resource. Add it on their sheet by hand."
+                "kind": "resourceGain",
+                "who": "target",
+                "amount": 3
               },
               {
                 "kind": "buff",
@@ -49499,8 +50055,14 @@
                         "consume": "duration"
                       },
                       {
-                        "kind": "note",
-                        "text": "Saved in the Edit: the target also has a penalty to speed equal to your Presence score until the start of your next turn (apply by hand)."
+                        "kind": "buff",
+                        "target": "eventTarget",
+                        "label": "Saved in the Edit: slow",
+                        "speedBonus": 0,
+                        "attribute": "Presence",
+                        "multiplier": -1,
+                        "duration": "startOfTurn",
+                        "consume": "duration"
                       }
                     ]
                   },
@@ -49508,15 +50070,17 @@
                     "label": "+Presence speed, -Presence stability",
                     "effects": [
                       {
-                        "kind": "condition",
-                        "name": "other",
-                        "text": "Saved in the Edit: quick",
+                        "kind": "buff",
+                        "target": "eventTarget",
+                        "label": "Saved in the Edit: quick",
+                        "speedBonus": 0,
+                        "attribute": "Presence",
                         "duration": "startOfTurn",
-                        "target": "eventTarget"
+                        "consume": "duration"
                       },
                       {
                         "kind": "note",
-                        "text": "Saved in the Edit: the target has a bonus to speed and a penalty to stability, each equal to your Presence score, until the start of your next turn (apply by hand)."
+                        "text": "Saved in the Edit: the target also has a penalty to stability equal to your Presence score until the start of your next turn (apply by hand)."
                       }
                     ]
                   }
@@ -49551,18 +50115,36 @@
                   "event": "combatEnd",
                   "whose": "any"
                 },
-                "triggers": [
-                  {
-                    "event": "occupantTurnStart"
-                  }
-                ],
-                "effects": [
-                  {
-                    "kind": "note",
-                    "text": "Spotlight: this creature gains 1 of their Heroic Resource (add it by hand). It disappears at the end of their turn if they have not spent it."
-                  }
-                ],
                 "text": "You and each ally who starts their turn in the aura gains 1 of their Heroic Resource, which disappears at the end of their turn if they do not spend it."
+              }
+            ]
+          },
+          {
+            "type": "trigger",
+            "resolve": "popup",
+            "effectTarget": "eventActor",
+            "condition": "You or an ally starts their turn in the Spotlight aura.",
+            "match": {
+              "event": "turnStart",
+              "filter": {
+                "whose": "ally",
+                "insideAura": "Spotlight"
+              }
+            },
+            "expires": {
+              "event": "combatEnd",
+              "whose": "any"
+            },
+            "effects": [
+              {
+                "kind": "resourceGain",
+                "who": "target",
+                "amount": 1,
+                "target": "eventActor"
+              },
+              {
+                "kind": "note",
+                "text": "Spotlight: this 1 Heroic Resource disappears at the end of their turn if they have not spent it (take it back by hand)."
               }
             ]
           }
@@ -49947,8 +50529,10 @@
                   "tier1": {
                     "effects": [
                       {
-                        "kind": "note",
-                        "text": "Thunder Mother tier 1: the target takes lightning damage equal to your level. Apply it by hand."
+                        "kind": "damage",
+                        "amount": 0,
+                        "attribute": "level",
+                        "damageType": "lightning"
                       }
                     ]
                   },
@@ -49957,11 +50541,8 @@
                       {
                         "kind": "damage",
                         "amount": 5,
+                        "attribute": "level",
                         "damageType": "lightning"
-                      },
-                      {
-                        "kind": "note",
-                        "text": "Thunder Mother tier 2: lightning damage equal to 5 + your level. 5 was dealt: add lightning damage equal to your level by hand."
                       }
                     ]
                   },
@@ -49970,11 +50551,8 @@
                       {
                         "kind": "damage",
                         "amount": 10,
+                        "attribute": "level",
                         "damageType": "lightning"
-                      },
-                      {
-                        "kind": "note",
-                        "text": "Thunder Mother tier 3: lightning damage equal to 10 + your level. 10 was dealt: add lightning damage equal to your level by hand."
                       }
                     ]
                   }
