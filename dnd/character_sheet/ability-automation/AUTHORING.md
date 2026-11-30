@@ -1003,6 +1003,43 @@ that skill on the character sheet.
 | `rollFormula` | optional dice formula, defaults to `"2d10"` |
 | `text` | optional reminder text shown in the roll modal |
 
+### Stamina and death rules: `kill`, `setStamina`, `staminaFloor`, `protect`, `transferCondition`
+
+```json
+{ "kind": "kill", "ifStaminaAtMost": 10 }
+{ "kind": "kill", "ifStaminaAtMost": "winded" }
+{ "kind": "setStamina", "to": "winded" }
+{ "kind": "staminaFloor", "amount": 1, "duration": "endOfTurn" }
+{ "kind": "protect", "share": "half", "duration": "endOfEncounter" }
+{ "kind": "protect", "whole": true }
+{ "kind": "transferCondition", "which": "choose" }
+```
+
+`kill`: "the target dies". A monster's Stamina goes to 0 and it is marked dead (on a player's page chat asks the
+Director to mark it: Dead is the Director's, and for monsters only). A hero's Stamina goes to 0 and they are dying.
+`ifStaminaAtMost` (a number, or `"winded"`): only then; otherwise chat says it lives. It is not damage: no immunity
+and no "can't be reduced below" stops it.
+
+`setStamina`: "its Stamina becomes X" (`to`: a number or `"winded"`). Only ever lowers it.
+
+`staminaFloor`: "can't be reduced below N Stamina" (`amount`, default 1; `duration`, default `endOfTurn`; `turnOf`).
+Shown on the creature as "Can't drop below 1 Stamina". Damage is applied and stops there, with a chat line saying how
+much was stopped: an ability's, an area's, a collision's, and damage put in with the Damage tool. A number typed
+straight into the token is the Director's word and is left alone.
+
+`protect`: a standing "takes the damage instead". The effect's targets are the protected creatures; the protector is
+the user, or `"by": "<group>"`. `share`: `"all"` (default), `"half"` (rounded down for the protector) or a number.
+The protector's part is taken off every hit on the protected creature and dealt to the protector as their own hit
+(their own immunities), with a chat line. `"whole": true` (with all of it): the protector takes the full hit, so an
+enemy's ability aimed at the protected creature moves onto the protector entirely: its damage, its conditions and its
+forced movement. A share is only damage; the rest of the ability stays on its target. What an ally does to the
+protected creature is never moved. For a flat "reduce the damage you take by N", use the `damageImmunity` condition
+with `"damageType": "all"`.
+
+`transferCondition`: a condition goes from one creature to the effect's target. `from`: `"self"` (default) or a
+group. `which`: `"choose"` (default; one is moved without asking when there is only one), `"all"`, or a condition's
+name. Hidden effects and dying are never moved.
+
 ### Acting out of turn: `grantAbility`, `extraAction`, `tellDirector`
 
 ```json

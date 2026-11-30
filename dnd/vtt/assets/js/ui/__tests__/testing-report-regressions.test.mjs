@@ -79,6 +79,7 @@ test('accepted automation damage emits the zero-stamina transition; rejected sav
     shouldRevealPlacementHitPointValues: () => false,
     renderTokens() {}, boardApi: {}, tokenLayer: null, viewState: {}, refreshTokenSettings() {},
     applyDeathRule: () => false, // no rise-again rule on this creature (death-counters.test.mjs covers the rule)
+    damageKeptAfterProtector: async (id, amount) => amount, // nobody protects this creature (stamina-rules.test.mjs covers that)
   };
   const handler = new Function('deps', `with(deps) { ${section(board, '  async function handleAutomationDamageRequest(', '  async function handleAutomationSurgeGainRequest(')} return handleAutomationDamageRequest; }`)(deps);
   const detail = {payload:{placementId:'enemy',amount:5},resolve:value=>resolved=value,reject:error=>rejected=error};

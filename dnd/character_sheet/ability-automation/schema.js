@@ -492,6 +492,44 @@
       }
       // Acting out of turn: another creature uses an ability now; an extra action; the Director is told what one of
       // their creatures is to do.
+      // Stamina and death rules.
+      case "kill": {
+        const effect = { kind: "kill" };
+        if (input.target) effect.target = normalizeTargetRef(input.target);
+        if (input.ifStaminaAtMost != null && input.ifStaminaAtMost !== "") {
+          effect.ifStaminaAtMost = asTrimmedString(input.ifStaminaAtMost).toLowerCase() === "winded" ? "winded" : asNonNegInt(input.ifStaminaAtMost, 0);
+        }
+        return effect;
+      }
+      case "setStamina": {
+        const raw = asTrimmedString(input.to).toLowerCase();
+        const effect = { kind: "setStamina", to: raw === "winded" ? "winded" : asNonNegInt(input.to, 0) };
+        if (input.target) effect.target = normalizeTargetRef(input.target);
+        return effect;
+      }
+      case "staminaFloor": {
+        const effect = { kind: "staminaFloor", amount: Math.max(1, asNonNegInt(input.amount, 1)), duration: asTrimmedString(input.duration) || "endOfTurn" };
+        if (input.target) effect.target = normalizeTargetRef(input.target);
+        if (input.turnOf) effect.turnOf = asTrimmedString(input.turnOf);
+        if (input.label) effect.label = asTrimmedString(input.label);
+        return effect;
+      }
+      case "protect": {
+        const raw = asTrimmedString(input.share).toLowerCase();
+        const effect = { kind: "protect", share: raw === "half" ? "half" : asNonNegInt(input.share, 0) > 0 ? asNonNegInt(input.share, 0) : "all", duration: asTrimmedString(input.duration) || "endOfEncounter" };
+        if (input.target) effect.target = normalizeTargetRef(input.target);
+        if (input.by) effect.by = asTrimmedString(input.by);
+        if (input.whole === true) effect.whole = true;
+        if (input.turnOf) effect.turnOf = asTrimmedString(input.turnOf);
+        if (input.label) effect.label = asTrimmedString(input.label);
+        return effect;
+      }
+      case "transferCondition": {
+        const effect = { kind: "transferCondition", which: asTrimmedString(input.which) || "choose" };
+        if (input.target) effect.target = normalizeTargetRef(input.target);
+        if (input.from) effect.from = asTrimmedString(input.from);
+        return effect;
+      }
       case "grantAbility": {
         const effect = { kind: "grantAbility", which: pickKnown(input.which, ["signature", "heroic", "signatureOrHeroic", "main", "maneuver", "mainOrManeuver", "triggered", "any"], "any") };
         if (input.target) effect.target = normalizeTargetRef(input.target);
