@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createAbilityAutomationHarness } from './support/automation-harness.mjs';
-import { abilityIndex, kitIndex, kitAutomation, seedCatalog, CATALOG_FORMAT } from '../../builder/ability-catalog.mjs';
+import { abilityIndex, kitIndex, kitAutomation, seedCatalog, CATALOG_FORMAT, BASIC_ABILITIES } from '../../builder/ability-catalog.mjs';
 
 // Brandon, November 29, 2026: a backlog of every ability in the game with its recipe tied to it; a sheet only lists
 // the abilities and the recipes come from the list in the background; kits reach the abilities they connect to, for
@@ -28,7 +28,7 @@ test('the shipped catalog names only abilities and kits of the rules, and every 
   const harness = await createAbilityAutomationHarness({});
   try {
     for (const [id, entry] of Object.entries(catalog.abilities)) {
-      assert.ok(ids.has(id), `${id} is an ability of the rules`);
+      assert.ok(ids.has(id) || Object.hasOwn(BASIC_ABILITIES, id), `${id} is an ability of the rules (or one of the two free strikes every builder hero has)`);
       assert.deepEqual(harness.validateAutomation(entry.automation, { strict: false }).issues, [], `${id} (${entry.name})`);
     }
     for (const [id, entry] of Object.entries(catalog.kits)) {

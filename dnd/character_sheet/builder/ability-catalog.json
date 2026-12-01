@@ -2,6 +2,155 @@
   "format": "ability-catalog/v1",
   "about": "Recipes (ability-automation/v3) for the abilities and kits of rules.json, by their ids. A sheet's ability points here with \"catalogId\"; AbilityCatalog.php fills the recipe in when the sheet is read. Written by ability-catalog.mjs; recipes moved off sheets on the site are kept beside the sheets (data/ability_catalog.json) and win over these.",
   "abilities": {
+    "basic-strike-melee": {
+      "name": "Melee Weapon Free Strike",
+      "automation": {
+        "schema": "ability-automation/v3",
+        "version": 3,
+        "keywords": [
+          "Charge",
+          "Melee",
+          "Strike",
+          "Weapon"
+        ],
+        "cards": [
+          {
+            "type": "target",
+            "name": "target",
+            "mode": "token",
+            "predicate": "creatureOrObject",
+            "count": 1,
+            "distance": {
+              "form": "melee",
+              "value": 1
+            }
+          },
+          {
+            "type": "powerRoll",
+            "attribute": [
+              "Might",
+              "Agility"
+            ],
+            "target": "target",
+            "tiers": {
+              "tier1": {
+                "effects": [
+                  {
+                    "kind": "damage",
+                    "amount": 2,
+                    "attribute": [
+                      "Might",
+                      "Agility"
+                    ],
+                    "damageType": "untyped"
+                  }
+                ]
+              },
+              "tier2": {
+                "effects": [
+                  {
+                    "kind": "damage",
+                    "amount": 5,
+                    "attribute": [
+                      "Might",
+                      "Agility"
+                    ],
+                    "damageType": "untyped"
+                  }
+                ]
+              },
+              "tier3": {
+                "effects": [
+                  {
+                    "kind": "damage",
+                    "amount": 7,
+                    "attribute": [
+                      "Might",
+                      "Agility"
+                    ],
+                    "damageType": "untyped"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    "basic-strike-ranged": {
+      "name": "Ranged Weapon Free Strike",
+      "automation": {
+        "schema": "ability-automation/v3",
+        "version": 3,
+        "keywords": [
+          "Ranged",
+          "Strike",
+          "Weapon"
+        ],
+        "cards": [
+          {
+            "type": "target",
+            "name": "target",
+            "mode": "token",
+            "predicate": "creatureOrObject",
+            "count": 1,
+            "distance": {
+              "form": "ranged",
+              "value": 5
+            }
+          },
+          {
+            "type": "powerRoll",
+            "attribute": [
+              "Might",
+              "Agility"
+            ],
+            "target": "target",
+            "tiers": {
+              "tier1": {
+                "effects": [
+                  {
+                    "kind": "damage",
+                    "amount": 2,
+                    "attribute": [
+                      "Might",
+                      "Agility"
+                    ],
+                    "damageType": "untyped"
+                  }
+                ]
+              },
+              "tier2": {
+                "effects": [
+                  {
+                    "kind": "damage",
+                    "amount": 4,
+                    "attribute": [
+                      "Might",
+                      "Agility"
+                    ],
+                    "damageType": "untyped"
+                  }
+                ]
+              },
+              "tier3": {
+                "effects": [
+                  {
+                    "kind": "damage",
+                    "amount": 6,
+                    "attribute": [
+                      "Might",
+                      "Agility"
+                    ],
+                    "damageType": "untyped"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
     "censor-1-4": {
       "name": "Judgment",
       "automation": {

@@ -72,9 +72,30 @@ export function kitAutomation(kit) {
  * (the Elementalist library). A name that is not one of that class's abilities is left out and listed in `unplaced`
  * (a feature's own rule, an aura's switch: things that are not abilities).
  */
+// The two free strikes every hero the builder makes has (build-sheet.mjs gives them these ids). They are not
+// abilities of rules.json, so nobody wrote them a recipe: found when the first builder-made hero was put on the map
+// (Brandon, November 30, 2026: "All its abilities should work right"). The kit's damage and distance are added by
+// the kit's own modifiers, as for any weapon ability.
+function freeStrikeAutomation(melee) {
+  const tier = (amount) => ({ effects: [{ kind: 'damage', amount, attribute: ['Might', 'Agility'], damageType: 'untyped' }] });
+  const [low, mid, high] = melee ? [2, 5, 7] : [2, 4, 6];
+  return {
+    schema: 'ability-automation/v3', version: 3,
+    keywords: melee ? ['Charge', 'Melee', 'Strike', 'Weapon'] : ['Ranged', 'Strike', 'Weapon'],
+    cards: [
+      { type: 'target', name: 'target', mode: 'token', predicate: 'creatureOrObject', count: 1, distance: melee ? { form: 'melee', value: 1 } : { form: 'ranged', value: 5 } },
+      { type: 'powerRoll', attribute: ['Might', 'Agility'], target: 'target', tiers: { tier1: tier(low), tier2: tier(mid), tier3: tier(high) } },
+    ],
+  };
+}
+export const BASIC_ABILITIES = {
+  'basic-strike-melee': { name: 'Melee Weapon Free Strike', automation: freeStrikeAutomation(true) },
+  'basic-strike-ranged': { name: 'Ranged Weapon Free Strike', automation: freeStrikeAutomation(false) },
+};
+
 export function seedCatalog(rules, namedByClass = {}, previous = null) {
   const index = abilityIndex(rules);
-  const abilities = { ...(previous?.abilities || {}) };
+  const abilities = { ...(previous?.abilities || {}), ...BASIC_ABILITIES };
   const unplaced = [];
   for (const [owner, named] of Object.entries(namedByClass)) {
     const mine = new Map(index.filter((entry) => entry.owner === owner).map((entry) => [wordsOf(entry.name), entry]));
