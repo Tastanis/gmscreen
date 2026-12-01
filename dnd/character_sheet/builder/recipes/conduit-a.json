@@ -432,11 +432,12 @@
           "type": "trigger",
           "condition": "The target makes an ability roll for a damage-dealing ability.",
           "match": {
-            "event": "actionUsed",
+            "event": "rollMade",
             "filter": {
               "whose": "ally",
               "excludeSelf": true,
-              "withinSquares": 10
+              "withinSquares": 10,
+              "rollEvent": "powerRoll"
             }
           }
         },
@@ -1499,7 +1500,15 @@
             {
               "kind": "summon",
               "name": "Font of Wrath",
-              "at": "spot"
+              "at": "spot",
+              "lasts": "turn"
+            },
+            {
+              "kind": "condition",
+              "name": "damageImmunity",
+              "amount": "all",
+              "duration": "endOfEncounter",
+              "target": "summoned"
             }
           ]
         },
@@ -1549,7 +1558,7 @@
           "effects": [
             {
               "kind": "note",
-              "text": "The spirit can't be harmed and lasts until the end of your next turn (the Director removes its token then). You and your allies can move through its space, but enemies can't."
+              "text": "You and your allies can move through the spirit's space, but enemies can't."
             }
           ]
         }
@@ -2161,83 +2170,176 @@
           }
         },
         {
-          "type": "powerRoll",
-          "attribute": "Intuition",
-          "target": "area",
-          "targetTiers": true,
-          "tiers": {
-            "tier1": {
-              "effects": [
-                {
-                  "kind": "damage",
-                  "amount": 6,
-                  "damageType": "psychic"
-                },
-                {
-                  "kind": "potency",
-                  "attribute": "I",
-                  "level": "weak",
-                  "onFail": [
-                    {
-                      "kind": "condition",
-                      "name": "frightened",
-                      "duration": "saveEnds"
-                    }
-                  ]
-                }
-              ]
-            },
-            "tier2": {
-              "effects": [
-                {
-                  "kind": "damage",
-                  "amount": 9,
-                  "damageType": "psychic"
-                },
-                {
-                  "kind": "potency",
-                  "attribute": "I",
-                  "level": "average",
-                  "onFail": [
-                    {
-                      "kind": "condition",
-                      "name": "frightened",
-                      "duration": "saveEnds"
-                    }
-                  ]
-                }
-              ]
-            },
-            "tier3": {
-              "effects": [
-                {
-                  "kind": "damage",
-                  "amount": 13,
-                  "damageType": "psychic"
-                },
-                {
-                  "kind": "potency",
-                  "attribute": "I",
-                  "level": "strong",
-                  "onFail": [
-                    {
-                      "kind": "condition",
-                      "name": "frightened",
-                      "duration": "saveEnds"
-                    }
-                  ]
-                }
-              ]
-            }
-          }
-        },
-        {
-          "type": "effect",
-          "target": "self",
-          "effects": [
+          "type": "branch",
+          "condition": {
+            "kind": "prompt",
+            "question": "Who is each target frightened of?",
+            "yesLabel": "You",
+            "noLabel": "A creature you choose"
+          },
+          "then": [
             {
-              "kind": "note",
-              "text": "Each frightened target is frightened of you, or of a creature you choose within 10 squares: if you choose another creature, the Director sets it as the source of the fear by hand."
+              "type": "powerRoll",
+              "attribute": "Intuition",
+              "target": "area",
+              "targetTiers": true,
+              "tiers": {
+                "tier1": {
+                  "effects": [
+                    {
+                      "kind": "damage",
+                      "amount": 6,
+                      "damageType": "psychic"
+                    },
+                    {
+                      "kind": "potency",
+                      "attribute": "I",
+                      "level": "weak",
+                      "onFail": [
+                        {
+                          "kind": "condition",
+                          "name": "frightened",
+                          "duration": "saveEnds"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "tier2": {
+                  "effects": [
+                    {
+                      "kind": "damage",
+                      "amount": 9,
+                      "damageType": "psychic"
+                    },
+                    {
+                      "kind": "potency",
+                      "attribute": "I",
+                      "level": "average",
+                      "onFail": [
+                        {
+                          "kind": "condition",
+                          "name": "frightened",
+                          "duration": "saveEnds"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "tier3": {
+                  "effects": [
+                    {
+                      "kind": "damage",
+                      "amount": 13,
+                      "damageType": "psychic"
+                    },
+                    {
+                      "kind": "potency",
+                      "attribute": "I",
+                      "level": "strong",
+                      "onFail": [
+                        {
+                          "kind": "condition",
+                          "name": "frightened",
+                          "duration": "saveEnds"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ],
+          "else": [
+            {
+              "type": "target",
+              "name": "feared",
+              "mode": "token",
+              "predicate": "creature",
+              "count": {
+                "value": 1,
+                "mode": "exact"
+              },
+              "distance": {
+                "form": "ranged",
+                "value": 10
+              },
+              "promptTitle": "Pick the Creature They Fear",
+              "promptText": "Choose a creature within 10 squares for each target to be frightened of."
+            },
+            {
+              "type": "powerRoll",
+              "attribute": "Intuition",
+              "target": "area",
+              "targetTiers": true,
+              "tiers": {
+                "tier1": {
+                  "effects": [
+                    {
+                      "kind": "damage",
+                      "amount": 6,
+                      "damageType": "psychic"
+                    },
+                    {
+                      "kind": "potency",
+                      "attribute": "I",
+                      "level": "weak",
+                      "onFail": [
+                        {
+                          "kind": "condition",
+                          "name": "frightened",
+                          "duration": "saveEnds",
+                          "source": "feared"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "tier2": {
+                  "effects": [
+                    {
+                      "kind": "damage",
+                      "amount": 9,
+                      "damageType": "psychic"
+                    },
+                    {
+                      "kind": "potency",
+                      "attribute": "I",
+                      "level": "average",
+                      "onFail": [
+                        {
+                          "kind": "condition",
+                          "name": "frightened",
+                          "duration": "saveEnds",
+                          "source": "feared"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "tier3": {
+                  "effects": [
+                    {
+                      "kind": "damage",
+                      "amount": 13,
+                      "damageType": "psychic"
+                    },
+                    {
+                      "kind": "potency",
+                      "attribute": "I",
+                      "level": "strong",
+                      "onFail": [
+                        {
+                          "kind": "condition",
+                          "name": "frightened",
+                          "duration": "saveEnds",
+                          "source": "feared"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
             }
           ]
         }
@@ -2367,58 +2469,13 @@
           "target": "ally",
           "effects": [
             {
-              "kind": "ifPrompt",
-              "ask": "target",
-              "question": "Does {target} spend a Recovery?",
-              "yesLabel": "Spend a Recovery",
-              "noLabel": "No",
+              "kind": "askNumber",
+              "question": "How many Recoveries does {target} spend?",
+              "repeat": true,
               "then": [
                 {
                   "kind": "heal",
                   "recoveries": 1
-                },
-                {
-                  "kind": "ifPrompt",
-                  "ask": "target",
-                  "question": "Does {target} spend another Recovery?",
-                  "yesLabel": "Spend a Recovery",
-                  "noLabel": "No more",
-                  "then": [
-                    {
-                      "kind": "heal",
-                      "recoveries": 1
-                    },
-                    {
-                      "kind": "ifPrompt",
-                      "ask": "target",
-                      "question": "Does {target} spend another Recovery?",
-                      "yesLabel": "Spend a Recovery",
-                      "noLabel": "No more",
-                      "then": [
-                        {
-                          "kind": "heal",
-                          "recoveries": 1
-                        },
-                        {
-                          "kind": "ifPrompt",
-                          "ask": "target",
-                          "question": "Does {target} spend another Recovery?",
-                          "yesLabel": "Spend a Recovery",
-                          "noLabel": "No more",
-                          "then": [
-                            {
-                              "kind": "heal",
-                              "recoveries": 1
-                            },
-                            {
-                              "kind": "note",
-                              "text": "Any further Recoveries the target wants to spend are spent on their sheet by hand."
-                            }
-                          ]
-                        }
-                      ]
-                    }
-                  ]
                 }
               ]
             }
@@ -2780,58 +2837,13 @@
           "target": "target",
           "effects": [
             {
-              "kind": "ifPrompt",
-              "ask": "target",
-              "question": "Does {target} spend a Recovery?",
-              "yesLabel": "Spend a Recovery",
-              "noLabel": "No",
+              "kind": "askNumber",
+              "question": "How many Recoveries does {target} spend?",
+              "repeat": true,
               "then": [
                 {
                   "kind": "heal",
                   "recoveries": 1
-                },
-                {
-                  "kind": "ifPrompt",
-                  "ask": "target",
-                  "question": "Does {target} spend another Recovery?",
-                  "yesLabel": "Spend a Recovery",
-                  "noLabel": "No more",
-                  "then": [
-                    {
-                      "kind": "heal",
-                      "recoveries": 1
-                    },
-                    {
-                      "kind": "ifPrompt",
-                      "ask": "target",
-                      "question": "Does {target} spend another Recovery?",
-                      "yesLabel": "Spend a Recovery",
-                      "noLabel": "No more",
-                      "then": [
-                        {
-                          "kind": "heal",
-                          "recoveries": 1
-                        },
-                        {
-                          "kind": "ifPrompt",
-                          "ask": "target",
-                          "question": "Does {target} spend another Recovery?",
-                          "yesLabel": "Spend a Recovery",
-                          "noLabel": "No more",
-                          "then": [
-                            {
-                              "kind": "heal",
-                              "recoveries": 1
-                            },
-                            {
-                              "kind": "note",
-                              "text": "Any further Recoveries the target wants to spend are spent on their sheet by hand."
-                            }
-                          ]
-                        }
-                      ]
-                    }
-                  ]
                 }
               ]
             },
@@ -2959,58 +2971,13 @@
           "target": "target",
           "effects": [
             {
-              "kind": "ifPrompt",
-              "ask": "target",
-              "question": "Does {target} spend a Recovery?",
-              "yesLabel": "Spend a Recovery",
-              "noLabel": "No",
+              "kind": "askNumber",
+              "question": "How many Recoveries does {target} spend?",
+              "repeat": true,
               "then": [
                 {
                   "kind": "heal",
                   "recoveries": 1
-                },
-                {
-                  "kind": "ifPrompt",
-                  "ask": "target",
-                  "question": "Does {target} spend another Recovery?",
-                  "yesLabel": "Spend a Recovery",
-                  "noLabel": "No more",
-                  "then": [
-                    {
-                      "kind": "heal",
-                      "recoveries": 1
-                    },
-                    {
-                      "kind": "ifPrompt",
-                      "ask": "target",
-                      "question": "Does {target} spend another Recovery?",
-                      "yesLabel": "Spend a Recovery",
-                      "noLabel": "No more",
-                      "then": [
-                        {
-                          "kind": "heal",
-                          "recoveries": 1
-                        },
-                        {
-                          "kind": "ifPrompt",
-                          "ask": "target",
-                          "question": "Does {target} spend another Recovery?",
-                          "yesLabel": "Spend a Recovery",
-                          "noLabel": "No more",
-                          "then": [
-                            {
-                              "kind": "heal",
-                              "recoveries": 1
-                            },
-                            {
-                              "kind": "note",
-                              "text": "Any further Recoveries the target wants to spend are spent on their sheet by hand."
-                            }
-                          ]
-                        }
-                      ]
-                    }
-                  ]
                 }
               ]
             },
@@ -3079,15 +3046,6 @@
           "target": "area",
           "effects": [
             {
-              "kind": "buff",
-              "label": "Blessing of Steel",
-              "modifier": "bane",
-              "side": "against",
-              "appliesTo": "abilityRolls",
-              "duration": "endOfEncounter",
-              "consume": "duration"
-            },
-            {
               "kind": "condition",
               "name": "damageImmunity",
               "duration": "endOfEncounter",
@@ -3105,6 +3063,11 @@
               "enabled": true,
               "radius": 5,
               "color": "#93c5fd",
+              "affects": "selfAndAlly",
+              "occupants": {
+                "modifier": "bane",
+                "side": "against"
+              },
               "expires": {
                 "event": "combatEnd",
                 "whose": "any"
@@ -3112,7 +3075,7 @@
             },
             {
               "kind": "note",
-              "text": "Blessing of Steel is an aura: an ally who enters it later gains the bane on rolls against them and damage immunity 5, and a creature who leaves it loses them, by hand."
+              "text": "Damage immunity 5 was put on you and each ally in the aura now: an ally who enters the aura later gains it, and a creature who leaves loses it, by hand."
             }
           ]
         }
@@ -3312,7 +3275,25 @@
             {
               "kind": "summon",
               "name": "Statue of Power",
-              "at": "spot"
+              "at": "spot",
+              "lasts": "encounter",
+              "atZero": "remove"
+            },
+            {
+              "kind": "condition",
+              "name": "damageImmunity",
+              "amount": "all",
+              "damageType": "poison",
+              "duration": "endOfEncounter",
+              "target": "summoned"
+            },
+            {
+              "kind": "condition",
+              "name": "damageImmunity",
+              "amount": "all",
+              "damageType": "psychic",
+              "duration": "endOfEncounter",
+              "target": "summoned"
             }
           ]
         },
@@ -3355,7 +3336,7 @@
           "effects": [
             {
               "kind": "note",
-              "text": "While within 3 squares of the statue, you and each ally gain 1 surge at the start of your own turns. The statue lasts until the end of the encounter, is destroyed if it takes 20 or more damage, and has immunity all to poison and psychic damage."
+              "text": "While within 3 squares of the statue, you and each ally gain 1 surge at the start of your own turns. The statue is destroyed if it takes 20 or more damage (its token has 20 Stamina)."
             }
           ]
         }
@@ -3393,7 +3374,26 @@
             {
               "kind": "summon",
               "name": "Gods’ Machine",
-              "at": "spot"
+              "at": "spot",
+              "lasts": "encounter",
+              "atZero": "remove",
+              "withSummoner": true
+            },
+            {
+              "kind": "condition",
+              "name": "damageImmunity",
+              "amount": "all",
+              "damageType": "poison",
+              "duration": "endOfEncounter",
+              "target": "summoned"
+            },
+            {
+              "kind": "condition",
+              "name": "damageImmunity",
+              "amount": "all",
+              "damageType": "psychic",
+              "duration": "endOfEncounter",
+              "target": "summoned"
             }
           ]
         },
@@ -3453,7 +3453,7 @@
           "effects": [
             {
               "kind": "note",
-              "text": "The machine has 50 Stamina and immunity all to poison and psychic damage; it disappears at the end of the encounter, if its Stamina drops to 0, or if you are dying. Once on each later turn you can use a free maneuver to move it up to your Intuition score in squares and repeat the power roll (Intuition: 3 / 5 / 8 damage) against each enemy adjacent to it, by hand."
+              "text": "The machine has 50 Stamina (its token's). Once on each later turn you can use a free maneuver to move it up to your Intuition score in squares and repeat the power roll (Intuition: 3 / 5 / 8 damage) against each enemy adjacent to it, by hand."
             }
           ]
         }
@@ -3491,11 +3491,22 @@
             {
               "kind": "summon",
               "name": "Divine Dragon",
-              "at": "spot"
+              "at": "spot",
+              "lasts": "encounter",
+              "atZero": "remove",
+              "withSummoner": true
+            },
+            {
+              "kind": "condition",
+              "name": "damageImmunity",
+              "amount": "all",
+              "damageType": "fire",
+              "duration": "endOfEncounter",
+              "target": "summoned"
             },
             {
               "kind": "note",
-              "text": "The dragon has speed 6 and can fly, stability 4, 100 Stamina, immunity all to fire damage, and uses your characteristics; it disappears at the end of the encounter, if its Stamina drops to 0, or if you are dying."
+              "text": "The dragon has speed 6 and can fly, stability 4 and 100 Stamina (its token's numbers), and uses your characteristics."
             },
             {
               "kind": "note",

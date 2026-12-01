@@ -595,61 +595,14 @@
      "target": "last",
      "effects": [
       {
-       "kind": "choose",
-       "prompt": "How many opportunity attacks did you trigger during the move? (More than 4: add the rest by hand.)",
-       "options": [
+       "kind": "askNumber",
+       "question": "How many opportunity attacks did you trigger during the move?",
+       "repeat": true,
+       "then": [
         {
-         "label": "None",
-         "effects": [
-          {
-           "kind": "note",
-           "text": "No opportunity attacks triggered: no extra damage."
-          }
-         ]
-        },
-        {
-         "label": "1",
-         "effects": [
-          {
-           "kind": "damage",
-           "amount": 0,
-           "attribute": "Might",
-           "multiplier": 1
-          }
-         ]
-        },
-        {
-         "label": "2",
-         "effects": [
-          {
-           "kind": "damage",
-           "amount": 0,
-           "attribute": "Might",
-           "multiplier": 2
-          }
-         ]
-        },
-        {
-         "label": "3",
-         "effects": [
-          {
-           "kind": "damage",
-           "amount": 0,
-           "attribute": "Might",
-           "multiplier": 3
-          }
-         ]
-        },
-        {
-         "label": "4",
-         "effects": [
-          {
-           "kind": "damage",
-           "amount": 0,
-           "attribute": "Might",
-           "multiplier": 4
-          }
-         ]
+         "kind": "damage",
+         "amount": 0,
+         "attribute": "Might"
         }
        ]
       }
@@ -1135,8 +1088,35 @@
          "prompt": "Spend Ferocity: while winded, this strike deals an extra 1d6 damage for each ferocity spent (1d10 each while you are dying). You then lose 1d6 Stamina.",
          "effects": [
           {
+           "kind": "askNumber",
+           "question": "How many ferocity did you just spend on To the Uttermost End?",
+           "repeat": true,
+           "then": [
+            {
+             "kind": "ifTarget",
+             "who": "self",
+             "stamina": "dying",
+             "question": "Are you dying?",
+             "then": [
+              {
+               "kind": "damage",
+               "amount": 0,
+               "amountDice": "1d10"
+              }
+             ],
+             "else": [
+              {
+               "kind": "damage",
+               "amount": 0,
+               "amountDice": "1d6"
+              }
+             ]
+            }
+           ]
+          },
+          {
            "kind": "note",
-           "text": "Roll 1d6 for each ferocity spent (1d10 each if you are dying) and add it to this strike's damage, then you lose 1d6 Stamina: roll and apply both by hand."
+           "text": "To the Uttermost End: you lose 1d6 Stamina after making this strike (not damage): roll and take it off by hand."
           }
          ]
         }
@@ -2520,8 +2500,17 @@
      "target": "self",
      "effects": [
       {
-       "kind": "note",
-       "text": "You gain 1 ferocity for each target who dies as a result of this ability (maximum 11 ferocity): add it by hand."
+       "kind": "askNumber",
+       "question": "How many targets died as a result of Relentless Death? (You gain 1 ferocity for each, maximum 11.)",
+       "max": 11,
+       "repeat": true,
+       "then": [
+        {
+         "kind": "resourceGain",
+         "resource": "Ferocity",
+         "amount": 1
+        }
+       ]
       }
      ]
     }
@@ -3686,14 +3675,17 @@
            "kind": "buff",
            "label": "Primordial Bane (no acid immunity)",
            "removeImmunity": "acid",
-           "duration": "saveEnds"
+           "duration": "saveEnds",
+           "consume": "duration",
+           "link": "bane"
           },
           {
            "kind": "condition",
            "name": "damageWeakness",
            "duration": "saveEnds",
            "amount": 10,
-           "damageType": "acid"
+           "damageType": "acid",
+           "link": "bane"
           }
          ]
         },
@@ -3704,14 +3696,17 @@
            "kind": "buff",
            "label": "Primordial Bane (no cold immunity)",
            "removeImmunity": "cold",
-           "duration": "saveEnds"
+           "duration": "saveEnds",
+           "consume": "duration",
+           "link": "bane"
           },
           {
            "kind": "condition",
            "name": "damageWeakness",
            "duration": "saveEnds",
            "amount": 10,
-           "damageType": "cold"
+           "damageType": "cold",
+           "link": "bane"
           }
          ]
         },
@@ -3722,14 +3717,17 @@
            "kind": "buff",
            "label": "Primordial Bane (no corruption immunity)",
            "removeImmunity": "corruption",
-           "duration": "saveEnds"
+           "duration": "saveEnds",
+           "consume": "duration",
+           "link": "bane"
           },
           {
            "kind": "condition",
            "name": "damageWeakness",
            "duration": "saveEnds",
            "amount": 10,
-           "damageType": "corruption"
+           "damageType": "corruption",
+           "link": "bane"
           }
          ]
         },
@@ -3740,14 +3738,17 @@
            "kind": "buff",
            "label": "Primordial Bane (no fire immunity)",
            "removeImmunity": "fire",
-           "duration": "saveEnds"
+           "duration": "saveEnds",
+           "consume": "duration",
+           "link": "bane"
           },
           {
            "kind": "condition",
            "name": "damageWeakness",
            "duration": "saveEnds",
            "amount": 10,
-           "damageType": "fire"
+           "damageType": "fire",
+           "link": "bane"
           }
          ]
         },
@@ -3758,14 +3759,17 @@
            "kind": "buff",
            "label": "Primordial Bane (no lightning immunity)",
            "removeImmunity": "lightning",
-           "duration": "saveEnds"
+           "duration": "saveEnds",
+           "consume": "duration",
+           "link": "bane"
           },
           {
            "kind": "condition",
            "name": "damageWeakness",
            "duration": "saveEnds",
            "amount": 10,
-           "damageType": "lightning"
+           "damageType": "lightning",
+           "link": "bane"
           }
          ]
         },
@@ -3776,14 +3780,17 @@
            "kind": "buff",
            "label": "Primordial Bane (no poison immunity)",
            "removeImmunity": "poison",
-           "duration": "saveEnds"
+           "duration": "saveEnds",
+           "consume": "duration",
+           "link": "bane"
           },
           {
            "kind": "condition",
            "name": "damageWeakness",
            "duration": "saveEnds",
            "amount": 10,
-           "damageType": "poison"
+           "damageType": "poison",
+           "link": "bane"
           }
          ]
         },
@@ -3794,22 +3801,21 @@
            "kind": "buff",
            "label": "Primordial Bane (no sonic immunity)",
            "removeImmunity": "sonic",
-           "duration": "saveEnds"
+           "duration": "saveEnds",
+           "consume": "duration",
+           "link": "bane"
           },
           {
            "kind": "condition",
            "name": "damageWeakness",
            "duration": "saveEnds",
            "amount": 10,
-           "damageType": "sonic"
+           "damageType": "sonic",
+           "link": "bane"
           }
          ]
         }
        ]
-      },
-      {
-       "kind": "note",
-       "text": "Primordial Bane: the lost immunity and the weakness 10 are one effect (save ends). When the target saves against one, take the other off by hand."
       }
      ]
     }

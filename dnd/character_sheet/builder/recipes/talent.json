@@ -255,14 +255,16 @@
           {
            "kind": "condition",
            "name": "slowed",
-           "duration": "saveEnds"
+           "duration": "saveEnds",
+           "link": "slow"
           },
           {
            "kind": "buff",
-           "label": "Slow: no triggered actions while its speed is reduced by Slow (remove when that ends)",
+           "label": "Slow: no triggered actions while slowed by Slow",
            "noTriggeredActions": true,
-           "duration": "endOfEncounter",
-           "consume": "duration"
+           "duration": "saveEnds",
+           "consume": "duration",
+           "link": "slow"
           }
          ],
          "onResist": [
@@ -298,14 +300,16 @@
           {
            "kind": "condition",
            "name": "slowed",
-           "duration": "saveEnds"
+           "duration": "saveEnds",
+           "link": "slow"
           },
           {
            "kind": "buff",
-           "label": "Slow: no triggered actions while its speed is reduced by Slow (remove when that ends)",
+           "label": "Slow: no triggered actions while slowed by Slow",
            "noTriggeredActions": true,
-           "duration": "endOfEncounter",
-           "consume": "duration"
+           "duration": "saveEnds",
+           "consume": "duration",
+           "link": "slow"
           }
          ]
         }
@@ -331,14 +335,16 @@
           {
            "kind": "condition",
            "name": "slowed",
-           "duration": "saveEnds"
+           "duration": "saveEnds",
+           "link": "slow"
           },
           {
            "kind": "buff",
-           "label": "Slow: no triggered actions while its speed is reduced by Slow (remove when that ends)",
+           "label": "Slow: no triggered actions while slowed by Slow",
            "noTriggeredActions": true,
-           "duration": "endOfEncounter",
-           "consume": "duration"
+           "duration": "saveEnds",
+           "consume": "duration",
+           "link": "slow"
           }
          ]
         }
@@ -2143,8 +2149,22 @@
        "kind": "ifStrained",
        "then": [
         {
-         "kind": "note",
-         "text": "Fulcrum (strained): you take half the total damage all targets take from the forced movement (add it up and apply it by hand)."
+         "kind": "askNumber",
+         "question": "Fulcrum (strained): how much damage in total did the targets take from the forced movement?",
+         "then": [
+          {
+           "kind": "damage",
+           "amount": 0,
+           "damageType": "untyped",
+           "raw": true,
+           "target": "self",
+           "amountFrom": {
+            "source": "asked",
+            "fraction": 0.5,
+            "rounding": "down"
+           }
+          }
+         ]
         }
        ],
        "else": []
@@ -5039,13 +5059,15 @@
          "kind": "condition",
          "name": "weakened",
          "duration": "saveEnds",
-         "target": "self"
+         "target": "self",
+         "link": "strained"
         },
         {
          "kind": "condition",
          "name": "slowed",
          "duration": "saveEnds",
-         "target": "self"
+         "target": "self",
+         "link": "strained"
         }
        ],
        "else": []
@@ -5750,12 +5772,14 @@
           {
            "kind": "condition",
            "name": "weakened",
-           "duration": "saveEnds"
+           "duration": "saveEnds",
+           "link": "doubt"
           },
           {
            "kind": "condition",
            "name": "slowed",
-           "duration": "saveEnds"
+           "duration": "saveEnds",
+           "link": "doubt"
           }
          ]
         }
@@ -6018,12 +6042,15 @@
          "label": "Spend Recoveries; gain 1 Heroic Resource and end effects",
          "effects": [
           {
-           "kind": "heal",
-           "recoveries": 1
-          },
-          {
-           "kind": "note",
-           "text": "Rejuvenate: the target can spend any number of Recoveries; spend any more than the first from their sheet."
+           "kind": "askNumber",
+           "question": "Rejuvenate: how many Recoveries does {target} spend?",
+           "repeat": true,
+           "then": [
+            {
+             "kind": "heal",
+             "recoveries": 1
+            }
+           ]
           },
           {
            "kind": "resourceGain",
@@ -6046,12 +6073,15 @@
          "label": "Spend Recoveries; gain 2 surges and +3 speed",
          "effects": [
           {
-           "kind": "heal",
-           "recoveries": 1
-          },
-          {
-           "kind": "note",
-           "text": "Rejuvenate: the target can spend any number of Recoveries; spend any more than the first from their sheet."
+           "kind": "askNumber",
+           "question": "Rejuvenate: how many Recoveries does {target} spend?",
+           "repeat": true,
+           "then": [
+            {
+             "kind": "heal",
+             "recoveries": 1
+            }
+           ]
           },
           {
            "kind": "surgeGain",
@@ -6122,13 +6152,15 @@
          "kind": "condition",
          "name": "weakened",
          "duration": "saveEnds",
-         "target": "self"
+         "target": "self",
+         "link": "strained"
         },
         {
          "kind": "condition",
          "name": "slowed",
          "duration": "saveEnds",
-         "target": "self"
+         "target": "self",
+         "link": "strained"
         }
        ],
        "else": []

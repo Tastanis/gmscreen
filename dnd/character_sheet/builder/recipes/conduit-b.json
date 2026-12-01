@@ -412,14 +412,12 @@
           "target": "target",
           "effects": [
             {
-              "kind": "condition",
-              "name": "other",
+              "kind": "buff",
+              "label": "Bend Fate",
+              "tierShift": 1,
+              "appliesTo": "abilityRolls",
               "duration": "untilSourceDying",
-              "text": "Bend Fate: each power roll's outcome is improved by one tier"
-            },
-            {
-              "kind": "note",
-              "text": "Bend Fate: improve the outcome of each of the target's power rolls by one tier in the roll window by hand."
+              "consume": "duration"
             }
           ]
         }
@@ -664,17 +662,15 @@
                     {
                       "kind": "condition",
                       "name": "weakened",
-                      "duration": "saveEnds"
+                      "duration": "saveEnds",
+                      "link": "both"
                     },
                     {
                       "kind": "condition",
                       "name": "damageWeakness",
                       "duration": "saveEnds",
-                      "amount": 10
-                    },
-                    {
-                      "kind": "note",
-                      "text": "Word of Weakening: the damage weakness 10 lasts only while the target is weakened this way. One save ends both: when the weakened ends, remove the weakness too."
+                      "amount": 10,
+                      "link": "both"
                     }
                   ]
                 }
@@ -696,17 +692,15 @@
                     {
                       "kind": "condition",
                       "name": "weakened",
-                      "duration": "saveEnds"
+                      "duration": "saveEnds",
+                      "link": "both"
                     },
                     {
                       "kind": "condition",
                       "name": "damageWeakness",
                       "duration": "saveEnds",
-                      "amount": 10
-                    },
-                    {
-                      "kind": "note",
-                      "text": "Word of Weakening: the damage weakness 10 lasts only while the target is weakened this way. One save ends both: when the weakened ends, remove the weakness too."
+                      "amount": 10,
+                      "link": "both"
                     }
                   ]
                 }
@@ -728,17 +722,15 @@
                     {
                       "kind": "condition",
                       "name": "weakened",
-                      "duration": "saveEnds"
+                      "duration": "saveEnds",
+                      "link": "both"
                     },
                     {
                       "kind": "condition",
                       "name": "damageWeakness",
                       "duration": "saveEnds",
-                      "amount": 10
-                    },
-                    {
-                      "kind": "note",
-                      "text": "Word of Weakening: the damage weakness 10 lasts only while the target is weakened this way. One save ends both: when the weakened ends, remove the weakness too."
+                      "amount": 10,
+                      "link": "both"
                     }
                   ]
                 }
@@ -820,37 +812,19 @@
             {
               "kind": "ifPrompt",
               "ask": "target",
-              "question": "Does {target} spend a Recovery?",
-              "yesLabel": "Spend a Recovery",
+              "question": "Does {target} spend any Recoveries?",
+              "yesLabel": "Spend Recoveries",
               "noLabel": "No",
               "then": [
                 {
-                  "kind": "heal",
-                  "recoveries": 1
-                },
-                {
-                  "kind": "ifPrompt",
-                  "ask": "target",
-                  "question": "Does {target} spend another Recovery?",
-                  "yesLabel": "Spend another",
-                  "noLabel": "No",
+                  "kind": "askNumber",
+                  "question": "How many Recoveries does {target} spend?",
+                  "min": 1,
+                  "repeat": true,
                   "then": [
                     {
                       "kind": "heal",
                       "recoveries": 1
-                    },
-                    {
-                      "kind": "ifPrompt",
-                      "ask": "target",
-                      "question": "Does {target} spend a third Recovery?",
-                      "yesLabel": "Spend a third",
-                      "noLabel": "No",
-                      "then": [
-                        {
-                          "kind": "heal",
-                          "recoveries": 1
-                        }
-                      ]
                     }
                   ]
                 }
@@ -888,10 +862,6 @@
                   ]
                 }
               ]
-            },
-            {
-              "kind": "note",
-              "text": "Each target can spend any number of Recoveries: one who wants more than three spends the rest from their sheet."
             }
           ]
         }
@@ -930,37 +900,19 @@
             {
               "kind": "ifPrompt",
               "ask": "target",
-              "question": "Does {target} spend a Recovery?",
-              "yesLabel": "Spend a Recovery",
+              "question": "Does {target} spend any Recoveries?",
+              "yesLabel": "Spend Recoveries",
               "noLabel": "No",
               "then": [
                 {
-                  "kind": "heal",
-                  "recoveries": 1
-                },
-                {
-                  "kind": "ifPrompt",
-                  "ask": "target",
-                  "question": "Does {target} spend another Recovery?",
-                  "yesLabel": "Spend another",
-                  "noLabel": "No",
+                  "kind": "askNumber",
+                  "question": "How many Recoveries does {target} spend?",
+                  "min": 1,
+                  "repeat": true,
                   "then": [
                     {
                       "kind": "heal",
                       "recoveries": 1
-                    },
-                    {
-                      "kind": "ifPrompt",
-                      "ask": "target",
-                      "question": "Does {target} spend a third Recovery?",
-                      "yesLabel": "Spend a third",
-                      "noLabel": "No",
-                      "then": [
-                        {
-                          "kind": "heal",
-                          "recoveries": 1
-                        }
-                      ]
                     }
                   ]
                 }
@@ -1007,7 +959,7 @@
             },
             {
               "kind": "note",
-              "text": "Each target can spend any number of Recoveries: one who wants more than three spends the rest from their sheet. A target can end only some of their effects instead of all: put back by hand any they keep."
+              "text": "Radiance of Grace: a target can end only some of their effects instead of all: put back by hand any they keep."
             }
           ]
         }
@@ -2259,33 +2211,14 @@
               "requires": {
                 "notDying": true
               },
-              "triggers": [
-                {
-                  "event": "enter"
-                },
-                {
-                  "event": "occupantTurnStart"
-                }
-              ],
-              "effects": [
-                {
-                  "kind": "buff",
-                  "label": "Blessing of the Midday Sun",
-                  "modifier": "bane",
-                  "appliesTo": "abilityRolls",
-                  "duration": "endOfTurn",
-                  "consume": "duration"
-                }
-              ],
+              "occupants": {
+                "modifier": "bane"
+              },
               "expires": {
                 "event": "combatEnd",
                 "whose": "any"
               },
               "text": "Each enemy in the aura takes a bane on power rolls."
-            },
-            {
-              "kind": "note",
-              "text": "Blessing of the Midday Sun: the bane is put on an enemy when it enters the aura or starts its turn there, until the end of its turn. Untick it for a roll made outside the aura, and tick a bane by hand for an enemy rolling inside it without one."
             }
           ]
         }
@@ -2371,11 +2304,15 @@
               "color": "#64748b",
               "affects": "selfAndAlly",
               "toggle": true,
-              "text": "Each creature in the aura has a double edge on tests made to hide or sneak."
+              "text": "Each creature in the aura has a double edge on tests made to hide or sneak.",
+              "occupants": {
+                "modifier": "doubleEdge",
+                "appliesTo": "tests"
+              }
             },
             {
               "kind": "note",
-              "text": "Blessing of Secrets: you and each ally in the aura have a double edge on tests made to hide or sneak (tick it in the roll window). The aura lasts until you end it (no action required: use this again to switch it off) or until a target harms or deals damage to a creature or object."
+              "text": "Blessing of Secrets: the double edge is only for tests made to hide or sneak: untick it on any other test. The aura lasts until you end it (no action required: use this again to switch it off) or until a target harms or deals damage to a creature or object."
             }
           ]
         }
@@ -2442,16 +2379,18 @@
             {
               "kind": "summon",
               "name": "Illusory Duplicate",
-              "at": "spot1"
+              "at": "spot1",
+              "lasts": "encounter"
             },
             {
               "kind": "summon",
               "name": "Illusory Duplicate",
-              "at": "spot2"
+              "at": "spot2",
+              "lasts": "encounter"
             },
             {
               "kind": "note",
-              "text": "Trinity of Trickery: the two illusory duplicates of the target last until the end of the encounter. On each of their turns the target can move each duplicate up to their speed. If the target is targeted by an ability, they can use a free triggered action to switch places with a duplicate within their line of effect, making the duplicate the target of the ability instead. When a duplicate takes damage it is destroyed: remove its token."
+              "text": "Trinity of Trickery: on each of their turns the target can move each duplicate up to their speed. If the target is targeted by an ability, they can use a free triggered action to switch places with a duplicate within their line of effect, making the duplicate the target of the ability instead. When a duplicate takes damage it is destroyed: remove its token."
             }
           ]
         }

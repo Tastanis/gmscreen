@@ -383,11 +383,8 @@
                     {
                       "kind": "condition",
                       "name": "frightened",
-                      "duration": "saveEnds"
-                    },
-                    {
-                      "kind": "note",
-                      "text": "The target is frightened of the triggering ally, not of you: set who it is frightened of by hand."
+                      "duration": "saveEnds",
+                      "source": "eventTarget"
                     }
                   ]
                 }
@@ -403,11 +400,8 @@
                     {
                       "kind": "condition",
                       "name": "frightened",
-                      "duration": "saveEnds"
-                    },
-                    {
-                      "kind": "note",
-                      "text": "The target is frightened of the triggering ally, not of you: set who it is frightened of by hand."
+                      "duration": "saveEnds",
+                      "source": "eventTarget"
                     }
                   ]
                 }
@@ -423,11 +417,8 @@
                     {
                       "kind": "condition",
                       "name": "frightened",
-                      "duration": "saveEnds"
-                    },
-                    {
-                      "kind": "note",
-                      "text": "The target is frightened of the triggering ally, not of you: set who it is frightened of by hand."
+                      "duration": "saveEnds",
+                      "source": "eventTarget"
                     }
                   ]
                 }
@@ -1272,12 +1263,8 @@
                   "kind": "condition",
                   "name": "frightened",
                   "duration": "saveEnds",
-                  "target": "eventTarget"
-                },
-                {
-                  "kind": "note",
-                  "text": "The target is frightened of the creature who dealt the damage: if that was not you, set who it is frightened of by hand.",
-                  "target": "eventTarget"
+                  "target": "eventTarget",
+                  "source": "eventSource"
                 }
               ]
             }

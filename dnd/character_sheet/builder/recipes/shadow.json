@@ -3401,17 +3401,30 @@
      }
     },
     {
+     "type": "target",
+     "name": "taunter",
+     "mode": "token",
+     "predicate": "ally",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 5
+     },
+     "promptTitle": "Misdirecting Strike",
+     "promptText": "Pick a willing ally within 5 squares of you. The target is taunted by them."
+    },
+    {
      "type": "effect",
      "target": "target",
      "effects": [
       {
        "kind": "condition",
        "name": "taunted",
-       "duration": "endOfTurn"
-      },
-      {
-       "kind": "note",
-       "text": "Misdirecting Strike: {target} is taunted by a willing ally within 5 squares of you, not by you, until the end of the target's next turn. Say which ally: the taunt on the token counts as theirs."
+       "duration": "endOfTurn",
+       "source": "taunter"
       }
      ]
     }

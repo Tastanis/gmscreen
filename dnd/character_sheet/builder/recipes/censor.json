@@ -426,18 +426,21 @@
      "target": "self",
      "effects": [
       {
-       "kind": "buff",
+       "kind": "aura",
+       "enabled": true,
+       "radius": 1,
        "target": "self",
-       "label": "Behold a Shield of Faith!",
-       "modifier": "bane",
-       "side": "against",
-       "appliesTo": "abilityRolls",
-       "duration": "startOfTurn",
-       "consume": "duration"
-      },
-      {
-       "kind": "note",
-       "text": "Until the start of your next turn, enemies also take a bane on ability rolls made against any ally adjacent to you: add that bane in the roll window by hand."
+       "color": "#facc15",
+       "affects": "selfAndAlly",
+       "occupants": {
+        "modifier": "bane",
+        "side": "against"
+       },
+       "expires": {
+        "event": "turnStart",
+        "whose": "self",
+        "count": 1
+       }
       }
      ]
     }
@@ -3144,7 +3147,7 @@
      "type": "trigger",
      "condition": "The target makes a power roll.",
      "match": {
-      "event": "abilityRoll",
+      "event": "rollMade",
       "filter": {
        "whose": "any",
        "withinSquares": 10
@@ -3181,8 +3184,12 @@
          "label": "Tier 1",
          "effects": [
           {
-           "kind": "note",
-           "text": "Blessing and a Curse: the triggering power roll obtains a tier 1 outcome. Change its tier by hand."
+           "kind": "buff",
+           "target": "eventActor",
+           "label": "Blessing and a Curse: tier 1",
+           "tierCap": 1,
+           "duration": "endOfTurn",
+           "consume": "nextRoll"
           },
           {
            "kind": "buff",
@@ -3199,8 +3206,12 @@
          "label": "Tier 3",
          "effects": [
           {
-           "kind": "note",
-           "text": "Blessing and a Curse: the triggering power roll obtains a tier 3 outcome. Change its tier by hand."
+           "kind": "buff",
+           "target": "eventActor",
+           "label": "Blessing and a Curse: tier 3",
+           "tier": 3,
+           "duration": "endOfTurn",
+           "consume": "nextRoll"
           },
           {
            "kind": "buff",
@@ -3775,7 +3786,9 @@
       {
        "kind": "summon",
        "name": "Faithful Friend",
-       "at": "self"
+       "at": "self",
+       "atZero": "remove",
+       "replaces": true
       },
       {
        "kind": "note",
@@ -3805,11 +3818,15 @@
        "target": "self",
        "color": "#a78bfa",
        "affects": "selfAndAlly",
-       "toggle": true
+       "toggle": true,
+       "occupants": {
+        "modifier": "doubleEdge",
+        "appliesTo": "tests"
+       }
       },
       {
        "kind": "note",
-       "text": "Blessing of Secrets: you and each ally in the aura have a double edge on tests made to hide or sneak. The aura lasts until you end it (no action required; use the ability again to switch it off) or until a target harms or deals damage to a creature or object."
+       "text": "Blessing of Secrets: the double edge is only for tests made to hide or sneak (untick it on other tests). The aura lasts until you end it (no action required; use the ability again to switch it off) or until a target harms or deals damage to a creature or object."
       }
      ]
     }
@@ -3872,16 +3889,21 @@
       {
        "kind": "summon",
        "name": "Illusory Duplicate",
-       "at": "spot1"
+       "at": "spot1",
+       "lasts": "encounter",
+       "atZero": "remove",
+       "replaces": true
       },
       {
        "kind": "summon",
        "name": "Illusory Duplicate",
-       "at": "spot2"
+       "at": "spot2",
+       "lasts": "encounter",
+       "atZero": "remove"
       },
       {
        "kind": "note",
-       "text": "Trinity of Trickery: the two illusory duplicates of the target last until the end of the encounter. On each of their turns, the target can move each duplicate up to the target's speed. If the target is targeted by an ability, they can use a free triggered action to switch places with a duplicate within their line of effect, making the duplicate the target instead. A duplicate that takes damage is destroyed (remove its token)."
+       "text": "Trinity of Trickery: on each of their turns, the target can move each illusory duplicate up to the target's speed. If the target is targeted by an ability, they can use a free triggered action to switch places with a duplicate within their line of effect, making the duplicate the target instead. A duplicate that takes any damage is destroyed (remove its token if it is still there)."
       }
      ]
     }

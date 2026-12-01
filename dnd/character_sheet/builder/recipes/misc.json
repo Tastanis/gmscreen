@@ -449,7 +449,7 @@
      "type": "trigger",
      "condition": "You make a power roll.",
      "match": {
-      "event": "abilityRoll",
+      "event": "rollMade",
       "filter": {
        "whose": "self"
       }
@@ -459,7 +459,7 @@
      "type": "trigger",
      "condition": "A creature adjacent to you makes a power roll.",
      "match": {
-      "event": "abilityRoll",
+      "event": "rollMade",
       "filter": {
        "whose": "any",
        "withinSquares": 1
@@ -471,8 +471,38 @@
      "target": "eventActor",
      "effects": [
       {
-       "kind": "note",
-       "text": "Keeper of Order (once per round): remove an edge or a bane on the triggering roll, or turn a double edge into an edge, or a double bane into a bane. Change the roll and its outcome by hand."
+       "kind": "choose",
+       "prompt": "Keeper of Order: what do you change on the roll?",
+       "options": [
+        {
+         "label": "Remove an edge (a double edge becomes an edge)",
+         "effects": [
+          {
+           "kind": "buff",
+           "target": "eventActor",
+           "label": "Keeper of Order",
+           "modifier": "bane",
+           "appliesTo": "abilityRolls",
+           "duration": "endOfTurn",
+           "consume": "nextRoll"
+          }
+         ]
+        },
+        {
+         "label": "Remove a bane (a double bane becomes a bane)",
+         "effects": [
+          {
+           "kind": "buff",
+           "target": "eventActor",
+           "label": "Keeper of Order",
+           "modifier": "edge",
+           "appliesTo": "abilityRolls",
+           "duration": "endOfTurn",
+           "consume": "nextRoll"
+          }
+         ]
+        }
+       ]
       }
      ]
     }

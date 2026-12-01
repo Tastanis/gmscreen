@@ -1132,7 +1132,8 @@
           {
            "kind": "condition",
            "name": "slowed",
-           "duration": "saveEnds"
+           "duration": "saveEnds",
+           "link": "out-of-phase"
           },
           {
            "kind": "buff",
@@ -1142,11 +1143,8 @@
            "side": "own",
            "appliesTo": "abilityRolls",
            "consume": "duration",
-           "duration": "endOfEncounter"
-          },
-          {
-           "kind": "note",
-           "text": "Out of phase (save ends): slowed, stability reduced by 2, no tier 3 outcome on ability rolls. When the target saves against slowed, remove the Out of phase buff by hand."
+           "duration": "endOfEncounter",
+           "link": "out-of-phase"
           }
          ]
         }
@@ -1168,7 +1166,8 @@
           {
            "kind": "condition",
            "name": "slowed",
-           "duration": "saveEnds"
+           "duration": "saveEnds",
+           "link": "out-of-phase"
           },
           {
            "kind": "buff",
@@ -1178,11 +1177,8 @@
            "side": "own",
            "appliesTo": "abilityRolls",
            "consume": "duration",
-           "duration": "endOfEncounter"
-          },
-          {
-           "kind": "note",
-           "text": "Out of phase (save ends): slowed, stability reduced by 2, no tier 3 outcome on ability rolls. When the target saves against slowed, remove the Out of phase buff by hand."
+           "duration": "endOfEncounter",
+           "link": "out-of-phase"
           }
          ]
         }
@@ -1204,7 +1200,8 @@
           {
            "kind": "condition",
            "name": "slowed",
-           "duration": "saveEnds"
+           "duration": "saveEnds",
+           "link": "out-of-phase"
           },
           {
            "kind": "buff",
@@ -1214,11 +1211,8 @@
            "side": "own",
            "appliesTo": "abilityRolls",
            "consume": "duration",
-           "duration": "endOfEncounter"
-          },
-          {
-           "kind": "note",
-           "text": "Out of phase (save ends): slowed, stability reduced by 2, no tier 3 outcome on ability rolls. When the target saves against slowed, remove the Out of phase buff by hand."
+           "duration": "endOfEncounter",
+           "link": "out-of-phase"
           }
          ]
         }
@@ -1315,8 +1309,21 @@
        "until": "combatEnd"
       },
       {
-       "kind": "note",
-       "text": "While your Null Field is enlarged this way, each enemy in its area takes a bane on ability rolls: tick the bane in their roll window by hand."
+       "kind": "aura",
+       "enabled": true,
+       "radius": 1,
+       "target": "self",
+       "followsAura": "Null Field",
+       "color": "#a78bfa",
+       "affects": "enemy",
+       "occupants": {
+        "modifier": "bane"
+       },
+       "expires": {
+        "event": "combatEnd",
+        "whose": "any",
+        "count": 1
+       }
       }
      ]
     }
@@ -1441,8 +1448,25 @@
        "duration": "endOfEncounter"
       },
       {
+       "kind": "aura",
+       "enabled": true,
+       "radius": 1,
+       "target": "self",
+       "followsAura": "Null Field",
+       "color": "#60a5fa",
+       "affects": "ally",
+       "occupants": {
+        "ignoreDifficultTerrain": true
+       },
+       "expires": {
+        "event": "combatEnd",
+        "whose": "any",
+        "count": 1
+       }
+      },
+      {
        "kind": "note",
-       "text": "Each ally in your enlarged Null Field also ignores difficult terrain and reduces the potency of enemy effects targeting them by 1: apply by hand."
+       "text": "Each ally in your enlarged Null Field also reduces the potency of enemy effects targeting them by 1: apply by hand."
       }
      ]
     },
@@ -1854,13 +1878,23 @@
         {
          "kind": "endCondition",
          "pick": "all"
+        },
+        {
+         "kind": "askNumber",
+         "question": "How many conditions or effects did {target} end?",
+         "then": [
+          {
+           "kind": "temporaryStamina",
+           "amount": 0,
+           "amountFrom": {
+            "source": "asked",
+            "multiplier": 5
+           }
+          }
+         ]
         }
        ],
        "else": []
-      },
-      {
-       "kind": "note",
-       "text": "Each target gains 5 temporary Stamina for each condition or effect they removed (a target can choose to keep some): add the temporary Stamina by hand."
       }
      ]
     }
@@ -2944,8 +2978,22 @@
        "target": "self"
       },
       {
-       "kind": "note",
-       "text": "Until the start of your next turn, any ally also benefits from concealment while in the area of your Null Field: tick the Concealed bane by hand on strikes against them."
+       "kind": "aura",
+       "id": "allies",
+       "enabled": true,
+       "radius": 1,
+       "target": "self",
+       "followsAura": "Null Field",
+       "color": "#38bdf8",
+       "affects": "ally",
+       "occupants": {
+        "concealed": true
+       },
+       "expires": {
+        "event": "turnStart",
+        "whose": "self",
+        "count": 1
+       }
       },
       {
        "kind": "aura",
@@ -2973,7 +3021,8 @@
         "event": "turnStart",
         "whose": "self",
         "count": 1
-       }
+       },
+       "id": "enemies"
       }
      ]
     }
@@ -3212,7 +3261,8 @@
               }
              ]
             }
-           ]
+           ],
+           "link": "heat-drain"
           },
           {
            "kind": "buff",
@@ -3221,11 +3271,8 @@
            "side": "own",
            "appliesTo": "abilityRolls",
            "consume": "duration",
-           "duration": "endOfEncounter"
-          },
-          {
-           "kind": "note",
-           "text": "While restrained this way, any potency that comes with damage the target deals to another creature is reduced by 2 (the Heat Drain buff): remove that buff by hand when restrained ends."
+           "duration": "endOfEncounter",
+           "link": "heat-drain"
           }
          ]
         }
@@ -3263,7 +3310,8 @@
               }
              ]
             }
-           ]
+           ],
+           "link": "heat-drain"
           },
           {
            "kind": "buff",
@@ -3272,11 +3320,8 @@
            "side": "own",
            "appliesTo": "abilityRolls",
            "consume": "duration",
-           "duration": "endOfEncounter"
-          },
-          {
-           "kind": "note",
-           "text": "While restrained this way, any potency that comes with damage the target deals to another creature is reduced by 2 (the Heat Drain buff): remove that buff by hand when restrained ends."
+           "duration": "endOfEncounter",
+           "link": "heat-drain"
           }
          ]
         }
@@ -3314,7 +3359,8 @@
               }
              ]
             }
-           ]
+           ],
+           "link": "heat-drain"
           },
           {
            "kind": "buff",
@@ -3323,11 +3369,8 @@
            "side": "own",
            "appliesTo": "abilityRolls",
            "consume": "duration",
-           "duration": "endOfEncounter"
-          },
-          {
-           "kind": "note",
-           "text": "While restrained this way, any potency that comes with damage the target deals to another creature is reduced by 2 (the Heat Drain buff): remove that buff by hand when restrained ends."
+           "duration": "endOfEncounter",
+           "link": "heat-drain"
           }
          ]
         }

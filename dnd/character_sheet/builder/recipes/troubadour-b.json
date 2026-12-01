@@ -841,36 +841,52 @@
           }
         },
         {
-          "type": "effect",
-          "target": "target",
-          "effects": [
+          "type": "branch",
+          "condition": {
+            "kind": "prompt",
+            "question": "Instigator: who is the target taunted by until the end of their next turn?",
+            "yesLabel": "You",
+            "noLabel": "A willing ally adjacent to you"
+          },
+          "then": [
             {
-              "kind": "choose",
-              "prompt": "Who is {target} taunted by until the end of their next turn?",
-              "options": [
+              "type": "effect",
+              "target": "target",
+              "effects": [
                 {
-                  "label": "Taunted by you",
-                  "effects": [
-                    {
-                      "kind": "condition",
-                      "name": "taunted",
-                      "duration": "endOfTurn"
-                    }
-                  ]
-                },
+                  "kind": "condition",
+                  "name": "taunted",
+                  "duration": "endOfTurn"
+                }
+              ]
+            }
+          ],
+          "else": [
+            {
+              "type": "target",
+              "name": "taunter",
+              "mode": "token",
+              "predicate": "ally",
+              "count": {
+                "value": 1,
+                "mode": "exact"
+              },
+              "distance": {
+                "form": "melee",
+                "value": 1
+              },
+              "promptTitle": "Instigator",
+              "promptText": "Pick the willing ally adjacent to you who taunts the target."
+            },
+            {
+              "type": "effect",
+              "target": "target",
+              "effects": [
                 {
-                  "label": "Taunted by a willing ally adjacent to you",
-                  "effects": [
-                    {
-                      "kind": "condition",
-                      "name": "taunted",
-                      "duration": "endOfTurn"
-                    },
-                    {
-                      "kind": "note",
-                      "text": "Instigator: the target is taunted by the willing ally adjacent to the troubadour, not by the troubadour. Treat that ally as the source of the taunt."
-                    }
-                  ]
+                  "kind": "condition",
+                  "name": "taunted",
+                  "duration": "endOfTurn",
+                  "source": "taunter"
                 }
               ]
             }

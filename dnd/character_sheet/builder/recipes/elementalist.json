@@ -1981,93 +1981,23 @@
      "target": "eventTarget",
      "effects": [
       {
-       "kind": "choose",
-       "prompt": "How much of your stability do you give {target} until the end of the round? (No more than you have.)",
-       "options": [
+       "kind": "askNumber",
+       "question": "How much of your stability do you give {target} until the end of the round? (No more than you have.)",
+       "repeat": true,
+       "then": [
         {
-         "label": "1",
-         "effects": [
-          {
-           "kind": "buff",
-           "target": "self",
-           "label": "The Mountain Does Not Move",
-           "stabilityBonus": -1,
-           "duration": "endOfRound"
-          },
-          {
-           "kind": "buff",
-           "target": "eventTarget",
-           "label": "The Mountain Does Not Move",
-           "stabilityBonus": 1,
-           "duration": "endOfRound"
-          }
-         ]
+         "kind": "buff",
+         "target": "self",
+         "label": "The Mountain Does Not Move",
+         "stabilityBonus": -1,
+         "duration": "endOfRound"
         },
         {
-         "label": "2",
-         "effects": [
-          {
-           "kind": "buff",
-           "target": "self",
-           "label": "The Mountain Does Not Move",
-           "stabilityBonus": -2,
-           "duration": "endOfRound"
-          },
-          {
-           "kind": "buff",
-           "target": "eventTarget",
-           "label": "The Mountain Does Not Move",
-           "stabilityBonus": 2,
-           "duration": "endOfRound"
-          }
-         ]
-        },
-        {
-         "label": "3",
-         "effects": [
-          {
-           "kind": "buff",
-           "target": "self",
-           "label": "The Mountain Does Not Move",
-           "stabilityBonus": -3,
-           "duration": "endOfRound"
-          },
-          {
-           "kind": "buff",
-           "target": "eventTarget",
-           "label": "The Mountain Does Not Move",
-           "stabilityBonus": 3,
-           "duration": "endOfRound"
-          }
-         ]
-        },
-        {
-         "label": "4",
-         "effects": [
-          {
-           "kind": "buff",
-           "target": "self",
-           "label": "The Mountain Does Not Move",
-           "stabilityBonus": -4,
-           "duration": "endOfRound"
-          },
-          {
-           "kind": "buff",
-           "target": "eventTarget",
-           "label": "The Mountain Does Not Move",
-           "stabilityBonus": 4,
-           "duration": "endOfRound"
-          }
-         ]
-        },
-        {
-         "label": "Another amount",
-         "effects": [
-          {
-           "kind": "note",
-           "text": "Decrease your stability by the amount you choose (to a minimum of 0) and increase the target's stability by the same amount, until the end of the round (by hand)."
-          }
-         ]
+         "kind": "buff",
+         "target": "eventTarget",
+         "label": "The Mountain Does Not Move",
+         "stabilityBonus": 1,
+         "duration": "endOfRound"
         }
        ]
       },
@@ -2136,15 +2066,34 @@
       {
        "kind": "summon",
        "name": "Source of Earth",
-       "at": "spot"
+       "at": "spot",
+       "lasts": "encounter",
+       "replaces": true
       },
       {
        "kind": "note",
-       "text": "The source takes their turn immediately after you: they move up to their speed and take either a main action or a maneuver. They are dismissed at the start of your next turn (the Director removes the token)."
+       "text": "The source takes their turn immediately after you: they move up to their speed and take either a main action or a maneuver. They are dismissed at the start of your next turn: use the notice then (leave it if you persist the ability)."
       },
       {
        "kind": "note",
        "text": "The source starts an encounter at full Stamina and keeps their current Stamina all encounter, even when dismissed and summoned again (set it by hand); they can't regain Stamina. If their Stamina is reduced to 0, you can't use this ability again until you earn 1 or more Victories."
+      }
+     ]
+    },
+    {
+     "type": "trigger",
+     "condition": "Your turn starts: the source of earth is dismissed (unless you persist the ability).",
+     "resolve": "popup",
+     "match": {
+      "event": "turnStart",
+      "filter": {
+       "whose": "self"
+      }
+     },
+     "effects": [
+      {
+       "kind": "dismissSummons",
+       "target": "self"
       }
      ]
     }
