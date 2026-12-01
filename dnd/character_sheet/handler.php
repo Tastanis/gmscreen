@@ -613,7 +613,9 @@ if ($action === 'catalog-transfer') {
         AbilityCatalog::rulesKits(),
         !empty($requestData['linkKits']),
         // Which ability an entry is, where its name does not say: {"<hero>": {"<entry name or id>": "<catalog id>"}}.
-        is_array($transferLinks = json_decode((string) ($requestData['links'] ?? ''), true)) ? $transferLinks : array()
+        is_array($transferLinks = json_decode((string) ($requestData['links'] ?? ''), true)) ? $transferLinks : array(),
+        // "useCatalog": where a hero's recipe differs from the catalog's, the catalog's is used (the hero's is taken off).
+        !empty($requestData['useCatalog'])
     );
     $saved = false;
     if ($applyTransfer) {

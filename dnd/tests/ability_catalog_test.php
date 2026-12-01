@@ -89,6 +89,21 @@ check($linked['sheets']['frunk']['catalog']['kit'] === 'kit-shining-armor', 'ask
 $again = AbilityCatalog::planTransfer($plan['sheets'], ['abilities' => ['fury-ability-1' => ['name' => 'Brutal Slam', 'automation' => $recipe(3)]], 'kits' => []], $plan['site'], $abilities, $kits);
 check($again['counts']['moved'] === 0 && $again['counts']['pointed'] === 0 && $again['sheets'] === $plan['sheets'], 'done twice, the second time changes nothing');
 
+// ---- useCatalog: a recipe that differs from the catalog's gives way to it ----
+$use = AbilityCatalog::planTransfer($sheets, ['abilities' => ['fury-ability-1' => ['name' => 'Brutal Slam', 'automation' => $recipe(3)]], 'kits' => []], ['abilities' => [], 'kits' => []], $abilities, $kits, false, [], true);
+$useSecond = $use['sheets']['second']['actions']['mains'];
+check($useSecond[0]['catalogId'] === 'fury-ability-2' && !isset($useSecond[0]['automation']), 'asked to, a differing recipe is taken off and the catalog\'s is used');
+check($use['counts']['replaced'] === 1 && $use['counts']['kept'] === 0, 'the count says so: ' . json_encode($use['counts']));
+check($use['sheets']['frunk']['actions']['mains'][2]['automation'] === $recipe(1), 'an invention is still left as it is');
+$overridden = ['third' => ['hero' => ['class' => 'Fury'], 'actions' => ['mains' => [
+    ['id' => 'z1', 'name' => 'Brutal Slam', 'catalogId' => 'fury-ability-1', 'automation' => $recipe(9)],
+]]]];
+$catalogOnly = ['abilities' => ['fury-ability-1' => ['name' => 'Brutal Slam', 'automation' => $recipe(3)]], 'kits' => []];
+$leftAlone = AbilityCatalog::planTransfer($overridden, $catalogOnly, ['abilities' => [], 'kits' => []], $abilities, $kits);
+check($leftAlone['sheets']['third']['actions']['mains'][0]['automation'] === $recipe(9), 'without it, a pointer that carries its own recipe keeps it');
+$takenOff = AbilityCatalog::planTransfer($overridden, $catalogOnly, ['abilities' => [], 'kits' => []], $abilities, $kits, false, [], true);
+check(!isset($takenOff['sheets']['third']['actions']['mains'][0]['automation']) && $takenOff['counts']['replaced'] === 1, 'with it, that recipe is taken off too');
+
 // ---- links: an entry whose name does not say which ability it is ----
 $named = ['cal' => ['hero' => ['class' => 'Censor'], 'actions' => ['mains' => [
     ['id' => 'c1', 'name' => 'Morelia Punish and Defend', 'automation' => $recipe(6)],
@@ -113,7 +128,8 @@ $ids = array_column($real, 'id');
 check(count($real) > 500 && count($ids) === count(array_unique($ids)), 'the rules hold ' . count($real) . ' abilities, each with its own id');
 $shipped = AbilityCatalog::readFile(AbilityCatalog::shippedFile());
 check(count($shipped['kits']) === count(AbilityCatalog::rulesKits()), 'every kit has its rules in the shipped catalog');
-foreach (array_keys($shipped['abilities']) as $id) check(in_array($id, $ids, true), 'the catalog names an ability the rules do not have: ' . $id);
+// The two free strikes every builder-made hero has are not abilities of the rules (ability-catalog.mjs BASIC_ABILITIES).
+foreach (array_keys($shipped['abilities']) as $id) check(in_array($id, $ids, true) || in_array($id, ['basic-strike-melee', 'basic-strike-ranged'], true), 'the catalog names an ability the rules do not have: ' . $id);
 
 // ---- the site's part is kept beside the sheets and wins ----
 $dir = sys_get_temp_dir() . '/ability-catalog-test-' . bin2hex(random_bytes(4));

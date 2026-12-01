@@ -233,7 +233,11 @@ final class AbilityCatalog
      * left exactly as it is. A found ability gets its catalogId. If it carried a recipe:
      *   the catalog has none for it      the recipe moves to the catalog, and every hero with that ability has it
      *   the catalog has the same one     the sheet's copy is dropped
-     *   the catalog has a different one  the sheet keeps its own (for that hero alone) and it is reported
+     *   the catalog has a different one  the sheet keeps its own (for that hero alone) and it is reported; with
+     *                                    $useCatalog the sheet's copy is dropped instead and the catalog's is used
+     *                                    (Brandon, November 30, 2026: "i want them to use the new recepies"). The
+     *                                    same goes for an entry that already points at the catalog and still
+     *                                    carries a recipe of its own.
      * The kit is only named in the report unless $linkKits is true: a sheet written by hand usually has its kit's
      * numbers in it already, and linking would add them twice.
      *
@@ -244,7 +248,7 @@ final class AbilityCatalog
      * ability into several entries (Judgment and its triggers): each part has a recipe of its own. "custom" as the
      * id says the entry is the hero's own, whatever its name looks like.
      */
-    public static function planTransfer(array $sheets, array $shipped, array $site, array $abilities, array $kits, bool $linkKits = false, array $links = []): array
+    public static function planTransfer(array $sheets, array $shipped, array $site, array $abilities, array $kits, bool $linkKits = false, array $links = [], bool $useCatalog = false): array
     {
         $known = [];
         foreach ($abilities as $ability) $known[$ability['id']] = $ability;
@@ -259,6 +263,7 @@ final class AbilityCatalog
         foreach ($kits as $kit) $kitByName[self::words($kit['name'])] = $kit;
         $report = [];
         $counts = ['pointed' => 0, 'moved' => 0, 'dropped' => 0, 'kept' => 0, 'custom' => 0, 'already' => 0];
+        if ($useCatalog) $counts['replaced'] = 0;
         foreach ($sheets as $who => $sheet) {
             if (!is_array($sheet) || !isset($sheet['actions']) || !is_array($sheet['actions'])) continue;
             $class = self::words((string) ($sheet['hero']['class'] ?? ''));
@@ -270,6 +275,13 @@ final class AbilityCatalog
                     $found = null;
                     if (!empty($action['catalogId'])) {
                         $counts['already']++;
+                        $pointsAt = (string) $action['catalogId'];
+                        $catalogs = $site['abilities'][$pointsAt]['automation'] ?? ($shipped['abilities'][$pointsAt]['automation'] ?? null);
+                        if ($useCatalog && self::hasRecipe($action['automation'] ?? null) && $catalogs !== null && !self::same($action['automation'], $catalogs)) {
+                            unset($sheets[$who]['actions'][$list][$index]['automation']);
+                            $counts['replaced']++;
+                            $report[] = ['hero' => (string) $who, 'ability' => $name, 'did' => 'replaced', 'id' => $pointsAt, 'note' => 'the hero\'s own recipe was taken off: the catalog\'s is used'];
+                        }
                         continue;
                     }
                     $heroLinks = is_array($links[$who] ?? null) ? $links[$who] : [];
@@ -316,6 +328,10 @@ final class AbilityCatalog
                         unset($sheets[$who]['actions'][$list][$index]['automation']);
                         $counts['dropped']++;
                         $report[] = ['hero' => (string) $who, 'ability' => $name, 'did' => 'dropped', 'id' => $id, 'note' => 'the same recipe was already in the catalog'];
+                    } elseif ($useCatalog) {
+                        unset($sheets[$who]['actions'][$list][$index]['automation']);
+                        $counts['replaced']++;
+                        $report[] = ['hero' => (string) $who, 'ability' => $name, 'did' => 'replaced', 'id' => $id, 'note' => 'differed from the catalog\'s recipe: the catalog\'s is used'];
                     } else {
                         $counts['kept']++;
                         $report[] = ['hero' => (string) $who, 'ability' => $name, 'did' => 'kept', 'id' => $id, 'note' => 'differs from the catalog\'s recipe: this hero keeps their own'];
