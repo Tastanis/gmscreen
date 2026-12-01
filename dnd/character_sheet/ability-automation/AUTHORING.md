@@ -404,6 +404,7 @@ For PC triggered actions, this is **always-on** once the character token is pres
 | `powerRoll` | An automated power roll is accepted | `whose`, `targetWhose`, `actionKind`, `keywordsAny`, `costIncludes`, `attribute`, `tier`, `minTotal`, `maxTotal` |
 | `abilityTest` | An automated ability-test roll is accepted | same as `powerRoll` |
 | `abilityRoll` | Either an automated power roll or ability-test roll is accepted | same as `powerRoll`; payload includes `rollEvent` |
+| `rollMade` | The dice of an ability roll or a test are rolled and **not accepted yet**: the moment to react to somebody's roll (see "Reacting to a roll before it is accepted") | same as `powerRoll`; `tier` and `rollTotal` are the roll as it stands; payload includes `rollEvent` |
 | `potency` | An automated potency check is about to resolve | `whose`, `targetWhose`, `attribute`, `level`, `minTargets`, `maxTargets` |
 | `staminaZero` | Automated damage drops a token from above 0 stamina to 0 or lower | same as `staminaChange` |
 | `actionUsed` | A normal ability automation starts | `whose`, `actionKind`, `keywordsAny`, `costIncludes` |
@@ -1079,6 +1080,26 @@ summoner's side: a hero's summon is an ally, so the players can move it. It keep
 Director gives it a turn or removes it by hand. An object (a statue, a font) is a token whose monster entry is an
 object, as any object on the map is.
 
+**What was summoned, afterwards.** The tokens a `summon` placed are a target group named `"summoned"` (or the
+effect's `"group"`), so the effects after it can be put on them: `{ "kind": "temporaryStamina", "amount": 10,
+"target": "summoned" }`, a `condition`, a `buff`. (From a player's page the group is filled once the Director's page
+has made the token; when that page is not open the group is empty and those effects do nothing.)
+
+**How long it stays**, all optional and all on the `summon`:
+
+| Field | What it does |
+| --- | --- |
+| `"lasts": "encounter"` | Leaves the map when the encounter ends. |
+| `"lasts": "round"` | Leaves at the end of the round. |
+| `"lasts": "turn"` | Leaves at the end of its summoner's next turn (summoned on the summoner's own turn, it stays through the end of that turn and goes at the end of the one after). Any `lasts` also goes when the encounter ends. |
+| `"atZero": "remove"` | Leaves when its Stamina reaches 0 ("it is destroyed"). Without it, a summoned creature at 0 is the Director's, as any monster is. |
+| `"withSummoner": true` | Leaves when its summoner is dying. |
+| `"replaces": true` | Using the ability again takes this summoner's earlier ones (same ability, same token) off first. |
+
+`{ "kind": "dismissSummons" }` takes back what this ability summoned for its user (`"name"`: only tokens of that
+name; `"ability"`: those another ability of theirs summoned; `"any": true`: everything they summoned; `"group"`: the
+tokens in that target group). Removing a token is done by the Director's page; chat says each time one leaves.
+
 `banish`: the target is off the map until the effect ends (`duration`, default `endOfTurn`; `turnOf`). It is a quiet
 effect named "Banished": listed with the creature's effects in the side panel, not shown over its head. The creature
 is not drawn for the players (the Director sees it faded), and areas pass it by. It comes back where it was. Its
@@ -1207,6 +1228,32 @@ with `"damageType": "all"`.
 `transferCondition`: a condition goes from one creature to the effect's target. `from`: `"self"` (default) or a
 group. `which`: `"choose"` (default; one is moved without asking when there is only one), `"all"`, or a condition's
 name. Hidden effects and dying are never moved.
+
+### Tied to a creature picked at use time; ending together; a number the table gives
+
+```json
+{ "kind": "condition", "name": "frightened", "duration": "saveEnds", "source": "friend" }
+{ "kind": "condition", "name": "taunted", "duration": "endOfTurn", "source": "eventSource" }
+{ "kind": "condition", "name": "slowed", "duration": "saveEnds", "link": "both" }
+{ "kind": "buff", "label": "Sapped", "modifier": "bane", "duration": "saveEnds", "consume": "duration", "link": "both" }
+{ "kind": "askNumber", "question": "How many Recoveries does {target} spend?", "max": 3,
+  "then": [ { "kind": "heal", "amount": 0, "amountFrom": { "source": "asked", "multiplier": 5 } } ] }
+{ "kind": "askNumber", "question": "How many opportunity attacks did the move set off?", "repeat": true,
+  "then": [ { "kind": "damage", "amount": 2 } ] }
+```
+
+- **`source` on a `condition`**: who it is "of" or "by", when that is not the user: "frightened of the ally you chose",
+  "taunted by a willing ally". The name of a target group (its first creature), or `eventSource` / `eventTarget` /
+  `eventActor` inside a trigger. Without it the condition is tied to the user, as before.
+- **`link`** on a `condition` or a `buff`: effects of one use of the ability with the same `link` end together, so
+  "slowed and weakened (save ends both)" is two effects with `"link": "both"`: when either ends (a save, the Director
+  removing it), the other ends on that creature too. Each use of the ability is its own set; a creature's effects
+  are never ended by another creature's save.
+- **`askNumber`**: a number only the table knows. Asked once (`question`; `{target}` is the first target's name;
+  `min` default 0, `max` optional). Then `then` runs **once** and an effect inside reads the number with
+  `"amountFrom": { "source": "asked" }` (with `multiplier` / `fraction`); or, with `"repeat": true`, `then` runs that
+  many times. Zero runs nothing (unless `"runAtZero": true`); closing the question runs nothing. Chat says the
+  number. Use it instead of a `note` whenever the only thing missing is a count.
 
 ### Numbers: the user's level, multipliers, another creature's resource
 
@@ -2157,6 +2204,7 @@ An aura can also carry automation that checks the aura's live occupants when a t
 | `color` | optional hex string; omit to keep the token's current aura color |
 | `target` | `"self"` (default — the caster's token) or `"target"` (each resolved target) |
 | `affects` | Target predicate for live occupants: `"creature"`, `"enemy"`, `"ally"`, `"selfOrAlly"`, `"selfAndAlly"`, etc. Defaults to `"creature"`. |
+| `occupants` | A standing rule for whoever is inside right now (that the aura `affects`), which stops the moment they leave; nothing is put on the creature. `{ "modifier": "bane" }` (or `edge`, `doubleEdge`, `doubleBane`): on their own ability rolls, shown in the roll window ticked on and named for the ability. With `"side": "against"`: on rolls made against them. `"appliesTo"`: `strikes`, `melee`, `ranged`, `tests` narrows which rolls. `"concealed": true`: strikes against them take the Concealed bane. `"ignoreDifficultTerrain": true` and `"speedBonus": 2`: their movement. An aura may have only `occupants` and no triggers. Enemies and allies treated differently: two auras with `id`s. |
 | `id` | A name of its own (`"enemies"`, `"allies"`). One ability can carry **two auras** this way: write two `aura` effects, each with its own `id`, `affects`, triggers and effects ("enemies in it take 2 damage at the end of your turn; allies in it gain a surge at the start of theirs"). Without an `id` an ability has one aura, and a second one replaces the first. |
 | `triggers` | Array of trigger objects. Supported timing/occupancy `event`: `"turnStart"`, `"turnEnd"`, `"roundStart"`, `"roundEnd"`, `"combatStart"`, `"combatEnd"`, `"enter"`, `"occupantTurnStart"`. Event-bus triggers such as `"actionUsed"`, `"damage"`, and `"powerRoll"` are also accepted; use `filter` fields such as `keywordsAny`, `actionKind`, `damageType`, and `minAmount`. Timing events default `whose` to `"self"`; event-bus triggers default `whose` to `"occupant"`. |
 | `effects` | Effects to apply to the live occupants when a trigger fires. Supported aura tick effects include `damage`, `heal`, `temporaryStamina`, `surgeGain`, `condition`, `ifMark`, `floatingText`, `note`, and `other`. |
@@ -2935,6 +2983,31 @@ A `powerRoll` card can start with edges or banes: `"edge": 1`, `"bane": 2` (0 to
 ```json
 { "kind": "buff", "label": "Make Peace With Your God!", "tier": 3, "appliesTo": "abilityRolls", "duration": "endOfTurn" }
 ```
+
+`"tierShift": 1` (or `-1`; up to 2 either way): the outcome is one tier higher (or lower) than the roll gives. It is
+taken before a `tier` floor or a `tierCap`. The roll window shows it as a chip, "Tier +1".
+
+### Reacting to a roll before it is accepted
+
+"Whenever an ally within 5 makes an ability roll, you can use a triggered action to raise the outcome by one tier";
+"when an enemy rolls against you, they take a bane on that roll". A trigger on the event **`rollMade`** hears of the
+roll when its dice are on the table and nothing is accepted. What it puts on the roller (`"target": "eventActor"`)
+reaches the roller's open roll window about a second later: the chip appears ticked on, the tier is worked out
+again, and the window and chat say what changed it.
+
+```json
+{ "type": "trigger", "event": "rollMade", "filter": { "whose": "ally", "rollEvent": "powerRoll" }, "within": 5,
+  "effects": [ { "kind": "buff", "target": "eventActor", "label": "Inspired Strike", "tierShift": 1, "duration": "endOfTurn", "consume": "nextRoll" } ] }
+```
+
+- Any roll chip works this way: `"modifier": "edge"` / `"bane"`, `"tierShift"`, `"tier"`, `"tierCap"`, `"damageBonus"`.
+  An edge or a bane that arrives after the dice changes the total by 2 (or the tier, for a double), as the book has
+  it; the dice are not rolled again. For a new roll, use `reroll`.
+- Filters are `powerRoll`'s (`whose`, `targetWhose`, `keywordsAny`, `actionKind`, `tier`, `minTotal`, `maxTotal`):
+  `"tier": ["tier1"]` reacts only to a roll that stands at tier 1.
+- Nothing stops the roller accepting before the reaction is answered. The reaction's buff then stays on them for its
+  duration and counts for their next roll, so give it a short `duration`. To react to the **accepted** result, use
+  `powerRoll` / `abilityRoll`.
 
 ### A rider on the turns of whoever applied the condition
 

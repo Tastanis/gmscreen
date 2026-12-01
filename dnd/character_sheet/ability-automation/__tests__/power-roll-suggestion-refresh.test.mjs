@@ -27,7 +27,7 @@ test('board suggestions refresh while manual choices survive absence and reset f
   } finally { h.close(); }
 });
 
-test('watch refreshes only before rolling and stops on close or detached host', async () => {
+test('watch keeps the chips of a rolled result as they are and stops on close or detached host', async () => {
   const h = await createAbilityAutomationHarness();
   try {
     const api = h.window.AbilityAutomationRunner.__testing;
@@ -53,15 +53,17 @@ test('watch refreshes only before rolling and stops on close or detached host', 
     state.roll = { total: 10 };
     active = true;
     tick();
-    assert.equal(reads, 3, 'rolled results stay fixed');
+    assert.equal(state.rollSuggestions[0].active, false, 'rolled results stay fixed: a chip the roll was made with is not switched');
+    assert.equal(paints, 2);
     stop();
+    const readsWhenStopped = reads;
     tick();
-    assert.equal(reads, 3);
+    assert.equal(reads, readsWhenStopped);
     assert.equal(canceled, 1);
     state.roll = null;
     api.watchPowerRollSuggestions(host, state, { target: 'self' }, () => paints++);
     host.isConnected = false;
     tick();
-    assert.equal(reads, 3);
+    assert.equal(reads, readsWhenStopped);
   } finally { h.close(); }
 });

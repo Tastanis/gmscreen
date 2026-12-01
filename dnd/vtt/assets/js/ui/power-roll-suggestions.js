@@ -277,6 +277,9 @@ function hiddenEffectSuggestions(placement, context = {}, side = 'own') {
     // "Can't be better than tier 2": the roll window takes at most this tier.
     const cap = Number.parseInt(condition.rider?.tierCap, 10) || 0;
     if (cap >= 1 && cap <= 3) list.push(makeSuggestion(`${base}-tiercap`, 'tiercap', label, true, { amount: cap, ...shared }));
+    // "The outcome is one tier higher" (or lower): moves the tier the roll gives.
+    const shift = Number.parseInt(condition.rider?.tierShift, 10) || 0;
+    if (shift && Math.abs(shift) <= 2) list.push(makeSuggestion(`${base}-tiershift`, 'tiershift', label, true, { amount: shift, ...shared }));
     // "Roll three dice and keep the best two" (or the worst two).
     const dice = normalizeText(condition.rider?.dice);
     if (dice === 'keephigh' || dice === 'keeplow') list.push(makeSuggestion(`${base}-dice`, 'dice', label, true, { amount: dice === 'keephigh' ? 1 : -1, ...shared }));
@@ -462,12 +465,17 @@ export function getPowerRollSuggestions({
   sensesFor = null,
   // (placement) => the tags of the areas that token stands in. An area tagged "concealment" conceals those inside it.
   zoneTagsFor = null,
+  // (placement) => [{ label, rules }]: what the auras that token stands in give it while it is inside them.
+  standingFor = null,
 } = {}) {
   const suggestions = [];
   const seesThrough = (placement, what) => typeof sensesFor === 'function' && placement
     ? (sensesFor(placement) || []).includes(what) : false;
+  const auraRules = (placement) => (typeof standingFor === 'function' && placement ? standingFor(placement) || [] : []);
   const inConcealingArea = (placement) => {
-    if (typeof zoneTagsFor !== 'function' || !placement) return false;
+    if (!placement) return false;
+    if (auraRules(placement).some((entry) => entry?.rules?.concealed === true)) return true;
+    if (typeof zoneTagsFor !== 'function') return false;
     const tags = zoneTagsFor(placement);
     return Array.from(tags || []).some((tag) => normalizeText(tag) === 'concealment');
   };
@@ -563,6 +571,18 @@ export function getPowerRollSuggestions({
       suggestions.push(makeSuggestion('edge-frightened', EDGE, 'Frightened'));
     }
   }
+  // Standing rules of the auras they stand in: the roller's own, and those about rolls made against a target.
+  const standingFits = (rules) => rollPassiveAppliesToRoll({ appliesTo: rules.appliesTo }, context);
+  auraRules(actor).forEach((entry, index) => {
+    const modifier = entry?.rules?.side !== 'against' ? rollModifierKind(entry?.rules?.modifier) : null;
+    if (modifier && standingFits(entry.rules)) suggestions.push(makeSuggestion(`aura-own-${actor.id || 'actor'}-${index}`, modifier.kind, entry.label, true, { count: modifier.count, reason: 'While inside the aura' }));
+  });
+  targetList.forEach((target) => auraRules(target).forEach((entry, index) => {
+    const modifier = entry?.rules?.side === 'against' ? rollModifierKind(entry?.rules?.modifier) : null;
+    if (modifier && standingFits(entry.rules)) {
+      suggestions.push(makeSuggestion(`aura-vs-${target.id || 'target'}-${index}`, modifier.kind, targetList.length > 1 ? `${entry.label} (${target.name || 'target'})` : entry.label, true, { count: modifier.count, reason: 'The target is inside the aura' }));
+    }
+  }));
   suggestions.push(...hiddenEffectSuggestions(actor, context));
   targetList.forEach((target) => suggestions.push(...hiddenEffectSuggestions(target, context, 'against')));
   suggestions.push(...rollPassiveSuggestions({ actor, targets: targetList, placements, mapLevels, getTeam, context, passivesFor }));

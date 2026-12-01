@@ -86,7 +86,7 @@ test('the board: made at once on the Director\'s page, asked for from a player\'
   assert.match(board, /if \(isGmUser\(\)\) \{\s+const result = createSummonedTokens\(request, summoner\);/);
   assert.match(board, /updatePlacementById\(summoner\.id, \(target\) => \{ target\.pendingSummons = withSummonRequest\(target\.pendingSummons, request\); \}\);/);
   assert.match(board, /maybeFulfilSummons\(wholePlacement\);/);
-  assert.match(board, /function maybeFulfilSummons\(placement\) \{\s+if \(!isGmUser\(\)/, 'only the Director\'s page makes them');
+  assert.match(board, /function maybeFulfilSummons\(placement\) \{[\s\S]{0,700}?if \(!isGmUser\(\) \|\| !Array\.isArray\(placement\?\.pendingSummons\)/, 'only the Director\'s page makes them');
   assert.match(board, /function buildPlacementFromTemplate\(template, column, row, size = parseTokenSize\(template\.size\)\) \{/);
   assert.match(board, /placement\.flags = \{ \.\.\.placement\.flags, hidden: false \};/, 'a library monster is built hidden; a summon is shown to the players');
   assert.match(board, /placement\.levelId = request\.levelId \|\| resolvePlacementLevelId\(summoner\)/, 'and it stands on a floor');

@@ -26,8 +26,10 @@
     "hide",
     "searchHidden",
     "grantAbility",
+    "askNumber",
     "choose",
     "summon",
+    "dismissSummons",
     "banish",
     "negateTriggering",
     "reroll",
@@ -90,7 +92,7 @@
   // reactions because both payloads expose the same distance field.
   // `damageDealt` is not from a trigger: it is the damage this ability has dealt so far (after immunity and
   // weakness), for "heals equal to the damage dealt".
-  const TRIGGER_VALUE_SOURCES = ["triggeringDamage", "triggeringForcedMovement", "damageDealt", "count", "pushedSquares", "movedSquares"];
+  const TRIGGER_VALUE_SOURCES = ["triggeringDamage", "triggeringForcedMovement", "damageDealt", "count", "pushedSquares", "movedSquares", "asked"];
 
   // Standard Draw Steel ability keywords. Authors can use any string, but the
   // ones below are recognized for canonical casing and as the registry seed.
@@ -233,6 +235,7 @@
     if (effect.potencyBonus) rider.potencyBonus = effect.potencyBonus;
     if (effect.tier) rider.tier = effect.tier;
     if (effect.tierCap) rider.tierCap = effect.tierCap;
+    if (effect.tierShift) rider.tierShift = effect.tierShift;
     // "Your surges deal poison damage": the surge part of a hit is dealt as this type.
     if (effect.surgeDamageType) rider.surgeDamageType = effect.surgeDamageType;
     // Rules that last (buff-rules.js).
@@ -817,10 +820,14 @@
         return `the potency of that damage is ${effect.amount || 1} lower for the target`;
       case "floatingText":
         return `floating text: ${effect.text || "message"}`;
+      case "askNumber":
+        return `asks: ${effect.question || "how many?"}`;
       case "choose":
         return `choose one: ${(effect.options || []).map((option) => option.label).join(" / ")}`;
       case "summon":
         return `summons ${effect.count > 1 ? `${effect.count} ` : ""}${effect.name || "a creature"}`;
+      case "dismissSummons":
+        return `${effect.name || "what was summoned"} leaves the map`;
       case "banish":
         return "banished from the map";
       case "negateTriggering":

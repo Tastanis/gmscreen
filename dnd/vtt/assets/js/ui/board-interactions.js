@@ -149,7 +149,7 @@ import { normalMovementDetail } from '../sync-v2/confirmed-movement.js';
 import { setResourceTurn, noteResourceLevel, resourceLevelOf } from './resource-levels.js';
 import { createRequestedTestCoordinator } from './requested-test-coordinator.js';
 import { hasHiddenCondition } from './hiding.js';
-import { findLibraryToken, newSummonRequest, withSummonRequest, openSummonRequests, withSummonResult, readSummonResult, summonSquares, summonedFields, isBanished } from './summons.js';
+import { findLibraryToken, newSummonRequest, withSummonRequest, openSummonRequests, withSummonResult, readSummonResult, summonSquares, summonedFields, isBanished, summonsDueAt, summonsOf } from './summons.js';
 import { wardAgainst, withoutWardsFor, conditionsFromAbility } from './ability-ward.js';
 import { speedRulesFor, speedAfterRules, conditionImmunityFor, triggeredActionsStoppedBy, immunityRemovedFor } from './buff-rules.js';
 import { staminaFloorFor, damageAllowed, protectorFor, splitDamage, staminaValueFor, staminaAtMost } from './stamina-rules.js';
@@ -4268,6 +4268,16 @@ export function mountBoardInteractions(store, routes = {}) {
     });
   }
 
+  // "One save ends both": when an effect that carries a link ends, the other effects on that creature with the same
+  // link (from the same use of the same ability) end with it.
+  function endLinkedConditions(placementId, ended) {
+    const link = ended?.rider?.link;
+    if (!placementId || typeof link !== 'string' || !link) return;
+    conditionsOfToken(getPlacementFromStore(placementId))
+      .filter((condition) => condition?.rider?.link === link)
+      .forEach((condition) => removeConditionFromPlacementByCondition(placementId, condition));
+  }
+
   // A creature's Stamina first reaches half or less (winded) or 0 or less (dying).
   function fireWindedAndDying(change = {}) {
     const placementId = change.placementId || change.targetId;
@@ -4281,6 +4291,11 @@ export function mountBoardInteractions(store, routes = {}) {
       triggerFire('dying', detail);
       // What lasts "until you are dying" ends for everybody it was put on.
       try { endConditionsByRider((condition) => condition.rider?.untilSourceDying === true && condition.sourceId === placementId, `${tokenLabel(placement) || 'its source'} is dying`); } catch (error) { console.warn('[VTT] until-dying effects', error); }
+      // A summoned token that goes at 0 Stamina, and those that go when their summoner is dying.
+      try {
+        const gone = summonsDueAt(getPlacementsForActiveScene(), 'dying', placementId).remove;
+        if (gone.length) endSummonedTokens(gone, gone.includes(placementId) ? 'at 0 Stamina' : `${tokenLabel(placement) || 'its summoner'} is dying`);
+      } catch (error) { console.warn('[VTT] summoned tokens at 0', error); }
     }
   }
 
@@ -4528,6 +4543,10 @@ export function mountBoardInteractions(store, routes = {}) {
     // What lasts "until the end of the round" ends with it (on the Director's page, which ends the round).
     if (eventType === 'roundEnd' && isGmUser()) {
       try { endConditionsByRider((condition) => condition.rider?.endsAt === 'roundEnd', 'the round ended'); } catch (err) { console.warn('[VTT] end-of-round effects', err); }
+    }
+    // Summoned tokens whose time is up (the Director's page removes them).
+    if (['roundEnd', 'turnEnd', 'combatEnd'].includes(eventType)) {
+      try { endSummonsAtBoundary(eventType, boundaryPayload.placementId || ''); } catch (err) { console.warn('[VTT] summoned tokens at a boundary', err); }
     }
     expireTriggerEntriesForBoundary(eventType, boundaryPayload);
     if (eventType === 'turnEnd') {
@@ -5949,7 +5968,9 @@ export function mountBoardInteractions(store, routes = {}) {
       ? { occupants: Number.parseInt(payload.potency.occupants, 10) || 0, against: Number.parseInt(payload.potency.against, 10) || 0 }
       : null;
     const hasPotency = Boolean(potency && (potency.occupants || potency.against));
-    if ((!effects.length || !triggers.length) && !hasPotency) return null;
+    // What holds for whoever is inside it right now, and stops when they leave (aura-standing rules).
+    const standing = normalizeAuraStanding(payload.occupants);
+    if ((!effects.length || !triggers.length) && !hasPotency && !standing) return null;
     const expires = payload.expires && typeof payload.expires === 'object'
       ? JSON.parse(JSON.stringify(payload.expires))
       : null;
@@ -5975,6 +5996,7 @@ export function mountBoardInteractions(store, routes = {}) {
         ? JSON.parse(JSON.stringify(payload.requires))
         : null,
       potency: hasPotency ? potency : null,
+      occupants: standing,
       followsAura: typeof payload.followsAura === 'string' && payload.followsAura.trim() ? payload.followsAura.trim() : null,
       autoOn: typeof payload.autoOn === 'string' && payload.autoOn.trim() ? payload.autoOn.trim() : null,
     };
@@ -5983,6 +6005,35 @@ export function mountBoardInteractions(store, routes = {}) {
   // Potency changed by auras (the Null Field): `occupants` changes the potencies of the creatures inside it that it
   // affects (Null Field: enemies, -1); `against` changes potencies used by the owner or the owner's allies against a
   // creature inside it that it affects (Synaptic Break: +1). Returns the total and a line for each.
+  // A standing rule for whoever is inside an aura right now (Brandon, November 30, 2026: the recipe writers' most
+  // common gap): an edge or a bane on their rolls or on rolls against them, concealment, speed, ignoring difficult
+  // terrain. Nothing is put on the creature: it holds while they are inside and stops the moment they leave.
+  function normalizeAuraStanding(value) {
+    if (!value || typeof value !== 'object') return null;
+    const rule = {};
+    const modifier = { edge: 'edge', bane: 'bane', doubleedge: 'doubleEdge', doublebane: 'doubleBane' }[String(value.modifier || '').toLowerCase().replace(/[^a-z]/g, '')];
+    if (modifier) { rule.modifier = modifier; rule.side = String(value.side || '').toLowerCase() === 'against' ? 'against' : 'own'; }
+    if (['strikes', 'melee', 'ranged', 'tests'].includes(String(value.appliesTo || ''))) rule.appliesTo = String(value.appliesTo);
+    if (value.concealed === true) rule.concealed = true;
+    if (value.ignoreDifficultTerrain === true) rule.ignoreDifficultTerrain = true;
+    const speed = Number.parseInt(value.speedBonus, 10) || 0;
+    if (speed) rule.speedBonus = speed;
+    return Object.keys(rule).length ? rule : null;
+  }
+  function auraStandingRulesFor(placementLike) {
+    const placement = placementLike?.id ? getPlacementFromStore(placementLike.id) || placementLike : null;
+    if (!placement) return [];
+    const found = [];
+    for (const { owner, aura, automation } of getActiveAutomationAuras()) {
+      const rules = automation?.occupants;
+      if (!rules) continue;
+      if (automation.requires?.notDying && (parseHitPointNumber(ensurePlacementHitPoints(owner.hp).current) ?? 1) <= 0) continue;
+      if (!isPlacementInsideAutomationAura(owner, aura, placement)) continue;
+      found.push({ label: automation.abilityName || 'Aura', rules });
+    }
+    return found;
+  }
+
   function automationAuraPotencyChange(sourceId, targetId) {
     const source = sourceId ? getPlacementFromStore(sourceId) : null;
     const target = targetId ? getPlacementFromStore(targetId) : null;
@@ -7723,7 +7774,7 @@ export function mountBoardInteractions(store, routes = {}) {
     if (event === 'damageDealt' || event === 'forcedMovementDealt') {
       return payload.sourceId || payload.casterId || payload.actorId || payload.tokenId || '';
     }
-    if (event === 'powerRoll' || event === 'abilityTest' || event === 'abilityRoll' || event === 'actionUsed' || event === 'potency') {
+    if (event === 'powerRoll' || event === 'abilityTest' || event === 'abilityRoll' || event === 'rollMade' || event === 'actionUsed' || event === 'potency') {
       return payload.actorId || payload.placementId || payload.sourceId || payload.tokenId || '';
     }
     return payload.placementId || payload.targetId || payload.actorId || payload.newTargetId || payload.tokenId || '';
@@ -13894,6 +13945,7 @@ export function mountBoardInteractions(store, routes = {}) {
       syncConditionsAfterMutation(true);
       dispatchTokenSelectionSummary();
       maybeWarnStandFirmCondition(placementId, normalized);
+      endLinkedConditions(placementId, normalized);
     }
 
     return updated && didChange;
@@ -15889,6 +15941,8 @@ export function mountBoardInteractions(store, routes = {}) {
         return collectSenses(placement?.monster || placement?.automationTraits || null, sheet || null);
       },
       zoneTagsFor: (placement) => zoneTagsForPlacement(placement?.id) || [],
+      // What the auras a creature stands in give it right now (an edge, a bane, concealment).
+      standingFor: (placement) => auraStandingRulesFor(placement),
     });
   }
 
@@ -15957,6 +16011,7 @@ export function mountBoardInteractions(store, routes = {}) {
     giveHeroicResource: function (payload) { return giveHeroicResourceToPlacement(payload || {}); },
     // A creature an ability summons: the library's token of that name (summons.js).
     summonToken: function (payload) { return summonTokenForAbility(payload || {}); },
+    dismissSummons: function (payload) { return dismissSummonsForAbility(payload || {}); },
     // Stamina and death rules (stamina-rules.js).
     killToken: function (payload) { return killTokenByAbility(payload || {}); },
     setStaminaOnToken: function (payload) { return setStaminaByAbility(payload || {}); },
@@ -18059,6 +18114,8 @@ export function mountBoardInteractions(store, routes = {}) {
       });
     });
     passives.forEach((passive) => { if (gatePasses(passive.when)) take(passive, passive.label); });
+    // Whatever an aura it stands in gives its occupants (speed, ignoring difficult terrain).
+    auraStandingRulesFor(placement).forEach(({ label, rules }) => { if (rules.speedBonus || rules.ignoreDifficultTerrain) take(rules, label); });
     conditions.forEach((condition) => {
       const rider = condition?.rider;
       if (rider && typeof rider === 'object' && (rider.speedBonus || rider.disengageBonus || rider.ignoreDifficultTerrain || rider.noOpportunityAttacks || rider.moveThroughCreatures || rider.moveThroughWalls)) take(rider, condition.label || '');
@@ -22102,14 +22159,60 @@ export function mountBoardInteractions(store, routes = {}) {
     persistBoardStateSnapshot({}, ops);
     return true;
   }
+  // A summoned token leaves the map: its time is up, it is at 0 Stamina, its summoner is dying, or the ability that
+  // made it takes it back. Only the Director's page may remove a token, so any other page marks it and the
+  // Director's page removes it when it sees the mark.
+  function endSummonedTokens(ids, why = '') {
+    const wanted = new Set((Array.isArray(ids) ? ids : []).filter((id) => getPlacementFromStore(id)?.summonedBy));
+    if (!wanted.size) return 0;
+    if (!isGmUser()) {
+      wanted.forEach((id) => updatePlacementById(id, (target) => { target.summonGone = true; }));
+      return wanted.size;
+    }
+    const activeSceneId = getActiveSceneId();
+    if (!activeSceneId) return 0;
+    const names = [];
+    const removedIds = [];
+    boardApi.updateState?.((draft) => {
+      const list = ensureScenePlacementDraft(draft, activeSceneId);
+      const next = list.filter((placement) => {
+        if (!placement || !wanted.has(placement.id)) return true;
+        removedIds.push(placement.id);
+        names.push(tokenLabel(placement) || 'a summoned creature');
+        return false;
+      });
+      if (removedIds.length) draft.boardState.placements[activeSceneId] = next;
+    });
+    if (!removedIds.length) return 0;
+    persistBoardStateSnapshot({}, USE_DELTA_SAVES ? removedIds.map((id) => ({ type: 'placement.remove', sceneId: activeSceneId, placementId: id })) : null);
+    removedIds.forEach((id) => selectedTokenIds.delete(id));
+    notifySelectionChanged();
+    announceToChat(`${names.join(', ')} ${names.length > 1 ? 'leave' : 'leaves'} the map${why ? ` (${why})` : ''}.`);
+    return removedIds.length;
+  }
+  function endSummonsAtBoundary(eventType, placementId = '') {
+    if (!isGmUser()) return;
+    const due = summonsDueAt(getPlacementsForActiveScene(), eventType, placementId);
+    due.keep.forEach((id) => updatePlacementById(id, (target) => { delete target.summonSkipsTurnEnd; }));
+    endSummonedTokens(due.remove, eventType === 'combatEnd' ? 'end of the encounter' : eventType === 'roundEnd' ? 'end of the round' : 'its time is up');
+  }
+  // An ability takes back what it summoned.
+  function dismissSummonsForAbility(payload = {}) {
+    const ids = Array.isArray(payload.ids) && payload.ids.length ? payload.ids
+      : summonsOf(getPlacementsForActiveScene(), { summonerId: String(payload.summonerId || ''), ability: payload.any === true ? '' : payload.abilityName || '', name: payload.name || '' });
+    return { removed: endSummonedTokens(ids, payload.abilityName || '') };
+  }
   function createSummonedTokens(request, summoner) {
     const template = findLibraryToken(boardApi.getState?.()?.tokens?.items, request.name);
     if (!template) return { placed: 0, missing: true, name: request.name };
     const size = parseTokenSize(template.size);
     let placed = 0;
+    const ids = [];
+    // "The previous one disappears": this summoner's earlier ones from the same ability go first.
+    if (request.life?.replaces) endSummonedTokens(summonsOf(getPlacementsForActiveScene(), { summonerId: summoner?.id || '', ability: request.ability, name: template.name }), 'summoned again');
     summonSquares({ column: request.column, row: request.row, count: request.count, width: size.width, height: size.height }).forEach((square) => {
       const placement = buildPlacementFromTemplate(template, Math.max(0, square.column), Math.max(0, square.row), size);
-      Object.assign(placement, summonedFields({ summonerId: summoner?.id || '', summonerName: tokenLabel(summoner), summonerIsHero: isPlayerCharacterPlacement(summoner), ability: request.ability }));
+      Object.assign(placement, summonedFields({ summonerId: summoner?.id || '', summonerName: tokenLabel(summoner), summonerIsHero: isPlayerCharacterPlacement(summoner), ability: request.ability, life: request.life, duringOwnTurn: Boolean(summoner?.id && activeCombatantId === summoner.id) }));
       // Shown to the players: a library monster is built hidden, and the token keeps that in its flags too.
       if (placement.flags && typeof placement.flags === 'object') placement.flags = { ...placement.flags, hidden: false };
       // The floor it stands on: the picked square's, else its summoner's, else the one the page is on. A token with
@@ -22117,6 +22220,7 @@ export function mountBoardInteractions(store, routes = {}) {
       placement.levelId = request.levelId || resolvePlacementLevelId(summoner) || getActiveTokenPlacementLevelId(boardApi.getState?.() ?? {}) || BASE_MAP_LEVEL_ID;
       if (!addPlacementToActiveScene(placement)) return;
       placed += 1;
+      ids.push(placement.id);
       // A Monster Creator token comes without its stat block: fetched and put on the token, as for a dropped one.
       if (template.monsterId && !placement.monster) {
         lookUpMonsterRecord(template.monsterId).then((record) => {
@@ -22131,11 +22235,17 @@ export function mountBoardInteractions(store, routes = {}) {
       }
     });
     if (placed) announceToChat(`${tokenLabel(summoner) || 'A creature'} summons ${placed > 1 ? `${placed} ${template.name}` : template.name}${request.ability ? ` (${request.ability})` : ''}.`);
-    return { placed, missing: false, name: template.name };
+    return { placed, missing: false, name: template.name, ids };
   }
   // On the Director's page: the summons asked for on a token are made, and answered on that token.
   const summonsBeingMade = new Set();
   function maybeFulfilSummons(placement) {
+    // A summoned token another page marked as gone is removed here.
+    if (isGmUser() && placement?.summonGone === true && placement.summonedBy && !summonsBeingMade.has(`gone:${placement.id}`)) {
+      summonsBeingMade.add(`gone:${placement.id}`);
+      window.setTimeout(() => { endSummonedTokens([placement.id]); summonsBeingMade.delete(`gone:${placement.id}`); }, 0);
+      return;
+    }
     if (!isGmUser() || !Array.isArray(placement?.pendingSummons) || !placement.pendingSummons.length) return;
     const open = openSummonRequests(placement.pendingSummons, placement.summonResults).filter((request) => !summonsBeingMade.has(request.id));
     if (!open.length) return;
@@ -22154,7 +22264,7 @@ export function mountBoardInteractions(store, routes = {}) {
   }
   async function summonTokenForAbility(payload = {}) {
     const summoner = payload.summonerId ? getPlacementFromStore(String(payload.summonerId)) : null;
-    const request = newSummonRequest({ name: payload.name, column: payload.column, row: payload.row, levelId: payload.levelId || '', count: payload.count, ability: payload.abilityName || '', by: getCurrentUserId() || '' });
+    const request = newSummonRequest({ name: payload.name, column: payload.column, row: payload.row, levelId: payload.levelId || '', count: payload.count, ability: payload.abilityName || '', by: getCurrentUserId() || '', life: payload.life || null });
     if (!summoner || !request) return { skipped: true, reason: 'missing' };
     if (isGmUser()) {
       const result = createSummonedTokens(request, summoner);
@@ -27322,6 +27432,7 @@ export function mountBoardInteractions(store, routes = {}) {
   }
 
   function clearEndOfEncounterConditions() {
+    try { endSummonsAtBoundary('combatEnd'); } catch (error) { console.warn('[VTT] summoned tokens at the end of the encounter', error); }
     const placements = getPlacementsForActiveScene();
     const isEncounterLong = (condition) => getConditionDurationType(condition) === 'end-of-encounter';
     const ids = (Array.isArray(placements) ? placements : [])
@@ -27470,13 +27581,14 @@ export function mountBoardInteractions(store, routes = {}) {
     }
 
     let didChange = false;
+    let goneByIndex = null;
     const updated = updatePlacementById(placementId, (target) => {
       const conditions = ensurePlacementConditions(target?.conditions ?? target?.condition ?? null);
       const liveIndex = instanceId
         ? conditions.findIndex((condition) => condition.instanceId === instanceId)
         : resolvedIndex;
       if (liveIndex < 0 || liveIndex >= conditions.length) return;
-      conditions.splice(liveIndex, 1);
+      [goneByIndex] = conditions.splice(liveIndex, 1);
       didChange = true;
 
       if (conditions.length) {
@@ -27500,6 +27612,7 @@ export function mountBoardInteractions(store, routes = {}) {
 
       syncConditionsAfterMutation(true);
       dispatchTokenSelectionSummary();
+      endLinkedConditions(placementId, goneByIndex);
     }
 
     return updated && didChange;
