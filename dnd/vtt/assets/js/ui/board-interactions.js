@@ -5399,11 +5399,6 @@ export function mountBoardInteractions(store, routes = {}) {
     return !heroPromptWasAnswered(getPlacementFromStore(placementId)?.answeredHeroResourcePrompts, recordId);
   }
 
-  /** Whether a kept question is still waiting on the token: false once any page has answered it. */
-  function heroResourcePromptRecordStands(placementId, recordId) {
-    const records = getPlacementFromStore(placementId)?.pendingHeroResourcePrompts;
-    return Array.isArray(records) && records.some((record) => record?.id === recordId);
-  }
 
   function routeHeroicResourcePromptToOwner({ eventType, payload, placement, profileId, recipientUserId = null, rule, eventTargetId, undoGroup = '', timing = heroicResourceCombatTiming() }) {
     const record = heroResourcePromptRecord({ eventType, payload, placement, profileId, recipientUserId, rule, eventTargetId, undoGroup, timing });
@@ -22320,15 +22315,23 @@ export function mountBoardInteractions(store, routes = {}) {
     }
   }
 
-  function ownerQuestionRecordStands(tokenId, questionId) {
-    const records = getPlacementFromStore(tokenId)?.pendingHeroResourcePrompts;
-    return Array.isArray(records) && records.some((record) => record?.eventType === 'ownerQuestion' && record?.rule?.details?.id === questionId);
+  // An owner's question not yet answered or taken back, by its record or by the question itself.
+  function ownerQuestionStillOpen(placementId, record, question) {
+    return heroResourcePromptNotYetAnswered(placementId, record?.id) && heroResourcePromptNotYetAnswered(placementId, question?.id);
   }
   function takeBackOwnerQuestion(tokenId, questionId) {
-    if (!ownerQuestionRecordStands(tokenId, questionId)) return;
+    if (!tokenId || !questionId) return;
+    // Written even when the question is no longer on the token (another page's copy can have taken it off): the
+    // owner's page may still have it open, and must not act on it after this.
     updatePlacementById(tokenId, (target) => {
-      const next = (Array.isArray(target.pendingHeroResourcePrompts) ? target.pendingHeroResourcePrompts : [])
-        .filter((record) => !(record?.eventType === 'ownerQuestion' && record?.rule?.details?.id === questionId));
+      const records = Array.isArray(target.pendingHeroResourcePrompts) ? target.pendingHeroResourcePrompts : [];
+      const isThis = (record) => record?.eventType === 'ownerQuestion' && record?.rule?.details?.id === questionId;
+      // Taken back is said on the token's answered list: the owner's page reads that, not the question being gone.
+      target.answeredHeroResourcePrompts = withAnsweredHeroPrompt(target.answeredHeroResourcePrompts, questionId);
+      records.filter(isThis).forEach((record) => {
+        target.answeredHeroResourcePrompts = withAnsweredHeroPrompt(target.answeredHeroResourcePrompts, record.id);
+      });
+      const next = records.filter((record) => !isThis(record));
       target.pendingHeroResourcePrompts = next.length ? next : null;
     });
   }
@@ -22384,13 +22387,15 @@ export function mountBoardInteractions(store, routes = {}) {
       : question.task?.kind === 'freeStrike'
       ? await new Promise((done) => {
         handleAutomationFreeStrikeRequest({ detail: {
-          payload: { ...question.task.payload, onOwnersPage: true, stillWanted: () => heroResourcePromptRecordStands(placementId, record.id) },
+          payload: { ...question.task.payload, onOwnersPage: true, stillWanted: () => ownerQuestionStillOpen(placementId, record, question) },
           resolve: (result) => done(Boolean(result) && result.skipped !== true),
         } }).catch(() => done(false));
       })
       : await confirmBoardAction(ownerQuestionText(question), { title: question.title || 'Question', confirmText: question.yesLabel || 'Yes', cancelText: question.noLabel || 'No', ...(question.altLabel ? { altText: question.altLabel } : {}) });
     // Taken back meanwhile (the asker answered it): nothing to write, and the player is told why nothing happened.
-    if (!heroResourcePromptRecordStands(placementId, record.id)) {
+    // Known from the answered list: the question being gone from the token is not enough (another page's copy of the
+    // token can take it off while it is open, and the owner's answer was then thrown away).
+    if (!ownerQuestionStillOpen(placementId, record, question)) {
       const told = `${question.title || 'That question'}: already answered by ${question.askedByName || 'whoever asked'}.`;
       try { if (typeof window.UIKit?.toast === 'function') window.UIKit.toast(told, 'info'); else showConditionBanner(told, { tone: 'reminder' }); } catch (error) { /* told or not, nothing changes */ }
       return;
@@ -22399,6 +22404,7 @@ export function mountBoardInteractions(store, routes = {}) {
       target.questionAnswers = withOwnerAnswer(target.questionAnswers, question.id, { answer: yes === true || yes === 'alt', choice: yes === 'alt' ? 'alt' : '', by: isGmUser() ? DIRECTOR_USER_ID : (getCurrentUserId() || '') });
       const next = (Array.isArray(target.pendingHeroResourcePrompts) ? target.pendingHeroResourcePrompts : []).filter((r) => r && r.id !== record.id);
       target.pendingHeroResourcePrompts = next.length ? next : null;
+      target.answeredHeroResourcePrompts = withAnsweredHeroPrompt(target.answeredHeroResourcePrompts, record.id);
     });
   }
 

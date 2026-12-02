@@ -129,4 +129,7 @@ test("the board reads answers from the list and says when one is dropped", async
   assert.ok(!src.includes("if (answeredElsewhere()) return;"), "a dropped Yes is never silent");
   assert.ok(src.includes("questionsKeptAtRoundStart(placement.pendingHeroResourcePrompts, { now: nowMs, round })"), "round start knows the new round");
   assert.ok(src.includes("...(questionsChanged.has(id) ? { pendingHeroResourcePrompts:"), "round start writes only the lists it changed");
+  assert.ok(!src.includes("RecordStands("), "nothing decides answered-or-not from a question being gone from the token");
+  assert.equal(src.split("ownerQuestionStillOpen(placementId, record, question)").length - 1, 3, "defined once, and an owner's answer and a free strike sent to the owner read the answered list");
+  assert.ok(src.includes("target.answeredHeroResourcePrompts = withAnsweredHeroPrompt(target.answeredHeroResourcePrompts, questionId);"), "taking a question back is recorded even if the question is already gone");
 });
