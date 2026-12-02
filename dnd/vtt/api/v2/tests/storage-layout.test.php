@@ -250,6 +250,21 @@ try {
         layoutCheck(str_starts_with(sandboxPolicy('dnd/vtt/storage/' . $name), 'excluded:'), "The export leaves out {$name}.");
     }
 
+    // What the site makes for itself is left out; the 3D map's decoder and terrain are taken (December 2, 2026: the
+    // pull of the live site stopped on all of these).
+    foreach (['dnd/vtt/storage/compiled-parts/36389c2274a437e98a99-09cc822fd6c7675c0d8142605d3a8f36-68347.php',
+        'dnd/vtt/storage/compiled-parts/36389c2274a437e98a99-09cc822fd6c7675c0d8142605d3a8f36-68347.php.ok',
+        'dnd/vtt/storage/compiled-parts/losses', 'dnd/vtt/storage/compiled-parts/off', 'dnd/vtt/storage/compiled-parts',
+        'dnd/character_sheet/data/catalog_cache/0123456789abcdef0123456789abcdef.dat', 'dnd/character_sheet/data/catalog_cache/index.json',
+        'dnd/character_sheet/data/catalog_cache/build.lock'] as $made) {
+        layoutCheck(sandboxPolicy($made) === 'excluded:transient', "The export leaves out what the site makes for itself: {$made}.");
+    }
+    layoutCheck(sandboxPolicy('dnd/strixhaven/map3d/lib/three/examples/jsm/libs/basis/basis_transcoder.wasm') === 'file', 'The 3D map\'s texture decoder is taken.');
+    layoutCheck(sandboxPolicy('dnd/strixhaven/map3d/terrain/campus-480-3fa06bdbec86.bin.gz') === 'file', 'The 3D map\'s terrain is taken.');
+    layoutCheck(sandboxPolicy('dnd/vtt/board3d/lib/other.wasm') === 'unreviewed', 'Another .wasm is still looked at first.');
+    layoutCheck(sandboxPolicy('dnd/vtt/storage/uploads/something.gz') === 'unreviewed', 'Another .gz is still looked at first.');
+    layoutCheck(sandboxPolicy('dnd/character_sheet/data/character_sheets.json') === 'file', 'The sheets beside the catalog cache are still taken.');
+
     echo "Storage layout: carry-over, identical read-back, dated copy, frozen old row, changed parts only, rollback, missing part, turn back, split again and a stopped carry-over passed.\n";
 } finally {
     $store = null; $again = null; $fresh = null; $reopened = null; $look = null; $seed = null; $copy = null; $stopped = null; $soon = null; $later = null; $new = null; $memory = null;
