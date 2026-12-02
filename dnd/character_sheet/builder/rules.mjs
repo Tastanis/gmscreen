@@ -129,31 +129,88 @@ function modifierText(f) {
     .filter(Boolean)
     .join(', ');
 }
-export function abilityLines(a, rangeBonus = 0) {
-  return (a.sections || []).flatMap((s) => {
-    if (s.kind === 'PowerRoll')
-      return [
-        (s.name ? s.name + ' · ' : '') + 'Power roll + ' + (s.characteristic || []).join(' or '),
-        '≤11 · ' + s.tier1,
-        '12–16 · ' + s.tier2,
-        '17+ · ' + s.tier3,
-      ];
-    if (s.kind === 'AbilitySectionSpend')
-      return [
-        (s.name || 'Spend') +
-          ' ' +
-          (s.value ?? 1) +
-          ' ' +
-          (a.resource || 'Essence').toLowerCase() +
-          ' · ' +
-          s.effect +
-          (s.repeatable ? ' (repeatable)' : ''),
-      ];
-    const text = [s.title, s.text, ...(s.args || []), s.effect].filter((x) => typeof x === 'string');
-    return s.rangedDistance
-      ? text.map((line) => line.replace('{distance}', String(s.rangedDistance + rangeBonus)))
-      : text;
-  });
+// A paragraph of rules text as the rules hold it, without the stray blank lines and indents around it.
+const paragraph = (text) =>
+  String(text ?? '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join('\n');
+// The label a paragraph of an ability already carries in the rules ("Strained · ...", "Effect: ...", "**Special** ...").
+const ownLabel = (text) =>
+  /^([A-Z][A-Za-z ]{1,28}) · ([\s\S]+)$/.exec(text) ||
+  /^(Effect|Special|Strained): ([\s\S]+)$/.exec(text) ||
+  /^\*\*([A-Z][A-Za-z ]{1,28})\*\*:? ([\s\S]+)$/.exec(text);
+/**
+ * An ability's whole rules text, in the parts the rulebook prints it in and in the rulebook's order. Brandon,
+ * December 1, 2026: "In the character builder, all abilities need to have the full ability text, not a summary."
+ * Nothing of the ability in rules.json is left out or reworded: the flavour line, the keywords, the action type, the
+ * distance, the target, the trigger, and then `body`, one entry for each section as it comes: a power roll
+ * ({ label: "Power Roll + Reason", tiers: [≤11, 12–16, 17+] }) or a paragraph ({ label, text }) labelled as the
+ * rulebook labels it ("Effect", "Strained", "Special", "Spend 2+ Drama", "Persistent 1"). `resource` is the heroic
+ * resource a spend line names, for an ability that does not carry its own (the Elementalist's).
+ */
+export function abilityParts(a, { rangeBonus = 0, resource = a.resource || 'Essence' } = {}) {
+  const body = [];
+  for (const s of a.sections || []) {
+    if (s.kind === 'PowerRoll') {
+      body.push({
+        label: (s.name ? s.name + ' · ' : '') + 'Power Roll + ' + (s.characteristic || []).join(' or '),
+        tiers: [s.tier1, s.tier2, s.tier3].map((t) => String(t ?? '')),
+      });
+      continue;
+    }
+    if (s.kind === 'AbilitySectionSpend') {
+      const amount = s.value ?? 1;
+      body.push({
+        // "Spend 2+ Drama" is a spend that can be made more than once; a persistent effect names no resource.
+        label:
+          s.name === 'Persist'
+            ? 'Persistent ' + amount
+            : (s.name || 'Spend') + ' ' + amount + (s.repeatable ? '+' : '') + ' ' + resource,
+        text: paragraph(s.effect),
+      });
+      continue;
+    }
+    for (const raw of [s.title, s.text, ...(s.args || []), s.effect].filter((x) => typeof x === 'string')) {
+      const text = paragraph(
+        s.rangedDistance ? raw.replace('{distance}', String(s.rangedDistance + rangeBonus)) : raw,
+      );
+      if (!text) continue;
+      const own = ownLabel(text);
+      const last = body.at(-1);
+      // Rules text with no label of its own is the ability's effect; a second paragraph of it carries on the first.
+      if (own) body.push({ label: own[1], text: own[2] });
+      else body.push({ label: last && !last.tiers && last.effect ? '' : 'Effect', text, effect: true });
+    }
+  }
+  const cost =
+    a.cost === 'signature' ? 'Signature' : typeof a.cost === 'number' ? a.cost + ' ' + resource : '';
+  return {
+    flavour: paragraph(a.description),
+    keywords: [...(a.keywords || [])],
+    action: [actionLabel(a), ...(a.type?.qualifiers || []).map((q) => '(' + q + ')')].filter(Boolean).join(' '),
+    cost,
+    distance: distanceText(a.distance),
+    target: a.target || '',
+    trigger: a.type?.kind === 'Trigger' ? a.type.args?.[0] || a.type.trigger || '' : '',
+    body: body.map(({ label, text, tiers }) => (tiers ? { label, tiers } : { label, text })),
+  };
+}
+export const TIER_RANGES = ['≤11', '12–16', '17+'];
+/**
+ * The sections of an ability as lines of plain text: each power roll with its three results, each paragraph with its
+ * label ("Effect: ..."). `rolls: false` leaves the power rolls out, for the sheet, which holds them as rolls.
+ */
+export function abilityLines(a, { rolls = true, ...options } = {}) {
+  const { body } = abilityParts(a, options);
+  return body
+    .filter((part) => rolls || !part.tiers)
+    .flatMap((part) =>
+      part.tiers
+        ? [part.label + ':', ...part.tiers.map((t, i) => TIER_RANGES[i] + ': ' + t)]
+        : [(part.label ? part.label + ': ' : '') + part.text],
+    );
 }
 export function distanceText(d) {
   return (d || [])
@@ -335,25 +392,21 @@ function stormAbility(a, kit) {
     ),
   };
 }
-export function abilityText(a) {
-  const type = actionLabel(a);
+/**
+ * An ability's whole rules text as plain lines, for the places that show a rule as text (a kit's signature inside
+ * the kit's rule, a feature that grants an ability, the hero file). The choice screen draws the same parts as a card
+ * (builder.mjs). One line each: the flavour, "keywords · action type · cost", the distance, the target, the trigger,
+ * then every section.
+ */
+export function abilityText(a, options = {}) {
+  const p = abilityParts(a, options);
   return [
-    a.description,
-    [
-      type,
-      ...(a.keywords || []),
-      distanceText(a.distance),
-      a.target,
-      a.cost === 'signature'
-        ? 'Signature'
-        : typeof a.cost === 'number'
-          ? a.cost + ' ' + (a.resource || 'Essence').toLowerCase()
-          : '',
-    ]
-      .filter(Boolean)
-      .join(' · '),
-    ...(a.type?.kind === 'Trigger' ? ['Trigger · ' + (a.type.args?.[0] || a.type.trigger || '')] : []),
-    ...abilityLines(a),
+    p.flavour,
+    [p.keywords.join(', '), p.action, p.cost].filter(Boolean).join(' · '),
+    p.distance && 'Distance: ' + p.distance,
+    p.target && 'Target: ' + p.target,
+    p.trigger && 'Trigger: ' + p.trigger,
+    ...abilityLines(a, options),
   ]
     .filter(Boolean)
     .join('\n');
@@ -506,6 +559,7 @@ export function evaluate(db, draft) {
         'Masterwork signature',
         owned.map((a) =>
           option(a.id, a.name, abilityText(a), {
+            ability: a,
             kitId: a.id === kit?.ability.id ? kit.id : a.id === retained?.ability.id ? retained.id : '',
           }),
         ),
@@ -684,7 +738,13 @@ export function evaluate(db, draft) {
         step,
         key,
         'Level ' + earnedAt + ' domain ability',
-        pool.map((a, i) => option(a.id, a.name, domains[i].name + '\n' + abilityText(a))),
+        pool.map((a, i) =>
+          // `from` is the domain the ability comes with, said above its text (the button keeps the ability's name).
+          option(a.id, a.name, domains[i].name + '\n' + abilityText(a), {
+            ability: a,
+            from: domains[i].name,
+          }),
+        ),
         config,
       );
       if (id) actions.push(pool.find((a) => a.id === id));
@@ -758,6 +818,8 @@ export function evaluate(db, draft) {
             {
               cost: o.value,
               family: /^Prismatic Scales/.test(featureName(o.child)) ? 'prismatic' : undefined,
+              // A choice that is an ability is drawn as that ability's card, with its whole text.
+              ...(o.child.kind === 'GrantAbility' ? { ability: stormAbility(o.child.ability, kit) } : {}),
             },
           ),
         ),
@@ -790,7 +852,7 @@ export function evaluate(db, draft) {
         step,
         key,
         label,
-        list.map((a) => option(a.id, a.name, abilityText(a))),
+        list.map((a) => option(a.id, a.name, abilityText(a), { ability: a })),
         { ...config, count: f.count || 1 },
       );
       for (const id of selected) {

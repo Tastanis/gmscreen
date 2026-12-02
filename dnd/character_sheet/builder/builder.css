@@ -241,6 +241,51 @@ textarea {
   white-space: pre-line;
   padding: 0 0.8rem 0.7rem;
 }
+/* An ability's whole text, laid out as the rulebook prints it. Choices that are abilities get wider cards for it. */
+.choices.with-abilities {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+}
+.ability-text {
+  font: 0.85rem/1.48 system-ui;
+  overflow-wrap: anywhere;
+}
+.choice .ability-text {
+  padding: 0 0.8rem 0.7rem;
+}
+.ability-text p {
+  margin: 0.35rem 0 0;
+  white-space: pre-line;
+}
+.ability-text b {
+  color: #f4d9af;
+}
+.ability-text .flavour {
+  font-style: italic;
+  color: var(--dim);
+}
+.ability-text .keys,
+.ability-text .reach {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.1rem 0.9rem;
+}
+.ability-text .keys {
+  color: var(--gold);
+}
+.ability-text .tiers {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.15rem 0.6rem;
+  margin: 0.2rem 0 0;
+}
+.ability-text .tiers dt {
+  color: var(--gold);
+  white-space: nowrap;
+}
+.ability-text .tiers dd {
+  color: inherit;
+}
 .controls {
   display: flex;
   gap: 0.6rem;
@@ -334,6 +379,12 @@ button[hidden],
     0.88rem/1.5 system-ui,
     sans-serif;
   margin: 0.25rem 0 0.75rem;
+}
+.details-list .ability-text {
+  margin-bottom: 0.75rem;
+}
+.details-list .ability-text p {
+  margin: 0.35rem 0 0;
 }
 
 .mast h1 {

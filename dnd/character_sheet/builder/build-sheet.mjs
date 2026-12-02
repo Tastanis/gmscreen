@@ -111,30 +111,37 @@ function action(a, r, group) {
         ),
       })),
     );
+  // The whole text of the ability (Brandon, December 1, 2026: "all abilities need to have the full ability text, not
+  // a summary."). The power roll is in `tests`, where the sheet draws it; everything else the rulebook prints under
+  // the ability is here, one line for each paragraph and each labelled the way the sheet's cards read a label
+  // ("Effect: ...", "Strained: ...", "Spend 2+ Drama: ...", "Persistent 1: ..."), so each is its own paragraph there.
   const description = [
     a.description,
-    ...abilityLines({ ...a, sections: sections.filter((s) => s.kind !== 'PowerRoll') }, rangeBonus),
+    ...abilityLines(a, { rangeBonus, resource: a.resource || r.heroClass.resource, rolls: false }),
   ];
   if (group === 'freeStrikes' && r.classId === 'tactician')
     description.push(
-      ...r.grants.filter((f) => f.tag === 'tactician-arsenal').map((f) => f.name + ' · ' + f.description),
+      ...r.grants.filter((f) => f.tag === 'tactician-arsenal').map((f) => f.name + ': ' + f.description),
     );
   if (tests.some((test) => Object.values(test.tiers).some((tier) => tier.damage))) {
     if (r.grants.some((f) => f.id === 'domain-sun-7'))
       description.push(
-        'Light of the Burning Sun · Deal an extra 5 fire damage to another creature, or 15 if it is undead.',
+        'Light of the Burning Sun: Deal an extra 5 fire damage to another creature, or 15 if it is undead.',
       );
     if (r.grants.some((f) => f.id === 'domain-storm-7'))
       description.push(
-        'Ride the Lightning · Deal an extra ' + r.stats.Presence + ' lightning damage to another creature.',
+        'Ride the Lightning: Deal an extra ' + r.stats.Presence + ' lightning damage to another creature.',
       );
     if (r.grants.some((f) => f.id === 'domain-death-7'))
-      description.push('Word of Death Deferred · Deal an extra 5 damage to winded creatures.');
+      description.push('Word of Death Deferred: Deal an extra 5 damage to winded creatures.');
   }
   if (a.name === 'Hurl Element')
     description.push(
       'Can be used as a ranged free strike. Apply fire-specific damage bonuses when choosing fire damage.',
     );
+  // What the rules add to an ability's action type ("can be used as a ranged free strike") is part of its text too.
+  else
+    for (const q of a.type?.qualifiers || []) description.push(q.charAt(0).toUpperCase() + q.slice(1) + '.');
   return {
     id: a.id,
     // Which ability of the game this is (ability-catalog.mjs): its recipe is the catalog's, filled in when the sheet
