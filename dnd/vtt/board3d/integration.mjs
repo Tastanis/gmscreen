@@ -629,7 +629,12 @@ async function mount(){
     // for the length of that animation, and its flat picture does not show (integration.css).
     const now=performance.now();for(const node of tokenLayer.querySelectorAll('.vtt-token--falling[data-placement-id]'))if(!fallShakes.has(node.dataset.placementId))fallShakes.set(node.dataset.placementId,now);
     for(const [id,since] of fallShakes)if(now-since>1100)fallShakes.delete(id);
-    const result=minis.update([...recordById.values()].map(r=>fallShakes.has(r.id)?{...r,shake:Math.max(0,1-(now-fallShakes.get(r.id))/1100)}:r),profiles,p=>tokenLevel===null||tokenLevel<0||p.level<=tokenLevel,view.camera,dt);if(result.redraw)view.renderer.shadowMap.needsUpdate=true;view.setTokensWithoutBase?.(result.noBase);
+    // A token the board draws faded (class vtt-token--hidden: hidden from the players, an invisible or banished
+    // creature, a hidden monster, an off player's token): its model is see-through as its flat picture would be
+    // (mini-fade.mjs; Brandon, December 1, 2026: "can hiden tokens have a lower opacity so i can tell they are
+    // hidden?"). Players are given no record of a token hidden from them, so there is no model of it to fade.
+    const fadedIds=new Set();for(const node of tokenLayer.querySelectorAll('.vtt-token--hidden[data-placement-id]'))fadedIds.add(node.dataset.placementId);
+    const result=minis.update([...recordById.values()].map(r=>{const shaking=fallShakes.has(r.id),faded=fadedIds.has(r.id);return shaking||faded?{...r,faded,...(shaking?{shake:Math.max(0,1-(now-fallShakes.get(r.id))/1100)}:null)}:r;}),profiles,p=>tokenLevel===null||tokenLevel<0||p.level<=tokenLevel,view.camera,dt);if(result.redraw)view.renderer.shadowMap.needsUpdate=true;view.setTokensWithoutBase?.(result.noBase);
     miniStanding=result.ids;miniTops=result.tops||new Map();
     const key=[...result.ids].sort().join(',')+'|'+tokenLayer.childElementCount;if(key!==miniIds){miniIds=key;for(const node of tokenLayer.querySelectorAll('[data-placement-id]'))node.classList.toggle('vtt3d-mini',result.ids.has(node.dataset.placementId));}}
    const {width,height}=view.viewport();
