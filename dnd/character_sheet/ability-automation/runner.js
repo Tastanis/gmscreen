@@ -4158,10 +4158,51 @@
     }
   }
 
+  // Does this ability add to a forced move anywhere in its cards?
+  function automationHasEffectKind(value, kind) {
+    if (Array.isArray(value)) return value.some((item) => automationHasEffectKind(item, kind));
+    if (!value || typeof value !== "object") return false;
+    if (value.kind === kind) return true;
+    return Object.values(value).some((item) => automationHasEffectKind(item, kind));
+  }
+
+  // What the chat says of squares added to a move and placed (or not) on this page.
+  function amendedMoveLines(result, name) {
+    const lines = [];
+    if (result.placedBy === "open") lines.push("The squares are waiting to be placed: pick where it ends on the map.");
+    else if (result.placedBy === "here" && result.placed && !result.placed.skipped) {
+      const moved = asInt(result.placed.movedDistance, 0);
+      lines.push(`${result.name || name} is moved ${moved} more square${moved === 1 ? "" : "s"}.`);
+      if (result.placed.collision) {
+        lines.push(`Collision: ${result.placed.collision.targetName || "Target"} and ${result.placed.collision.collidedName || "the other token"} each take ${result.placed.collision.damage} untyped damage.`);
+      }
+    } else if (result.placedBy === "here") lines.push("The extra squares were not placed. Use the ability again in this turn to place them.");
+    return lines;
+  }
+
+  // A triggered action clicked again, with no new trigger to answer, while squares its first use added to a forced
+  // move are still unplaced (the picker was skipped, or lost): the same squares are offered again. It is the same
+  // use, so nothing is asked for, spent or added a second time (Brandon, December 1, 2026: "when zepha tried to use
+  // it himself a second time it didnt offer the move"). True when that is what this click was.
+  async function resumeUnplacedForcedMove(state, blocks) {
+    if (typeof state.context.amendForcedMove !== "function" || !automationHasEffectKind(blocks, "amendForcedMovement")) return false;
+    let result = null;
+    try {
+      result = await state.context.amendForcedMove({ resume: true, sourcePlacement: state.sourcePlacement || null, abilityName: state.action.name || "Ability" });
+    } catch (error) { result = null; }
+    if (!result?.resumed) return false;
+    const name = result.name || "Target";
+    await postChat(state.context, {
+      message: [`${state.heroName} - ${state.action.name || "Ability"}:`, `${name}: ${result.sentence || "squares still to place."}`, ...amendedMoveLines(result, name)].join("\n"),
+    });
+    return true;
+  }
+
   // Adds squares to the forced move each target was just given (Explosive Assistance: "the forced movement distance
   // gains a bonus equal to your Reason score"). The board keeps what that move was on the creature; the squares are
-  // added to its total, Stability is taken off the total once, and the one who made the move places what is left
-  // (Brandon, November 25, 2026). With no such move to add to, the squares are placed as a move of their own.
+  // added to its total and Stability is taken off the total once (Brandon, November 25, 2026). Whoever used this
+  // ability places what is left, on this page (December 1, 2026; it was the one who made the move, on theirs).
+  // With no such move to add to, the squares are placed as a move of their own.
   async function applyAmendForcedMovementEffect(state, effect, targets) {
     const who = `${state.heroName} - ${state.action.name || "Ability"}`;
     // Used with nothing to tell it who was moved (from the tray after its turn, or by hand): the creature is picked.
@@ -4214,14 +4255,7 @@
         : null;
       if (result?.applied) {
         lines.push(`${result.name || name}: +${bonus}. ${result.sentence || ""}`.trim());
-        if (result.placedBy === "mover") lines.push(`${result.mover || "Whoever made the move"} places the ${result.remaining} more.`);
-        else if (result.placedBy === "here" && result.placed && !result.placed.skipped) {
-          const moved = asInt(result.placed.movedDistance, 0);
-          lines.push(`${result.name || name} is moved ${moved} more square${moved === 1 ? "" : "s"}.`);
-          if (result.placed.collision) {
-            lines.push(`Collision: ${result.placed.collision.targetName || "Target"} and ${result.placed.collision.collidedName || "the other token"} each take ${result.placed.collision.damage} untyped damage.`);
-          }
-        } else if (result.placedBy === "here") lines.push("The extra squares were not placed.");
+        lines.push(...amendedMoveLines(result, name));
         continue;
       }
       // No move to add to (moved by hand, an earlier turn, or a board that keeps no record): placed as its own move.
@@ -7367,6 +7401,10 @@
       state.embeddedTriggerResolve = embeddedResolve;
       const defersActionUsed = blocks.some((block) => block?.type === "requestedTest");
       state.deferActionUsed = defersActionUsed;
+
+      // Clicked again only to place squares its first use left unplaced: that, and nothing else (no cost, no
+      // triggered action, no second addition).
+      if (isManualTriggerResolution && !isResolvingReadyTrigger && await resumeUnplacedForcedMove(state, blocks)) return;
 
       if (!isArmingOnly) {
         for (const block of blocks) {
