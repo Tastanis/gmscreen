@@ -49,8 +49,10 @@ test('5. Z and the wheel: one step a notch, up is up, a touchpad adds up to a st
   const ruler = read('../drag-ruler.js');
   assert.match(ruler, /export function addMeasureToolNode\(\)/);
   assert.match(ruler, /export function nudgeMeasureHeight\(steps\)/);
-  assert.match(section(ruler, 'export function nudgeMeasureHeight(steps)', '\n}'), /if \(!state\.heightNodeDropped\) \{ state\.heightNodeDropped = true; addMeasurementNode\(state\); \}/, 'the first notch drops a corner');
-  assert.match(ruler, /const sameMeasuredSpot = \(a, b\) => a\.column === b\.column && a\.row === b\.row && \(Number\(a\.raisedBy\) \|\| 0\) === \(Number\(b\.raisedBy\) \|\| 0\);/, 'the same square higher up is another corner');
+  // December 1, 2026: pressing Z drops the corner and puts the line on the Z axis (measure-height.test.mjs); the
+  // first notch does it only when Z was down before the line was begun.
+  assert.match(section(ruler, 'export function nudgeMeasureHeight(steps)', '\n}'), /if \(!state\.vertical && !toggleHeightLeg\(state\)\) return false;\s+moveHeight\(state, \{ wheel: steps \}\);/, 'the first notch drops a corner');
+  assert.match(read('../measure-height.mjs'), /export const sameMeasuredSpot = \(a, b\) => a\.column === b\.column && a\.row === b\.row && \(Number\(a\.raisedBy\) \|\| 0\) === \(Number\(b\.raisedBy\) \|\| 0\);/, 'the same square higher up is another corner');
 });
 
 test('2. a body: the mark is kept through drawing, and the ring has its own settings', () => {
