@@ -434,7 +434,8 @@
        "affects": "selfAndAlly",
        "occupants": {
         "modifier": "bane",
-        "side": "against"
+        "side": "against",
+        "rolledBy": "enemy"
        },
        "expires": {
         "event": "turnStart",

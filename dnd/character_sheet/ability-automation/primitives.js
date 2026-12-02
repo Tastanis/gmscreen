@@ -245,6 +245,8 @@
     if (Array.isArray(effect.removeImmunity) && effect.removeImmunity.length) rider.removeImmunity = [...effect.removeImmunity];
     if (effect.dice) rider.dice = effect.dice;
     if (effect.side === "against") rider.side = "against";
+    // Whose rolls against the bearer it is for, counted from whoever applied it (power-roll-suggestions.js).
+    if (effect.side === "against" && effect.rolledBy) rider.rolledBy = effect.rolledBy;
     return rider;
   }
 
@@ -804,7 +806,8 @@
         if (effect.modifier) parts.push(effect.modifier.replace(/([A-Z])/g, " $1").toLowerCase());
         if (effect.damageBonus) parts.push(`+${effect.damageBonus} damage`);
         if (effect.potencyBonus) parts.push(`+${effect.potencyBonus} potency`);
-        const whose = effect.side === "against" ? " on rolls against them" : "";
+        const rollers = { ally: " by the user's allies", selfOrAlly: " by the user and the user's allies", enemy: " by the user's enemies" }[effect.rolledBy] || "";
+        const whose = effect.side === "against" ? ` on rolls against them${rollers}` : "";
         const when = effect.consume === "duration" ? "" : " (next roll)";
         return `${effect.label || "buff"}: ${parts.join(", ") || "buff"}${whose}${when}`;
       }

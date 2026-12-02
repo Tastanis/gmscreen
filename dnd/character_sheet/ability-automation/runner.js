@@ -5282,6 +5282,43 @@
       consume: effect.consume === "duration" ? "manual" : "nextMatchingRoll",
       sourceId: state.sourcePlacement?.id || "",
     }, recipients, ctx);
+    await sayMisplacedBuff(state, effect, recipients);
+  }
+
+  // An "against" buff that is only for one side's rolls (`rolledBy`), put on a creature that side does not roll
+  // against: the user's own ally, or the user, for "the next ability roll an ally makes against the target"; the
+  // user's enemy for "enemies take a bane on rolls against it". Nothing is refused: chat says what it does there.
+  // Brandon, December 1, 2026: "indgo gave sharon remote assistance, then she used it, it didnt go away". On Sharon
+  // it waits for a roll one of Indigo's allies makes against Sharon; her own rolls are not what the book speaks of.
+  async function sayMisplacedBuff(state, effect, recipients) {
+    if (effect.side !== "against" || !effect.rolledBy || !effect.modifier) return;
+    const hero = state.heroName || "the user";
+    const casterId = state.sourcePlacement?.id || "";
+    const casterTeam = tokenTeam(liveTokenFor(state, state.sourcePlacement));
+    const forEnemies = effect.rolledBy === "enemy";
+    const word = String(effect.modifier).replace(/([A-Z])/g, " $1").toLowerCase();
+    const roll = effect.appliesTo === "tests" ? "test" : effect.appliesTo === "strikes" ? "strike" : "ability roll";
+    const once = effect.consume !== "duration";
+    const rollers = once
+      ? { ally: `one of ${hero}'s allies`, selfOrAlly: `${hero} or one of ${hero}'s allies`, enemy: `one of ${hero}'s enemies` }[effect.rolledBy]
+      : { ally: `${hero}'s allies`, selfOrAlly: `${hero} and ${hero}'s allies`, enemy: `${hero}'s enemies` }[effect.rolledBy];
+    if (!rollers) return;
+    const lines = [];
+    for (const target of recipients || []) {
+      if (!target?.id) continue;
+      // An object is on nobody's side: an edge against a door is as the book has it.
+      if (typeof state.context.getTargetFacts === "function" && state.context.getTargetFacts(target.id)?.kind === "object") continue;
+      const isUser = target.id === casterId;
+      const sameSide = isUser || tokenTeam(liveTokenFor(state, target)) === casterTeam;
+      // Where the book means it to go: on the user's enemy for allies' rolls, on the user's side for enemies' rolls.
+      if (forEnemies ? sameSide : !sameSide) continue;
+      const name = target.name || "the target";
+      const where = forEnemies ? `${hero}'s enemy` : isUser ? "the one using it" : `on ${hero}'s side`;
+      const whose = once ? `the next ${roll} ${rollers} makes against ${name}` : `each ${roll} ${rollers} make against ${name}`;
+      lines.push(`${name} is ${where}: the ${word} is only for ${whose}. It does nothing for ${name}'s own rolls.`);
+    }
+    if (!lines.length) return;
+    await postChat(state.context, { message: `${state.heroName} - ${state.action.name || "Ability"}: ${lines.join("\n")}` });
   }
 
   // ---------- maliceGain ----------

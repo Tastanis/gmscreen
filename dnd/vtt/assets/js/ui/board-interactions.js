@@ -6019,6 +6019,10 @@ export function mountBoardInteractions(store, routes = {}) {
     const rule = {};
     const modifier = { edge: 'edge', bane: 'bane', doubleedge: 'doubleEdge', doublebane: 'doubleBane' }[String(value.modifier || '').toLowerCase().replace(/[^a-z]/g, '')];
     if (modifier) { rule.modifier = modifier; rule.side = String(value.side || '').toLowerCase() === 'against' ? 'against' : 'own'; }
+    // Whose rolls against an occupant it is for, counted from the aura's owner ("enemies take a bane on ability rolls
+    // made against you or any ally adjacent to you"): ally, selfOrAlly or enemy. Unsaid: anybody's.
+    const rolledBy = { ally: 'ally', selforally: 'selfOrAlly', enemy: 'enemy' }[String(value.rolledBy || '').toLowerCase().replace(/[^a-z]/g, '')];
+    if (modifier && rule.side === 'against' && rolledBy) rule.rolledBy = rolledBy;
     if (['strikes', 'melee', 'ranged', 'tests'].includes(String(value.appliesTo || ''))) rule.appliesTo = String(value.appliesTo);
     if (value.concealed === true) rule.concealed = true;
     if (value.ignoreDifficultTerrain === true) rule.ignoreDifficultTerrain = true;
@@ -6035,7 +6039,7 @@ export function mountBoardInteractions(store, routes = {}) {
       if (!rules) continue;
       if (automation.requires?.notDying && (parseHitPointNumber(ensurePlacementHitPoints(owner.hp).current) ?? 1) <= 0) continue;
       if (!isPlacementInsideAutomationAura(owner, aura, placement)) continue;
-      found.push({ label: automation.abilityName || 'Aura', rules });
+      found.push({ label: automation.abilityName || 'Aura', rules, sourceId: owner.id });
     }
     return found;
   }
