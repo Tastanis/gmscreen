@@ -1323,13 +1323,17 @@
   }
 
   // How many creatures fit `spec` around `center` (or among the ability's targets). Returns null when the board
-  // can't tell (no scene list or distances).
-  async function countCreatures(state, spec, center, targets = []) {
+  // can't tell (no scene list or distances). `report.unmeasured` is set when the board could not say how far one
+  // that fits is: it is not counted, and a check that asks the user when unsure (ifTarget `nearby`) then asks.
+  async function countCreatures(state, spec, center, targets = [], report = {}) {
     const casterId = state.sourcePlacement?.id || "";
     const casterTeam = tokenTeam(liveTokenFor(state, state.sourcePlacement));
+    const sided = spec.predicate === "ally" || spec.predicate === "enemy";
     const fits = (token) => {
       if (!token?.id || token.hidden) return false;
       if (!nearPredicateFits(spec.predicate || "creature", token, casterTeam, casterId)) return false;
+      // An object is nobody's ally and nobody's enemy (Brandon, November 27, 2026: "Crates are counting as allies?").
+      if (sided && typeof state.context.getTargetFacts === "function" && state.context.getTargetFacts(token.id)?.kind === "object") return false;
       if (spec.keyword && spec.keyword.length) {
         const words = tokenKindWords(token);
         if (!spec.keyword.some((word) => word.split(/\s+/).every((part) => words.has(part)))) return false;
@@ -1350,7 +1354,10 @@
         if (token?.id === center.id) continue;
         if (token?.id === casterId && !spec.includeSelf) continue;
         if (!fits(token)) continue;
-        const squares = Number(await state.context.getDistanceBetween(center.id, token.id));
+        const measured = await state.context.getDistanceBetween(center.id, token.id);
+        // No answer is not "0 squares away".
+        if (measured === null || measured === undefined || measured === "") { report.unmeasured = true; continue; }
+        const squares = Number(measured);
         if (Number.isFinite(squares) && squares <= Math.max(0, asInt(spec.within, 1))) count += 1;
       }
     }
@@ -1489,7 +1496,7 @@
         }
       }
       if (verdict === false) return;
-      const base = { label: bonus.label || "Bonus", active: verdict === true, reason: test ? P.describeTargetTest(test) : "" };
+      const base = { label: bonus.label || "Bonus", active: verdict === true, reason: test ? P.describeTargetTest(test, state.heroName) : "" };
       const id = `card-bonus-${block.id || "roll"}-${index}`;
       if (bonus.modifier) {
         out.push({ ...base, id: `${id}-roll`, kind: /bane/i.test(bonus.modifier) ? "bane" : "edge", count: /^double/i.test(bonus.modifier) ? 2 : 1 });
@@ -2201,6 +2208,8 @@
     if (state.aborted) return;
     if (!state.selectedTier) return;
     rememberAcceptedRoll(state, block);
+    // Who made this roll and with which characteristic, kept for when the ability has finished (actionResolved).
+    (state.rolledWith ||= []).push({ actorId: state.sourcePlacement?.id || "", attribute: String(getPowerRollTotal(state, block).attribute || "") });
 
     await fireRollTriggerEvent(state, block);
     await consumeActiveRollRiders(state, block);
@@ -4767,8 +4776,11 @@
   // The `nearby` part of a target check needs the board, so it is counted here, after the other facts.
   async function checkNearbyFacts(state, test, subject) {
     if (!test.nearby) return true;
-    const count = await countCreatures(state, test.nearby, subject, []);
+    const report = {};
+    const count = await countCreatures(state, test.nearby, subject, [], report);
     if (count === null) return null;
+    // One that fits could not be measured: enough are near without it, or the board can't tell and the user is asked.
+    if (report.unmeasured && count < (test.nearby.min ?? 1)) return null;
     if (count < (test.nearby.min ?? 1)) return false;
     if (test.nearby.max !== undefined && count > test.nearby.max) return false;
     return true;
@@ -4790,7 +4802,7 @@
       (result === true ? passed : result === false ? failed : unsure).push(subject);
     }
     if (!unsure.length) return { subjects, passed, failed, asked: false };
-    const question = test.question || `Is {target} ${P.describeTargetTest(test)}?`;
+    const question = test.question || `Is {target} ${P.describeTargetTest(test, state.heroName)}?`;
     const answer = await askAutomationPrompt(state, { question, yesLabel: "Yes", noLabel: "No" }, unsure);
     (answer ? passed : failed).push(...unsure);
     return { subjects, passed, failed, asked: true, answer: Boolean(answer), unsure, question };
@@ -4800,9 +4812,9 @@
     const prefix = `${state.heroName} - ${state.action.name || "Ability"}: `;
     const names = (list) => list.map((subject) => subject.name || "the target").join(", ");
     const parts = [];
-    if (result.passed.length) parts.push(`${names(result.passed)} ${result.passed.length === 1 ? "is" : "are"} ${P.describeTargetTest(test)}`);
+    if (result.passed.length) parts.push(`${names(result.passed)} ${result.passed.length === 1 ? "is" : "are"} ${P.describeTargetTest(test, state.heroName)}`);
     // "Guard B is not." said nothing when no creature passed: the test is named then too.
-    if (result.failed.length) parts.push(`${names(result.failed)} ${result.failed.length === 1 ? "is" : "are"} not${result.passed.length ? "" : ` ${P.describeTargetTest(test)}`}`);
+    if (result.failed.length) parts.push(`${names(result.failed)} ${result.failed.length === 1 ? "is" : "are"} not${result.passed.length ? "" : ` ${P.describeTargetTest(test, state.heroName)}`}`);
     const asked = result.asked ? ` (${formatPromptQuestion({ question: result.question }, result.unsure)} ${result.answer ? "Yes" : "No"})` : "";
     return `${prefix}${parts.join("; ")}.${asked}`;
   }
@@ -5272,6 +5284,43 @@
       consume: effect.consume === "duration" ? "manual" : "nextMatchingRoll",
       sourceId: state.sourcePlacement?.id || "",
     }, recipients, ctx);
+    await sayMisplacedBuff(state, effect, recipients);
+  }
+
+  // An "against" buff that is only for one side's rolls (`rolledBy`), put on a creature that side does not roll
+  // against: the user's own ally, or the user, for "the next ability roll an ally makes against the target"; the
+  // user's enemy for "enemies take a bane on rolls against it". Nothing is refused: chat says what it does there.
+  // Brandon, December 1, 2026: "indgo gave sharon remote assistance, then she used it, it didnt go away". On Sharon
+  // it waits for a roll one of Indigo's allies makes against Sharon; her own rolls are not what the book speaks of.
+  async function sayMisplacedBuff(state, effect, recipients) {
+    if (effect.side !== "against" || !effect.rolledBy || !effect.modifier) return;
+    const hero = state.heroName || "the user";
+    const casterId = state.sourcePlacement?.id || "";
+    const casterTeam = tokenTeam(liveTokenFor(state, state.sourcePlacement));
+    const forEnemies = effect.rolledBy === "enemy";
+    const word = String(effect.modifier).replace(/([A-Z])/g, " $1").toLowerCase();
+    const roll = effect.appliesTo === "tests" ? "test" : effect.appliesTo === "strikes" ? "strike" : "ability roll";
+    const once = effect.consume !== "duration";
+    const rollers = once
+      ? { ally: `one of ${hero}'s allies`, selfOrAlly: `${hero} or one of ${hero}'s allies`, enemy: `one of ${hero}'s enemies` }[effect.rolledBy]
+      : { ally: `${hero}'s allies`, selfOrAlly: `${hero} and ${hero}'s allies`, enemy: `${hero}'s enemies` }[effect.rolledBy];
+    if (!rollers) return;
+    const lines = [];
+    for (const target of recipients || []) {
+      if (!target?.id) continue;
+      // An object is on nobody's side: an edge against a door is as the book has it.
+      if (typeof state.context.getTargetFacts === "function" && state.context.getTargetFacts(target.id)?.kind === "object") continue;
+      const isUser = target.id === casterId;
+      const sameSide = isUser || tokenTeam(liveTokenFor(state, target)) === casterTeam;
+      // Where the book means it to go: on the user's enemy for allies' rolls, on the user's side for enemies' rolls.
+      if (forEnemies ? sameSide : !sameSide) continue;
+      const name = target.name || "the target";
+      const where = forEnemies ? `${hero}'s enemy` : isUser ? "the one using it" : `on ${hero}'s side`;
+      const whose = once ? `the next ${roll} ${rollers} makes against ${name}` : `each ${roll} ${rollers} make against ${name}`;
+      lines.push(`${name} is ${where}: the ${word} is only for ${whose}. It does nothing for ${name}'s own rolls.`);
+    }
+    if (!lines.length) return;
+    await postChat(state.context, { message: `${state.heroName} - ${state.action.name || "Ability"}: ${lines.join("\n")}` });
   }
 
   // ---------- maliceGain ----------
@@ -6986,6 +7035,28 @@
     });
   }
 
+  // This use of the ability has finished: said once, after everything in it has happened, with the kind of action it
+  // is and the characteristics its accepted rolls were made with. Rules that come "after the action is resolved" hang
+  // on it (bleeding: Brandon, December 1, 2026: "whenever they do one of the thigns bleeding causes damage for, it
+  // should automatically deal the damage after an ask"). Nothing is said for an ability canceled before anything
+  // happened, for a trigger only being set to watch, or for a trigger an earlier use left behind (that use said it).
+  // The kind is the ability's own: one another creature lets it use now is still the main action it is.
+  function fireActionResolvedEvent(state) {
+    if (!state || state.armingOnly || state.embeddedTriggerResolve) return;
+    if (!state.committed && (state.aborted || !state.actionUsedFired)) return;
+    if (typeof state.context.fireTriggerEvent !== "function") return;
+    const actorId = state.sourcePlacement?.id || "";
+    const rolled = Array.isArray(state.rolledWith) ? state.rolledWith : [];
+    const rolledBy = (id) => rolled.filter((roll) => (roll.actorId || actorId) === id).map((roll) => roll.attribute).filter(Boolean);
+    const actionKind = state.action?._granted ? getActionKind({ ...state, action: { ...state.action, _granted: false } }) : getActionKind(state);
+    const said = { actionId: state.action?.id || "", actionName: state.action?.name || "Ability" };
+    state.context.fireTriggerEvent({ eventType: "actionResolved", payload: { actorId, ...said, actionKind, rolledWith: rolledBy(actorId) } });
+    // Another creature that rolled inside this ability (it used an ability of its own): its rolls are its own.
+    for (const otherId of [...new Set(rolled.map((roll) => roll.actorId).filter((id) => id && id !== actorId))]) {
+      state.context.fireTriggerEvent({ eventType: "actionResolved", payload: { actorId: otherId, ...said, actionKind: "", rolledWith: rolledBy(otherId) } });
+    }
+  }
+
   async function clearUsageLimit(state) {
     const limit = state.automation?.usageLimit;
     if (!limit || !limit.key || typeof state.context.clearScopedFlag !== "function") return;
@@ -7508,6 +7579,11 @@
         await endHiddenAfterAbility(state);
       } catch (hiddenError) {
         console.warn("[AbilityAutomationRunner] hidden could not be ended", hiddenError);
+      }
+      try {
+        fireActionResolvedEvent(state);
+      } catch (resolvedError) {
+        console.warn("[AbilityAutomationRunner] actionResolved could not be said", resolvedError);
       }
       try {
         // Waited for: it must be sent while this ability's undo group is still open (see the board's note).

@@ -4,6 +4,7 @@ import { claimActiveTool, publishActiveTool } from './active-tool.js';
 import { forcedLabel } from './forced-line.mjs';
 import { teleportDistance } from './teleport-choice.js';
 import { heightNote, straightWords } from './measure-straight.mjs';
+import { sameMeasuredSpot, startHeightLeg, moveHeightLeg, heightLegPoint, lockHeightLeg, cancelHeightLeg, atLevel, pixelsPerSquare, heightLegWords, legLabel } from './measure-height.mjs';
 const MAX_MEASUREMENT_POINTS = 21; // 20 segments
 
 let sharedState = null;
@@ -92,6 +93,13 @@ export function mountDragRuler() {
         return;
       }
 
+      // On the Z axis the click ends the line at the height it shows, wherever the pointer is: moved up the screen
+      // it may be over no ground at all.
+      if (state.vertical && state.measuring) {
+        pressMeasure(state, event, state.hoverPoint);
+        return;
+      }
+
       if (isPointerOverToken(event)) {
         return;
       }
@@ -124,6 +132,18 @@ export function mountDragRuler() {
       return;
     }
 
+    state.pointerY = event.clientY;
+    // On the Z axis (Z pressed, measure-height.mjs) the hand's up and down is the height, and the square stays. Not
+    // while the view is turned or pulled with the middle or right button.
+    if (state.vertical) {
+      if (!state.following) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      moveHeight(state, { gesture: Boolean(event.buttons & 6) });
+      return;
+    }
+
     const snapPoint = getSnappedPoint(state, event);
     if (!snapPoint) {
       return;
@@ -143,6 +163,13 @@ export function mountDragRuler() {
 
     event.preventDefault();
     event.stopPropagation();
+    // On the Z axis, let go with a height raised: the line ends at that height, whatever the pointer is over.
+    if (state.vertical?.steps) {
+      mapSurface.releasePointerCapture?.(event.pointerId);
+      commitHoverPoint(state, state.hoverPoint);
+      endMeasurement(state);
+      return;
+    }
     const snapPoint = getSnappedPoint(state, event);
     mapSurface.releasePointerCapture?.(event.pointerId);
     // Let go on the square it was pressed on: a click. The line follows the pointer until the next click ends it.
@@ -199,6 +226,20 @@ export function mountDragRuler() {
       mHeld = true;
       mTurnedOn = !state.active;
       toggleMeasureMode(state, true);
+      return;
+    }
+
+    // Z while a line is being measured: a corner where the line has reached, and the hand's up and down is then the
+    // height over it, until a right click drops the next corner (Brandon, December 1, 2026: "it creates a waypoint
+    // and toggles on the z axis until another waypoint is made with the right click"). Z again puts that leg away.
+    // The key is the tool's own then and goes no further; a held key does not toggle it over and over. With no line
+    // being measured Z is left alone, and so is Ctrl+Z (undo) always.
+    if ((event.key === 'z' || event.key === 'Z') && !event.ctrlKey && !event.metaKey && !event.altKey
+      && state.measuring && state.mode === 'pointer'
+      && !event.target?.closest?.('input,textarea,select,[contenteditable],dialog,[role="dialog"]')) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) toggleHeightLeg(state);
       return;
     }
 
@@ -266,6 +307,7 @@ function pressMeasure(state, event, snapPoint) {
   }
   state.following = false;
   state.pressSquare = { column: snapPoint.column, row: snapPoint.row };
+  state.pointerY = event.clientY;
   try {
     state.mapSurface.setPointerCapture(event.pointerId);
   } catch (error) {
@@ -323,24 +365,61 @@ function beginMeasurement(state, pointerId, startPoint) {
   state.pointerId = pointerId;
   state.points = [startPoint];
   state.hoverPoint = startPoint;
-  state.rawHover = startPoint;
-  state.heightOffset = 0;
-  state.heightNodeDropped = false;
+  state.vertical = null;
+  state.level = null;
   state.mode = 'pointer';
   updateOverlay(state);
 }
 
-// The Measure tool's end raised above what the pointer is over (Z held, the wheel turned: nudgeMeasureHeight). The
-// raise is in whole squares and stays as the pointer moves on, so a line can go up and then across at that height.
-function raised(state, point) {
-  const offset = Number(state.heightOffset) || 0;
-  if (!point || !offset) return point;
-  const base = Number.isFinite(point.surfaceElevation) ? point.surfaceElevation : (window.terrainPrototype?.heightAt?.(point.mapX, point.mapY) ?? 0);
-  // No longer the surface or the token that was under the pointer: a point in the air over it.
-  return { ...point, surfaceElevation: base + offset, tokenId: undefined, tokenName: undefined, width: undefined, height: undefined, raisedBy: offset };
+// The Measure tool and height (measure-height.mjs). Z puts the line on the Z axis (state.vertical): a corner where it
+// has reached, and the hand's up and down, or the wheel with Z held, is the height over that square. A right click
+// keeps the height as the next corner, and the line then goes on across level at that height (state.level) as the
+// pointer moves on, so a line can go up and then across. A token under the pointer is still measured to as it stands.
+const groundUnder = (point) => window.terrainPrototype?.heightAt?.(point.mapX, point.mapY) ?? 0;
+function levelled(state, point) {
+  return atLevel(point, state.level, { ground: groundUnder, last: state.points.at(-1) });
 }
-// The same square raised by a different amount is another spot (straight up, then across); otherwise a square is one spot.
-const sameMeasuredSpot = (a, b) => a.column === b.column && a.row === b.row && (Number(a.raisedBy) || 0) === (Number(b.raisedBy) || 0);
+
+/** Z: onto the Z axis from where the line has reached, or off it again (the leg and the corner Z dropped are put away). */
+function toggleHeightLeg(state) {
+  if (!state.measuring || state.mode !== 'pointer') return false;
+  if (state.vertical) {
+    const back = cancelHeightLeg(state);
+    state.points = back.points;
+    state.hoverPoint = back.hover;
+    state.vertical = null;
+    updateOverlay(state);
+    return true;
+  }
+  const started = startHeightLeg({ points: state.points, hover: state.hoverPoint, pointerY: state.pointerY, maxPoints: MAX_MEASUREMENT_POINTS, ground: groundUnder });
+  if (!started) return false;
+  state.points = started.points;
+  state.vertical = started.vertical;
+  state.hoverPoint = heightLegPoint(started.vertical);
+  updateOverlay(state);
+  return true;
+}
+
+/** On the Z axis: the hand moved to state.pointerY, or the wheel turned. A square of height is as far on screen as the 3D view draws it over that spot. */
+function moveHeight(state, { wheel = 0, gesture = false } = {}) {
+  const anchor = state.vertical.anchor, project = window.vtt3d?.helpers?.project;
+  const spot = { x: anchor.column + (anchor.width || 1) / 2, y: anchor.row + (anchor.height || 1) / 2, z: anchor.surfaceElevation };
+  const perSquare = pixelsPerSquare(project?.(spot), project?.({ ...spot, z: spot.z + 1 }));
+  state.vertical = moveHeightLeg(state.vertical, { pointerY: state.pointerY, perSquare, wheel, gesture });
+  state.hoverPoint = heightLegPoint(state.vertical);
+  updateOverlay(state);
+}
+
+/** A right click (or Shift) on the Z axis: the height is kept as the next corner, and the line goes on across from it. */
+function lockHeight(state) {
+  const kept = lockHeightLeg({ points: state.points, vertical: state.vertical, level: state.level, ground: groundUnder });
+  state.points = kept.points;
+  state.hoverPoint = kept.hover;
+  state.level = kept.level;
+  state.vertical = null;
+  updateOverlay(state);
+  return true;
+}
 
 function resumeMeasurement(state, pointerId, snapPoint) {
   state.measuring = true;
@@ -351,13 +430,13 @@ function resumeMeasurement(state, pointerId, snapPoint) {
 }
 
 function updateHoverPoint(state, hoverPoint) {
-  state.rawHover = hoverPoint;
-  state.hoverPoint = state.mode === 'pointer' ? raised(state, hoverPoint) : hoverPoint;
+  state.hoverPoint = state.mode === 'pointer' ? levelled(state, hoverPoint) : hoverPoint;
   updateOverlay(state);
 }
 
 function commitHoverPoint(state, snapPoint) {
-  if (state.mode === 'pointer') snapPoint = raised(state, snapPoint);
+  // On the Z axis the line ends at the height it shows, not at what the pointer is over.
+  if (state.mode === 'pointer') snapPoint = state.vertical ? heightLegPoint(state.vertical) : levelled(state, snapPoint);
   if (!state.points.length) {
     state.points = [snapPoint];
   } else {
@@ -376,6 +455,8 @@ function endMeasurement(state) {
   state.pressSquare = null;
   state.pointerId = null;
   state.hoverPoint = null;
+  state.vertical = null;
+  state.level = null;
   if (state.mode === 'pointer') {
     state.mode = null;
   }
@@ -395,6 +476,8 @@ function clearMeasurement(state) {
   state.pointerId = null;
   state.points = [];
   state.hoverPoint = null;
+  state.vertical = null;
+  state.level = null;
   state.mode = null;
   updateOverlay(state);
 }
@@ -405,6 +488,11 @@ function addMeasurementNode(state) {
     (state.mode !== 'pointer' && state.mode !== 'external')
   ) {
     return;
+  }
+
+  // On the Z axis the corner is the height reached, and the line goes on across from it.
+  if (state.mode === 'pointer' && state.vertical) {
+    return lockHeight(state);
   }
 
   const snapshot = state.hoverPoint ?? state.points[state.points.length - 1];
@@ -483,7 +571,11 @@ function getSnappedPoint(state, event) {
   // 3D board, Measure tool: pointing at a token measures to the token.
   const token = state.active && state.mode !== 'external' ? tokenUnderPointer(state, event) : null;
   if (token) return token;
-  const mapCoords = window.vtt3d?.clientToMap(event.clientX, event.clientY);
+  // Across at a kept height (after a height leg): the square under the pointer on a flat sheet at that height, as a
+  // flying token is carried, not the ground point behind the pointer. Off that sheet, what the pointer is over.
+  const level = state.measuring && state.mode === 'pointer' && Number.isFinite(state.level) ? state.level : null;
+  const mapCoords = (level === null ? null : window.vtt3d?.clientToMap(event.clientX, event.clientY, { plane: level }))
+    ?? window.vtt3d?.clientToMap(event.clientX, event.clientY);
   if (!mapCoords) {
     return null;
   }
@@ -651,9 +743,12 @@ function drawOverlay(state) {
 /** The Measure tool's straight line on the 3D board. False when there is nothing to measure yet. */
 function drawStraight(state) {
   const raw = getRenderablePoints(state);
-  if (raw.length < 2) return false;
+  // On the Z axis (measure-height.mjs) there is something to say from the first corner on: the height, nought so far.
+  const upright = state.mode === 'pointer' && state.measuring ? state.vertical : null;
+  if (raw.length < (upright ? 1 : 2)) return false;
   const points = raw.map((p) => ({ ...p, z: Number.isFinite(p.surfaceElevation) ? p.surfaceElevation : (window.terrainPrototype?.heightAt?.(p.mapX, p.mapY) ?? 0) }));
-  const words = straightWords(points);
+  // On the Z axis the words are the running total and the height of the leg ("7 squares · 3 up").
+  const words = upright ? heightLegWords(points, upright.steps) : straightWords(points);
   // A token's line runs from the middle of its space.
   const nodes = points.map((p) => ({ x: p.column + (p.width || 1) / 2, y: p.row + (p.height || 1) / 2, z: p.z }));
   const middle = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 });
@@ -664,7 +759,8 @@ function drawStraight(state) {
     climbs: [],
     nodes,
     total: { text: words.text, at: nodes.at(-1) },
-    legs: nodes.length > 2 ? words.legs.map((leg, index) => ({ text: String(leg.distance), at: middle(nodes[index], nodes[index + 1]) })) : [],
+    // Each leg's squares at its middle; an up-and-down leg says which way ("3 up"), beside its upright line.
+    legs: nodes.length > 2 ? words.legs.map((leg, index) => ({ text: legLabel(leg), at: middle(nodes[index], nodes[index + 1]) })) : [],
   };
   hideShiftWarning();
   state.ruler.removeAttribute('hidden');
@@ -898,29 +994,23 @@ export function addMeasureToolNode() {
 }
 
 /**
- * The Measure tool, Z held and the wheel turned ("press z and scroll to make a waypoint and adjust height"): the
- * first notch drops a corner where the pointer is, and each notch then raises (or lowers, never under what the
- * pointer is over) the line's end by one square. The height stays as the pointer moves on; another corner (right
- * click) keeps it. True when the tool took the wheel, so the camera does not zoom.
+ * The Measure tool, Z held and the wheel turned ("press z and scroll to make a waypoint and adjust height", November
+ * 25, 2026): each notch raises or lowers the line's end by one square over the corner Z dropped. Pressing Z has put
+ * the line on the Z axis already (December 1, 2026); a Z that was down before the line was begun does it at the
+ * first notch. The hand's up and down adds to it, and a right click keeps the height. True when the tool took the
+ * wheel, so the camera does not zoom.
  */
 export function nudgeMeasureHeight(steps) {
   const state = sharedState;
   if (!state?.measuring || state.mode !== 'pointer' || !Number.isFinite(steps) || !steps) return false;
-  if (!state.heightNodeDropped) { state.heightNodeDropped = true; addMeasurementNode(state); }
-  state.heightOffset = Math.max(0, Math.min(200, (Number(state.heightOffset) || 0) + Math.trunc(steps)));
-  state.hoverPoint = raised(state, state.rawHover ?? state.hoverPoint);
-  updateOverlay(state);
+  if (!state.vertical && !toggleHeightLeg(state)) return false;
+  moveHeight(state, { wheel: steps });
   return true;
 }
 
 /** Whether the Measure tool is drawing a line just now (then Z and the wheel are its own). */
 export function isMeasureToolMeasuring() {
   return Boolean(sharedState?.measuring && sharedState.mode === 'pointer');
-}
-
-/** Z let go: the next turn of the wheel with Z held starts from a new corner. */
-export function endMeasureHeightNudge() {
-  if (sharedState) sharedState.heightNodeDropped = false;
 }
 
 export function addExternalMeasurementNode() {

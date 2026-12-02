@@ -106,6 +106,8 @@ test('forced movement applies Stability and only the larger melee-weapon bonus',
     getCurrentUserId: () => 'gm', combatActive: false, combatRound: 0, activeCombatantId: null,
     // The ability log's guard is made beside these functions (ability-log.js).
     createAbilityLogGuard,
+    // So is the bleeding rule's "once for one use" list (bleeding-rules.js).
+    bleedingOncePerUse: () => ({ first: () => true }),
   };
   const handler = new Function('deps', `with(deps) { ${section(board, '  async function handleAutomationForceMoveRequest(', '  function resolveAutomationSourcePlacement(')} return handleAutomationForceMoveRequest; }`)(deps);
   for (const [size, keywords, expected] of [[1,['Melee','Weapon'],1],[3,['Melee','Weapon'],2],[3,['Ranged','Weapon'],1],[3,['Melee','Magic'],1]]) {

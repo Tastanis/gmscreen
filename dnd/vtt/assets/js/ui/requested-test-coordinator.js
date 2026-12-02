@@ -194,6 +194,21 @@ export function createRequestedTestCoordinator({
     return promise;
   }
 
+  // The test has been made and handed in: said for each creature it was rolled for, as an ability that has finished
+  // is ("actionResolved"). The board's bleeding rule hangs on it: a test using Might or Agility (bleeding-rules.js).
+  function sayTestsResolved(record) {
+    try {
+      const fire = getRollContext(record)?.fireTriggerEvent;
+      if (typeof fire !== 'function' || !record?.attribute) return;
+      const ids = Array.isArray(record.targetIds) && record.targetIds.length ? record.targetIds : [record.test?.representativeId];
+      for (const actorId of ids.filter(Boolean)) {
+        fire({ eventType: 'actionResolved', payload: { actorId, actionId: '', actionName: record.abilityName || `${record.attribute} test`, actionKind: '', rolledWith: [record.attribute], test: true } });
+      }
+    } catch (error) {
+      onError(error);
+    }
+  }
+
   async function resolveAsRecipient(record) {
     if (rolling.has(record.id)) return;
     rolling.add(record.id);
@@ -214,6 +229,7 @@ export function createRequestedTestCoordinator({
             rollerTokenId: test.representativeId, rollerTokenName: test.representativeName, targetIds: record.targetIds, auto: true,
           },
         });
+        sayTestsResolved(record);
         return;
       }
       const result = await rollRequestedTest({
@@ -244,6 +260,7 @@ export function createRequestedTestCoordinator({
           targetIds: record.targetIds,
         },
       });
+      sayTestsResolved(record);
     } catch (error) {
       if (error?.status !== 409) onError(error);
     } finally {

@@ -166,7 +166,9 @@ function thornSpot(item,piece,p,rand){
  const t=.5+rand()*.4;return {piece:'tendril',x,y:foot,z,yaw:yawOf(-ox,-oz)+(rand()-.5)*1.6,sx:t,sy:t,sz:t,delay};
 }
 function thornLayout(item){
- const rand=seededRandom(hashOf(item.key)),{rect}=item,perimeter=2*(rect.width+rect.height),count=Math.round(perimeter/.5),out=[];
+ const rand=seededRandom(hashOf(item.key)),{rect}=item,perimeter=2*(rect.width+rect.height),count=Math.max(4,Math.round(perimeter)),out=[];
+ // One vine to a square of edge: half of what it had (Brandon, December 1, 2026: "Halve the number of vines that pipa has
+ // in her aura"). Each is a jointed, animated copy, so this is also half the drawing work.
  // evenly round the edge, a little jittered: no side is left with a gap in its middle
  for(let i=0;i<count;i++){const spot=thornSpot(item,thornPiece(rand),(i+.2+rand()*.6)/count*perimeter,rand);spot.delay=rand()<.7?rand()*2.5:3+rand()*5;out.push(spot);}
  return out;

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   ownerQuestionRoute, newOwnerQuestion, ownerQuestionText, ownerQuestionWaitingText, withOwnerAnswer, readOwnerAnswer,
   OWNER_ANSWERS_KEEP, OWNER_ANSWER_MAX_AGE_MS, DIRECTOR_AFTER_MS, questionIsForThisPage, questionsKeptAtRoundStart,
-  withAnsweredHeroPrompt, heroPromptWasAnswered, HERO_PROMPT_ANSWERS_KEEP,
+  withAnsweredHeroPrompt, heroPromptWasAnswered, HERO_PROMPT_ANSWERS_KEEP, questionAfterPopup, dismissalEndsOffer,
 } from '../owner-question.js';
 
 // Brandon, November 25, 2026: questions "often get attributed to the wrong player instead of to who they should".
@@ -119,6 +119,36 @@ test("an answered hero question is known by the answered list, not by the open q
   assert.equal(answered.length, HERO_PROMPT_ANSWERS_KEEP, "the list stays short");
   assert.equal(heroPromptWasAnswered(withAnsweredHeroPrompt([{ id: "old", at: now - OWNER_ANSWER_MAX_AGE_MS - 1 }], "y", { now }), "old"), false, "old answers age out");
   assert.equal(heroPromptWasAnswered(withAnsweredHeroPrompt(null, "", { now }), ""), false, "no id, nothing");
+});
+
+// Brandon, December 1, 2026: "some things come to the gms screen after a while, but then they dissapear from the
+// players screen. This means if a player is thinking, it goes away. That isnt right. I get the do you want to do this
+// popup, which is fine, but it should stay on their screen and if they do it, mine goes away, also if i say no to doing
+// it it needs to stay on theres. Only if i say yes does it pull the popup away from theres."
+test("only a Yes closes a question for everybody; the Director's No leaves the player's where it is", () => {
+  assert.deepEqual(questionAfterPopup({ offered: true, taken: true }), { remove: true, answered: true }, "the player said Yes: gone everywhere");
+  assert.deepEqual(questionAfterPopup({ offered: true, taken: true, takeover: true }), { remove: true, answered: true }, "the Director said Yes for them: gone from the player's too");
+  assert.deepEqual(questionAfterPopup({ offered: true, taken: false, takeover: true }), { remove: false, answered: false }, "the Director said no: it stays on the token for the player");
+  assert.deepEqual(questionAfterPopup({ offered: true, taken: false }), { remove: true, answered: false }, "the player's own Cancel takes it off, and does not kill a second window's copy");
+  assert.deepEqual(questionAfterPopup({ offered: false }), { remove: true, answered: true }, "a task done here (saves, placing a move) is done");
+  assert.equal(dismissalEndsOffer({ takeover: true }), false, "the Director putting his copy of an offer away leaves the player's");
+  assert.equal(dismissalEndsOffer({ takeover: false }), true, "the player's own dismissal ends the asking");
+  assert.equal(dismissalEndsOffer(), true);
+});
+
+test("the board: the Director's copy of a waiting question is not claimed, a Cancel is not an answer, and a Yes closes the others", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../board-interactions.js", import.meta.url), "utf8");
+  assert.ok(src.includes("if (!claimedBy && !turn.takeover) claimPendingHeroResourcePromptRecord(placement.id, record.id, currentUserId);"), "the Director showing a player's question does not put his name on it");
+  assert.ok(src.includes("runPendingHeroResourcePrompt(placement.id, record, { takeover: turn.takeover })"));
+  assert.ok(src.includes("const after = questionAfterPopup({ offered: outcome.offered, taken: outcome.taken, takeover });"));
+  assert.ok(src.includes("if (after.remove) removePendingHeroResourcePromptRecord(placementId, record.id, { answered: after.answered });"));
+  assert.ok(src.includes("if (kept) removePendingHeroResourcePromptRecord(placement.id, kept.id, { answered: outcome.taken });"), "this page's own turn-start question: Cancel is not an answer either");
+  assert.ok(src.includes("if (answered) target.answeredHeroResourcePrompts = withAnsweredHeroPrompt(target.answeredHeroResourcePrompts, recordId);"));
+  assert.ok(src.includes("try { outcome.onTaken?.(); }"), "a Yes is written on the token before the gain is saved");
+  assert.ok(src.includes("}, isCurrent, { closeWhen: answeredElsewhere });"), "an open popup is put away when its question was answered Yes elsewhere");
+  assert.ok(src.includes("if (dismissalEndsOffer({ takeover })) keepReadyTriggerWithoutAsking(placementId, abilityId, snapshot?.at);"), "a trigger's offer: the Director's dismissal leaves the player's");
+  assert.ok(src.includes("promptHeroTriggerPopup(placement.id, abilityId, snapshot, profileId, { takeover: turn.takeover })"));
 });
 
 test("the board reads answers from the list and says when one is dropped", async () => {

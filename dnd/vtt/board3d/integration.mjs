@@ -3,7 +3,7 @@ import {teleportCostBands,teleportCost,teleportCostLabel} from '../assets/js/ui/
 import {createSceneView} from './scene-view.mjs';
 import {bindCameraInput} from './camera-controls.mjs';
 import {wheelNotches} from './wheel-notches.mjs';
-import {dragMovementKind,getCurrentPlannedRoute,getCurrentMeasurementPresentation,addExternalMeasurementNode,addMeasureToolNode,nudgeMeasureHeight,endMeasureHeightNudge,isMeasureToolMeasuring} from '../assets/js/ui/drag-ruler.js';
+import {dragMovementKind,getCurrentPlannedRoute,getCurrentMeasurementPresentation,addExternalMeasurementNode,addMeasureToolNode,nudgeMeasureHeight,isMeasureToolMeasuring} from '../assets/js/ui/drag-ruler.js';
 import {createEffectOverlays} from './effect-overlays.mjs';
 import {createMinis} from './minis.mjs';
 import {sceneArtFor,loadSceneArt} from './scene-art.mjs';
@@ -393,7 +393,7 @@ async function mount(){
  // Z pressed while a token is already held switches it to up and down, as Shift and Space switch how it moves;
  // Z let go turns it back to sideways, from its new height (Brandon, October 2026).
  document.addEventListener('keydown',e=>{if((e.key==='z'||e.key==='Z')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!typing(e.target)){zHeld=true;if(!lift&&(drag||clickMoveTokenId))liftHeld();}},true);
- document.addEventListener('keyup',e=>{if(e.key==='z'||e.key==='Z'){zHeld=false;endMeasureHeightNudge();if(lift?.from)endLift(true,true);}},true);
+ document.addEventListener('keyup',e=>{if(e.key==='z'||e.key==='Z'){zHeld=false;if(lift?.from)endLift(true,true);}},true);
  window.addEventListener('blur',()=>{zHeld=false;const from=lift?.from;endLift(false);if(from)cancelDrag();});
  // What a token would stand on below the height it is at: a floor, a ramp or the ground (the tether's own rule).
  function supportUnder(w){const below=tethers([{...w,level:-1}])[0];return Number.isFinite(below?.bottom)?below.bottom:w.z;}
@@ -411,8 +411,9 @@ async function mount(){
   lift.z=steps?Math.max(Math.ceil(lift.floor-.01),Math.round(lift.start)+steps):lift.start;held={id:lift.id,x:lift.x,y:lift.yy,z:lift.z};showLift();}
  // Z held and the wheel turned (Brandon, November 25, 2026: "press z and scroll to make a waypoint and adjust height").
  // A held token goes up or down a square a notch, and that height is its waypoint: letting go of Z carries on sideways
- // from it (a height set by moving the hand still wants a right click to be kept). With the Measure tool (hold M) the
- // first notch drops a corner where the pointer is and each notch raises the line's end a square.
+ // from it (a height set by moving the hand still wants a right click to be kept). With the Measure tool (hold M)
+ // pressing Z has dropped a corner and put the line on the Z axis (drag-ruler.js, December 1, 2026: it stays there
+ // after Z is let go, until a right click), and each notch raises the line's end a square.
  function wheelHeight(e){
   if(!zHeld||!(lift||isMeasureToolMeasuring()))return false;
   // Then the wheel is not a zoom: a turn too small to be a step yet (a touchpad) is taken and waited on.
@@ -628,7 +629,12 @@ async function mount(){
     // for the length of that animation, and its flat picture does not show (integration.css).
     const now=performance.now();for(const node of tokenLayer.querySelectorAll('.vtt-token--falling[data-placement-id]'))if(!fallShakes.has(node.dataset.placementId))fallShakes.set(node.dataset.placementId,now);
     for(const [id,since] of fallShakes)if(now-since>1100)fallShakes.delete(id);
-    const result=minis.update([...recordById.values()].map(r=>fallShakes.has(r.id)?{...r,shake:Math.max(0,1-(now-fallShakes.get(r.id))/1100)}:r),profiles,p=>tokenLevel===null||tokenLevel<0||p.level<=tokenLevel,view.camera,dt);if(result.redraw)view.renderer.shadowMap.needsUpdate=true;view.setTokensWithoutBase?.(result.noBase);
+    // A token the board draws faded (class vtt-token--hidden: hidden from the players, an invisible or banished
+    // creature, a hidden monster, an off player's token): its model is see-through as its flat picture would be
+    // (mini-fade.mjs; Brandon, December 1, 2026: "can hiden tokens have a lower opacity so i can tell they are
+    // hidden?"). Players are given no record of a token hidden from them, so there is no model of it to fade.
+    const fadedIds=new Set();for(const node of tokenLayer.querySelectorAll('.vtt-token--hidden[data-placement-id]'))fadedIds.add(node.dataset.placementId);
+    const result=minis.update([...recordById.values()].map(r=>{const shaking=fallShakes.has(r.id),faded=fadedIds.has(r.id);return shaking||faded?{...r,faded,...(shaking?{shake:Math.max(0,1-(now-fallShakes.get(r.id))/1100)}:null)}:r;}),profiles,p=>tokenLevel===null||tokenLevel<0||p.level<=tokenLevel,view.camera,dt);if(result.redraw)view.renderer.shadowMap.needsUpdate=true;view.setTokensWithoutBase?.(result.noBase);
     miniStanding=result.ids;miniTops=result.tops||new Map();
     const key=[...result.ids].sort().join(',')+'|'+tokenLayer.childElementCount;if(key!==miniIds){miniIds=key;for(const node of tokenLayer.querySelectorAll('[data-placement-id]'))node.classList.toggle('vtt3d-mini',result.ids.has(node.dataset.placementId));}}
    const {width,height}=view.viewport();

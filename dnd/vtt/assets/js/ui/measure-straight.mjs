@@ -25,7 +25,8 @@ const squares = (n) => `${n} ${n === 1 ? 'square' : 'squares'}`;
 
 /**
  * The words for a measurement along these points: "4 squares · 4 across · 3 up". Going down to the ground it is a
- * fall ("Fall 3"); down to a token it is "3 down". With corners, the total and the height from start to end.
+ * fall ("Fall 3"); down to a token, or to a point in the air (a height set with Z, measure-height.mjs), it is
+ * "3 down". With corners, the total and the height from start to end.
  */
 export function straightWords(points) {
   if (!Array.isArray(points) || points.length < 2) return null;
@@ -35,7 +36,7 @@ export function straightWords(points) {
   const parts = [squares(total)];
   if (rise) {
     if (legs.length === 1) parts.push(`${legs[0].across} across`);
-    parts.push(rise > 0 ? `${rise} up` : points.at(-1).tokenId ? `${-rise} down` : `Fall ${-rise}`);
+    parts.push(rise > 0 ? `${rise} up` : points.at(-1).tokenId || points.at(-1).air ? `${-rise} down` : `Fall ${-rise}`);
   }
   return { text: parts.join(' · '), total, legs };
 }

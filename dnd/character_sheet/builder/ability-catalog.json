@@ -2372,7 +2372,8 @@
                 "affects": "selfAndAlly",
                 "occupants": {
                   "modifier": "bane",
-                  "side": "against"
+                  "side": "against",
+                  "rolledBy": "enemy"
                 },
                 "expires": {
                   "event": "turnStart",
@@ -31155,16 +31156,20 @@
             "target": "self",
             "effects": [
               {
-                "kind": "ifPrompt",
-                "question": "Does {target} have any of your allies adjacent to them?",
-                "yesLabel": "Yes",
-                "noLabel": "No — gain 1 surge",
-                "target": "self",
+                "kind": "ifTarget",
+                "target": "target",
+                "nearby": {
+                  "predicate": "ally",
+                  "within": 1,
+                  "min": 1
+                },
+                "question": "Is any ally of yours adjacent to {target}? (Not counting you. No: you gain 1 surge before the roll.)",
                 "then": [],
                 "else": [
                   {
                     "kind": "surgeGain",
-                    "amount": 1
+                    "amount": 1,
+                    "target": "self"
                   }
                 ]
               }
@@ -36261,6 +36266,7 @@
                 "label": "Marked (edge against it)",
                 "modifier": "edge",
                 "side": "against",
+                "rolledBy": "selfOrAlly",
                 "appliesTo": "abilityRolls",
                 "duration": "untilSourceDying",
                 "consume": "duration"
@@ -43749,7 +43755,7 @@
                   "value": 10
                 },
                 "promptTitle": "Remote Assistance",
-                "promptText": "Choose two creatures or objects within 10 squares."
+                "promptText": "Pick the two creatures or objects your allies will have an edge against (within 10 squares)."
               }
             ],
             "else": [
@@ -43768,7 +43774,7 @@
                   "value": 10
                 },
                 "promptTitle": "Remote Assistance",
-                "promptText": "Choose one creature or object within 10 squares."
+                "promptText": "Pick the creature or object your allies will have an edge against (within 10 squares)."
               }
             ]
           },
@@ -43778,11 +43784,12 @@
             "effects": [
               {
                 "kind": "buff",
-                "label": "Remote Assistance (an ally's next roll against this, until Indigo's next turn)",
+                "label": "Remote Assistance (an edge on the next ability roll an ally of its user makes against this)",
                 "modifier": "edge",
                 "side": "against",
+                "rolledBy": "ally",
                 "appliesTo": "abilityRolls",
-                "duration": "endOfEncounter",
+                "duration": "startOfTurn",
                 "consume": "nextRoll"
               }
             ]

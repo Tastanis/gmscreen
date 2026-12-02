@@ -13,6 +13,12 @@ function passive(html) {
   template.content.querySelector('.sp-record')?.closest('.sp-card')?.remove();
   template.content.querySelectorAll('.sp-counters, .sp-vbtns, button:not([data-sheet-more], [data-sheet-ab-tab], [data-sheet-tab])')
     .forEach((node) => node.remove());
+  // A saved sheet is for reading: a long ability shows its whole text, not four lines and a "More" to press
+  // (Brandon, December 1, 2026: "all abilities need to have the full ability text, not a summary.").
+  template.content.querySelectorAll('.sp-ab.long').forEach((card) => {
+    card.classList.add('open');
+    card.querySelector('[data-sheet-more]')?.remove();
+  });
   return template.content;
 }
 

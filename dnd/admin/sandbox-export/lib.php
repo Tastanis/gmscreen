@@ -39,8 +39,18 @@ function sandboxPolicy(string $path): string
     // The dated copy the store writes beside the database before it changes layout (SyncV2Layout). A safety copy,
     // not part of the running site: never listed, checksummed or downloaded.
     if (str_contains($name, '.before-split-')) return 'excluded:non-runtime';
+    // What the site makes for itself and makes again when it is gone: the board's unpacked design parts
+    // (SyncV2CompiledParts: generated .php files, their .ok markers, "losses" and "off") and the ability catalog cut
+    // up for quick reading (AbilityCatalog: a .dat file and its index). Neither is the site's code or its data. They
+    // stopped the pull on December 2, 2026: the markers were kinds of file nobody had looked at, and the generated
+    // .php files were listed as the site's code, which no copy of the code can ever match.
+    if (in_array('compiled-parts', $parts, true) || in_array('catalog_cache', $parts, true)) return 'excluded:transient';
     $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
     if (in_array($ext, ['md', 'map'], true)) return 'excluded:documentation';
+    // The Strixhaven 3D map's texture decoder and its packed terrain: files the map needs to run, of kinds not taken
+    // anywhere else. Named exactly, so another .wasm or .gz somewhere else is still looked at before it is taken.
+    if ($path === 'dnd/strixhaven/map3d/lib/three/examples/jsm/libs/basis/basis_transcoder.wasm'
+        || (str_starts_with($path, 'dnd/strixhaven/map3d/terrain/') && str_ends_with($name, '.bin.gz'))) return 'file';
     // Licence and notice files beside bundled libraries (board3d/lib/THREE-LICENSE has no extension) are documentation too.
     if (preg_match('/^(?:[A-Za-z0-9_.-]*[-_.])?(?:LICEN[CS]E|NOTICE|COPYING)(?:\.txt)?$/i', $name)) return 'excluded:documentation';
     if (in_array($ext, ['php', 'js', 'mjs', 'css', 'html', 'htm'], true)) return 'code';

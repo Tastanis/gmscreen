@@ -288,13 +288,13 @@ test('a question open at the start of a turn stays on the token until it is answ
   assert.doesNotMatch(pending, /removePendingHeroResourcePromptRecord/, 'showing it no longer takes it off the token');
   // Whose page shows it is one rule for every question sent to somebody (owner-question.js, tested there): another
   // user's open question is left alone, and the Director is asked only when nobody has it open.
-  assert.match(pending, /if \(!questionIsForThisPage\(\{ askedUserId: recipient, claimedBy, askedAt: record\.createdAt, currentUserId, isDirector: isGmUser\(\) \}\)\.show\) continue;/);
+  assert.match(pending, /const turn = questionIsForThisPage\(\{ askedUserId: recipient, claimedBy, askedAt: record\.createdAt, currentUserId, isDirector: isGmUser\(\) \}\);\s+if \(!turn\.show\) continue;/);
   assert.match(section('  async function runPendingHeroResourcePrompt(', '  function claimPendingHeroResourcePromptRecord('),
-    /stillOffered: \(\) => heroResourcePromptNotYetAnswered\(placementId, record\.id\),\s*\}\);\s*\} finally \{\s*removePendingHeroResourcePromptRecord\(placementId, record\.id\);/, 'it goes when the question is answered or dismissed');
+    /stillOffered: \(\) => heroResourcePromptNotYetAnswered\(placementId, record\.id\),\s*outcome,\s*\}\);\s*\} finally \{[\s\S]{0,700}const after = questionAfterPopup\(\{ offered: outcome\.offered, taken: outcome\.taken, takeover \}\);\s*if \(after\.remove\) removePendingHeroResourcePromptRecord\(placementId, record\.id, \{ answered: after\.answered \}\);/, 'it goes when the question is answered or dismissed (the Director\'s Cancel of a player\'s waiting question leaves it: owner-question.js)');
   // The page that starts the turn asks at once and keeps the same record, already its own.
   const local = section('  async function processHeroicResourceAutomationEvent(', '  let pendingHeroResourcePromptCounter = 0;');
   assert.match(local, /const kept = isController && eventType === 'turnStart' && \(!rule\.autoApply \|\| rule\.maintenanceOffer\)\s*\? keepHeroResourcePromptRecord\(/);
-  assert.match(local, /\} finally \{\s*if \(kept\) removePendingHeroResourcePromptRecord\(placement\.id, kept\.id\);/);
+  assert.match(local, /\} finally \{\s*if \(kept\) removePendingHeroResourcePromptRecord\(placement\.id, kept\.id, \{ answered: outcome\.taken \}\);/);
 });
 
 test('a turn-start decision preserves new casts and charges only chosen casts still on the board', () => {

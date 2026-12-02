@@ -4,7 +4,7 @@ import {chooseTeleportHeight,teleportDistance} from './teleport-choice.js';
 import {normalizeTeleportPrice,teleportReach,teleportCostQuestion, squaresFrom, squaresWalked } from './teleport-cost.js';
 import {abilityLogEntry,withAbilityLogEntry,createAbilityLogGuard} from './ability-log.js';
 import {boardConditionDuration} from '../state/normalize/automation-words.js';
-import {questionIsForThisPage,questionsKeptAtRoundStart,withAnsweredHeroPrompt,heroPromptWasAnswered,ownerQuestionRoute,newOwnerQuestion,ownerQuestionText,ownerQuestionWaitingText,withOwnerAnswer,readOwnerAnswer,DIRECTOR_USER_ID} from './owner-question.js';
+import {questionIsForThisPage,questionsKeptAtRoundStart,withAnsweredHeroPrompt,heroPromptWasAnswered,questionAfterPopup,dismissalEndsOffer,ownerQuestionRoute,newOwnerQuestion,ownerQuestionText,ownerQuestionWaitingText,withOwnerAnswer,readOwnerAnswer,DIRECTOR_USER_ID} from './owner-question.js';
 import {scopedFlagKey as buildScopedFlagKey,withScopedFlag,withoutScopedFlag} from './scoped-flags.js';
 import {malicePipFills,malicePipColour} from './malice-pips.mjs';
 import {newForcedMoveRecord,isForcedMoveRecord,forcedMoveRecordFresh,amendForcedMoveRecord,describeAmendedForcedMove} from './forced-move-record.js';
@@ -153,6 +153,7 @@ import { findLibraryToken, newSummonRequest, withSummonRequest, openSummonReques
 import { wardAgainst, withoutWardsFor, conditionsFromAbility } from './ability-ward.js';
 import { speedRulesFor, speedAfterRules, conditionImmunityFor, triggeredActionsStoppedBy, immunityRemovedFor } from './buff-rules.js';
 import { staminaFloorFor, damageAllowed, protectorFor, splitDamage, staminaValueFor, staminaAtMost } from './stamina-rules.js';
+import { bleedingOffer, bleedingChatLine, bleedingOncePerUse } from './bleeding-rules.js';
 import { grantPhrase, grantableAbilities, withExtraAction, extraActionsLeft, extraActionsAtTurnEnd } from './granted-ability.js';
 import {
   applyCanonicalPrimaryTokenSelection,
@@ -272,7 +273,7 @@ import {
   refreshCombatantStateClasses as refreshRenderedCombatantStateClasses,
   renderCombatTracker,
 } from '../combat/combat-renderer.js';
-import { squadForPlacement, squadsOnScene, squadPool, damageSquad, pickCaptain, livingCaptain, captainBonusFor, captainFeature, captainAction, squadBadge, describeCaptainBonus } from './minion-squads.mjs';
+import { squadForPlacement, squadsOnScene, squadPool, damageSquad, healSquad, squadMinionsAlive, describeSquadHeal, pickCaptain, livingCaptain, captainBonusFor, captainFeature, captainAction, squadBadge, describeCaptainBonus } from './minion-squads.mjs';
 import { lacksDefenses, monsterIdOf, restoredDefenses } from './monster-defense-repair.mjs';
 import { endEffectFor } from './end-effect.mjs';
 import { mountPopupSpot } from './popup-spot.js';
@@ -5149,10 +5150,12 @@ export function mountBoardInteractions(store, routes = {}) {
     });
   }
 
-  function queueHeroicResourcePrompt(config, isCurrent = () => true) {
+  // `closeWhen`: looked at each second while the popup is open; true puts it away unanswered (the same question was
+  // answered Yes on another page).
+  function queueHeroicResourcePrompt(config, isCurrent = () => true, { closeWhen = null } = {}) {
     heroicResourcePromptQueue = heroicResourcePromptQueue
       .catch(() => {})
-      .then(() => isCurrent() ? showHeroicResourcePrompt(config) : { applied: false });
+      .then(() => isCurrent() && !(typeof closeWhen === 'function' && closeWhen()) ? showHeroicResourcePrompt({ ...config, closeWhen }) : { applied: false });
     return heroicResourcePromptQueue;
   }
 
@@ -5162,8 +5165,10 @@ export function mountBoardInteractions(store, routes = {}) {
     detail = '',
     applyLabel = 'Yes',
     dismissLabel = 'Cancel',
+    closeWhen = null,
   } = {}) {
     return new Promise((resolve) => {
+      let watch = null;
       const host = document.createElement('div');
       host.className = 'heroic-resource-prompt';
       host.innerHTML = `
@@ -5181,10 +5186,14 @@ export function mountBoardInteractions(store, routes = {}) {
           </div>
         </div>
       `;
-      const cleanup = (applied) => {
+      const cleanup = (applied, extra = {}) => {
+        if (watch) window.clearInterval(watch);
         host.remove();
-        resolve({ applied });
+        resolve({ applied, ...extra });
       };
+      if (typeof closeWhen === 'function') {
+        watch = window.setInterval(() => { try { if (closeWhen()) cleanup(false, { closed: true }); } catch (error) { /* left open */ } }, 1000);
+      }
       host.querySelector('[data-heroic-resource-dismiss]')?.addEventListener('click', () => cleanup(false));
       host.querySelector('[data-heroic-resource-apply]')?.addEventListener('click', () => cleanup(true));
       document.body.appendChild(host);
@@ -5282,6 +5291,9 @@ export function mountBoardInteractions(store, routes = {}) {
           const kept = isController && eventType === 'turnStart' && (!rule.autoApply || rule.maintenanceOffer)
             ? keepHeroResourcePromptRecord({ eventType, payload, placement, profileId, recipientUserId: currentUserId, rule, eventTargetId, undoGroup, timing, claimedBy: currentUserId })
             : null;
+          // Yes is written on the token the moment it is given, before the gain is saved: the same question open on
+          // another page is closed there and cannot give the gain a second time.
+          const outcome = { taken: false, onTaken: kept ? () => removePendingHeroResourcePromptRecord(placement.id, kept.id, { answered: true }) : null };
           try {
             await offerHeroicResourceRule({
               eventType,
@@ -5296,9 +5308,10 @@ export function mountBoardInteractions(store, routes = {}) {
               eventTargetId,
               undoGroup,
               stillOffered: kept ? () => heroResourcePromptNotYetAnswered(placement.id, kept.id) : null,
+              outcome,
             });
           } finally {
-            if (kept) removePendingHeroResourcePromptRecord(placement.id, kept.id);
+            if (kept) removePendingHeroResourcePromptRecord(placement.id, kept.id, { answered: outcome.taken });
           }
         } else {
           routeHeroicResourcePromptToOwner({
@@ -5438,11 +5451,15 @@ export function mountBoardInteractions(store, routes = {}) {
         // be taken off as it was shown, and a reload lost the gain. Another user's open question is left alone.
         // Nobody took it up (the player is not on): the Director is asked instead. (owner-question.js has the rule.)
         const claimedBy = normalizeProfileId(record.claimedBy);
-        if (!questionIsForThisPage({ askedUserId: recipient, claimedBy, askedAt: record.createdAt, currentUserId, isDirector: isGmUser() }).show) continue;
+        const turn = questionIsForThisPage({ askedUserId: recipient, claimedBy, askedAt: record.createdAt, currentUserId, isDirector: isGmUser() });
+        if (!turn.show) continue;
         if (handledHeroResourcePromptIds.has(record.id)) continue;
         handledHeroResourcePromptIds.add(record.id);
-        if (!claimedBy) claimPendingHeroResourcePromptRecord(placement.id, record.id, currentUserId);
-        runPendingHeroResourcePrompt(placement.id, record).catch((err) => {
+        // The Director's page showing a player's question because nobody took it up does not put its name on it: it
+        // is still that player's, and their page shows it whenever it gets there (Brandon, December 1, 2026: "it
+        // should stay on their screen and if they do it, mine goes away").
+        if (!claimedBy && !turn.takeover) claimPendingHeroResourcePromptRecord(placement.id, record.id, currentUserId);
+        runPendingHeroResourcePrompt(placement.id, record, { takeover: turn.takeover }).catch((err) => {
           console.warn('[VTT] pending heroic resource prompt failed', err);
         });
       }
@@ -5477,7 +5494,9 @@ export function mountBoardInteractions(store, routes = {}) {
     window.vttPopupAttention.hold({ target });
   }
 
-  async function runPendingHeroResourcePrompt(placementId, record) {
+  async function runPendingHeroResourcePrompt(placementId, record, { takeover = false } = {}) {
+    // A gain that was offered: whether it was taken (Yes) or left (Cancel, or the offer no longer stood).
+    const outcome = { taken: false, offered: false, onTaken: () => removePendingHeroResourcePromptRecord(placementId, record.id, { answered: true }) };
     // Everything that comes through here was written on the token by another page (or left for the Director): it
     // arrives unasked, so the player gets a second to see it before a click can land on it.
     holdClicksFor(record?.id || `${placementId}:${record?.eventType || ''}:${record?.createdAt || ''}`);
@@ -5512,6 +5531,7 @@ export function mountBoardInteractions(store, routes = {}) {
       const sheet = await getAutomationSheetForPlacement(placementId);
       const resource = sheet?.hero?.resource;
       if (!sheet || (!resource && !rule.maintenanceOffer)) return;
+      outcome.offered = true;
       await offerHeroicResourceRule({
         eventType: record.eventType || 'event',
         timing,
@@ -5526,9 +5546,15 @@ export function mountBoardInteractions(store, routes = {}) {
         sentence: record.sentence || '',
         routed: true,
         stillOffered: () => heroResourcePromptNotYetAnswered(placementId, record.id),
+        outcome,
       });
     } finally {
-      removePendingHeroResourcePromptRecord(placementId, record.id);
+      // "If i say no to doing it it needs to stay on theres. Only if i say yes does it pull the popup away from
+      // theres" (Brandon, December 1, 2026). The Director's Cancel on a player's question he was shown after a wait
+      // leaves it on the token for that player. Anybody's Cancel takes the question off but does not say it was
+      // answered, so the same question still open on another page can be answered Yes there.
+      const after = questionAfterPopup({ offered: outcome.offered, taken: outcome.taken, takeover });
+      if (after.remove) removePendingHeroResourcePromptRecord(placementId, record.id, { answered: after.answered });
     }
   }
 
@@ -5540,20 +5566,25 @@ export function mountBoardInteractions(store, routes = {}) {
     });
   }
 
-  function removePendingHeroResourcePromptRecord(placementId, recordId) {
+  // `answered`: the question was answered Yes (the gain was given) or done; false for a Cancel, which takes the
+  // question off the token but leaves the same question on another page free to be answered.
+  function removePendingHeroResourcePromptRecord(placementId, recordId, { answered = true } = {}) {
     if (!placementId || !recordId) return;
+    const now = getPlacementFromStore(placementId);
+    const onToken = Array.isArray(now?.pendingHeroResourcePrompts) && now.pendingHeroResourcePrompts.some((r) => r && r.id === recordId);
+    if (!onToken && (!answered || heroPromptWasAnswered(now?.answeredHeroResourcePrompts, recordId))) return;   // nothing to write
     updatePlacementById(placementId, (target) => {
       const existing = Array.isArray(target.pendingHeroResourcePrompts)
         ? target.pendingHeroResourcePrompts
         : [];
       const next = existing.filter((r) => r && r.id !== recordId);
-      target.pendingHeroResourcePrompts = next.length ? next : null;
-      // Answered (or let go): a second page with the same question open does not give it again.
-      target.answeredHeroResourcePrompts = withAnsweredHeroPrompt(target.answeredHeroResourcePrompts, recordId);
+      if (next.length !== existing.length) target.pendingHeroResourcePrompts = next.length ? next : null;
+      // Answered: a second page with the same question open does not give it again.
+      if (answered) target.answeredHeroResourcePrompts = withAnsweredHeroPrompt(target.answeredHeroResourcePrompts, recordId);
     });
   }
 
-  async function offerHeroicResourceRule({ eventType, payload, placement, profileId, sheet, resource, rule, eventTargetId, timing, undoGroup = '', sentence = '', routed = false, freshSheet = false, stillOffered = null }) {
+  async function offerHeroicResourceRule({ eventType, payload, placement, profileId, sheet, resource, rule, eventTargetId, timing, undoGroup = '', sentence = '', routed = false, freshSheet = false, stillOffered = null, outcome = null }) {
     // Once per round (or turn, or fight): not while it is used, nor while its popup is already open on this page.
     const limitKey = rule.limit ? heroicResourceLimitKey(rule, placement.id, eventTargetId) : '';
     const lockKey = limitKey ? `${placement.id}|${limitKey}` : '';
@@ -5563,13 +5594,13 @@ export function mountBoardInteractions(store, routes = {}) {
     if (limitKey && !reservedBySender && hasHeroicResourceRuleLimit(rule, placement.id, eventTargetId)) return;
     if (lockKey) pendingResourceLimitKeys.add(lockKey);
     try {
-      return await offerHeroicResourceRuleNow({ eventType, payload, placement, profileId, sheet, resource, rule, eventTargetId, undoGroup, sentence, timing, freshSheet, routed, stillOffered });
+      return await offerHeroicResourceRuleNow({ eventType, payload, placement, profileId, sheet, resource, rule, eventTargetId, undoGroup, sentence, timing, freshSheet, routed, stillOffered, outcome });
     } finally {
       if (lockKey) pendingResourceLimitKeys.delete(lockKey);
     }
   }
 
-  async function offerHeroicResourceRuleNow({ eventType, payload, placement, profileId, sheet, resource, rule, eventTargetId, undoGroup, sentence, timing, freshSheet, routed, stillOffered = null }) {
+  async function offerHeroicResourceRuleNow({ eventType, payload, placement, profileId, sheet, resource, rule, eventTargetId, undoGroup, sentence, timing, freshSheet, routed, stillOffered = null, outcome = null }) {
     // The same question open on two pages (a reload, a second window): the first answer is the answer.
     const answeredElsewhere = () => typeof stillOffered === 'function' && !stillOffered();
     // The offer says where the number stands and where it would go, so the sheet is read now: this page's copy
@@ -5631,7 +5662,7 @@ export function mountBoardInteractions(store, routes = {}) {
     if (maintained.length) {
       const sceneId = getActiveSceneId(), offeredEncounter = combatEncounterId;
       if (shouldRollAfterPrompt) {
-        const roll = await queueHeroicResourcePrompt({ title: resourceName, message: 'Roll ' + preview.label + ' for the gain available before upkeep?', applyLabel: 'Roll', dismissLabel: 'Cancel' }, isCurrent);
+        const roll = await queueHeroicResourcePrompt({ title: resourceName, message: 'Roll ' + preview.label + ' for the gain available before upkeep?', applyLabel: 'Roll', dismissLabel: 'Cancel' }, isCurrent, { closeWhen: answeredElsewhere });
         if (!roll?.applied) return;
         amount = Math.max(0, Number(resolveHeroicResourceAmount(rule.effect.amount, context).amount) || 0);
         shouldRollAfterPrompt = false;
@@ -5670,11 +5701,17 @@ export function mountBoardInteractions(store, routes = {}) {
         detail,
         applyLabel: rule.applyLabel || (rule.effect.kind === 'damage' ? 'Take the damage' : 'Yes'),
         dismissLabel: rule.cancelLabel || 'Cancel',
-      }, isCurrent);
+      }, isCurrent, { closeWhen: answeredElsewhere });
+      // Answered Yes on another page while it was open here: put away, and said.
+      if (promptResult?.closed) { updateStatus(`${resourceName}: answered on another page.`); return; }
       if (!promptResult?.applied) return;
       if (answeredElsewhere()) { updateStatus(`${resourceName}: that question was already answered on another page, so nothing more was added.`); return; }
     }
     if (!isCurrent()) { updateStatus('That resource offer has expired.'); return; }
+    if (outcome) {
+      outcome.taken = true;
+      try { outcome.onTaken?.(); } catch (error) { console.warn('[VTT] resource question could not be marked answered', error); }
+    }
     return inCausingUndoGroup(undoGroup, `${tokenLabel(placement) || 'Hero'}: ${resourceName}`, () => takeHeroicResourceRule({ eventType, placement, profileId, sheet, rule, eventTargetId, amount, change, shouldRollAfterPrompt, context, action, resourceName, opening }));
   }
 
@@ -6019,6 +6056,10 @@ export function mountBoardInteractions(store, routes = {}) {
     const rule = {};
     const modifier = { edge: 'edge', bane: 'bane', doubleedge: 'doubleEdge', doublebane: 'doubleBane' }[String(value.modifier || '').toLowerCase().replace(/[^a-z]/g, '')];
     if (modifier) { rule.modifier = modifier; rule.side = String(value.side || '').toLowerCase() === 'against' ? 'against' : 'own'; }
+    // Whose rolls against an occupant it is for, counted from the aura's owner ("enemies take a bane on ability rolls
+    // made against you or any ally adjacent to you"): ally, selfOrAlly or enemy. Unsaid: anybody's.
+    const rolledBy = { ally: 'ally', selforally: 'selfOrAlly', enemy: 'enemy' }[String(value.rolledBy || '').toLowerCase().replace(/[^a-z]/g, '')];
+    if (modifier && rule.side === 'against' && rolledBy) rule.rolledBy = rolledBy;
     if (['strikes', 'melee', 'ranged', 'tests'].includes(String(value.appliesTo || ''))) rule.appliesTo = String(value.appliesTo);
     if (value.concealed === true) rule.concealed = true;
     if (value.ignoreDifficultTerrain === true) rule.ignoreDifficultTerrain = true;
@@ -6035,7 +6076,7 @@ export function mountBoardInteractions(store, routes = {}) {
       if (!rules) continue;
       if (automation.requires?.notDying && (parseHitPointNumber(ensurePlacementHitPoints(owner.hp).current) ?? 1) <= 0) continue;
       if (!isPlacementInsideAutomationAura(owner, aura, placement)) continue;
-      found.push({ label: automation.abilityName || 'Aura', rules });
+      found.push({ label: automation.abilityName || 'Aura', rules, sourceId: owner.id });
     }
     return found;
   }
@@ -7715,6 +7756,15 @@ export function mountBoardInteractions(store, routes = {}) {
     const eventType = payload.eventType || payload.event || '';
     if (!eventType) {
       resolve?.({ fired: false, reason: 'missing-event' });
+      return;
+    }
+    // An ability, or a test, has finished. Nothing watches for this: it is where "after it is resolved" rules are
+    // applied (bleeding).
+    if (eventType === 'actionResolved') {
+      offerBleedingLoss(payload.payload && typeof payload.payload === 'object' ? payload.payload : {}).catch((err) => {
+        console.warn('[VTT] bleeding question failed', err);
+      });
+      resolve?.({ fired: true, eventType });
       return;
     }
     if (eventType === 'actionUsed') {
@@ -17751,6 +17801,28 @@ export function mountBoardInteractions(store, routes = {}) {
     };
   }
 
+  // Healing put in by hand with the Damage/Heal tool, on a minion of a squad: the squad's pool is healed, up to what
+  // the minions still alive can hold (healSquad). Brandon, December 1, 2026: "I was trying to use heal on some minions
+  // from the sidebar heal option to heal them 15 hp and i just coudlnt click on them and heal them. it kept rejecting
+  // it." Every heal on a squad was refused, with "Unable to update hit points for that token", because the book has
+  // minions never regaining Stamina in a battle. That still holds for abilities; the Director's own hand is never
+  // refused, and is told what the pool went from and to (and what the book says, in a fight).
+  function applyMinionSquadHealByHand(squad, clickedPlacementId, amount) {
+    if (!squad || !Number.isFinite(amount) || amount <= 0) return null;
+    const healed = healSquad(squad, readSquadCurrentPool(squad), amount, { alive: squadMinionsAlive(squad, getPlacementsForActiveScene()) });
+    const name = tokenLabel(getPlacementFromStore(clickedPlacementId)) || 'A minion';
+    if (healed.healed > 0) writeSquadStateToMembers(squad, healed.current);
+    return {
+      previous: healed.previous,
+      current: healed.current,
+      max: squad.maxPool,
+      change: healed.healed,
+      name,
+      squadHeal: healed,
+      squadHealLine: describeSquadHeal(healed, { name, inBattle: Boolean(combatActive) }),
+    };
+  }
+
   // Each minion that drops counts as dying (its "when it dies" triggers fire): the one hit first, then the nearest
   // members (the book's order). When the whole squad drops, the hit one is told by the usual Stamina-zero event.
   function fireSquadMinionDeaths(squad, hitPlacementId, hit) {
@@ -18308,15 +18380,17 @@ export function mountBoardInteractions(store, routes = {}) {
     Object.keys(payloads).forEach((abilityId) => {
       const snapshot = payloads[abilityId];
       if (!snapshot || snapshot.popup !== true) return;
-      if (!questionIsForThisPage({ askedUserId: ownerId, askedAt: snapshot.at, currentUserId: me, isDirector: isGmUser() }).show) return;
+      const turn = questionIsForThisPage({ askedUserId: ownerId, askedAt: snapshot.at, currentUserId: me, isDirector: isGmUser() });
+      if (!turn.show) return;
       const key = `${placement.id}|${abilityId}|${snapshot.at || ''}`;
       if (promptedTriggerPopups.has(key)) return;
       promptedTriggerPopups.add(key);
-      promptHeroTriggerPopup(placement.id, abilityId, snapshot, profileId).catch((error) => console.warn('[VTT] hero trigger popup failed', error));
+      promptHeroTriggerPopup(placement.id, abilityId, snapshot, profileId, { takeover: turn.takeover }).catch((error) => console.warn('[VTT] hero trigger popup failed', error));
     });
   }
 
-  async function promptHeroTriggerPopup(placementId, abilityId, snapshot, profileId) {
+  // `takeover`: this is the Director's page showing a player's offer that has waited a while. The player still has it.
+  async function promptHeroTriggerPopup(placementId, abilityId, snapshot, profileId, { takeover = false } = {}) {
     const placement = getPlacementFromStore(placementId);
     if (!placement) return;
     const entry = (triggerRegistry.byToken.get(placementId) || []).find((item) => item.abilityId === abilityId);
@@ -18336,7 +18410,11 @@ export function mountBoardInteractions(store, routes = {}) {
       fallbackQuestion: `${tokenLabel(placement) || 'Hero'}: ${name}${entry?.condition ? ` (${entry.condition})` : ''}.${happened ? ` ${happened}` : ''} Use it now?`,
     });
     if (answer === 'gone') return;
-    if (answer === 'dismissed') { keepReadyTriggerWithoutAsking(placementId, abilityId, snapshot?.at); return; }
+    // The Director putting his copy away is not the player's answer: the offer stays on the player's screen (Brandon,
+    // December 1, 2026: "if a player is thinking, it goes away. That isnt right ... if i say no to doing it it needs
+    // to stay on theres. Only if i say yes does it pull the popup away from theres"). The player's own dismissal
+    // still ends the asking for everybody.
+    if (answer === 'dismissed') { if (dismissalEndsOffer({ takeover })) keepReadyTriggerWithoutAsking(placementId, abilityId, snapshot?.at); return; }
     clear();
     const result = await window.VTTCharacterAbilities?.run?.({ characterId: profileId, sourceToken: cloneJsonSafe(getPlacementFromStore(placementId) || placement), abilityId, name, triggerPayload: snapshot }).catch(() => null);
     if (!result?.ran) showConditionBanner(`${name}: ${result?.reason === 'no-automation' ? 'it has no automation, use it by hand' : 'not found on the sheet, use it by hand'}.`, { tone: 'reminder' });
@@ -19680,13 +19758,26 @@ export function mountBoardInteractions(store, routes = {}) {
     const sourceId = action.mode === 'damage' ? manualDamageSourceFor(placement.id) : '';
     const result = action.mode === 'damage'
       ? await applyManualDamageToPlacement(placement.id, action.amount, action.damageType || '', { sourceId })
-      : applyDamageHealToPlacement(placement.id, action.mode, action.amount);
+      : applyDamageHealToPlacement(placement.id, action.mode, action.amount, { byHand: true });
     if (!result) {
       updateStatus('Unable to update hit points for that token.');
       return;
     }
     if ((result.change || result.amount || 0) > 0) {
       floatStaminaDelta(placement.id, result.change || result.amount || action.amount, action.mode === 'damage' ? 'damage' : 'heal');
+    }
+    // A minion of a squad: its squad's pool was healed (or is full). One line saying what the pool went from and to;
+    // when nothing was healed it is also said in a notice, so the tool does not look broken.
+    if (result.squadHeal) {
+      const told = shouldHideEnemyHitPointValues(placement)
+        ? (result.change > 0 ? `${result.name}'s squad recovers ${result.change} Stamina.` : `${result.name}'s squad has nothing more to heal.`)
+        : result.squadHealLine;
+      updateStatus(told);
+      if (!(result.change > 0)) {
+        try { if (typeof window.UIKit?.toast === 'function') window.UIKit.toast(told, 'info'); else showConditionBanner(told, { tone: 'reminder' }); } catch (error) { /* said in the status line */ }
+      }
+      scheduleDamageHealPromptAgain(action, 'healing', 3200);
+      return;
     }
 
     const { name, current, max, change } = result;
@@ -19708,17 +19799,18 @@ export function mountBoardInteractions(store, routes = {}) {
       : '';
     const fromText = sourceId ? ` from ${tokenLabel(getPlacementFromStore(sourceId))}` : '';
     updateStatus(`${name} ${verb} ${change} ${effectLabel}${fromText}${adjustmentText}${suffix}`);
-    if (typeof window !== 'undefined' && typeof window.setTimeout === 'function') {
-      const noun = action.mode === 'damage'
-        ? `${damageTypeLabel.toLowerCase()}damage`
-        : 'healing';
-      window.setTimeout(() => {
-        if (pendingDamageHeal) {
-          updateStatus(`Click a token to apply ${action.amount} ${noun}.`);
-        }
-      }, 1400);
-    }
+    scheduleDamageHealPromptAgain(action, action.mode === 'damage' ? `${damageTypeLabel.toLowerCase()}damage` : 'healing');
     return;
+  }
+
+  // The tool is still waiting for more tokens: after a moment the status line asks for the next one again.
+  function scheduleDamageHealPromptAgain(action, noun, delay = 1400) {
+    if (typeof window === 'undefined' || typeof window.setTimeout !== 'function') return;
+    window.setTimeout(() => {
+      if (pendingDamageHeal) {
+        updateStatus(`Click a token to apply ${action.amount} ${noun}.`);
+      }
+    }, delay);
   }
 
   function cancelDamageHealTargeting({ restoreMessage = true } = {}) {
@@ -21768,6 +21860,8 @@ export function mountBoardInteractions(store, routes = {}) {
         // Chat write failures are non-fatal — the damage already applied.
       }
     }
+    // A free strike is a main action, on the creature's turn or off it: a bleeding striker is asked now.
+    offerBleedingLoss({ actorId: byId, actionName: 'Free Strike', actionKind: 'main' }).catch((err) => console.warn('[VTT] bleeding question failed', err));
     resolve?.({
       skipped: false,
       byId,
@@ -22110,6 +22204,57 @@ export function mountBoardInteractions(store, routes = {}) {
   // ---------- Stamina and death rules (stamina-rules.js) ----------
   function conditionsOfToken(placement) {
     return ensurePlacementConditions(placement?.conditions ?? placement?.condition ?? null);
+  }
+
+  // ---------- bleeding (bleeding-rules.js) ----------
+  // Brandon, December 1, 2026: "a character who is bleading, whenever they do one of the thigns bleeding causes damage
+  // for, it should automatically deal the damage after an ask (deal bleeding damage with the number already rolled) so
+  // they just say yes and it deals the damage or no."
+  // `done` is what has just finished ("actionResolved": an ability, a test, a free strike). A bleeding creature is
+  // asked once, with the d6 already rolled: a hero's player on their own page (the Director's if nobody answers, the
+  // rule for every question sent to a player), the Director for a monster. Yes takes the Stamina: it is not damage, so
+  // no immunity, no protector and no "can't drop below" stops it; temporary Stamina goes first, as with any Stamina a
+  // creature loses on this board. No does nothing, and nothing is said.
+  const bleedingAsked = bleedingOncePerUse();
+  async function offerBleedingLoss(done = {}) {
+    const actorId = done.actorId ? String(done.actorId) : '';
+    const token = actorId ? getPlacementFromStore(actorId) : null;
+    if (!token) return { asked: false };
+    const hero = isPlayerCharacterPlacement(token);
+    const hp = ensurePlacementHitPoints(token.hp);
+    const max = parseHitPointNumber(hp.max);
+    // A minion's Stamina is its squad's, and a token with no Stamina written has none to read.
+    const stamina = getMinionSquadForPlacement(token.id) || !(max > 0) ? null : parseHitPointNumber(hp.current);
+    const facts = { done, name: tokenLabel(token), conditions: conditionsOfToken(token), hero, stamina, dead: token.dead === true };
+    if (!bleedingOffer(facts)) return { asked: false };
+    // One use of an ability asks a creature once (a test is its own roll each time).
+    const undoGroup = globalThis.vttUndoGroup?.id || '';
+    if (!bleedingAsked.first(token.id, done.test === true ? '' : undoGroup)) return { asked: false };
+    const sheet = hero ? await getAutomationSheetForPlacement(token.id).catch(() => null) : null;
+    const offer = bleedingOffer({ ...facts, level: hero ? sheet?.hero?.level : token.monster?.level, die: Math.floor(Math.random() * 6) + 1 });
+    const title = String(done.actionName || '').trim() || 'Bleeding';
+    const route = ownerQuestionRoute({ ownerUserId: getLinkedProfileUserIdForPlacement(token.id) || '', currentUserId: getCurrentUserId() || '', isDirector: isGmUser() });
+    let yes = null;
+    if (route.where !== 'here') {
+      const question = newOwnerQuestion({ question: offer.question, yesLabel: 'Yes', noLabel: 'No', title, tokenId: token.id, tokenName: tokenLabel(token) });
+      const outcome = question ? await askOwnerOnTheirPage(token, question, route) : { routed: false };
+      if (outcome.routed) yes = outcome.answer === true;
+    }
+    if (yes === null) yes = (await confirmBoardAction(offer.question, { title: 'Bleeding', confirmText: 'Yes', cancelText: 'No' })) === true;
+    if (!yes || !getPlacementFromStore(token.id)) return { asked: true, lost: 0 };
+    // Filed with the ability that caused it, so one Ctrl+Z takes back both. A board change belongs to the undo group
+    // that is open when it is sent, so the save is waited for inside it.
+    const result = await inCausingUndoGroup(undoGroup, `${tokenLabel(token) || 'Creature'}: bleeding`, async () => {
+      const applied = applyDamageHealToPlacement(token.id, 'damage', offer.loss.amount, { ignoreFloor: true });
+      if (undoGroup) { try { await applied?.savePromise; } catch (error) { /* a save that fails is told where it is made */ } }
+      return applied;
+    });
+    if (!result) {
+      announceToChat(`${tokenLabel(token) || 'The creature'} is bleeding: ${offer.loss.amount} Stamina could not be taken off here. Take it off by hand.`);
+      return { asked: true, lost: 0 };
+    }
+    announceToChat(bleedingChatLine({ name: tokenLabel(token), loss: offer.loss, cause: offer.cause, actionName: done.actionName, before: result.previous, after: result.current }));
+    return { asked: true, lost: offer.loss.amount };
   }
   // A hit on a protected creature: its protector's part is sent to the protector (who takes it as their own hit,
   // with their own immunities), and what is left comes back for the creature itself.
@@ -23713,7 +23858,7 @@ export function mountBoardInteractions(store, routes = {}) {
   // placement.tempStamina). Damage takes temporary Stamina first; healing stops at the maximum and never touches
   // temporary Stamina; gaining temporary Stamina ('temp', or a heal with allowTempHp) keeps the higher of held and
   // gained. The rules are character_sheet/parts/stamina-math.js, the same the sheet uses.
-  function applyDamageHealToPlacement(placementId, mode, amount, { allowTempHp = false, fireStaminaTriggers = true, ignoreFloor = false } = {}) {
+  function applyDamageHealToPlacement(placementId, mode, amount, { allowTempHp = false, fireStaminaTriggers = true, ignoreFloor = false, byHand = false } = {}) {
     if (staminaHydrationSceneId && staminaHydrationSceneId === getActiveSceneId()) {
       return null;
     }
@@ -23732,10 +23877,14 @@ export function mountBoardInteractions(store, routes = {}) {
     }
 
     // Minion squad interception: damage goes to the shared pool, not the
-    // individual token. Heals are blocked for minions per book rules ("can't
-    // regain Stamina, and can't gain temporary Stamina").
+    // individual token. An ability's healing does nothing for minions, per book rules ("can't
+    // regain Stamina, and can't gain temporary Stamina"). Healing the Director puts in by hand
+    // (`byHand`, the Damage/Heal tool) heals the pool: see applyMinionSquadHealByHand.
     const squad = getMinionSquadForPlacement(placementId);
     if (squad) {
+      if (mode === 'heal' && byHand) {
+        return applyMinionSquadHealByHand(squad, placementId, normalizedAmount);
+      }
       if (mode !== 'damage') {
         return null;
       }

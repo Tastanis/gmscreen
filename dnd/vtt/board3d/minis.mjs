@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {readGlb} from './glb-reader.mjs';
 import {createAnimatedMini} from './animated-mini.mjs';
 import {createParticles,HERO_FX} from './hero-fx.mjs';
+import {setMiniFaded} from './mini-fade.mjs';
 
 // Hero minis: 3D figures for the player characters, standing on their token's base (assets/minis). minis.json says
 // which character sheet (a placement's characterProfileId) gets which hero model, and which monster (its monsterId)
@@ -10,6 +11,8 @@ import {createParticles,HERO_FX} from './hero-fx.mjs';
 // token of that character is on the board. A mini turns to face the camera, as the flat tokens do, and is hidden
 // with its floor above the Height cut. The token's portrait is hidden while its mini stands (class vtt3d-mini);
 // its badges, bars and clicks stay on the token, whose box then covers the mini from its base to its head (tops).
+// A token the board draws faded (hidden from the players and the like; a record's `faded`) has a see-through mini,
+// in materials of its own (mini-fade.mjs).
 const BASE_TOP=.17;
 const url=name=>new URL(`./assets/minis/${name}${new URL(import.meta.url).search}`,import.meta.url).href;
 
@@ -53,20 +56,22 @@ export function createMinis(scene){
    const word=text.split(' ').find(has);if(word)return word;const aliases=globalThis.vttConfig?.playerAliases||{};
    return Object.keys(aliases).find(id=>has(id)&&(aliases[id]||[]).some(a=>a&&` ${text} `.includes(` ${a} `)));};
   if(config)for(const r of records){const who=profiles.get(r.id)||{},monster=who.mini||config.monsters?.[who.monster]||config.names?.[String(who.name||'').trim().toLowerCase()],name=monster?.model||config.heroes?.[who.hero]||config.heroes?.[heroByName(who.name)];if(!name)continue;if(monster?.noBase)noBase.add(r.id);const entry=model(name);if(!entry.template)continue;
-   let mini=standing.get(r.id);if(!mini||mini.userData.model!==name){animated.get(r.id)?.dispose();animated.delete(r.id);if(mini)root.remove(mini);if(entry.animations?.length){const instance=createAnimatedMini(entry.template,entry.animations);mini=instance.root;animated.set(r.id,instance);}else mini=entry.template.clone();mini.userData={model:name,extras:entry.extras};standing.set(r.id,mini);root.add(mini);changed=true;}
+   let mini=standing.get(r.id);if(!mini||mini.userData.model!==name){animated.get(r.id)?.dispose();animated.delete(r.id);if(mini){setMiniFaded(mini,false);root.remove(mini);}if(entry.animations?.length){const instance=createAnimatedMini(entry.template,entry.animations);mini=instance.root;animated.set(r.id,instance);}else mini=entry.template.clone();mini.userData={model:name,extras:entry.extras};standing.set(r.id,mini);root.add(mini);changed=true;}
    const scale=monster?(monster.scale??1):(config.scale||1)*Math.max(r.width,r.height),x=r.x,z=r.y,y=r.z+(monster?.noBase?0:BASE_TOP),yaw=Math.atan2(camera.position.x-x,camera.position.z-z),show=visible(r);
    if(mini.position.x!==x||mini.position.y!==y||mini.position.z!==z||mini.scale.x!==scale||mini.visible!==show)changed=true;
    mini.position.set(x,y,z);mini.scale.setScalar(scale);mini.rotation.y=yaw;mini.visible=show;seen.add(r.id);tops.set(r.id,y+(entry.height||1)*scale);
+   // Faded on the board (hidden from the players, invisible, banished): see-through, and shown again as it was.
+   if(setMiniFaded(mini,!!r.faded))changed=true;
    // A falling token's model shakes (r.shake, 1 at the start of the fall down to 0), as the flat token's picture did.
    const shake=Number(r.shake)||0;if(shake>0){mini.rotation.z=Math.sin(time*38)*.22*shake;mini.position.x+=Math.sin(time*31)*.05*shake;changed=true;}else if(mini.rotation.z){mini.rotation.z=0;changed=true;}
    const k=sizeFactor(entry,scale);fitDetail(mini,k);
    const instance=animated.get(r.id);if(instance&&show){const h=(entry.height||1)*scale;sphere.center.set(x,y+h/2,z);sphere.radius=Math.max(entry.radius||.5,(entry.height||1)/2)*scale*1.5;
     if(frustum.intersectsSphere(sphere)&&camera.position.distanceTo(sphere.center)<ANIMATE_WITHIN*k){instance.update(dt,camera);if(dt>0)changed=true;}}
    // Idle motion from the model's own hint: its glow and effects breathe and turn a little.
-   mini.traverse(o=>{if(o.isMesh&&/-fx$/.test(o.name)){o.rotation.y=Math.sin(time*.8)*.25;o.material.opacity=.75+.25*Math.sin(time*5.3+x);}});
+   mini.traverse(o=>{if(o.isMesh&&/-fx$/.test(o.name)){o.rotation.y=Math.sin(time*.8)*.25;o.material.opacity=(.75+.25*Math.sin(time*5.3+x))*(o.material.userData.fade??1);}});
   }
-  for(const [id,mini] of standing)if(!seen.has(id)){animated.get(id)?.dispose();animated.delete(id);root.remove(mini);standing.delete(id);changed=true;}
+  for(const [id,mini] of standing)if(!seen.has(id)){animated.get(id)?.dispose();animated.delete(id);setMiniFaded(mini,false);root.remove(mini);standing.delete(id);changed=true;}
   const redraw=changed;changed=false;return {ids:new Set(standing.keys()),noBase,tops,redraw};
  }
- return {update,dispose(){for(const instance of animated.values())instance.dispose();animated.clear();standing.clear();scene.remove(root);for(const e of models.values())e.template?.traverse(o=>{if(o.isPoints){o.geometry.dispose();o.material.dispose();}if(o.isMesh){o.geometry.dispose();o.material.map?.dispose();o.material.emissiveMap?.dispose();o.material.dispose();}});}};
+ return {update,dispose(){for(const instance of animated.values())instance.dispose();animated.clear();for(const mini of standing.values())setMiniFaded(mini,false);standing.clear();scene.remove(root);for(const e of models.values())e.template?.traverse(o=>{if(o.isPoints){o.geometry.dispose();o.material.dispose();}if(o.isMesh){o.geometry.dispose();o.material.map?.dispose();o.material.emissiveMap?.dispose();o.material.dispose();}});}};
 }

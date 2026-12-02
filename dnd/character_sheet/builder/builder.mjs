@@ -1,4 +1,4 @@
-import { CLASSES, STEPS, STATS, newDraft, evaluate, setPick, abilityText } from './rules.mjs';
+import { CLASSES, STEPS, STATS, TIER_RANGES, newDraft, evaluate, setPick, abilityParts } from './rules.mjs';
 import { buildSheet, vitals } from './build-sheet.mjs';
 
 const $ = (selector) => document.querySelector(selector);
@@ -91,6 +91,47 @@ function cultures() {
   return `<fieldset><legend>Culture</legend><label>Use a published culture<select name="culture-preset"><option value="">Build your own</option>${db.cultures.map((c) => `<option ${draft.preset === c.name ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
   <label>Culture name <small>(optional)</small><input name="culture-name" maxlength="100" value="${esc(draft.cultureName)}"></label></fieldset>`;
 }
+// An ability drawn the way the rulebook prints it, and all of it: the flavour line, keywords and action type (with
+// the cost), distance and target, the trigger, every power roll with its three results, and every paragraph under
+// its label (Effect, Strained, Special, Spend, Persistent). Brandon, December 1, 2026: "In the character builder,
+// all abilities need to have the full ability text, not a summary." So it is on the choice itself, not behind a
+// "Rule" to open, and nothing is shortened.
+function abilityHtml(a, from = '') {
+  const p = abilityParts(a, { resource: a.resource || model?.heroClass?.resource });
+  const labelled = (label, text) => (label ? '<b>' + esc(label) + ':</b> ' : '') + esc(text);
+  const reach = [
+    ['Distance', p.distance],
+    ['Target', p.target],
+  ].filter(([, text]) => text);
+  return (
+    '<div class="ability-text">' +
+    (from ? '<p class="source">' + esc(from) + '</p>' : '') +
+    (p.flavour ? '<p class="flavour">' + esc(p.flavour) + '</p>' : '') +
+    '<p class="keys"><span>' +
+    esc(p.keywords.join(', ')) +
+    '</span><span>' +
+    esc([p.action, p.cost].filter(Boolean).join(' · ')) +
+    '</span></p>' +
+    (reach.length
+      ? '<p class="reach">' +
+        reach.map(([label, text]) => '<span>' + labelled(label, text) + '</span>').join('') +
+        '</p>'
+      : '') +
+    (p.trigger ? '<p>' + labelled('Trigger', p.trigger) + '</p>' : '') +
+    p.body
+      .map((part) =>
+        part.tiers
+          ? '<p class="roll"><b>' +
+            esc(part.label) +
+            ':</b></p><dl class="tiers">' +
+            part.tiers.map((t, i) => '<dt>' + TIER_RANGES[i] + '</dt><dd>' + esc(t) + '</dd>').join('') +
+            '</dl>'
+          : '<p>' + labelled(part.label, part.text) + '</p>',
+      )
+      .join('') +
+    '</div>'
+  );
+}
 function card(o, slot) {
   const on = slot.selected.includes(o.id),
     full =
@@ -107,9 +148,15 @@ function card(o, slot) {
     .filter(Boolean)
     .join(' · ');
   const query = (filters.get(slot.key) || '').trim().toLowerCase();
+  // A choice that is an ability shows the ability's whole text, open. Any other rule stays behind "Rule".
+  const rule = o.ability
+    ? abilityHtml(o.ability, o.from) + (o.warning ? `<p class="hint">${esc(o.warning)}</p>` : '')
+    : o.description || o.warning
+      ? `<details><summary>Rule</summary><p>${esc([o.description, o.warning].filter(Boolean).join('\n'))}</p></details>`
+      : '';
   return `<div class="choice${on ? ' marked' : ''}${o.warning ? ' soft' : ''}" data-term="${esc(o.name.toLowerCase())}" ${query && !o.name.toLowerCase().includes(query) ? 'hidden' : ''}>
     <button type="button" data-option="${esc(o.id)}" aria-pressed="${on}" ${full ? 'disabled' : ''}>${esc(o.name)}${meta ? '<small>' + esc(meta) + '</small>' : ''}</button>
-    ${o.description || o.warning ? `<details><summary>Rule</summary><p>${esc([o.description, o.warning].filter(Boolean).join('\n'))}</p></details>` : ''}</div>`;
+    ${rule}</div>`;
 }
 function field(slot) {
   const masterwork =
@@ -124,7 +171,7 @@ function field(slot) {
     slot.description && slot.description !== slot.title ? `<p class="hint">${esc(slot.description)}</p>` : '';
   return `<fieldset data-slot="${esc(slot.key)}"><legend>${esc(slot.title)}<small>${slot.total}/${slot.count}${slot.points ? ' pts' : ''}</small></legend>
     <p class="source">${esc(slot.source)}</p>${desc}${slot.choices.length > 14 ? `<label class="hint">Filter ${esc(slot.title.toLowerCase())}<input type="search" value="${esc(filters.get(slot.key) || '')}"></label>` : ''}
-    <div class="choices">${slot.choices.map((o) => card(o, slot)).join('')}</div>${masterwork}${!slot.choices.length ? '<p>Complete the earlier choices to unlock this selection.</p>' : ''}</fieldset>`;
+    <div class="choices${slot.choices.some((o) => o.ability) ? ' with-abilities' : ''}">${slot.choices.map((o) => card(o, slot)).join('')}</div>${masterwork}${!slot.choices.length ? '<p>Complete the earlier choices to unlock this selection.</p>' : ''}</fieldset>`;
 }
 function review() {
   const boxes = [];
@@ -180,14 +227,13 @@ function review() {
         [model.classTrack, model.kit?.name].filter(Boolean).map(esc).join(' · ') +
         '</p></section>',
     );
+  // Each ability opens to the same whole text its choice showed.
   for (const [title, entries] of [
-    ['Abilities', model.actions.map((a) => [a.name, abilityText(a)])],
-    ['Features', model.grants.map((f) => [f.name, f.description])],
+    ['Abilities', model.actions.map((a) => [a.name, abilityHtml(a)])],
+    ['Features', model.grants.map((f) => [f.name, '<p>' + esc(f.description) + '</p>'])],
   ]) {
     const details = entries
-      .map(
-        ([name, rule]) => '<details><summary>' + esc(name) + '</summary><p>' + esc(rule) + '</p></details>',
-      )
+      .map(([name, rule]) => '<details><summary>' + esc(name) + '</summary>' + rule + '</details>')
       .join('');
     boxes.push('<section class="review-box details-list"><h3>' + title + '</h3>' + details + '</section>');
   }

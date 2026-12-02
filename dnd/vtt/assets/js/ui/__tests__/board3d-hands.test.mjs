@@ -33,7 +33,8 @@ test('hold Z and drag: up and down a square at a time, never below what is under
 
 test('Z pressed while a token is already held switches it to up and down, as Shift and Space switch how it moves (Build 521)', () => {
   assert.match(board3d, /zHeld=true;if\(!lift&&\(drag\|\|clickMoveTokenId\)\)liftHeld\(\);/, 'dragged or click-held');
-  assert.match(board3d, /if\(e\.key==='z'\|\|e\.key==='Z'\)\{zHeld=false;endMeasureHeightNudge\(\);if\(lift\?\.from\)endLift\(true,true\);\}/, 'Z let go: sideways again');
+  // (The Measure tool's line stays on the Z axis when Z is let go, until a right click: measure-height.test.mjs.)
+  assert.match(board3d, /if\(e\.key==='z'\|\|e\.key==='Z'\)\{zHeld=false;if\(lift\?\.from\)endLift\(true,true\);\}/, 'Z let go: sideways again');
   // Brandon: lift it, right-click for a waypoint, let go of Z, and it is locked at that height and moves on from there.
   assert.match(board3d, /onRightClick:\(\)=>\{if\(lift\?\.from\)\{lockLift\(\);return true;\}/, 'a right-click while it goes up and down is a waypoint at that height');
   assert.match(board3d, /async function lockLift\(\)\{const done=lift;if\(!done\?\.from\)return false;done\.locked=done\.z;[\s\S]{0,120}await bridge\.setHeight\?\.\(done\.id,done\.z,\{landed:done\.z<=done\.floor\+\.01\}\);/, 'kept at once');

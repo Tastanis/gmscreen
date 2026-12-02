@@ -248,10 +248,30 @@ function hasConditionExcludingTargets(placement, name, targetIds) {
     });
 }
 
+// Whose rolls an "against" rule is for (`rolledBy`), counted from the creature that put it there: "ally" its allies
+// (not itself: "the next ability roll an ally makes against the target"), "selfOrAlly" it and its allies ("you and
+// allies gain an edge on power rolls made against that creature"), "enemy" its enemies ("enemies take a bane on ability
+// rolls made against you"). Nothing said: anybody's rolls. Brandon, December 1, 2026: Indigo put Remote Assistance on
+// Sharon, "then an enemy attacked sharon and the enemy got remote assistance on his attack". It only ever helps the
+// side it was meant for, whoever bears it. true / false, or null when who put it there can't be told.
+function rollerFitsRule(rolledBy, actor, sourceId, teamOf) {
+  const wanted = normalizeText(rolledBy).replace(/[\s_-]+/g, '');
+  if (!['ally', 'selforally', 'enemy'].includes(wanted)) return true;
+  const from = String(sourceId || '').trim();
+  if (!actor || !from) return null;
+  if (String(actor.id || '') === from) return wanted === 'selforally';
+  const sourceTeam = typeof teamOf === 'function' ? teamOf(from) : null;
+  const actorTeam = typeof teamOf === 'function' ? teamOf(actor.id, actor) : null;
+  if (!sourceTeam || !actorTeam) return null;
+  return wanted === 'enemy' ? actorTeam !== sourceTeam : actorTeam === sourceTeam;
+}
+
 // Hidden effects and buffs on a token. `side` "own": the bearer's own rolls; "against": rolls made against the bearer
 // (a buff with rider.side "against", e.g. "allies have an edge against this target"). A buff can give an edge/bane,
-// +damage and +potency at once: one suggestion each, all used up together.
-function hiddenEffectSuggestions(placement, context = {}, side = 'own') {
+// +damage and +potency at once: one suggestion each, all used up together. `roller` ({ actor, teamOf }) is who is
+// rolling, for an "against" buff that is only for one side's rolls (rider.rolledBy): the other side is not offered
+// it at all; when who put it there can't be told it is offered unticked, for the table to decide.
+function hiddenEffectSuggestions(placement, context = {}, side = 'own', roller = null) {
   const list = [];
   conditionEntries(placement).forEach(({ condition, index }) => {
     const fromRule = condition?.rider?.fromRule === true;
@@ -259,30 +279,36 @@ function hiddenEffectSuggestions(placement, context = {}, side = 'own') {
     if (!hiddenRiderApplies(condition, context)) return;
     const riderSide = normalizeText(condition.rider?.side) === 'against' ? 'against' : 'own';
     if (riderSide !== side) return;
+    // Who gave it is the creature written on it as its source, nothing looser (a turn it is tied to is not a giver).
+    const fits = side === 'against' && roller && condition.rider?.rolledBy
+      ? rollerFitsRule(condition.rider.rolledBy, roller.actor, condition.sourceId || condition.source?.id || '', roller.teamOf) : true;
+    if (fits === false) return;
     const label = String(condition.label || (fromRule ? condition.name : '') || condition.sourceAbility || 'Hidden effect').trim() || 'Hidden effect';
     const shared = {
       consume: fromRule ? 'manual' : condition.rider?.consume || condition.consume || 'manual',
       conditionRef: { placementId: placement.id || '', conditionIndex: index },
+      ...(fits === null ? { reason: 'Only for one side\'s rolls, and who gave it is not on the map: tick it if it is for this roll' } : {}),
     };
     const base = `hidden-effect-${placement.id || 'token'}-${index}`;
     const modifier = rollModifierKind(condition.rider?.modifier);
-    if (modifier) list.push(makeSuggestion(base, modifier.kind, label, true, { count: modifier.count, ...shared }));
+    const on = fits !== null;
+    if (modifier) list.push(makeSuggestion(base, modifier.kind, label, on, { count: modifier.count, ...shared }));
     const damage = Number.parseInt(condition.rider?.damageBonus, 10) || 0;
-    if (damage) list.push(makeSuggestion(`${base}-damage`, 'damage', label, true, { amount: damage, ...shared }));
+    if (damage) list.push(makeSuggestion(`${base}-damage`, 'damage', label, on, { amount: damage, ...shared }));
     const potency = Number.parseInt(condition.rider?.potencyBonus, 10) || 0;
-    if (potency) list.push(makeSuggestion(`${base}-potency`, 'potency', label, true, { amount: potency, ...shared }));
+    if (potency) list.push(makeSuggestion(`${base}-potency`, 'potency', label, on, { amount: potency, ...shared }));
     // "The next ability roll automatically obtains a tier 3 outcome": the roll window takes at least this tier.
     const tier = Number.parseInt(condition.rider?.tier, 10) || 0;
-    if (tier >= 1 && tier <= 3) list.push(makeSuggestion(`${base}-tier`, 'tier', label, true, { amount: tier, ...shared }));
+    if (tier >= 1 && tier <= 3) list.push(makeSuggestion(`${base}-tier`, 'tier', label, on, { amount: tier, ...shared }));
     // "Can't be better than tier 2": the roll window takes at most this tier.
     const cap = Number.parseInt(condition.rider?.tierCap, 10) || 0;
-    if (cap >= 1 && cap <= 3) list.push(makeSuggestion(`${base}-tiercap`, 'tiercap', label, true, { amount: cap, ...shared }));
+    if (cap >= 1 && cap <= 3) list.push(makeSuggestion(`${base}-tiercap`, 'tiercap', label, on, { amount: cap, ...shared }));
     // "The outcome is one tier higher" (or lower): moves the tier the roll gives.
     const shift = Number.parseInt(condition.rider?.tierShift, 10) || 0;
-    if (shift && Math.abs(shift) <= 2) list.push(makeSuggestion(`${base}-tiershift`, 'tiershift', label, true, { amount: shift, ...shared }));
+    if (shift && Math.abs(shift) <= 2) list.push(makeSuggestion(`${base}-tiershift`, 'tiershift', label, on, { amount: shift, ...shared }));
     // "Roll three dice and keep the best two" (or the worst two).
     const dice = normalizeText(condition.rider?.dice);
-    if (dice === 'keephigh' || dice === 'keeplow') list.push(makeSuggestion(`${base}-dice`, 'dice', label, true, { amount: dice === 'keephigh' ? 1 : -1, ...shared }));
+    if (dice === 'keephigh' || dice === 'keeplow') list.push(makeSuggestion(`${base}-dice`, 'dice', label, on, { amount: dice === 'keephigh' ? 1 : -1, ...shared }));
   });
   return list;
 }
@@ -577,14 +603,25 @@ export function getPowerRollSuggestions({
     const modifier = entry?.rules?.side !== 'against' ? rollModifierKind(entry?.rules?.modifier) : null;
     if (modifier && standingFits(entry.rules)) suggestions.push(makeSuggestion(`aura-own-${actor.id || 'actor'}-${index}`, modifier.kind, entry.label, true, { count: modifier.count, reason: 'While inside the aura' }));
   });
+  // Which side a creature is on, for a rule that is only for one side's rolls (rollerFitsRule): the tracker's answer
+  // for a token of this scene, else whatever the board can say of that id.
+  const everyone = [actor, ...targetList, ...(Array.isArray(placements) ? placements : [])];
+  const teamOf = (id, known = null) => {
+    const found = known || everyone.find((placement) => placement && String(placement.id) === String(id));
+    if (found) return placementTeam(found, getTeam);
+    const said = typeof getTeam === 'function' && id ? getTeam(id) : null;
+    return said ? normalizeTeam(said) : null;
+  };
   targetList.forEach((target) => auraRules(target).forEach((entry, index) => {
     const modifier = entry?.rules?.side === 'against' ? rollModifierKind(entry?.rules?.modifier) : null;
+    // "Enemies take a bane on ability rolls made against you or any ally adjacent to you": not the owner's own side.
+    if (modifier && entry.rules.rolledBy && rollerFitsRule(entry.rules.rolledBy, actor, entry.sourceId, teamOf) === false) return;
     if (modifier && standingFits(entry.rules)) {
       suggestions.push(makeSuggestion(`aura-vs-${target.id || 'target'}-${index}`, modifier.kind, targetList.length > 1 ? `${entry.label} (${target.name || 'target'})` : entry.label, true, { count: modifier.count, reason: 'The target is inside the aura' }));
     }
   }));
   suggestions.push(...hiddenEffectSuggestions(actor, context));
-  targetList.forEach((target) => suggestions.push(...hiddenEffectSuggestions(target, context, 'against')));
+  targetList.forEach((target) => suggestions.push(...hiddenEffectSuggestions(target, context, 'against', { actor, teamOf })));
   suggestions.push(...rollPassiveSuggestions({ actor, targets: targetList, placements, mapLevels, getTeam, context, passivesFor }));
   // A minion led by a captain: "Gain an edge on strikes" (or a double edge), already switched on.
   const captainEdge = Math.min(2, Math.max(0, Number.parseInt(captainBonus?.edge, 10) || 0));
@@ -602,6 +639,7 @@ export const __testing = {
   rollPassiveGatePasses,
   areOppositeAroundTarget,
   hiddenEffectSuggestions,
+  rollerFitsRule,
   hasCondition,
   hasSourceLinkedCondition,
   isAdjacentTo,

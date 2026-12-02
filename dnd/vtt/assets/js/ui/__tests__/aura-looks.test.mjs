@@ -37,10 +37,11 @@ test('Pippa\'s thorns: jointed Blender vines that grow in and curl, round the ed
   // top"); mostly running along the top or reaching in, not escaping ("grouping along the top ... somewhere in the middle").
   assert.match(source, /const THORN_PIECES=\[\['toprun',\.3\],\['reachin',\.17\],\['climbover',\.1\],/, 'mostly along the top or reaching in');
   // Spread evenly all round, no gap in the middle of a side; each comes up somewhere else when it grows again.
-  assert.match(source, /count=Math\.round\(perimeter\/\.5\)/);
   assert.match(source, /if\(vine\.grownOnce\)\{const \{rect\}=vine\.item,spot=thornSpot\(/);
   // A life: grows up out of the ground, lives a while, sinks back in (its growth played backwards), rests, grows again.
   assert.match(source, /function vineSink\(vine\)/);
+  // Brandon, December 1, 2026: "Halve the number of vines that pipa has in her aura": one to a square of edge, not two.
+  assert.match(source, /perimeter=2\*\(rect\.width\+rect\.height\),count=Math\.max\(4,Math\.round\(perimeter\)\)/);
   assert.match(source, /const scale=-\(vine\.speed\*/, 'the growth played backwards');
   // 30% slower than made, all of it alike (November 6, 2026).
   assert.match(source, /const THORN_PACE=\.7;/);

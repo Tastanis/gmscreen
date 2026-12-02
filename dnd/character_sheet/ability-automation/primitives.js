@@ -245,6 +245,8 @@
     if (Array.isArray(effect.removeImmunity) && effect.removeImmunity.length) rider.removeImmunity = [...effect.removeImmunity];
     if (effect.dice) rider.dice = effect.dice;
     if (effect.side === "against") rider.side = "against";
+    // Whose rolls against the bearer it is for, counted from whoever applied it (power-roll-suggestions.js).
+    if (effect.side === "against" && effect.rolledBy) rider.rolledBy = effect.rolledBy;
     return rider;
   }
 
@@ -559,7 +561,8 @@
 
   // Use describeEffectResolved when the runtime/inspector has the source character.
   // A target check in plain words: "prone or slowed", "size 1 or smaller and winded".
-  function describeTargetTest(test) {
+  // `userName`: who used the ability, for "next to an ally of Sharon" (left out: "of the user").
+  function describeTargetTest(test, userName) {
     const t = test && typeof test === "object" ? test : {};
     const parts = [];
     const list = (value) => (Array.isArray(value) ? value : value ? [value] : []).join(" or ");
@@ -578,7 +581,15 @@
     }
     if (t.keyword && t.keyword.length) parts.push(`a ${list(t.keyword)}`);
     if (t.notKeyword && t.notKeyword.length) parts.push(`not a ${list(t.notKeyword)}`);
-    if (t.nearby) parts.push(`next to ${t.nearby.min ?? 1}+ ${t.nearby.keyword ? list(t.nearby.keyword) : t.nearby.predicate || "creature"}${t.nearby.within > 1 ? ` within ${t.nearby.within}` : ""}`);
+    if (t.nearby) {
+      const sided = !t.nearby.keyword && (t.nearby.predicate === "ally" || t.nearby.predicate === "enemy");
+      // "One or more allies" is said whose they are: an ally is the user's ally, not the checked creature's (Brandon,
+      // December 1, 2026, of I Work Better Alone: "is there an ally adjacent to the enemy, not to sharon").
+      const who = sided && (t.nearby.min ?? 1) <= 1
+        ? `${t.nearby.predicate === "ally" ? "an ally" : "an enemy"} of ${userName || "the user"}`
+        : `${t.nearby.min ?? 1}+ ${t.nearby.keyword ? list(t.nearby.keyword) : t.nearby.predicate || "creature"}`;
+      parts.push(`next to ${who}${t.nearby.within > 1 ? ` within ${t.nearby.within}` : ""}`);
+    }
     return parts.join(" and ") || "anything";
   }
 
@@ -795,7 +806,8 @@
         if (effect.modifier) parts.push(effect.modifier.replace(/([A-Z])/g, " $1").toLowerCase());
         if (effect.damageBonus) parts.push(`+${effect.damageBonus} damage`);
         if (effect.potencyBonus) parts.push(`+${effect.potencyBonus} potency`);
-        const whose = effect.side === "against" ? " on rolls against them" : "";
+        const rollers = { ally: " by the user's allies", selfOrAlly: " by the user and the user's allies", enemy: " by the user's enemies" }[effect.rolledBy] || "";
+        const whose = effect.side === "against" ? ` on rolls against them${rollers}` : "";
         const when = effect.consume === "duration" ? "" : " (next roll)";
         return `${effect.label || "buff"}: ${parts.join(", ") || "buff"}${whose}${when}`;
       }

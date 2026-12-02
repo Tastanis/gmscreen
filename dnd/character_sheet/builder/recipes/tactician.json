@@ -647,6 +647,7 @@
               "label": "Marked (edge against it)",
               "modifier": "edge",
               "side": "against",
+              "rolledBy": "selfOrAlly",
               "appliesTo": "abilityRolls",
               "duration": "untilSourceDying",
               "consume": "duration"

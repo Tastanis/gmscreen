@@ -52,6 +52,146 @@ final class AbilityCatalog
         return self::$loaded[$dataDir] = $catalog;
     }
 
+    // ---------------------------------------------------------------------------- only what one sheet points at
+    //
+    // Brandon, December 1, 2026: "mine like shows reconnecting and the vtt stops responding". Since every ability in
+    // the game has a recipe, the catalog is 1.6 MB, and load() read and decoded all of it for every reading of every
+    // sheet: the side panel of every open page asks for a sheet every few seconds. A sheet points at fifteen or so
+    // abilities and one kit. So the catalog is also kept cut up, one recipe to a stretch of one file, with a small
+    // list of where each begins (data/catalog_cache), and a sheet's reading fetches just its own. The cut-up copy is
+    // made again whenever either catalog file changes. Anything wrong with it and the whole catalog is read, as
+    // before: the answer is the same either way.
+    private const CACHE_DIR = 'catalog_cache';
+    private const CACHE_VERSION = 1;
+
+    /** The ability and kit ids a sheet points at. */
+    public static function idsOnSheet(array $sheet): array
+    {
+        $abilities = [];
+        if (isset($sheet['actions']) && is_array($sheet['actions'])) {
+            foreach (self::LISTS as $list) {
+                foreach (is_array($sheet['actions'][$list] ?? null) ? $sheet['actions'][$list] : [] as $action) {
+                    $id = is_array($action) ? (string) ($action['catalogId'] ?? '') : '';
+                    if ($id !== '') $abilities[$id] = true;
+                }
+            }
+        }
+        $kit = is_array($sheet['catalog'] ?? null) ? (string) ($sheet['catalog']['kit'] ?? '') : '';
+        return ['abilities' => array_keys($abilities), 'kits' => $kit !== '' ? [$kit] : []];
+    }
+
+    /**
+     * The catalog as one sheet needs it: only the abilities and the kit that sheet points at. What resolveSheet and
+     * stripResolved are given. The same entries load() would give for those ids.
+     */
+    public static function forSheet(string $dataDir, array $sheet): array
+    {
+        $want = self::idsOnSheet($sheet);
+        if (!$want['abilities'] && !$want['kits']) return ['abilities' => [], 'kits' => []];
+        if (!isset(self::$loaded[$dataDir])) {
+            $picked = self::fromCache($dataDir, $want);
+            if ($picked !== null) return $picked;
+        }
+        $all = self::load($dataDir);
+        $picked = ['abilities' => [], 'kits' => []];
+        foreach (['abilities', 'kits'] as $kind) {
+            foreach ($want[$kind] as $id) if (isset($all[$kind][$id])) $picked[$kind][$id] = $all[$kind][$id];
+        }
+        return $picked;
+    }
+
+    /** What says the catalog files are the ones the cut-up copy was made from. */
+    private static function cacheStamp(string $dataDir): string
+    {
+        $parts = [self::CACHE_VERSION];
+        foreach ([self::shippedFile(), self::siteFile($dataDir)] as $file) {
+            clearstatcache(true, $file);
+            $parts[] = is_file($file) ? filemtime($file) . ':' . filesize($file) : 'none';
+        }
+        return md5(implode('|', $parts));
+    }
+
+    /** The wanted entries from the cut-up copy, making it first if the catalog changed. Null: read the whole catalog. */
+    private static function fromCache(string $dataDir, array $want): ?array
+    {
+        try {
+            $dir = rtrim($dataDir, '/\\') . '/' . self::CACHE_DIR;
+            $stamp = self::cacheStamp($dataDir);
+            $index = self::readCacheIndex($dir, $stamp);
+            if ($index === null) {
+                if (!self::writeCache($dataDir, $dir, $stamp)) return null;
+                $index = self::readCacheIndex($dir, $stamp);
+                if ($index === null) return null;
+            }
+            $handle = @fopen($dir . '/' . $stamp . '.dat', 'rb');
+            if (!$handle) return null;
+            $picked = ['abilities' => [], 'kits' => []];
+            try {
+                foreach (['abilities', 'kits'] as $kind) {
+                    foreach ($want[$kind] as $id) {
+                        $at = $index[$kind][$id] ?? null;
+                        if ($at === null) continue;   // the catalog has no recipe for it
+                        if (!is_array($at) || count($at) !== 2 || fseek($handle, (int) $at[0]) !== 0) return null;
+                        $raw = (int) $at[1] > 0 ? fread($handle, (int) $at[1]) : '';
+                        $entry = is_string($raw) && strlen($raw) === (int) $at[1] ? json_decode($raw, true) : null;
+                        if (!is_array($entry) || !is_array($entry['automation'] ?? null)) return null;
+                        $picked[$kind][$id] = ['name' => (string) ($entry['name'] ?? ''), 'automation' => $entry['automation']];
+                    }
+                }
+            } finally {
+                fclose($handle);
+            }
+            return $picked;
+        } catch (Throwable $error) {
+            return null;
+        }
+    }
+
+    private static function readCacheIndex(string $dir, string $stamp): ?array
+    {
+        $file = $dir . '/index.json';
+        if (!is_file($file) || !is_file($dir . '/' . $stamp . '.dat')) return null;
+        $index = json_decode((string) @file_get_contents($file), true);
+        if (!is_array($index) || ($index['stamp'] ?? '') !== $stamp || !is_array($index['abilities'] ?? null) || !is_array($index['kits'] ?? null)) return null;
+        return $index;
+    }
+
+    /** Cuts the whole catalog up. One page makes it; another that arrives meanwhile reads the whole catalog this once. */
+    private static function writeCache(string $dataDir, string $dir, string $stamp): bool
+    {
+        if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) return false;
+        $lock = @fopen($dir . '/build.lock', 'c');
+        if (!$lock) return false;
+        if (!flock($lock, LOCK_EX | LOCK_NB)) { fclose($lock); return false; }
+        try {
+            $all = self::load($dataDir, true);
+            $index = ['stamp' => $stamp, 'abilities' => [], 'kits' => []];
+            $data = '';
+            foreach (['abilities', 'kits'] as $kind) {
+                foreach ($all[$kind] as $id => $entry) {
+                    $raw = json_encode($entry, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+                    if (!is_string($raw)) return false;
+                    $index[$kind][(string) $id] = [strlen($data), strlen($raw)];
+                    $data .= $raw . "\n";
+                }
+            }
+            $token = bin2hex(random_bytes(4));
+            $dataFile = $dir . '/' . $stamp . '.dat';
+            $indexFile = $dir . '/index.json';
+            if (@file_put_contents($dataFile . '.' . $token, $data) !== strlen($data) || !@rename($dataFile . '.' . $token, $dataFile)) { @unlink($dataFile . '.' . $token); return false; }
+            $indexRaw = (string) json_encode($index, JSON_UNESCAPED_SLASHES);
+            if (@file_put_contents($indexFile . '.' . $token, $indexRaw) !== strlen($indexRaw) || !@rename($indexFile . '.' . $token, $indexFile)) { @unlink($indexFile . '.' . $token); return false; }
+            // The copies made from earlier catalogs are no longer read.
+            foreach (glob($dir . '/*.dat') ?: [] as $old) if ($old !== $dataFile && basename($old) !== $stamp . '.dat') @unlink($old);
+            return true;
+        } catch (Throwable $error) {
+            return false;
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+
     /** One catalog file as ['abilities' => [...], 'kits' => [...]]; a missing or unreadable one is empty. */
     public static function readFile(string $file): array
     {

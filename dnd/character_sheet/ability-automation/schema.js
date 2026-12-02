@@ -189,6 +189,8 @@
       if (dice === "keephigh" || dice === "keeplow") rider.dice = dice === "keephigh" ? "keepHigh" : "keepLow";
     }
     if (asTrimmedString(input.side).toLowerCase() === "against") rider.side = "against";
+    const riderRolledBy = rider.side === "against" ? normalizeRolledBy(input.rolledBy) : "";
+    if (riderRolledBy) rider.rolledBy = riderRolledBy;
     if (Object.keys(appliesTo).length) rider.appliesTo = appliesTo;
     rider.consume = pickKnown(consume, ["manual", "nextMatchingRoll"], consume);
     return rider;
@@ -1270,7 +1272,7 @@
         return effect;
       }
       case "buff": {
-        const known = new Set(["kind", "label", "modifier", "damageBonus", "potencyBonus", "multiplier", "tier", "tierCap", "tierShift", "dice", "link", "surgeDamageType", "speedSet", "speedHalved", "noShift", "noTriggeredActions", "conditionImmunity", "removeImmunity", "side", "appliesTo", "keywordsAny", "keywordsAll", "duration", "consume", "target", "speedBonus", "ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly", "moveThroughWalls", "stabilityBonus", "saveBonus", "potencyResist", "attribute", "turnOf", "stacks"]);
+        const known = new Set(["kind", "label", "modifier", "damageBonus", "potencyBonus", "multiplier", "tier", "tierCap", "tierShift", "dice", "link", "surgeDamageType", "speedSet", "speedHalved", "noShift", "noTriggeredActions", "conditionImmunity", "removeImmunity", "side", "rolledBy", "appliesTo", "keywordsAny", "keywordsAll", "duration", "consume", "target", "speedBonus", "ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly", "moveThroughWalls", "stabilityBonus", "saveBonus", "potencyResist", "attribute", "turnOf", "stacks"]);
         const effect = { kind: "buff", label: asTrimmedString(input.label) || "Buff" };
         if (input.modifier !== undefined && input.modifier !== null && input.modifier !== "") effect.modifier = pickKnownLoose(input.modifier, ["edge", "bane", "doubleEdge", "doubleBane"], "edge");
         const damageBonus = asInt(input.damageBonus, 0);
@@ -1306,6 +1308,13 @@
         const buffNoImmunity = normalizeTextList(input.removeImmunity).map((entry) => entry.toLowerCase());
         if (buffNoImmunity.length) effect.removeImmunity = buffNoImmunity;
         effect.side = pickKnownLoose(input.side, ["own", "against"], "own");
+        // "rolledBy": whose rolls against the bearer it is for, counted from the user of the ability: "ally" (the user's
+        // allies, not the user), "selfOrAlly", "enemy". Unsaid: anybody's rolls against the bearer.
+        const buffRolledBy = normalizeRolledBy(input.rolledBy);
+        if (buffRolledBy && effect.side === "against") effect.rolledBy = buffRolledBy;
+        else if (input.rolledBy !== undefined && input.rolledBy !== null && input.rolledBy !== "") {
+          warnings.push(buffRolledBy ? `${path}: rolledBy is for a buff with "side": "against"; it is left out.` : `${path}: rolledBy must be ally, selfOrAlly or enemy.`);
+        }
         effect.appliesTo = pickKnownLoose(input.appliesTo, ["abilityRolls", "strikes", "melee", "ranged", "tests"], "abilityRolls");
         // Any kind of roll: the ability must have one (keywordsAny) or all (keywordsAll) of these keywords as well.
         const buffAny = normalizeTextList(input.keywordsAny);
@@ -1546,6 +1555,10 @@
           const occupants = {};
           const modifier = pickKnownLoose(raw.modifier, ["edge", "bane", "doubleEdge", "doubleBane"], "");
           if (modifier) { occupants.modifier = modifier; if (asTrimmedString(raw.side).toLowerCase() === "against") occupants.side = "against"; }
+          // Whose rolls against an occupant it is for, counted from the aura's owner ("enemies take a bane on ability
+          // rolls made against you or any ally adjacent to you").
+          const occupantsRolledBy = occupants.side === "against" ? normalizeRolledBy(raw.rolledBy) : "";
+          if (occupantsRolledBy) occupants.rolledBy = occupantsRolledBy;
           const appliesTo = pickKnownLoose(raw.appliesTo, ["strikes", "melee", "ranged", "tests"], "");
           if (appliesTo) occupants.appliesTo = appliesTo;
           if (raw.concealed === true) occupants.concealed = true;
@@ -3015,6 +3028,13 @@
   const MOVEMENT_FLAGS = ["ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly", "moveThroughWalls"];
   // A buff's timed changes to the creature's own numbers (vtt/assets/js/ui/stat-bonuses.mjs reads them).
   const STAT_BONUS_FIELDS = ["stabilityBonus", "saveBonus", "potencyResist"];
+  // "rolledBy" on an "against" buff, hidden effect or aura rule: whose rolls against the bearer it is for, counted from
+  // the creature that put it there. "" when unsaid (anybody's) or not one of the three.
+  function normalizeRolledBy(value) {
+    const text = asTrimmedString(value).toLowerCase().replace(/[^a-z]/g, "");
+    return { ally: "ally", allies: "ally", selforally: "selfOrAlly", selfandally: "selfOrAlly", selfandallies: "selfOrAlly", enemy: "enemy", enemies: "enemy" }[text] || "";
+  }
+
   // "turnOf" on a condition or buff: whose turn its duration counts ("source", "target"; anything else: the default).
   function normalizeTurnOf(value) {
     const word = asTrimmedString(value).toLowerCase();
