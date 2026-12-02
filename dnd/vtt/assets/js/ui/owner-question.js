@@ -69,12 +69,41 @@ export function questionIsForThisPage({ askedUserId = '', claimedBy = '', askedA
   return left <= 0 ? { show: true, takeover: true, waitMs: null } : { show: false, takeover: false, waitMs: left };
 }
 
-/** A token's open questions as they stand when a new round starts: null when none is kept. */
-export function questionsKeptAtRoundStart(records, { now = Date.now() } = {}) {
+/**
+ * A token's open questions as they stand when a new round starts: null when none is kept.
+ * `round` is the round now beginning. A question asked for that round or later (a turn already started in it: the
+ * Director's page can work the round's start through after a player has started the round's first turn) is not left
+ * over from last round and stays. Without `round` only the kinds above stay, as before.
+ */
+export function questionsKeptAtRoundStart(records, { now = Date.now(), round = null } = {}) {
+  const newRound = round == null ? null : whole(round, null);
   const kept = (Array.isArray(records) ? records : []).filter((record) => record && typeof record === 'object'
-    && QUESTIONS_KEPT_AT_ROUND_START.includes(record.eventType)
-    && whole(now) - whole(record.createdAt) < OWNER_ANSWER_MAX_AGE_MS);
+    && whole(now) - whole(record.createdAt) < OWNER_ANSWER_MAX_AGE_MS
+    && (QUESTIONS_KEPT_AT_ROUND_START.includes(record.eventType)
+      || (newRound != null && newRound > 0 && whole(record.timing?.round ?? record.round, 0) >= newRound)));
   return kept.length ? kept : null;
+}
+
+// Hero resource questions (a turn's "Gain 1d3 Insight?") that have been answered, written on the token so a second
+// page showing the same question knows not to give the gain again. Their being answered is said by this list, not
+// by the open question having gone from the token: an open question can be taken off by another page's stale copy
+// of the token, and a Yes was then dropped without a word (December 1, 2026: Sharon pressed Yes, Insight stayed 1).
+export const HERO_PROMPT_ANSWERS_KEEP = 12;
+
+/** The answered list with `id` added (newest kept, old ones dropped). */
+export function withAnsweredHeroPrompt(answered, id, { now = Date.now() } = {}) {
+  const key = text(id, 120);
+  const list = (Array.isArray(answered) ? answered : [])
+    .filter((entry) => entry && typeof entry === 'object' && text(entry.id, 120) && text(entry.id, 120) !== key
+      && whole(now) - whole(entry.at) < OWNER_ANSWER_MAX_AGE_MS);
+  if (key) list.push({ id: key, at: whole(now) });
+  return list.slice(-HERO_PROMPT_ANSWERS_KEEP);
+}
+
+/** Has this hero resource question already been answered on some page? */
+export function heroPromptWasAnswered(answered, id) {
+  const key = text(id, 120);
+  return Boolean(key) && Array.isArray(answered) && answered.some((entry) => entry && text(entry.id, 120) === key);
 }
 
 /** The question as it is written on the token for the other page. Null without a question. */

@@ -4,7 +4,7 @@ import {chooseTeleportHeight,teleportDistance} from './teleport-choice.js';
 import {normalizeTeleportPrice,teleportReach,teleportCostQuestion, squaresFrom, squaresWalked } from './teleport-cost.js';
 import {abilityLogEntry,withAbilityLogEntry,createAbilityLogGuard} from './ability-log.js';
 import {boardConditionDuration} from '../state/normalize/automation-words.js';
-import {questionIsForThisPage,questionsKeptAtRoundStart,ownerQuestionRoute,newOwnerQuestion,ownerQuestionText,ownerQuestionWaitingText,withOwnerAnswer,readOwnerAnswer,DIRECTOR_USER_ID} from './owner-question.js';
+import {questionIsForThisPage,questionsKeptAtRoundStart,withAnsweredHeroPrompt,heroPromptWasAnswered,ownerQuestionRoute,newOwnerQuestion,ownerQuestionText,ownerQuestionWaitingText,withOwnerAnswer,readOwnerAnswer,DIRECTOR_USER_ID} from './owner-question.js';
 import {scopedFlagKey as buildScopedFlagKey,withScopedFlag,withoutScopedFlag} from './scoped-flags.js';
 import {malicePipFills,malicePipColour} from './malice-pips.mjs';
 import {newForcedMoveRecord,isForcedMoveRecord,forcedMoveRecordFresh,amendForcedMoveRecord,describeAmendedForcedMove} from './forced-move-record.js';
@@ -1384,7 +1384,7 @@ export function mountBoardInteractions(store, routes = {}) {
       clearResourceLimitsForScene();
       setTimeout(() => autoOnAurasAtCombatStart().catch((error) => console.warn('[VTT] auras at combat start', error)), 1500);
       fireCombatStartBoundaries(1);
-      resetTriggeredActionsForActiveScene();
+      resetTriggeredActionsForActiveScene({ round: 1 });
       // Initial/round malice is committed with the server combat transition.
       return;
     }
@@ -1393,7 +1393,7 @@ export function mountBoardInteractions(store, routes = {}) {
       if (previousRound > 0) {
         fireTimingBoundary('roundEnd', { round: previousRound });
       }
-      resetTriggeredActionsForActiveScene();
+      resetTriggeredActionsForActiveScene({ round: Number(combat?.round) || previousRound + 1 });
       resetAutomationScopedFlags('round');
       resetPersistentZoneRoundState();
       fireTimingBoundary('roundStart', { round: combat?.round ?? previousRound + 1 });
@@ -5295,7 +5295,7 @@ export function mountBoardInteractions(store, routes = {}) {
               rule,
               eventTargetId,
               undoGroup,
-              stillOffered: kept ? () => heroResourcePromptRecordStands(placement.id, kept.id) : null,
+              stillOffered: kept ? () => heroResourcePromptNotYetAnswered(placement.id, kept.id) : null,
             });
           } finally {
             if (kept) removePendingHeroResourcePromptRecord(placement.id, kept.id);
@@ -5388,6 +5388,15 @@ export function mountBoardInteractions(store, routes = {}) {
       target.pendingHeroResourcePrompts = [...existing, record];
     });
     return written ? record : null;
+  }
+
+  /**
+   * Whether a hero resource question may still be answered here: false once a page has answered it. Read from the
+   * token's answered list (withAnsweredHeroPrompt), not from the open question still being on the token, which another
+   * page's stale copy of the token can take off while the question is open.
+   */
+  function heroResourcePromptNotYetAnswered(placementId, recordId) {
+    return !heroPromptWasAnswered(getPlacementFromStore(placementId)?.answeredHeroResourcePrompts, recordId);
   }
 
   /** Whether a kept question is still waiting on the token: false once any page has answered it. */
@@ -5521,7 +5530,7 @@ export function mountBoardInteractions(store, routes = {}) {
         undoGroup: record.undoGroup || '',
         sentence: record.sentence || '',
         routed: true,
-        stillOffered: () => heroResourcePromptRecordStands(placementId, record.id),
+        stillOffered: () => heroResourcePromptNotYetAnswered(placementId, record.id),
       });
     } finally {
       removePendingHeroResourcePromptRecord(placementId, record.id);
@@ -5544,6 +5553,8 @@ export function mountBoardInteractions(store, routes = {}) {
         : [];
       const next = existing.filter((r) => r && r.id !== recordId);
       target.pendingHeroResourcePrompts = next.length ? next : null;
+      // Answered (or let go): a second page with the same question open does not give it again.
+      target.answeredHeroResourcePrompts = withAnsweredHeroPrompt(target.answeredHeroResourcePrompts, recordId);
     });
   }
 
@@ -5636,7 +5647,7 @@ export function mountBoardInteractions(store, routes = {}) {
       // be account for pause"): the answer counts for as long as this fight goes on, whoever's turn it now is. It
       // was dropped without a word once the next creature's turn had begun. After the fight it is said, not hidden.
       if (!combatActive || sceneId !== getActiveSceneId() || offeredEncounter !== combatEncounterId) { updateStatus('The fight is over: that start-of-turn choice was not applied.'); return; }
-      if (answeredElsewhere()) return;
+      if (answeredElsewhere()) { updateStatus(`${resourceName}: that question was already answered on another page, so nothing more was added.`); return; }
       const fresh = getPlacementFromStore(placement.id);
       if (!fresh) return;
       const { remaining, dropped, upkeep } = reconcileMaintenanceChoice(getMaintainedAbilities(fresh), maintained, choice.kept);
@@ -5666,7 +5677,7 @@ export function mountBoardInteractions(store, routes = {}) {
         dismissLabel: rule.cancelLabel || 'Cancel',
       }, isCurrent);
       if (!promptResult?.applied) return;
-      if (answeredElsewhere()) return;
+      if (answeredElsewhere()) { updateStatus(`${resourceName}: that question was already answered on another page, so nothing more was added.`); return; }
     }
     if (!isCurrent()) { updateStatus('That resource offer has expired.'); return; }
     return inCausingUndoGroup(undoGroup, `${tokenLabel(placement) || 'Hero'}: ${resourceName}`, () => takeHeroicResourceRule({ eventType, placement, profileId, sheet, rule, eventTargetId, amount, change, shouldRollAfterPrompt, context, action, resourceName, opening }));
@@ -15546,7 +15557,7 @@ export function mountBoardInteractions(store, routes = {}) {
     syncCombatStateToStore();
   }
 
-  function resetTriggeredActionsForActiveScene() {
+  function resetTriggeredActionsForActiveScene({ round = combatRound } = {}) {
     if (typeof boardApi.updateState !== 'function') {
       return;
     }
@@ -15559,6 +15570,9 @@ export function mountBoardInteractions(store, routes = {}) {
     let mutated = false;
     const mutatedIds = [];
     const keptQuestions = new Map();
+    // Tokens whose open questions this round start took off. Only theirs are written: writing every token's list from
+    // this page's copy took off a question another page had just put there (a turn started as the round began).
+    const questionsChanged = new Set();
     boardApi.updateState?.((draft) => {
       const scenePlacements = ensureScenePlacementDraft(draft, activeSceneId);
       const nowMs = Date.now();
@@ -15605,10 +15619,11 @@ export function mountBoardInteractions(store, routes = {}) {
         // A yes/no another page's ability is waiting on, and a creature's saving throws from the turn that has just
         // ended (the last turn of the round ends as the round does), are still wanted: they stay.
         if (Array.isArray(placement.pendingHeroResourcePrompts) && placement.pendingHeroResourcePrompts.length) {
-          const kept = questionsKeptAtRoundStart(placement.pendingHeroResourcePrompts, { now: nowMs });
+          const kept = questionsKeptAtRoundStart(placement.pendingHeroResourcePrompts, { now: nowMs, round });
           if (!kept || kept.length !== placement.pendingHeroResourcePrompts.length) {
             placement.pendingHeroResourcePrompts = kept;
             placementMutated = true;
+            if (placement.id) questionsChanged.add(placement.id);
           }
         }
         if (placement.id) keptQuestions.set(placement.id, Array.isArray(placement.pendingHeroResourcePrompts) && placement.pendingHeroResourcePrompts.length ? placement.pendingHeroResourcePrompts : null);
@@ -15650,7 +15665,7 @@ export function mountBoardInteractions(store, routes = {}) {
             triggerMarkRound: null,
             triggerMarkCombatantId: null,
             triggerSetAtPhase: null,
-            pendingHeroResourcePrompts: cloneJsonSafe(keptQuestions.get(id) ?? null) ?? null,
+            ...(questionsChanged.has(id) ? { pendingHeroResourcePrompts: cloneJsonSafe(keptQuestions.get(id) ?? null) ?? null } : {}),
           },
         }));
       }

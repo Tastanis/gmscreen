@@ -290,7 +290,7 @@ test('a question open at the start of a turn stays on the token until it is answ
   // user's open question is left alone, and the Director is asked only when nobody has it open.
   assert.match(pending, /if \(!questionIsForThisPage\(\{ askedUserId: recipient, claimedBy, askedAt: record\.createdAt, currentUserId, isDirector: isGmUser\(\) \}\)\.show\) continue;/);
   assert.match(section('  async function runPendingHeroResourcePrompt(', '  function claimPendingHeroResourcePromptRecord('),
-    /stillOffered: \(\) => heroResourcePromptRecordStands\(placementId, record\.id\),\s*\}\);\s*\} finally \{\s*removePendingHeroResourcePromptRecord\(placementId, record\.id\);/, 'it goes when the question is answered or dismissed');
+    /stillOffered: \(\) => heroResourcePromptNotYetAnswered\(placementId, record\.id\),\s*\}\);\s*\} finally \{\s*removePendingHeroResourcePromptRecord\(placementId, record\.id\);/, 'it goes when the question is answered or dismissed');
   // The page that starts the turn asks at once and keeps the same record, already its own.
   const local = section('  async function processHeroicResourceAutomationEvent(', '  let pendingHeroResourcePromptCounter = 0;');
   assert.match(local, /const kept = isController && eventType === 'turnStart' && \(!rule\.autoApply \|\| rule\.maintenanceOffer\)\s*\? keepHeroResourcePromptRecord\(/);

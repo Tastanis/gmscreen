@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   ownerQuestionRoute, newOwnerQuestion, ownerQuestionText, ownerQuestionWaitingText, withOwnerAnswer, readOwnerAnswer,
   OWNER_ANSWERS_KEEP, OWNER_ANSWER_MAX_AGE_MS, DIRECTOR_AFTER_MS, questionIsForThisPage, questionsKeptAtRoundStart,
+  withAnsweredHeroPrompt, heroPromptWasAnswered, HERO_PROMPT_ANSWERS_KEEP,
 } from '../owner-question.js';
 
 // Brandon, November 25, 2026: questions "often get attributed to the wrong player instead of to who they should".
@@ -89,4 +90,43 @@ test('a new round keeps the questions that are still wanted', () => {
   assert.deepEqual(questionsKeptAtRoundStart(records, { now }).map((record) => record.id), ['b', 'c']);
   assert.equal(questionsKeptAtRoundStart([records[0]], { now }), null);
   assert.equal(questionsKeptAtRoundStart(null, { now }), null);
+});
+
+// December 1, 2026: Sharon started her turn, pressed Yes on "Gain 1d3 Insight?", and the Insight stayed at 1. The open
+// question had been taken off her token by another page while it was open, and that was read as "already answered".
+test("a new round keeps the questions asked for that round", () => {
+  const now = 1000000;
+  const records = [
+    { id: "old", eventType: "turnStart", round: 3, timing: { round: 3 }, createdAt: now - 1000 },
+    { id: "new", eventType: "turnStart", round: 4, timing: { round: 4 }, createdAt: now - 500 },
+    { id: "legacy", eventType: "turnStart", round: 4, createdAt: now - 500 },
+    { id: "stale", eventType: "turnStart", timing: { round: 4 }, createdAt: now - OWNER_ANSWER_MAX_AGE_MS - 1 },
+  ];
+  assert.deepEqual(questionsKeptAtRoundStart(records, { now, round: 4 }).map((r) => r.id), ["new", "legacy"], "a turn already started in the new round keeps its question");
+  assert.equal(questionsKeptAtRoundStart(records.slice(0, 1), { now, round: 4 }), null, "last round's gain is dropped");
+  assert.equal(questionsKeptAtRoundStart(records, { now }), null, "without a round, as before");
+});
+
+test("an answered hero question is known by the answered list, not by the open question being gone", () => {
+  const now = 2000000;
+  assert.equal(heroPromptWasAnswered(undefined, "hrp_1"), false, "open question wiped, nothing answered: the Yes still counts");
+  let answered = withAnsweredHeroPrompt(null, "hrp_1", { now });
+  assert.equal(heroPromptWasAnswered(answered, "hrp_1"), true, "a second page with the same question does not give it again");
+  assert.equal(heroPromptWasAnswered(answered, "hrp_2"), false);
+  answered = withAnsweredHeroPrompt(answered, "hrp_1", { now: now + 1 });
+  assert.equal(answered.length, 1, "answering twice keeps one entry");
+  for (let i = 0; i < HERO_PROMPT_ANSWERS_KEEP + 5; i += 1) answered = withAnsweredHeroPrompt(answered, "x" + i, { now: now + 10 + i });
+  assert.equal(answered.length, HERO_PROMPT_ANSWERS_KEEP, "the list stays short");
+  assert.equal(heroPromptWasAnswered(withAnsweredHeroPrompt([{ id: "old", at: now - OWNER_ANSWER_MAX_AGE_MS - 1 }], "y", { now }), "old"), false, "old answers age out");
+  assert.equal(heroPromptWasAnswered(withAnsweredHeroPrompt(null, "", { now }), ""), false, "no id, nothing");
+});
+
+test("the board reads answers from the list and says when one is dropped", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../board-interactions.js", import.meta.url), "utf8");
+  assert.equal(src.split("() => heroResourcePromptNotYetAnswered(").length - 1, 2, "both hero resource askers use the answered list");
+  assert.ok(src.includes("target.answeredHeroResourcePrompts = withAnsweredHeroPrompt(target.answeredHeroResourcePrompts, recordId);"), "taking a question off marks it answered");
+  assert.ok(!src.includes("if (answeredElsewhere()) return;"), "a dropped Yes is never silent");
+  assert.ok(src.includes("questionsKeptAtRoundStart(placement.pendingHeroResourcePrompts, { now: nowMs, round })"), "round start knows the new round");
+  assert.ok(src.includes("...(questionsChanged.has(id) ? { pendingHeroResourcePrompts:"), "round start writes only the lists it changed");
 });
