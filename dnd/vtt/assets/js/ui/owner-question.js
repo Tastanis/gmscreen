@@ -106,6 +106,27 @@ export function heroPromptWasAnswered(answered, id) {
   return Boolean(key) && Array.isArray(answered) && answered.some((entry) => entry && text(entry.id, 120) === key);
 }
 
+/**
+ * What becomes of a question on a token once a page's popup for it is done (Brandon, December 1, 2026: "it should stay
+ * on their screen and if they do it, mine goes away, also if i say no to doing it it needs to stay on theres. Only if
+ * i say yes does it pull the popup away from theres").
+ *   offered  it was an offer that can be taken or left (a gain); false for a task that is simply done here
+ *   taken    the offer was taken (Yes)
+ *   takeover this is the Director's page, shown a player's question because it had waited
+ * Returns { remove, answered }: whether the question comes off the token, and whether it is marked answered (which
+ * closes the same question on every other page). A Cancel never marks it answered; the Director's Cancel on a
+ * player's question leaves it on the token for that player.
+ */
+export function questionAfterPopup({ offered = false, taken = false, takeover = false } = {}) {
+  if (!offered || taken) return { remove: true, answered: true };
+  return takeover ? { remove: false, answered: false } : { remove: true, answered: false };
+}
+
+/** Putting an offer's notice away ends the asking for everybody only when it is the page it was sent to. */
+export function dismissalEndsOffer({ takeover = false } = {}) {
+  return takeover !== true;
+}
+
 /** The question as it is written on the token for the other page. Null without a question. */
 export function newOwnerQuestion({ question, yesLabel, noLabel, altLabel, title, askedBy, askedByName, tokenId, tokenName } = {}, { now = Date.now() } = {}) {
   const asked = text(question, 400);

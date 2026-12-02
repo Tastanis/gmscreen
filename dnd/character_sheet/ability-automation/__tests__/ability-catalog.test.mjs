@@ -85,7 +85,7 @@ test('the builder writes the pointer, and the server fills it in and takes it of
   assert.match(builder, /if \(r\.kit\?\.id\) sheet\.catalog = \{ kit: r\.kit\.id \};/);
   const handler = readFileSync(new URL('../../handler.php', import.meta.url), 'utf8');
   assert.equal((handler.match(/AbilityCatalog::resolveSheet\(/g) || []).length, 3, 'summary, load and respite hand out the filled-in sheet');
-  assert.match(handler, /AbilityCatalog::stripResolved\(SheetChanges::apply\(\$existingSheet, \$changes\), AbilityCatalog::load\(\$dataDir\)\)/);
+  assert.match(handler, /\$appliedSheet = SheetChanges::apply\(\$existingSheet, \$changes\);\s+\$changedSheet = AbilityCatalog::stripResolved\(\$appliedSheet, AbilityCatalog::forSheet\(\$dataDir, \$appliedSheet\)\);/);
   assert.match(handler, /if \(\$action === 'catalog-transfer'\) \{\s+if \(!\$is_gm\)/);
 });
 

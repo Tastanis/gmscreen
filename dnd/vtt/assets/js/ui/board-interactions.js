@@ -4,7 +4,7 @@ import {chooseTeleportHeight,teleportDistance} from './teleport-choice.js';
 import {normalizeTeleportPrice,teleportReach,teleportCostQuestion, squaresFrom, squaresWalked } from './teleport-cost.js';
 import {abilityLogEntry,withAbilityLogEntry,createAbilityLogGuard} from './ability-log.js';
 import {boardConditionDuration} from '../state/normalize/automation-words.js';
-import {questionIsForThisPage,questionsKeptAtRoundStart,withAnsweredHeroPrompt,heroPromptWasAnswered,ownerQuestionRoute,newOwnerQuestion,ownerQuestionText,ownerQuestionWaitingText,withOwnerAnswer,readOwnerAnswer,DIRECTOR_USER_ID} from './owner-question.js';
+import {questionIsForThisPage,questionsKeptAtRoundStart,withAnsweredHeroPrompt,heroPromptWasAnswered,questionAfterPopup,dismissalEndsOffer,ownerQuestionRoute,newOwnerQuestion,ownerQuestionText,ownerQuestionWaitingText,withOwnerAnswer,readOwnerAnswer,DIRECTOR_USER_ID} from './owner-question.js';
 import {scopedFlagKey as buildScopedFlagKey,withScopedFlag,withoutScopedFlag} from './scoped-flags.js';
 import {malicePipFills,malicePipColour} from './malice-pips.mjs';
 import {newForcedMoveRecord,isForcedMoveRecord,forcedMoveRecordFresh,amendForcedMoveRecord,describeAmendedForcedMove} from './forced-move-record.js';
@@ -5149,10 +5149,12 @@ export function mountBoardInteractions(store, routes = {}) {
     });
   }
 
-  function queueHeroicResourcePrompt(config, isCurrent = () => true) {
+  // `closeWhen`: looked at each second while the popup is open; true puts it away unanswered (the same question was
+  // answered Yes on another page).
+  function queueHeroicResourcePrompt(config, isCurrent = () => true, { closeWhen = null } = {}) {
     heroicResourcePromptQueue = heroicResourcePromptQueue
       .catch(() => {})
-      .then(() => isCurrent() ? showHeroicResourcePrompt(config) : { applied: false });
+      .then(() => isCurrent() && !(typeof closeWhen === 'function' && closeWhen()) ? showHeroicResourcePrompt({ ...config, closeWhen }) : { applied: false });
     return heroicResourcePromptQueue;
   }
 
@@ -5162,8 +5164,10 @@ export function mountBoardInteractions(store, routes = {}) {
     detail = '',
     applyLabel = 'Yes',
     dismissLabel = 'Cancel',
+    closeWhen = null,
   } = {}) {
     return new Promise((resolve) => {
+      let watch = null;
       const host = document.createElement('div');
       host.className = 'heroic-resource-prompt';
       host.innerHTML = `
@@ -5181,10 +5185,14 @@ export function mountBoardInteractions(store, routes = {}) {
           </div>
         </div>
       `;
-      const cleanup = (applied) => {
+      const cleanup = (applied, extra = {}) => {
+        if (watch) window.clearInterval(watch);
         host.remove();
-        resolve({ applied });
+        resolve({ applied, ...extra });
       };
+      if (typeof closeWhen === 'function') {
+        watch = window.setInterval(() => { try { if (closeWhen()) cleanup(false, { closed: true }); } catch (error) { /* left open */ } }, 1000);
+      }
       host.querySelector('[data-heroic-resource-dismiss]')?.addEventListener('click', () => cleanup(false));
       host.querySelector('[data-heroic-resource-apply]')?.addEventListener('click', () => cleanup(true));
       document.body.appendChild(host);
@@ -5282,6 +5290,9 @@ export function mountBoardInteractions(store, routes = {}) {
           const kept = isController && eventType === 'turnStart' && (!rule.autoApply || rule.maintenanceOffer)
             ? keepHeroResourcePromptRecord({ eventType, payload, placement, profileId, recipientUserId: currentUserId, rule, eventTargetId, undoGroup, timing, claimedBy: currentUserId })
             : null;
+          // Yes is written on the token the moment it is given, before the gain is saved: the same question open on
+          // another page is closed there and cannot give the gain a second time.
+          const outcome = { taken: false, onTaken: kept ? () => removePendingHeroResourcePromptRecord(placement.id, kept.id, { answered: true }) : null };
           try {
             await offerHeroicResourceRule({
               eventType,
@@ -5296,9 +5307,10 @@ export function mountBoardInteractions(store, routes = {}) {
               eventTargetId,
               undoGroup,
               stillOffered: kept ? () => heroResourcePromptNotYetAnswered(placement.id, kept.id) : null,
+              outcome,
             });
           } finally {
-            if (kept) removePendingHeroResourcePromptRecord(placement.id, kept.id);
+            if (kept) removePendingHeroResourcePromptRecord(placement.id, kept.id, { answered: outcome.taken });
           }
         } else {
           routeHeroicResourcePromptToOwner({
@@ -5438,11 +5450,15 @@ export function mountBoardInteractions(store, routes = {}) {
         // be taken off as it was shown, and a reload lost the gain. Another user's open question is left alone.
         // Nobody took it up (the player is not on): the Director is asked instead. (owner-question.js has the rule.)
         const claimedBy = normalizeProfileId(record.claimedBy);
-        if (!questionIsForThisPage({ askedUserId: recipient, claimedBy, askedAt: record.createdAt, currentUserId, isDirector: isGmUser() }).show) continue;
+        const turn = questionIsForThisPage({ askedUserId: recipient, claimedBy, askedAt: record.createdAt, currentUserId, isDirector: isGmUser() });
+        if (!turn.show) continue;
         if (handledHeroResourcePromptIds.has(record.id)) continue;
         handledHeroResourcePromptIds.add(record.id);
-        if (!claimedBy) claimPendingHeroResourcePromptRecord(placement.id, record.id, currentUserId);
-        runPendingHeroResourcePrompt(placement.id, record).catch((err) => {
+        // The Director's page showing a player's question because nobody took it up does not put its name on it: it
+        // is still that player's, and their page shows it whenever it gets there (Brandon, December 1, 2026: "it
+        // should stay on their screen and if they do it, mine goes away").
+        if (!claimedBy && !turn.takeover) claimPendingHeroResourcePromptRecord(placement.id, record.id, currentUserId);
+        runPendingHeroResourcePrompt(placement.id, record, { takeover: turn.takeover }).catch((err) => {
           console.warn('[VTT] pending heroic resource prompt failed', err);
         });
       }
@@ -5477,7 +5493,9 @@ export function mountBoardInteractions(store, routes = {}) {
     window.vttPopupAttention.hold({ target });
   }
 
-  async function runPendingHeroResourcePrompt(placementId, record) {
+  async function runPendingHeroResourcePrompt(placementId, record, { takeover = false } = {}) {
+    // A gain that was offered: whether it was taken (Yes) or left (Cancel, or the offer no longer stood).
+    const outcome = { taken: false, offered: false, onTaken: () => removePendingHeroResourcePromptRecord(placementId, record.id, { answered: true }) };
     // Everything that comes through here was written on the token by another page (or left for the Director): it
     // arrives unasked, so the player gets a second to see it before a click can land on it.
     holdClicksFor(record?.id || `${placementId}:${record?.eventType || ''}:${record?.createdAt || ''}`);
@@ -5512,6 +5530,7 @@ export function mountBoardInteractions(store, routes = {}) {
       const sheet = await getAutomationSheetForPlacement(placementId);
       const resource = sheet?.hero?.resource;
       if (!sheet || (!resource && !rule.maintenanceOffer)) return;
+      outcome.offered = true;
       await offerHeroicResourceRule({
         eventType: record.eventType || 'event',
         timing,
@@ -5526,9 +5545,15 @@ export function mountBoardInteractions(store, routes = {}) {
         sentence: record.sentence || '',
         routed: true,
         stillOffered: () => heroResourcePromptNotYetAnswered(placementId, record.id),
+        outcome,
       });
     } finally {
-      removePendingHeroResourcePromptRecord(placementId, record.id);
+      // "If i say no to doing it it needs to stay on theres. Only if i say yes does it pull the popup away from
+      // theres" (Brandon, December 1, 2026). The Director's Cancel on a player's question he was shown after a wait
+      // leaves it on the token for that player. Anybody's Cancel takes the question off but does not say it was
+      // answered, so the same question still open on another page can be answered Yes there.
+      const after = questionAfterPopup({ offered: outcome.offered, taken: outcome.taken, takeover });
+      if (after.remove) removePendingHeroResourcePromptRecord(placementId, record.id, { answered: after.answered });
     }
   }
 
@@ -5540,20 +5565,25 @@ export function mountBoardInteractions(store, routes = {}) {
     });
   }
 
-  function removePendingHeroResourcePromptRecord(placementId, recordId) {
+  // `answered`: the question was answered Yes (the gain was given) or done; false for a Cancel, which takes the
+  // question off the token but leaves the same question on another page free to be answered.
+  function removePendingHeroResourcePromptRecord(placementId, recordId, { answered = true } = {}) {
     if (!placementId || !recordId) return;
+    const now = getPlacementFromStore(placementId);
+    const onToken = Array.isArray(now?.pendingHeroResourcePrompts) && now.pendingHeroResourcePrompts.some((r) => r && r.id === recordId);
+    if (!onToken && (!answered || heroPromptWasAnswered(now?.answeredHeroResourcePrompts, recordId))) return;   // nothing to write
     updatePlacementById(placementId, (target) => {
       const existing = Array.isArray(target.pendingHeroResourcePrompts)
         ? target.pendingHeroResourcePrompts
         : [];
       const next = existing.filter((r) => r && r.id !== recordId);
-      target.pendingHeroResourcePrompts = next.length ? next : null;
-      // Answered (or let go): a second page with the same question open does not give it again.
-      target.answeredHeroResourcePrompts = withAnsweredHeroPrompt(target.answeredHeroResourcePrompts, recordId);
+      if (next.length !== existing.length) target.pendingHeroResourcePrompts = next.length ? next : null;
+      // Answered: a second page with the same question open does not give it again.
+      if (answered) target.answeredHeroResourcePrompts = withAnsweredHeroPrompt(target.answeredHeroResourcePrompts, recordId);
     });
   }
 
-  async function offerHeroicResourceRule({ eventType, payload, placement, profileId, sheet, resource, rule, eventTargetId, timing, undoGroup = '', sentence = '', routed = false, freshSheet = false, stillOffered = null }) {
+  async function offerHeroicResourceRule({ eventType, payload, placement, profileId, sheet, resource, rule, eventTargetId, timing, undoGroup = '', sentence = '', routed = false, freshSheet = false, stillOffered = null, outcome = null }) {
     // Once per round (or turn, or fight): not while it is used, nor while its popup is already open on this page.
     const limitKey = rule.limit ? heroicResourceLimitKey(rule, placement.id, eventTargetId) : '';
     const lockKey = limitKey ? `${placement.id}|${limitKey}` : '';
@@ -5563,13 +5593,13 @@ export function mountBoardInteractions(store, routes = {}) {
     if (limitKey && !reservedBySender && hasHeroicResourceRuleLimit(rule, placement.id, eventTargetId)) return;
     if (lockKey) pendingResourceLimitKeys.add(lockKey);
     try {
-      return await offerHeroicResourceRuleNow({ eventType, payload, placement, profileId, sheet, resource, rule, eventTargetId, undoGroup, sentence, timing, freshSheet, routed, stillOffered });
+      return await offerHeroicResourceRuleNow({ eventType, payload, placement, profileId, sheet, resource, rule, eventTargetId, undoGroup, sentence, timing, freshSheet, routed, stillOffered, outcome });
     } finally {
       if (lockKey) pendingResourceLimitKeys.delete(lockKey);
     }
   }
 
-  async function offerHeroicResourceRuleNow({ eventType, payload, placement, profileId, sheet, resource, rule, eventTargetId, undoGroup, sentence, timing, freshSheet, routed, stillOffered = null }) {
+  async function offerHeroicResourceRuleNow({ eventType, payload, placement, profileId, sheet, resource, rule, eventTargetId, undoGroup, sentence, timing, freshSheet, routed, stillOffered = null, outcome = null }) {
     // The same question open on two pages (a reload, a second window): the first answer is the answer.
     const answeredElsewhere = () => typeof stillOffered === 'function' && !stillOffered();
     // The offer says where the number stands and where it would go, so the sheet is read now: this page's copy
@@ -5631,7 +5661,7 @@ export function mountBoardInteractions(store, routes = {}) {
     if (maintained.length) {
       const sceneId = getActiveSceneId(), offeredEncounter = combatEncounterId;
       if (shouldRollAfterPrompt) {
-        const roll = await queueHeroicResourcePrompt({ title: resourceName, message: 'Roll ' + preview.label + ' for the gain available before upkeep?', applyLabel: 'Roll', dismissLabel: 'Cancel' }, isCurrent);
+        const roll = await queueHeroicResourcePrompt({ title: resourceName, message: 'Roll ' + preview.label + ' for the gain available before upkeep?', applyLabel: 'Roll', dismissLabel: 'Cancel' }, isCurrent, { closeWhen: answeredElsewhere });
         if (!roll?.applied) return;
         amount = Math.max(0, Number(resolveHeroicResourceAmount(rule.effect.amount, context).amount) || 0);
         shouldRollAfterPrompt = false;
@@ -5670,11 +5700,17 @@ export function mountBoardInteractions(store, routes = {}) {
         detail,
         applyLabel: rule.applyLabel || (rule.effect.kind === 'damage' ? 'Take the damage' : 'Yes'),
         dismissLabel: rule.cancelLabel || 'Cancel',
-      }, isCurrent);
+      }, isCurrent, { closeWhen: answeredElsewhere });
+      // Answered Yes on another page while it was open here: put away, and said.
+      if (promptResult?.closed) { updateStatus(`${resourceName}: answered on another page.`); return; }
       if (!promptResult?.applied) return;
       if (answeredElsewhere()) { updateStatus(`${resourceName}: that question was already answered on another page, so nothing more was added.`); return; }
     }
     if (!isCurrent()) { updateStatus('That resource offer has expired.'); return; }
+    if (outcome) {
+      outcome.taken = true;
+      try { outcome.onTaken?.(); } catch (error) { console.warn('[VTT] resource question could not be marked answered', error); }
+    }
     return inCausingUndoGroup(undoGroup, `${tokenLabel(placement) || 'Hero'}: ${resourceName}`, () => takeHeroicResourceRule({ eventType, placement, profileId, sheet, rule, eventTargetId, amount, change, shouldRollAfterPrompt, context, action, resourceName, opening }));
   }
 
@@ -18308,15 +18344,17 @@ export function mountBoardInteractions(store, routes = {}) {
     Object.keys(payloads).forEach((abilityId) => {
       const snapshot = payloads[abilityId];
       if (!snapshot || snapshot.popup !== true) return;
-      if (!questionIsForThisPage({ askedUserId: ownerId, askedAt: snapshot.at, currentUserId: me, isDirector: isGmUser() }).show) return;
+      const turn = questionIsForThisPage({ askedUserId: ownerId, askedAt: snapshot.at, currentUserId: me, isDirector: isGmUser() });
+      if (!turn.show) return;
       const key = `${placement.id}|${abilityId}|${snapshot.at || ''}`;
       if (promptedTriggerPopups.has(key)) return;
       promptedTriggerPopups.add(key);
-      promptHeroTriggerPopup(placement.id, abilityId, snapshot, profileId).catch((error) => console.warn('[VTT] hero trigger popup failed', error));
+      promptHeroTriggerPopup(placement.id, abilityId, snapshot, profileId, { takeover: turn.takeover }).catch((error) => console.warn('[VTT] hero trigger popup failed', error));
     });
   }
 
-  async function promptHeroTriggerPopup(placementId, abilityId, snapshot, profileId) {
+  // `takeover`: this is the Director's page showing a player's offer that has waited a while. The player still has it.
+  async function promptHeroTriggerPopup(placementId, abilityId, snapshot, profileId, { takeover = false } = {}) {
     const placement = getPlacementFromStore(placementId);
     if (!placement) return;
     const entry = (triggerRegistry.byToken.get(placementId) || []).find((item) => item.abilityId === abilityId);
@@ -18336,7 +18374,11 @@ export function mountBoardInteractions(store, routes = {}) {
       fallbackQuestion: `${tokenLabel(placement) || 'Hero'}: ${name}${entry?.condition ? ` (${entry.condition})` : ''}.${happened ? ` ${happened}` : ''} Use it now?`,
     });
     if (answer === 'gone') return;
-    if (answer === 'dismissed') { keepReadyTriggerWithoutAsking(placementId, abilityId, snapshot?.at); return; }
+    // The Director putting his copy away is not the player's answer: the offer stays on the player's screen (Brandon,
+    // December 1, 2026: "if a player is thinking, it goes away. That isnt right ... if i say no to doing it it needs
+    // to stay on theres. Only if i say yes does it pull the popup away from theres"). The player's own dismissal
+    // still ends the asking for everybody.
+    if (answer === 'dismissed') { if (dismissalEndsOffer({ takeover })) keepReadyTriggerWithoutAsking(placementId, abilityId, snapshot?.at); return; }
     clear();
     const result = await window.VTTCharacterAbilities?.run?.({ characterId: profileId, sourceToken: cloneJsonSafe(getPlacementFromStore(placementId) || placement), abilityId, name, triggerPayload: snapshot }).catch(() => null);
     if (!result?.ran) showConditionBanner(`${name}: ${result?.reason === 'no-automation' ? 'it has no automation, use it by hand' : 'not found on the sheet, use it by hand'}.`, { tone: 'reminder' });

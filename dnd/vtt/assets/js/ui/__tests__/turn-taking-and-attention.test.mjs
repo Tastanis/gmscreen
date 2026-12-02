@@ -97,7 +97,7 @@ test('a second question while frozen starts the second over; which keys are held
 
 test('only what arrives unasked freezes: questions sent from another page, and a move an ability hands over', () => {
   const board = read('../board-interactions.js');
-  assert.match(board, /async function runPendingHeroResourcePrompt\(placementId, record\) \{[\s\S]{0,400}holdClicksFor\(record\?\.id \|\|/);
+  assert.match(board, /async function runPendingHeroResourcePrompt\(placementId, record, \{ takeover = false \} = \{\}\) \{[\s\S]{0,700}holdClicksFor\(record\?\.id \|\|/);
   assert.match(board, /if \(!pending\.by \|\| pending\.by !== normalizeProfileId\(getCurrentUserId\(\)\)\) holdClicksFor\(`move:\$\{pending\.id\}`, popup\);/, 'not on the page of whoever used the ability');
   assert.match(board, /if \(attentionGivenFor\.has\(key\)\) return;/, 'once for each thing handed over');
   const css = read('../../../css/board.css');
