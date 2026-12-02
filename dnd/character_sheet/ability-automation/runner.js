@@ -2201,6 +2201,8 @@
     if (state.aborted) return;
     if (!state.selectedTier) return;
     rememberAcceptedRoll(state, block);
+    // Who made this roll and with which characteristic, kept for when the ability has finished (actionResolved).
+    (state.rolledWith ||= []).push({ actorId: state.sourcePlacement?.id || "", attribute: String(getPowerRollTotal(state, block).attribute || "") });
 
     await fireRollTriggerEvent(state, block);
     await consumeActiveRollRiders(state, block);
@@ -6986,6 +6988,28 @@
     });
   }
 
+  // This use of the ability has finished: said once, after everything in it has happened, with the kind of action it
+  // is and the characteristics its accepted rolls were made with. Rules that come "after the action is resolved" hang
+  // on it (bleeding: Brandon, December 1, 2026: "whenever they do one of the thigns bleeding causes damage for, it
+  // should automatically deal the damage after an ask"). Nothing is said for an ability canceled before anything
+  // happened, for a trigger only being set to watch, or for a trigger an earlier use left behind (that use said it).
+  // The kind is the ability's own: one another creature lets it use now is still the main action it is.
+  function fireActionResolvedEvent(state) {
+    if (!state || state.armingOnly || state.embeddedTriggerResolve) return;
+    if (!state.committed && (state.aborted || !state.actionUsedFired)) return;
+    if (typeof state.context.fireTriggerEvent !== "function") return;
+    const actorId = state.sourcePlacement?.id || "";
+    const rolled = Array.isArray(state.rolledWith) ? state.rolledWith : [];
+    const rolledBy = (id) => rolled.filter((roll) => (roll.actorId || actorId) === id).map((roll) => roll.attribute).filter(Boolean);
+    const actionKind = state.action?._granted ? getActionKind({ ...state, action: { ...state.action, _granted: false } }) : getActionKind(state);
+    const said = { actionId: state.action?.id || "", actionName: state.action?.name || "Ability" };
+    state.context.fireTriggerEvent({ eventType: "actionResolved", payload: { actorId, ...said, actionKind, rolledWith: rolledBy(actorId) } });
+    // Another creature that rolled inside this ability (it used an ability of its own): its rolls are its own.
+    for (const otherId of [...new Set(rolled.map((roll) => roll.actorId).filter((id) => id && id !== actorId))]) {
+      state.context.fireTriggerEvent({ eventType: "actionResolved", payload: { actorId: otherId, ...said, actionKind: "", rolledWith: rolledBy(otherId) } });
+    }
+  }
+
   async function clearUsageLimit(state) {
     const limit = state.automation?.usageLimit;
     if (!limit || !limit.key || typeof state.context.clearScopedFlag !== "function") return;
@@ -7508,6 +7532,11 @@
         await endHiddenAfterAbility(state);
       } catch (hiddenError) {
         console.warn("[AbilityAutomationRunner] hidden could not be ended", hiddenError);
+      }
+      try {
+        fireActionResolvedEvent(state);
+      } catch (resolvedError) {
+        console.warn("[AbilityAutomationRunner] actionResolved could not be said", resolvedError);
       }
       try {
         // Waited for: it must be sent while this ability's undo group is still open (see the board's note).

@@ -153,6 +153,7 @@ import { findLibraryToken, newSummonRequest, withSummonRequest, openSummonReques
 import { wardAgainst, withoutWardsFor, conditionsFromAbility } from './ability-ward.js';
 import { speedRulesFor, speedAfterRules, conditionImmunityFor, triggeredActionsStoppedBy, immunityRemovedFor } from './buff-rules.js';
 import { staminaFloorFor, damageAllowed, protectorFor, splitDamage, staminaValueFor, staminaAtMost } from './stamina-rules.js';
+import { bleedingOffer, bleedingChatLine, bleedingOncePerUse } from './bleeding-rules.js';
 import { grantPhrase, grantableAbilities, withExtraAction, extraActionsLeft, extraActionsAtTurnEnd } from './granted-ability.js';
 import {
   applyCanonicalPrimaryTokenSelection,
@@ -7751,6 +7752,15 @@ export function mountBoardInteractions(store, routes = {}) {
     const eventType = payload.eventType || payload.event || '';
     if (!eventType) {
       resolve?.({ fired: false, reason: 'missing-event' });
+      return;
+    }
+    // An ability, or a test, has finished. Nothing watches for this: it is where "after it is resolved" rules are
+    // applied (bleeding).
+    if (eventType === 'actionResolved') {
+      offerBleedingLoss(payload.payload && typeof payload.payload === 'object' ? payload.payload : {}).catch((err) => {
+        console.warn('[VTT] bleeding question failed', err);
+      });
+      resolve?.({ fired: true, eventType });
       return;
     }
     if (eventType === 'actionUsed') {
@@ -21810,6 +21820,8 @@ export function mountBoardInteractions(store, routes = {}) {
         // Chat write failures are non-fatal — the damage already applied.
       }
     }
+    // A free strike is a main action, on the creature's turn or off it: a bleeding striker is asked now.
+    offerBleedingLoss({ actorId: byId, actionName: 'Free Strike', actionKind: 'main' }).catch((err) => console.warn('[VTT] bleeding question failed', err));
     resolve?.({
       skipped: false,
       byId,
@@ -22152,6 +22164,57 @@ export function mountBoardInteractions(store, routes = {}) {
   // ---------- Stamina and death rules (stamina-rules.js) ----------
   function conditionsOfToken(placement) {
     return ensurePlacementConditions(placement?.conditions ?? placement?.condition ?? null);
+  }
+
+  // ---------- bleeding (bleeding-rules.js) ----------
+  // Brandon, December 1, 2026: "a character who is bleading, whenever they do one of the thigns bleeding causes damage
+  // for, it should automatically deal the damage after an ask (deal bleeding damage with the number already rolled) so
+  // they just say yes and it deals the damage or no."
+  // `done` is what has just finished ("actionResolved": an ability, a test, a free strike). A bleeding creature is
+  // asked once, with the d6 already rolled: a hero's player on their own page (the Director's if nobody answers, the
+  // rule for every question sent to a player), the Director for a monster. Yes takes the Stamina: it is not damage, so
+  // no immunity, no protector and no "can't drop below" stops it; temporary Stamina goes first, as with any Stamina a
+  // creature loses on this board. No does nothing, and nothing is said.
+  const bleedingAsked = bleedingOncePerUse();
+  async function offerBleedingLoss(done = {}) {
+    const actorId = done.actorId ? String(done.actorId) : '';
+    const token = actorId ? getPlacementFromStore(actorId) : null;
+    if (!token) return { asked: false };
+    const hero = isPlayerCharacterPlacement(token);
+    const hp = ensurePlacementHitPoints(token.hp);
+    const max = parseHitPointNumber(hp.max);
+    // A minion's Stamina is its squad's, and a token with no Stamina written has none to read.
+    const stamina = getMinionSquadForPlacement(token.id) || !(max > 0) ? null : parseHitPointNumber(hp.current);
+    const facts = { done, name: tokenLabel(token), conditions: conditionsOfToken(token), hero, stamina, dead: token.dead === true };
+    if (!bleedingOffer(facts)) return { asked: false };
+    // One use of an ability asks a creature once (a test is its own roll each time).
+    const undoGroup = globalThis.vttUndoGroup?.id || '';
+    if (!bleedingAsked.first(token.id, done.test === true ? '' : undoGroup)) return { asked: false };
+    const sheet = hero ? await getAutomationSheetForPlacement(token.id).catch(() => null) : null;
+    const offer = bleedingOffer({ ...facts, level: hero ? sheet?.hero?.level : token.monster?.level, die: Math.floor(Math.random() * 6) + 1 });
+    const title = String(done.actionName || '').trim() || 'Bleeding';
+    const route = ownerQuestionRoute({ ownerUserId: getLinkedProfileUserIdForPlacement(token.id) || '', currentUserId: getCurrentUserId() || '', isDirector: isGmUser() });
+    let yes = null;
+    if (route.where !== 'here') {
+      const question = newOwnerQuestion({ question: offer.question, yesLabel: 'Yes', noLabel: 'No', title, tokenId: token.id, tokenName: tokenLabel(token) });
+      const outcome = question ? await askOwnerOnTheirPage(token, question, route) : { routed: false };
+      if (outcome.routed) yes = outcome.answer === true;
+    }
+    if (yes === null) yes = (await confirmBoardAction(offer.question, { title: 'Bleeding', confirmText: 'Yes', cancelText: 'No' })) === true;
+    if (!yes || !getPlacementFromStore(token.id)) return { asked: true, lost: 0 };
+    // Filed with the ability that caused it, so one Ctrl+Z takes back both. A board change belongs to the undo group
+    // that is open when it is sent, so the save is waited for inside it.
+    const result = await inCausingUndoGroup(undoGroup, `${tokenLabel(token) || 'Creature'}: bleeding`, async () => {
+      const applied = applyDamageHealToPlacement(token.id, 'damage', offer.loss.amount, { ignoreFloor: true });
+      if (undoGroup) { try { await applied?.savePromise; } catch (error) { /* a save that fails is told where it is made */ } }
+      return applied;
+    });
+    if (!result) {
+      announceToChat(`${tokenLabel(token) || 'The creature'} is bleeding: ${offer.loss.amount} Stamina could not be taken off here. Take it off by hand.`);
+      return { asked: true, lost: 0 };
+    }
+    announceToChat(bleedingChatLine({ name: tokenLabel(token), loss: offer.loss, cause: offer.cause, actionName: done.actionName, before: result.previous, after: result.current }));
+    return { asked: true, lost: offer.loss.amount };
   }
   // A hit on a protected creature: its protector's part is sent to the protector (who takes it as their own hit,
   // with their own immunities), and what is left comes back for the creature itself.

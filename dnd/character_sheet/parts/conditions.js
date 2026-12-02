@@ -21,7 +21,7 @@ export const CONDITION_DEFINITIONS = Object.freeze([
   {
     name: 'Bleeding',
     description:
-      'While bleeding, whenever you make a test using Might or Agility, make a strike, or use an action, maneuver, or a triggered action, you lose 1d6 Stamina after the test, action, maneuver, or triggered action is resolved. This Stamina loss can’t be prevented in any way.',
+      'While bleeding, each time you use a main action (on your turn or off it), use a triggered action, or make a test or ability roll with Might or Agility, you lose Stamina equal to 1d6 + your level once that action or roll is resolved. Nothing prevents this loss, and one action costs it once. The map rolls the die and asks.',
   },
   {
     name: 'Dazed',
