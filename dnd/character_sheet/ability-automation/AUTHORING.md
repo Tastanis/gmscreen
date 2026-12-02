@@ -1576,25 +1576,29 @@ Branches based on a player/GM yes-no answer. Use this when the current runtime c
 ```json
 {
   "kind": "ifPrompt",
-  "question": "Does {target} have any allies adjacent to them?",
+  "question": "Did {target} willingly move this turn?",
   "yesLabel": "Yes",
   "noLabel": "No",
-  "target": "self",
+  "target": "primary",
   "then": [],
-  "else": [ { "kind": "surgeGain", "amount": 1 } ]
+  "else": [ { "kind": "surgeGain", "amount": 1, "target": "self" } ]
 }
 ```
 
 | Field | Values |
 |---|---|
-| `question` | text shown in the popup. `{target}` is replaced with the first current target's name. |
+| `question` | text shown in the popup. `{target}` is replaced with the name of the first creature in the group the `ifPrompt` is aimed at (its own `target`, else the effect card's). |
 | `yesLabel` | optional text for the yes button. Defaults to `"Yes"`. |
 | `noLabel` | optional text for the no button. Defaults to `"No"`. |
-| `target` | optional target-group name for branch effects. Use `"self"` when the answer applies effects to the caster. |
+| `target` | optional target-group name: who `{target}` names, and who the branch effects land on unless they say otherwise. |
 | `then` | effects applied when the player clicks yes |
 | `else` | effects applied when the player clicks no |
 
 Place `ifPrompt` before a `powerRoll` when the answer changes pre-roll state, such as gaining surges before making the roll.
+
+**A question about the target must be aimed at the target.** With `"target": "self"` on the `ifPrompt` (or on its effect card and none of its own), `{target}` is the user, and the popup reads "Does Sharon have any of your allies adjacent to them?" when the enemy was meant (Brandon, December 1, 2026: "is there an ally adjacent to the enemy, not to sharon"). Aim the `ifPrompt` at the group the question is about and put `"target": "self"` on the inner effects that are the user's.
+
+**Do not ask what the board can read.** "If the target has none of your allies adjacent to them" is `ifTarget` with `nearby`, which counts them and asks only when the board can't tell (see `ifTarget`).
 
 **Whose question is it? `"ask": "target"`.** Without `ask`, whoever clicked the ability answers. When the answer is the target's own to give ("the target can spend a Recovery", "the target can choose to fall prone"), add `"ask": "target"`:
 
@@ -1875,12 +1879,21 @@ Checks a fact about each target and gives each target the branch that fits it: "
 | `stabilityMax` / `stabilityMin` | integer | Read from the monster's stat block; asked for heroes. |
 | `stamina` | `winded`, `notWinded`, `full`, `belowFull`, `dying` | From the token's Stamina. |
 | `keyword` / `notKeyword` | string or array | The kind of creature, matched against the monster's role, types and name ("giant", "undead", "fire giant"). |
+| `nearby` | `{ "predicate", "within", "min", "keyword", ... }` | Creatures counted around the checked creature: passes with `min` (default 1) or more within `within` squares (default 1 = adjacent). `predicate` `ally` / `enemy` are the user's allies and enemies; the user is not counted (`"includeSelf": true` to count them), nor a hidden token, nor an object. The board's own distance is used, so height counts. |
 | `who` | `"target"` (default), `"self"` | `"self"` checks the user of the ability instead; the whole group then follows that answer. |
 | `target` | group name | Which group to check (defaults to the effect's group). |
 | `question` | string | Optional wording when the user has to be asked. `{target}` is replaced by the names. |
 | `then` / `else` | effect arrays | `then` runs on the targets that pass, `else` on the rest. |
 
 All the fields you give must pass ("size 1 or smaller and winded"). Chat says who passed: "Goblin is prone; Ogre is not."
+
+"If the target has none of your allies adjacent to them, you gain 1 surge before making the power roll" (I Work Better Alone): check the target and give the user the surge when the check fails. Nobody is asked while the board can tell; chat says "Goblin is not next to an ally of Sharon." The `question` is only for when it can't (no scene, or a token it can't measure to).
+
+```json
+{ "kind": "ifTarget", "target": "target", "nearby": { "predicate": "ally", "within": 1, "min": 1 },
+  "question": "Is any ally of yours adjacent to {target}? (Not counting you. No: you gain 1 surge before the roll.)",
+  "then": [], "else": [ { "kind": "surgeGain", "amount": 1, "target": "self" } ] }
+```
 
 ### `move` (other creatures)
 
@@ -2040,13 +2053,23 @@ A timed bonus on a creature: "your next strike gets +2 damage", "you have an edg
 | `modifier` | `edge`, `bane`, `doubleEdge`, `doubleBane` | Optional. |
 | `damageBonus` | integer | Optional. Added to the roll's first damage effect. |
 | `potencyBonus` | integer | Optional. Added to the roll's potencies ("+1 potency"). |
-| `side` | `own` (default), `against` | `own`: the bearer's rolls. `against`: rolls made against the bearer ("allies have an edge against this target"). |
+| `side` | `own` (default), `against` | `own`: the bearer's rolls. `against`: rolls made against the bearer ("ability rolls made against the target gain an edge"), anybody's unless `rolledBy` says whose. |
+| `rolledBy` | `ally`, `selfOrAlly`, `enemy` | With `"side": "against"`: whose rolls against the bearer it is for, counted from the user of the ability. `ally`: the user's allies, not the user ("the next ability roll an ally makes against the target"). `selfOrAlly`: the user too ("you and allies gain an edge on power rolls made against that creature"). `enemy`: the user's enemies ("enemies take a bane on rolls against the target"). Left out: anybody's. The other side is never offered it, whoever bears it. |
 | `appliesTo` | `abilityRolls` (default), `strikes`, `melee`, `ranged`, `tests` | Which rolls it is ticked for. |
 | `keywordsAny` / `keywordsAll` | string arrays | Also needs one / all of these ability keywords (e.g. `["Magic"]`). |
 | `duration` | `endOfTurn` (default), `saveEnds`, `endOfEncounter` | When it ends if not used. Put on during the bearer's own turn, `endOfTurn` ends at the end of that turn. |
 | `consume` | `nextRoll` (default), `duration` | `nextRoll`: used up by the next roll it is ticked in. `duration`: stays for every matching roll until it ends. |
 
 With no `target`, the buff goes on the effect's targets; `"target": "self"` puts it on the user.
+
+**When the book says whose rolls, say it: `rolledBy`.** Remote Assistance: "The next ability roll an ally makes against the target before the start of your next turn gains an edge."
+
+```json
+{ "kind": "buff", "label": "Remote Assistance (an edge on the next ability roll an ally of its user makes against this)",
+  "modifier": "edge", "side": "against", "rolledBy": "ally", "duration": "startOfTurn", "consume": "nextRoll" }
+```
+
+Without `rolledBy` the edge was given to whoever rolled against the bearer (Brandon, December 1, 2026: Indigo put it on Sharon, "then an enemy attacked sharon and the enemy got remote assistance on his attack"). With it, an ally of the user who rolls against the bearer sees it ticked and named, and that roll uses it up; the user's enemies never see it. The target is never refused: put on a creature of the user's own side, chat says what it does there ("Sharon is on Indigo's side: the edge is only for the next ability roll one of Indigo's allies makes against Sharon. It does nothing for Sharon's own rolls."). Say what the pick is for in the target card's `promptText` ("Pick the creature or object your allies will have an edge against").
 
 ### `maliceGain`
 
@@ -2204,7 +2227,7 @@ An aura can also carry automation that checks the aura's live occupants when a t
 | `color` | optional hex string; omit to keep the token's current aura color |
 | `target` | `"self"` (default — the caster's token) or `"target"` (each resolved target) |
 | `affects` | Target predicate for live occupants: `"creature"`, `"enemy"`, `"ally"`, `"selfOrAlly"`, `"selfAndAlly"`, etc. Defaults to `"creature"`. |
-| `occupants` | A standing rule for whoever is inside right now (that the aura `affects`), which stops the moment they leave; nothing is put on the creature. `{ "modifier": "bane" }` (or `edge`, `doubleEdge`, `doubleBane`): on their own ability rolls, shown in the roll window ticked on and named for the ability. With `"side": "against"`: on rolls made against them. `"appliesTo"`: `strikes`, `melee`, `ranged`, `tests` narrows which rolls. `"concealed": true`: strikes against them take the Concealed bane. `"ignoreDifficultTerrain": true` and `"speedBonus": 2`: their movement. An aura may have only `occupants` and no triggers. Enemies and allies treated differently: two auras with `id`s. |
+| `occupants` | A standing rule for whoever is inside right now (that the aura `affects`), which stops the moment they leave; nothing is put on the creature. `{ "modifier": "bane" }` (or `edge`, `doubleEdge`, `doubleBane`): on their own ability rolls, shown in the roll window ticked on and named for the ability. With `"side": "against"`: on rolls made against them, anybody's unless `"rolledBy"` says whose, counted from the aura's owner (`"enemy"` for "enemies take a bane on ability rolls made against you or any ally adjacent to you"; `"ally"`, `"selfOrAlly"`). `"appliesTo"`: `strikes`, `melee`, `ranged`, `tests` narrows which rolls. `"concealed": true`: strikes against them take the Concealed bane. `"ignoreDifficultTerrain": true` and `"speedBonus": 2`: their movement. An aura may have only `occupants` and no triggers. Enemies and allies treated differently: two auras with `id`s. |
 | `id` | A name of its own (`"enemies"`, `"allies"`). One ability can carry **two auras** this way: write two `aura` effects, each with its own `id`, `affects`, triggers and effects ("enemies in it take 2 damage at the end of your turn; allies in it gain a surge at the start of theirs"). Without an `id` an ability has one aura, and a second one replaces the first. |
 | `triggers` | Array of trigger objects. Supported timing/occupancy `event`: `"turnStart"`, `"turnEnd"`, `"roundStart"`, `"roundEnd"`, `"combatStart"`, `"combatEnd"`, `"enter"`, `"occupantTurnStart"`. Event-bus triggers such as `"actionUsed"`, `"damage"`, and `"powerRoll"` are also accepted; use `filter` fields such as `keywordsAny`, `actionKind`, `damageType`, and `minAmount`. Timing events default `whose` to `"self"`; event-bus triggers default `whose` to `"occupant"`. |
 | `effects` | Effects to apply to the live occupants when a trigger fires. Supported aura tick effects include `damage`, `heal`, `temporaryStamina`, `surgeGain`, `condition`, `ifMark`, `floatingText`, `note`, and `other`. |

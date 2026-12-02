@@ -61,7 +61,7 @@
               "value": 10
             },
             "promptTitle": "Remote Assistance",
-            "promptText": "Choose two creatures or objects within 10 squares."
+            "promptText": "Pick the two creatures or objects your allies will have an edge against (within 10 squares)."
           }
         ],
         "else": [
@@ -80,7 +80,7 @@
               "value": 10
             },
             "promptTitle": "Remote Assistance",
-            "promptText": "Choose one creature or object within 10 squares."
+            "promptText": "Pick the creature or object your allies will have an edge against (within 10 squares)."
           }
         ]
       },
@@ -90,11 +90,12 @@
         "effects": [
           {
             "kind": "buff",
-            "label": "Remote Assistance (an ally's next roll against this, until Indigo's next turn)",
+            "label": "Remote Assistance (an edge on the next ability roll an ally of its user makes against this)",
             "modifier": "edge",
             "side": "against",
+            "rolledBy": "ally",
             "appliesTo": "abilityRolls",
-            "duration": "endOfEncounter",
+            "duration": "startOfTurn",
             "consume": "nextRoll"
           }
         ]
