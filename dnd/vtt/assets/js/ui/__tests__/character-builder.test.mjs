@@ -1274,7 +1274,8 @@ test('Shadow training, standard kits, conditional effects and Insight survive a 
     if (bomb) {
       assert.equal(bomb.actionLabel, 'Free maneuver');
       assert.match(bomb.description, /once per round on your turn/);
-      assert.match(bomb.description, /Spend 2 insight/);
+      // The rulebook's own label for a spend that can be made more than once.
+      assert.match(bomb.description, /Spend 2\+ Insight: /);
     }
     assert.equal(
       sheet.actions.triggers.find((a) => a.name === 'Defensive Roll').description.includes('shift up to 5'),
@@ -1484,7 +1485,7 @@ test('Tactician grants two kit signatures and exactly the earned shared and doct
         doctrine === 'Mastermind' && level >= 5 ? 'Up to two creatures' : 'One creature',
       );
       assert.ok(
-        sheet.actions.mains.some((a) => a.name === 'Strike Now!' && a.description.includes('Spend 5 focus')),
+        sheet.actions.mains.some((a) => a.name === 'Strike Now!' && a.description.includes('Spend 5 Focus: ')),
       );
       for (const [name, other] of Object.entries(doctrines)) {
         assert.equal(
