@@ -737,7 +737,7 @@ switch ($action) {
     case 'summary':
         $allSheets = loadCharacterSheetData($dataDir, $dataFile, $characters);
         $heroTokens = loadHeroTokens($dataDir, $heroTokenFile);
-        $sheet = AbilityCatalog::resolveSheet($allSheets[$requestedCharacter], AbilityCatalog::load($dataDir));
+        $sheet = AbilityCatalog::resolveSheet($allSheets[$requestedCharacter], AbilityCatalog::forSheet($dataDir, $allSheets[$requestedCharacter]));
         $sheet['hero']['heroTokens'] = $heroTokens;
         sendJsonResponse(array(
             'success' => true,
@@ -750,7 +750,7 @@ switch ($action) {
     case 'load':
         $allSheets = loadCharacterSheetData($dataDir, $dataFile, $characters);
         $heroTokens = loadHeroTokens($dataDir, $heroTokenFile);
-        $sheet = AbilityCatalog::resolveSheet($allSheets[$requestedCharacter], AbilityCatalog::load($dataDir));
+        $sheet = AbilityCatalog::resolveSheet($allSheets[$requestedCharacter], AbilityCatalog::forSheet($dataDir, $allSheets[$requestedCharacter]));
         $sheet['hero']['heroTokens'] = $heroTokens;
         sendJsonResponse(array('success' => true, 'data' => $sheet, 'revision' => SheetLive::revision($dataDir, $dataFile, $requestedCharacter)));
         break;
@@ -799,7 +799,8 @@ switch ($action) {
         }
         // What the catalog filled in when the page read the sheet is taken off again before it is kept: the sheet holds
         // the pointer, never a copy of the catalog's recipe.
-        $changedSheet = AbilityCatalog::stripResolved(SheetChanges::apply($existingSheet, $changes), AbilityCatalog::load($dataDir));
+        $appliedSheet = SheetChanges::apply($existingSheet, $changes);
+        $changedSheet = AbilityCatalog::stripResolved($appliedSheet, AbilityCatalog::forSheet($dataDir, $appliedSheet));
         $receipts = $existingSheet['_vttOperations'] ?? null;
         $normalizedSheet = mergeCharacterDefaults($changedSheet, getDefaultCharacterEntry());
         if ($receipts !== null) $normalizedSheet['_vttOperations'] = $receipts;
@@ -832,7 +833,7 @@ switch ($action) {
         if (!saveCharacterSheetData($dataDir, $dataFile, $allSheets)) {
             sendJsonResponse(array('success' => false, 'error' => 'Failed to save the respite'));
         }
-        $sheet = AbilityCatalog::resolveSheet($rested['sheet'], AbilityCatalog::load($dataDir));
+        $sheet = AbilityCatalog::resolveSheet($rested['sheet'], AbilityCatalog::forSheet($dataDir, $rested['sheet']));
         $sheet['hero']['heroTokens'] = loadHeroTokens($dataDir, $heroTokenFile);
         unset($sheet['_vttOperations']);
         sendJsonResponse(array('success' => true, 'data' => $sheet, 'victories' => $rested['victories'], 'notes' => $rested['notes']));

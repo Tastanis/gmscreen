@@ -122,6 +122,43 @@ check(!isset($told['sheets']['cal']['actions']['triggers'][2]['catalogId']) && $
 $partRead = AbilityCatalog::resolveSheet($told['sheets']['cal'], $told['site']);
 check($partRead['actions']['triggers'][0]['automation'] === $recipe(2) && $partRead['actions']['mains'][0]['automation'] === $recipe(6), 'and each is given its own recipe when the sheet is read');
 
+// ---- one sheet's part of the catalog, read without decoding all of it ----
+$cacheDir = sys_get_temp_dir() . '/ability-catalog-cache-' . bin2hex(random_bytes(4));
+mkdir($cacheDir);
+$whole = AbilityCatalog::load($cacheDir, true);
+$someIds = array_slice(array_keys($whole['abilities']), 40, 12);
+$someKit = array_keys($whole['kits'])[3];
+$pointing = ['actions' => ['mains' => array_map(static fn ($id) => ['name' => 'x', 'catalogId' => $id], $someIds), 'triggers' => [['name' => 'own', 'automation' => $recipe(1)], ['name' => 'gone', 'catalogId' => 'no-such-ability']]], 'catalog' => ['kit' => $someKit]];
+check(AbilityCatalog::idsOnSheet($pointing) === ['abilities' => [...$someIds, 'no-such-ability'], 'kits' => [$someKit]], 'the ids a sheet points at');
+$reset = static function () { $loaded = new ReflectionProperty(AbilityCatalog::class, 'loaded'); $loaded->setAccessible(true); $loaded->setValue(null, []); };
+$reset();
+$part = AbilityCatalog::forSheet($cacheDir, $pointing);
+check(is_file($cacheDir . '/catalog_cache/index.json') && count(glob($cacheDir . '/catalog_cache/*.dat')) === 1, 'the catalog is cut up beside the sheets the first time it is asked for');
+check(array_keys($part['abilities']) === $someIds && array_keys($part['kits']) === [$someKit], 'one sheet is given only what it points at');
+foreach ($someIds as $id) check($part['abilities'][$id] === $whole['abilities'][$id], 'and each recipe is the catalog\'s own: ' . $id);
+check($part['kits'][$someKit] === $whole['kits'][$someKit], 'the kit too');
+check(AbilityCatalog::resolveSheet($pointing, $part) === AbilityCatalog::resolveSheet($pointing, $whole), 'a sheet reads the same from its part as from the whole catalog');
+check(AbilityCatalog::stripResolved(AbilityCatalog::resolveSheet($pointing, $part), $part) === AbilityCatalog::stripResolved(AbilityCatalog::resolveSheet($pointing, $whole), $whole), 'and is kept the same');
+$reset();
+$loadedBefore = (new ReflectionProperty(AbilityCatalog::class, 'loaded'));
+$loadedBefore->setAccessible(true);
+AbilityCatalog::forSheet($cacheDir, $pointing);
+check($loadedBefore->getValue() === [], 'the second reading does not decode the whole catalog');
+check(AbilityCatalog::forSheet($cacheDir, ['actions' => ['mains' => [['name' => 'own']]]]) === ['abilities' => [], 'kits' => []], 'a sheet that points at nothing reads nothing');
+// The site's own catalog changes: the cut-up copy is made again and the new recipe is read.
+AbilityCatalog::writeSite($cacheDir, ['abilities' => [$someIds[0] => ['name' => 'Changed here', 'automation' => $recipe(42)]], 'kits' => []]);
+$reset();
+$after = AbilityCatalog::forSheet($cacheDir, $pointing);
+check($after['abilities'][$someIds[0]]['automation'] === $recipe(42), 'a recipe changed on the site is the one read afterwards');
+check(count(glob($cacheDir . '/catalog_cache/*.dat')) === 1, 'and the earlier copy is cleared away');
+// A broken copy: the whole catalog is read instead, with the same answer.
+file_put_contents(glob($cacheDir . '/catalog_cache/*.dat')[0], 'not the catalog');
+$reset();
+check(AbilityCatalog::forSheet($cacheDir, $pointing) === $after, 'a damaged copy falls back to the whole catalog');
+array_map('unlink', array_merge(glob($cacheDir . '/catalog_cache/*') ?: [], glob($cacheDir . '/*.json') ?: []));
+@rmdir($cacheDir . '/catalog_cache'); @rmdir($cacheDir);
+$reset();
+
 // ---- the real files: every ability and kit of the rules has an id, and the shipped catalog only names those ----
 $real = AbilityCatalog::rulesAbilities();
 $ids = array_column($real, 'id');
