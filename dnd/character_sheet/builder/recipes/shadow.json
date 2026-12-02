@@ -1,0 +1,4500 @@
+{
+ "shadow-in-a-puff-of-ash": {
+  "name": "In a Puff of Ash",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Magic",
+    "Melee",
+    "Ranged",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "choice",
+     "name": "range",
+     "prompt": "Use at melee or ranged?",
+     "options": [
+      {
+       "id": "melee",
+       "label": "Melee 1",
+       "keywords": [
+        "Magic",
+        "Melee",
+        "Strike",
+        "Weapon"
+       ],
+       "cards": [
+        {
+         "type": "target",
+         "name": "target",
+         "mode": "token",
+         "predicate": "creature",
+         "count": {
+          "value": 1,
+          "mode": "exact"
+         },
+         "distance": {
+          "form": "melee",
+          "value": 1
+         }
+        }
+       ]
+      },
+      {
+       "id": "ranged",
+       "label": "Ranged 5",
+       "keywords": [
+        "Magic",
+        "Ranged",
+        "Strike",
+        "Weapon"
+       ],
+       "cards": [
+        {
+         "type": "target",
+         "name": "target",
+         "mode": "token",
+         "predicate": "creature",
+         "count": {
+          "value": 1,
+          "mode": "exact"
+         },
+         "distance": {
+          "form": "ranged",
+          "value": 5
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "attribute": "A"
+        },
+        {
+         "kind": "teleport",
+         "distance": 1
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 10,
+         "attribute": "A"
+        },
+        {
+         "kind": "teleport",
+         "distance": 3
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 14,
+         "attribute": "A"
+        },
+        {
+         "kind": "teleport",
+         "distance": 5
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "In a Puff of Ash: teleporting the target is your choice (cancel the destination pick to leave it), up to the distance shown."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "shadow-too-slow": {
+  "name": "Too Slow",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [],
+   "cards": [
+    {
+     "type": "trigger",
+     "condition": "You use your In All This Confusion ability.",
+     "match": {
+      "event": "actionUsed",
+      "filter": {
+       "whose": "self",
+       "actionKind": "triggered",
+       "keywordsAny": [
+        "Magic"
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Too Slow: ignore any effects associated with the damage that triggered In All This Confusion (take them off by hand if they were applied)."
+      },
+      {
+       "kind": "ifPrompt",
+       "question": "Too Slow: make a free strike against a creature who damaged you (it happens before your teleport)?",
+       "yesLabel": "Free strike",
+       "noLabel": "No",
+       "target": "self",
+       "then": [
+        {
+         "kind": "freeStrike",
+         "asPowerRoll": true,
+         "against": "creature",
+         "text": "Too Slow: free strike a creature who damaged you to trigger In All This Confusion."
+        }
+       ],
+       "else": []
+      },
+      {
+       "kind": "ifPrompt",
+       "question": "Too Slow: spend a Recovery now that you have teleported?",
+       "yesLabel": "Spend a Recovery",
+       "noLabel": "No",
+       "target": "self",
+       "then": [
+        {
+         "kind": "heal",
+         "recoveries": 1,
+         "target": "self"
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "shadow-black-ash-eruption": {
+  "name": "Black Ash Eruption",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Magic",
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 3,
+         "attribute": "A"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "verticalPush",
+         "distance": 5,
+         "up": "all"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "attribute": "A"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "verticalPush",
+         "distance": 10,
+         "up": "all"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 9,
+         "attribute": "A"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "verticalPush",
+         "distance": 15,
+         "up": "all"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "shadow-cinderstorm": {
+  "name": "Cinderstorm",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Magic"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "allies",
+     "mode": "area",
+     "predicate": "selfAndAlly",
+     "shape": "burst",
+     "size": 4,
+     "distance": {
+      "form": "burst",
+      "value": 4
+     }
+    },
+    {
+     "type": "effect",
+     "target": "allies",
+     "effects": [
+      {
+       "kind": "move",
+       "verb": "teleport",
+       "distance": 5,
+       "then": [
+        {
+         "kind": "ifPrompt",
+         "ask": "target",
+         "question": "Did {target} end this teleport in concealment or cover, and do they use the Hide maneuver (allowed even if observed)?",
+         "yesLabel": "Hide",
+         "noLabel": "No",
+         "then": [
+          {
+           "kind": "hide"
+          }
+         ],
+         "else": []
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "target",
+     "name": "singed",
+     "mode": "token",
+     "predicate": "enemy",
+     "count": {
+      "value": 12,
+      "mode": "upTo"
+     },
+     "optional": true,
+     "promptTitle": "Cinderstorm: burning ash",
+     "promptText": "Pick each enemy that a target other than you teleported away from or into a space adjacent to. Done with none skips."
+    },
+    {
+     "type": "effect",
+     "target": "singed",
+     "effects": [
+      {
+       "kind": "damage",
+       "amount": 0,
+       "attribute": "A",
+       "damageType": "fire",
+       "raw": true
+      }
+     ]
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Cinderstorm: an enemy takes the fire damage once for each target other than you who teleported away from or next to it. It was dealt once here: deal the rest by hand."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "shadow-cacophony-of-cinders": {
+  "name": "Cacophony of Cinders",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Magic",
+    "Melee",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Cacophony of Cinders: you shift up to twice your speed, as two shifts of your speed one after the other."
+      },
+      {
+       "kind": "move",
+       "verb": "shift",
+       "distance": "speed",
+       "alongPath": {
+        "group": "foesFirst",
+        "predicate": "enemy"
+       }
+      },
+      {
+       "kind": "move",
+       "verb": "shift",
+       "distance": "speed",
+       "alongPath": {
+        "group": "foesSecond",
+        "predicate": "enemy"
+       }
+      }
+     ]
+    },
+    {
+     "type": "target",
+     "name": "friends",
+     "mode": "token",
+     "predicate": "ally",
+     "count": {
+      "value": 12,
+      "mode": "upTo"
+     },
+     "optional": true,
+     "promptTitle": "Cacophony of Cinders: allies",
+     "promptText": "Pick each ally you came adjacent to during the shift. Done with none skips."
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "self",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "target": [
+          "foesFirst",
+          "foesSecond"
+         ]
+        },
+        {
+         "kind": "move",
+         "verb": "teleport",
+         "distance": 3,
+         "target": "friends"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 10,
+         "target": [
+          "foesFirst",
+          "foesSecond"
+         ]
+        },
+        {
+         "kind": "move",
+         "verb": "teleport",
+         "distance": 5,
+         "target": "friends"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 14,
+         "target": [
+          "foesFirst",
+          "foesSecond"
+         ]
+        },
+        {
+         "kind": "move",
+         "verb": "teleport",
+         "distance": 7,
+         "target": "friends"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "shadow-demon-door": {
+  "name": "Demon Door",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Magic",
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 3
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 13,
+         "attribute": "A",
+         "damageType": "corruption"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 3
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 18,
+         "attribute": "A",
+         "damageType": "corruption"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 5
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 25,
+         "attribute": "A",
+         "damageType": "corruption"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 7
+        },
+        {
+         "kind": "ifRoll",
+         "critical": true,
+         "then": [
+          {
+           "kind": "banish",
+           "duration": "endOfEncounter"
+          },
+          {
+           "kind": "note",
+           "text": "Demon Door, critical hit: the demon grabs the target and pulls it through the portal before it closes. It is never seen again: the Director removes it for good."
+          }
+         ],
+         "else": []
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "shadow-coat-the-blade": {
+  "name": "Coat the Blade",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "surgeGain",
+       "amount": 2,
+       "target": "self"
+      },
+      {
+       "kind": "spend",
+       "resource": "Insight",
+       "amount": 1,
+       "maxAmount": "available",
+       "perSpent": true,
+       "prompt": "Spend Insight: 1 additional surge for each Insight spent?",
+       "effects": [
+        {
+         "kind": "surgeGain",
+         "amount": 1,
+         "target": "self"
+        }
+       ]
+      },
+      {
+       "kind": "buff",
+       "target": "self",
+       "label": "Coat the Blade",
+       "surgeDamageType": "poison",
+       "duration": "endOfEncounter",
+       "consume": "duration"
+      },
+      {
+       "kind": "note",
+       "text": "Coat the Blade: dealing poison damage with a surge is your choice each time. For a surge you want to keep its usual type, say so and take the Coat the Blade effect off for that roll."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "shadow-defensive-roll": {
+  "name": "Defensive Roll",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [],
+   "cards": [
+    {
+     "type": "trigger",
+     "condition": "Another creature damages you.",
+     "match": {
+      "event": "damage",
+      "filter": {
+       "whose": "self",
+       "minAmount": 1,
+       "excludeSelf": true
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "halveTriggeringDamage",
+       "rounding": "down"
+      },
+      {
+       "kind": "spend",
+       "resource": "Insight",
+       "amount": 1,
+       "prompt": "Spend 1 Insight: the potency of any effects associated with the damage is reduced by 1 for you?",
+       "effects": [
+        {
+         "kind": "potencyReduce",
+         "amount": 1,
+         "target": "eventTarget"
+        }
+       ]
+      },
+      {
+       "kind": "shift",
+       "distance": 2,
+       "label": "Shift up to 2 squares after the triggering effect resolves."
+      },
+      {
+       "kind": "ifPrompt",
+       "question": "Did you end this shift with concealment or cover, and do you use the Hide maneuver (allowed even if you are observed)?",
+       "yesLabel": "Hide",
+       "noLabel": "No",
+       "target": "self",
+       "then": [
+        {
+         "kind": "hide",
+         "target": "self"
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "shadow-sticky-bomb": {
+  "name": "Sticky Bomb",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keepsHidden": true,
+   "keywords": [
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "trigger",
+     "condition": "The Sticky Bomb is still attached at the end of your next turn: it detonates.",
+     "match": {
+      "event": "conditionEnded",
+      "filter": {
+       "whose": "any",
+       "conditionName": "Sticky Bomb"
+      }
+     }
+    },
+    {
+     "type": "target",
+     "name": "carrier",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Sticky Bomb",
+     "promptText": "Pick the creature that carries the bomb."
+    },
+    {
+     "type": "branch",
+     "condition": {
+      "kind": "prompt",
+      "question": "Sticky Bomb: is the bomb detonating now (the end of your next turn after attaching it)?",
+      "yesLabel": "Yes, it detonates",
+      "noLabel": "No, I am attaching it"
+     },
+     "then": [
+      {
+       "type": "target",
+       "name": "blast",
+       "mode": "token",
+       "predicate": "enemy",
+       "count": "all",
+       "near": {
+        "group": "carrier",
+        "within": 2
+       },
+       "promptTitle": "Sticky Bomb detonates",
+       "promptText": "Each enemy within 2 squares of the bomb. Click to take one out or add one, then Done."
+      },
+      {
+       "type": "powerRoll",
+       "attribute": "Agility",
+       "target": "blast",
+       "targetTiers": true,
+       "tiers": {
+        "tier1": {
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 4,
+           "attribute": "A",
+           "damageType": "fire"
+          }
+         ]
+        },
+        "tier2": {
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 7,
+           "attribute": "A",
+           "damageType": "fire"
+          }
+         ]
+        },
+        "tier3": {
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 11,
+           "attribute": "A",
+           "damageType": "fire"
+          }
+         ]
+        }
+       }
+      }
+     ],
+     "else": [
+      {
+       "type": "effect",
+       "target": "carrier",
+       "effects": [
+        {
+         "kind": "condition",
+         "name": "other",
+         "duration": "endOfTurn",
+         "text": "Sticky Bomb",
+         "turnOf": "source"
+        },
+        {
+         "kind": "note",
+         "text": "Sticky Bomb: if you are hidden from the creature it does not notice the bomb and you remain hidden. Otherwise it notices the bomb and can disarm and remove it as a main action (the Director then takes the Sticky Bomb effect off and nothing detonates). If it is still on at the end of your next turn it detonates: use the ready Sticky Bomb trigger then and answer that it detonates, at no cost."
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "shadow-stink-bomb": {
+  "name": "Stink Bomb",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "area",
+     "mode": "area",
+     "predicate": "creature",
+     "shape": "cube",
+     "size": 3,
+     "distance": {
+      "form": "cube",
+      "value": 3,
+      "within": 10
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "area",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 2,
+         "damageType": "poison"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5,
+         "damageType": "poison"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 7,
+         "damageType": "poison"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "persistent",
+     "target": "area",
+     "label": "Stink Bomb gas",
+     "cost": 0,
+     "tickAt": "never",
+     "expires": "endOfEncounter",
+     "tag": "gas",
+     "triggers": [
+      "onOccupantTurnStart"
+     ],
+     "effects": [
+      {
+       "kind": "potency",
+       "attribute": "M",
+       "level": "average",
+       "onFail": [
+        {
+         "kind": "condition",
+         "name": "weakened",
+         "duration": "saveEnds"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "shadow-one-vial-makes-you-better": {
+  "name": "One Vial Makes You Better",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 3,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     }
+    },
+    {
+     "type": "effect",
+     "target": "target",
+     "effects": [
+      {
+       "kind": "ifPrompt",
+       "ask": "target",
+       "question": "Does {target} drink the potion right away (no action required)?",
+       "yesLabel": "Drink it",
+       "noLabel": "Keep it",
+       "then": [
+        {
+         "kind": "ifPrompt",
+         "ask": "target",
+         "question": "Does {target} spend a Recovery (up to 2)?",
+         "yesLabel": "Spend a Recovery",
+         "noLabel": "No",
+         "then": [
+          {
+           "kind": "heal",
+           "recoveries": 1
+          },
+          {
+           "kind": "ifPrompt",
+           "ask": "target",
+           "question": "Does {target} spend a second Recovery?",
+           "yesLabel": "Spend a Recovery",
+           "noLabel": "No",
+           "then": [
+            {
+             "kind": "heal",
+             "recoveries": 1
+            }
+           ],
+           "else": []
+          }
+         ],
+         "else": []
+        },
+        {
+         "kind": "choose",
+         "prompt": "Which immunity does {target} take until the end of the encounter (their choice)?",
+         "options": [
+          {
+           "label": "Acid immunity",
+           "effects": [
+            {
+             "kind": "condition",
+             "name": "damageImmunity",
+             "duration": "endOfEncounter",
+             "amount": 0,
+             "attribute": "level",
+             "damageType": "acid"
+            }
+           ]
+          },
+          {
+           "label": "Fire immunity",
+           "effects": [
+            {
+             "kind": "condition",
+             "name": "damageImmunity",
+             "duration": "endOfEncounter",
+             "amount": 0,
+             "attribute": "level",
+             "damageType": "fire"
+            }
+           ]
+          },
+          {
+           "label": "Poison immunity",
+           "effects": [
+            {
+             "kind": "condition",
+             "name": "damageImmunity",
+             "duration": "endOfEncounter",
+             "amount": 0,
+             "attribute": "level",
+             "damageType": "poison"
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       "else": [
+        {
+         "kind": "note",
+         "text": "One Vial Makes You Better: a creature who keeps the potion must use the Use Consumable maneuver to drink it later (up to 2 Recoveries, and acid, fire or poison immunity equal to the Shadow's level until the end of the encounter). The potion loses its potency at the end of the encounter."
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "shadow-one-vial-makes-you-faster": {
+  "name": "One Vial Makes You Faster",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 3,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "ifPrompt",
+         "ask": "target",
+         "question": "Does {target} drink the potion right away (no action required)?",
+         "yesLabel": "Drink it",
+         "noLabel": "Keep it",
+         "then": [
+          {
+           "kind": "buff",
+           "label": "One Vial Makes You Faster: speed +2",
+           "speedBonus": 2,
+           "duration": "endOfEncounter"
+          }
+         ],
+         "else": [
+          {
+           "kind": "note",
+           "text": "One Vial Makes You Faster: a creature who keeps the potion must use the Use Consumable maneuver to drink it later, and then gets the benefit of this power roll. The potion loses its potency at the end of the encounter."
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "ifPrompt",
+         "ask": "target",
+         "question": "Does {target} drink the potion right away (no action required)?",
+         "yesLabel": "Drink it",
+         "noLabel": "Keep it",
+         "then": [
+          {
+           "kind": "buff",
+           "label": "One Vial Makes You Faster: can fly",
+           "fly": true,
+           "duration": "endOfEncounter"
+          }
+         ],
+         "else": [
+          {
+           "kind": "note",
+           "text": "One Vial Makes You Faster: a creature who keeps the potion must use the Use Consumable maneuver to drink it later, and then gets the benefit of this power roll. The potion loses its potency at the end of the encounter."
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "ifPrompt",
+         "ask": "target",
+         "question": "Does {target} drink the potion right away (no action required)?",
+         "yesLabel": "Drink it",
+         "noLabel": "Keep it",
+         "then": [
+          {
+           "kind": "condition",
+           "name": "invisible",
+           "duration": "endOfTurn"
+          }
+         ],
+         "else": [
+          {
+           "kind": "note",
+           "text": "One Vial Makes You Faster: a creature who keeps the potion must use the Use Consumable maneuver to drink it later, and then gets the benefit of this power roll. The potion loses its potency at the end of the encounter."
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "shadow-time-bomb": {
+  "name": "Time Bomb",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "spend",
+       "resource": "Insight",
+       "amount": 2,
+       "maxAmount": "available",
+       "prompt": "Spend Insight: for every 2 spent, the cube is 1 larger and you gain 1 surge that can be used only with this ability?",
+       "effects": [
+        {
+         "kind": "note",
+         "text": "Time Bomb: count +1 cube size for every 2 Insight just spent when you pick the cube size next (the surges come with that pick)."
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "choice",
+     "name": "size",
+     "prompt": "Time Bomb cube size: 2, +1 for each combat round that has passed since you last used it this encounter, +1 for every 2 Insight spent. You gain 1 surge for each +1.",
+     "options": [
+      {
+       "id": "cube-2",
+       "label": "Cube 2 (no bonus)",
+       "keywords": [
+        "Area",
+        "Ranged"
+       ],
+       "cards": [
+        {
+         "type": "target",
+         "name": "area",
+         "mode": "area",
+         "predicate": "enemy",
+         "shape": "cube",
+         "size": 2,
+         "distance": {
+          "form": "cube",
+          "value": 2,
+          "within": 10
+         }
+        }
+       ]
+      },
+      {
+       "id": "cube-3",
+       "label": "Cube 3 (+1)",
+       "keywords": [
+        "Area",
+        "Ranged"
+       ],
+       "cards": [
+        {
+         "type": "effect",
+         "target": "self",
+         "effects": [
+          {
+           "kind": "surgeGain",
+           "amount": 1,
+           "target": "self"
+          }
+         ]
+        },
+        {
+         "type": "target",
+         "name": "area",
+         "mode": "area",
+         "predicate": "enemy",
+         "shape": "cube",
+         "size": 3,
+         "distance": {
+          "form": "cube",
+          "value": 3,
+          "within": 10
+         }
+        }
+       ]
+      },
+      {
+       "id": "cube-4",
+       "label": "Cube 4 (+2)",
+       "keywords": [
+        "Area",
+        "Ranged"
+       ],
+       "cards": [
+        {
+         "type": "effect",
+         "target": "self",
+         "effects": [
+          {
+           "kind": "surgeGain",
+           "amount": 2,
+           "target": "self"
+          }
+         ]
+        },
+        {
+         "type": "target",
+         "name": "area",
+         "mode": "area",
+         "predicate": "enemy",
+         "shape": "cube",
+         "size": 4,
+         "distance": {
+          "form": "cube",
+          "value": 4,
+          "within": 10
+         }
+        }
+       ]
+      },
+      {
+       "id": "cube-5",
+       "label": "Cube 5 (+3)",
+       "keywords": [
+        "Area",
+        "Ranged"
+       ],
+       "cards": [
+        {
+         "type": "effect",
+         "target": "self",
+         "effects": [
+          {
+           "kind": "surgeGain",
+           "amount": 3,
+           "target": "self"
+          }
+         ]
+        },
+        {
+         "type": "target",
+         "name": "area",
+         "mode": "area",
+         "predicate": "enemy",
+         "shape": "cube",
+         "size": 5,
+         "distance": {
+          "form": "cube",
+          "value": 5,
+          "within": 10
+         }
+        }
+       ]
+      },
+      {
+       "id": "cube-6",
+       "label": "Cube 6 (+4)",
+       "keywords": [
+        "Area",
+        "Ranged"
+       ],
+       "cards": [
+        {
+         "type": "effect",
+         "target": "self",
+         "effects": [
+          {
+           "kind": "surgeGain",
+           "amount": 4,
+           "target": "self"
+          }
+         ]
+        },
+        {
+         "type": "target",
+         "name": "area",
+         "mode": "area",
+         "predicate": "enemy",
+         "shape": "cube",
+         "size": 6,
+         "distance": {
+          "form": "cube",
+          "value": 6,
+          "within": 10
+         }
+        }
+       ]
+      },
+      {
+       "id": "cube-7",
+       "label": "Cube 7 (+5)",
+       "keywords": [
+        "Area",
+        "Ranged"
+       ],
+       "cards": [
+        {
+         "type": "effect",
+         "target": "self",
+         "effects": [
+          {
+           "kind": "surgeGain",
+           "amount": 5,
+           "target": "self"
+          }
+         ]
+        },
+        {
+         "type": "target",
+         "name": "area",
+         "mode": "area",
+         "predicate": "enemy",
+         "shape": "cube",
+         "size": 7,
+         "distance": {
+          "form": "cube",
+          "value": 7,
+          "within": 10
+         }
+        }
+       ]
+      },
+      {
+       "id": "cube-8",
+       "label": "Cube 8 (+6)",
+       "keywords": [
+        "Area",
+        "Ranged"
+       ],
+       "cards": [
+        {
+         "type": "effect",
+         "target": "self",
+         "effects": [
+          {
+           "kind": "surgeGain",
+           "amount": 6,
+           "target": "self"
+          }
+         ]
+        },
+        {
+         "type": "target",
+         "name": "area",
+         "mode": "area",
+         "predicate": "enemy",
+         "shape": "cube",
+         "size": 8,
+         "distance": {
+          "form": "cube",
+          "value": 8,
+          "within": 10
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "effect",
+     "target": "area",
+     "effects": [
+      {
+       "kind": "damage",
+       "amount": 0,
+       "attribute": "A",
+       "damageTypeOptions": [
+        "acid",
+        "fire",
+        "poison"
+       ]
+      }
+     ]
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Time Bomb: the surges just gained must be used with this ability: add their damage by hand and take off any you do not use. After this use (and at the end of the encounter) the area and surges reset. For a cube larger than 8, place it with the template tool."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "shadow-chain-reaction": {
+  "name": "Chain Reaction",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     }
+    },
+    {
+     "type": "target",
+     "name": "chain",
+     "mode": "token",
+     "predicate": "enemy",
+     "count": "all",
+     "excludeGroups": [
+      "target"
+     ],
+     "near": {
+      "group": "target",
+      "within": 3
+     },
+     "promptTitle": "Chain Reaction",
+     "promptText": "Each enemy within 3 squares of the target is also targeted. Click to take one out or add one, then Done."
+    },
+    {
+     "type": "target",
+     "name": "chainMore",
+     "mode": "token",
+     "predicate": "enemy",
+     "count": "all",
+     "excludeGroups": [
+      "target",
+      "chain"
+     ],
+     "near": {
+      "group": "chain",
+      "within": 3
+     },
+     "promptTitle": "Chain Reaction spreads",
+     "promptText": "Each enemy within 3 squares of one already targeted is targeted too. Keep adding enemies within 3 squares of any target until none are left, then Done."
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 7,
+         "damageTypeOptions": [
+          "acid",
+          "fire",
+          "poison"
+         ],
+         "target": [
+          "target",
+          "chain",
+          "chainMore"
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 10,
+         "damageTypeOptions": [
+          "acid",
+          "fire",
+          "poison"
+         ],
+         "target": [
+          "target",
+          "chain",
+          "chainMore"
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 15,
+         "damageTypeOptions": [
+          "acid",
+          "fire",
+          "poison"
+         ],
+         "target": [
+          "target",
+          "chain",
+          "chainMore"
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "shadow-to-the-stars": {
+  "name": "To the Stars",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Ranged",
+    "Strike"
+   ],
+   "cards": [
+    {
+     "type": "choice",
+     "name": "range",
+     "prompt": "Use at melee or ranged?",
+     "options": [
+      {
+       "id": "melee",
+       "label": "Melee 1",
+       "keywords": [
+        "Melee",
+        "Strike"
+       ],
+       "cards": [
+        {
+         "type": "target",
+         "name": "target",
+         "mode": "token",
+         "predicate": "creatureOrObject",
+         "count": {
+          "value": 1,
+          "mode": "exact"
+         },
+         "distance": {
+          "form": "melee",
+          "value": 1
+         }
+        }
+       ]
+      },
+      {
+       "id": "ranged",
+       "label": "Ranged 10",
+       "keywords": [
+        "Ranged",
+        "Strike"
+       ],
+       "cards": [
+        {
+         "type": "target",
+         "name": "target",
+         "mode": "token",
+         "predicate": "creatureOrObject",
+         "count": {
+          "value": 1,
+          "mode": "exact"
+         },
+         "distance": {
+          "form": "ranged",
+          "value": 10
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "target",
+     "name": "ground",
+     "mode": "area",
+     "predicate": "creature",
+     "shape": "cube",
+     "size": 3,
+     "rangeOrigin": "target",
+     "distance": {
+      "form": "cube",
+      "value": 3,
+      "within": 1
+     },
+     "promptTitle": "To the Stars: scorched ground",
+     "promptText": "Place the 3-cube around the target's starting position."
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 4,
+         "attribute": "A",
+         "damageType": "fire"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "verticalPush",
+         "distance": 8
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 7,
+         "attribute": "A",
+         "damageType": "fire"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "verticalPush",
+         "distance": 10
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 11,
+         "attribute": "A",
+         "damageType": "fire"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "verticalPush",
+         "distance": 15
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "persistent",
+     "target": "ground",
+     "label": "To the Stars: difficult terrain",
+     "cost": 0,
+     "tickAt": "never",
+     "difficultTerrain": true,
+     "effects": []
+    }
+   ]
+  }
+ },
+ "shadow-im-no-threat": {
+  "name": "I’m No Threat",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Magic"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "buff",
+       "target": "self",
+       "label": "I’m No Threat",
+       "modifier": "edge",
+       "appliesTo": "strikes",
+       "duration": "endOfEncounter",
+       "consume": "nextRoll"
+      },
+      {
+       "kind": "spend",
+       "resource": "Insight",
+       "amount": 1,
+       "prompt": "Spend 1 Insight: the illusion makes you appear as a creature within 10 squares whose size is no more than 1 greater than yours?",
+       "effects": [
+        {
+         "kind": "note",
+         "text": "I’m No Threat: you appear as the chosen creature (size no more than 1 greater than yours, within 10 squares). The illusion covers your whole body, clothing and armor, and your voice sounds like theirs. You gain an edge on tests made to convince that creature's allies that you are the creature."
+        }
+       ]
+      },
+      {
+       "kind": "note",
+       "text": "I’m No Threat: you appear nonthreatening and harmless to your enemies. While the illusion lasts your strikes gain an edge, and when you take the Disengage move action you shift 1 more square (count that by hand). It ends when you harm another creature, physically interact with a creature, use this ability again, or end it (no action required): take the I’m No Threat effect off then."
+      }
+     ]
+    },
+    {
+     "type": "trigger",
+     "condition": "The I’m No Threat illusion ends.",
+     "effectTarget": "self",
+     "match": {
+      "event": "conditionEnded",
+      "filter": {
+       "whose": "self",
+       "conditionName": "I’m No Threat"
+      }
+     },
+     "effects": [
+      {
+       "kind": "ifPrompt",
+       "question": "Did the I’m No Threat illusion end because you harmed another creature?",
+       "yesLabel": "Yes: gain 1 surge",
+       "noLabel": "No",
+       "target": "self",
+       "then": [
+        {
+         "kind": "surgeGain",
+         "amount": 1,
+         "target": "self"
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "shadow-clever-trick": {
+  "name": "Clever Trick",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Magic"
+   ],
+   "cards": [
+    {
+     "type": "trigger",
+     "condition": "An enemy targets you with a strike.",
+     "match": {
+      "event": "targeted",
+      "filter": {
+       "whose": "self",
+       "keywordsAny": [
+        "Strike"
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "negateTriggering"
+      }
+     ]
+    },
+    {
+     "type": "target",
+     "name": "newTarget",
+     "mode": "token",
+     "predicate": "enemy",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "promptTitle": "Clever Trick",
+     "promptText": "Choose an enemy within distance of the triggering strike (the enemy who targeted you counts). The strike targets them instead."
+    },
+    {
+     "type": "effect",
+     "target": "newTarget",
+     "effects": [
+      {
+       "kind": "tellDirector",
+       "text": "Clever Trick: the strike aimed at {user} targets {target} instead. Resolve it against {target}."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "shadow-machinations-of-sound": {
+  "name": "Machinations of Sound",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Magic",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "area",
+     "mode": "area",
+     "predicate": "enemy",
+     "shape": "cube",
+     "size": 3,
+     "distance": {
+      "form": "cube",
+      "value": 3,
+      "within": 10
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "area",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "forcedMovement",
+         "verb": "slide",
+         "distance": 4,
+         "ignoreStability": true,
+         "targetAttribute": "Intuition"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "forcedMovement",
+         "verb": "slide",
+         "distance": 5,
+         "ignoreStability": true,
+         "targetAttribute": "Intuition"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "forcedMovement",
+         "verb": "slide",
+         "distance": 7,
+         "ignoreStability": true,
+         "targetAttribute": "Intuition"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "shadow-so-gullible": {
+  "name": "So Gullible",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Magic"
+   ],
+   "cards": [
+    {
+     "type": "trigger",
+     "condition": "Another creature targets you with a strike.",
+     "match": {
+      "event": "targeted",
+      "filter": {
+       "whose": "self",
+       "keywordsAny": [
+        "Strike"
+       ],
+       "excludeSelf": true
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "useAbility",
+       "ability": "Clever Trick"
+      }
+     ]
+    },
+    {
+     "type": "target",
+     "name": "striker",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "promptTitle": "So Gullible",
+     "promptText": "Pick the creature that targeted you with the strike."
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "teleport",
+       "target": "self",
+       "distance": 3,
+       "rangeOrigin": "striker"
+      },
+      {
+       "kind": "freeStrike",
+       "asPowerRoll": true,
+       "autoTarget": "eventSource",
+       "against": "creature",
+       "text": "So Gullible: free strike against the creature that targeted you."
+      },
+      {
+       "kind": "ifPrompt",
+       "question": "So Gullible: spend a Recovery?",
+       "yesLabel": "Spend a Recovery",
+       "noLabel": "No",
+       "target": "self",
+       "then": [
+        {
+         "kind": "heal",
+         "recoveries": 1,
+         "target": "self"
+        }
+       ],
+       "else": []
+      },
+      {
+       "kind": "note",
+       "text": "So Gullible: Clever Trick is used here with no Insight cost. The teleport (to an unoccupied space within 3 squares of that creature) and the free strike are each your choice."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "shadow-look": {
+  "name": "Look!",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Magic"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "area",
+     "mode": "area",
+     "predicate": "enemy",
+     "shape": "burst",
+     "size": 5,
+     "distance": {
+      "form": "burst",
+      "value": 5
+     }
+    },
+    {
+     "type": "effect",
+     "target": "area",
+     "effects": [
+      {
+       "kind": "buff",
+       "label": "Look!",
+       "modifier": "edge",
+       "side": "against",
+       "appliesTo": "abilityRolls",
+       "duration": "startOfTurn",
+       "consume": "duration"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "shadow-puppet-strings": {
+  "name": "Puppet Strings",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keepsHidden": true,
+   "keywords": [
+    "Magic",
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "enemy",
+     "count": {
+      "value": 2,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "potency",
+         "attribute": "R",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "freeStrike",
+           "text": "Puppet Strings: before the damage is resolved, the target makes a free strike against a target you choose."
+          }
+         ]
+        },
+        {
+         "kind": "damage",
+         "amount": 2
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "potency",
+         "attribute": "R",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "grantAbility",
+           "which": "main",
+           "refundIfDeclined": false,
+           "text": "Puppet Strings: before the damage is resolved, this creature uses a main action ability the Shadow chooses, against new targets the Shadow chooses."
+          }
+         ]
+        },
+        {
+         "kind": "damage",
+         "amount": 5
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "potency",
+         "attribute": "R",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "move",
+           "verb": "shift",
+           "distance": "speed"
+          },
+          {
+           "kind": "grantAbility",
+           "which": "main",
+           "refundIfDeclined": false,
+           "text": "Puppet Strings: before the damage is resolved, this creature uses a main action ability the Shadow chooses, against new targets the Shadow chooses."
+          }
+         ]
+        },
+        {
+         "kind": "damage",
+         "amount": 7
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Puppet Strings: you choose the new targets for the original target's free strike or ability. If you are hidden or disguised, using this ability does not reveal you."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "shadow-i-am-you": {
+  "name": "I Am You",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Magic",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "condition",
+       "name": "other",
+       "duration": "endOfEncounter",
+       "text": "I Am You",
+       "target": "self"
+      },
+      {
+       "kind": "note",
+       "text": "I Am You, until the end of the encounter: you have {target}'s damage immunities and speed (where they are better than yours) and can use any types of movement they can use: the Director sets these on your token by hand. You can also use their signature ability, rolled with their bonus for the power roll: the Director runs it from their stat block."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "shadow-it-was-me-all-along": {
+  "name": "It Was Me All Along",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 15,
+         "attribute": "A"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 21,
+         "attribute": "A"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 28,
+         "attribute": "A"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "target",
+     "effects": [
+      {
+       "kind": "ifPrompt",
+       "question": "Are you disguised, using I’m No Threat, as a creature {target} knew?",
+       "yesLabel": "Yes: extra damage",
+       "noLabel": "No",
+       "then": [
+        {
+         "kind": "damage",
+         "amount": 0,
+         "attribute": "A",
+         "multiplier": 3
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "shadow-gasping-in-pain": {
+  "name": "Gasping in Pain",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 3,
+         "attribute": "A"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5,
+         "attribute": "A"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 8,
+         "attribute": "A"
+        },
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "prone"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "target",
+     "name": "friend",
+     "mode": "token",
+     "predicate": "ally",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "optional": true,
+     "rangeOrigin": "target",
+     "distance": {
+      "form": "ranged",
+      "value": 5
+     },
+     "promptTitle": "Gasping in Pain",
+     "promptText": "Pick one ally within 5 squares of the target to gain 1 surge."
+    },
+    {
+     "type": "effect",
+     "target": "friend",
+     "effects": [
+      {
+       "kind": "surgeGain",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "shadow-teamwork-has-its-place": {
+  "name": "Teamwork Has Its Place",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Ranged",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "choice",
+     "name": "range",
+     "prompt": "Use at melee or ranged?",
+     "options": [
+      {
+       "id": "melee",
+       "label": "Melee 1",
+       "keywords": [
+        "Melee",
+        "Strike",
+        "Weapon"
+       ],
+       "cards": [
+        {
+         "type": "target",
+         "name": "target",
+         "mode": "token",
+         "predicate": "creatureOrObject",
+         "count": {
+          "value": 1,
+          "mode": "exact"
+         },
+         "distance": {
+          "form": "melee",
+          "value": 1
+         }
+        }
+       ]
+      },
+      {
+       "id": "ranged",
+       "label": "Ranged 5",
+       "keywords": [
+        "Ranged",
+        "Strike",
+        "Weapon"
+       ],
+       "cards": [
+        {
+         "type": "target",
+         "name": "target",
+         "mode": "token",
+         "predicate": "creatureOrObject",
+         "count": {
+          "value": 1,
+          "mode": "exact"
+         },
+         "distance": {
+          "form": "ranged",
+          "value": 5
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "effect",
+     "target": "target",
+     "effects": [
+      {
+       "kind": "ifTarget",
+       "nearby": {
+        "predicate": "ally",
+        "within": 1,
+        "min": 1
+       },
+       "question": "Is any ally of yours adjacent to {target}?",
+       "then": [
+        {
+         "kind": "surgeGain",
+         "amount": 1,
+         "target": "self"
+        }
+       ],
+       "else": []
+      }
+     ]
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 3,
+         "attribute": "A"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "attribute": "A"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 9,
+         "attribute": "A"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "shadow-you-were-watching-the-wrong-one": {
+  "name": "You Were Watching the Wrong One",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 3,
+         "attribute": "A"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5,
+         "attribute": "A"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 8,
+         "attribute": "A"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "target",
+     "effects": [
+      {
+       "kind": "ifTarget",
+       "nearby": {
+        "predicate": "ally",
+        "within": 5,
+        "min": 1
+       },
+       "question": "Do you have one or more allies within 5 squares of {target}?",
+       "then": [
+        {
+         "kind": "surgeGain",
+         "amount": 1,
+         "target": "self"
+        }
+       ],
+       "else": []
+      }
+     ]
+    },
+    {
+     "type": "branch",
+     "condition": {
+      "kind": "prompt",
+      "question": "Were you flanking the target when you used this ability?",
+      "yesLabel": "Yes, flanking",
+      "noLabel": "No"
+     },
+     "then": [
+      {
+       "type": "target",
+       "name": "flanker",
+       "mode": "token",
+       "predicate": "ally",
+       "count": {
+        "value": 1,
+        "mode": "exact"
+       },
+       "rangeOrigin": "target",
+       "distance": {
+        "form": "melee",
+        "value": 1
+       },
+       "promptTitle": "You Were Watching the Wrong One",
+       "promptText": "Choose one ally who is flanking with you. They gain 1 surge."
+      },
+      {
+       "type": "effect",
+       "target": "flanker",
+       "effects": [
+        {
+         "kind": "surgeGain",
+         "amount": 1
+        }
+       ]
+      }
+     ],
+     "else": []
+    }
+   ]
+  }
+ },
+ "shadow-disorienting-strike": {
+  "name": "Disorienting Strike",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 4,
+         "attribute": "A"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "slide",
+         "distance": 2
+        },
+        {
+         "kind": "shift",
+         "distance": 2,
+         "target": "self",
+         "label": "Shift into a square the target left when you slid them."
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "attribute": "A"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "slide",
+         "distance": 3
+        },
+        {
+         "kind": "shift",
+         "distance": 3,
+         "target": "self",
+         "label": "Shift into a square the target left when you slid them."
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 10,
+         "attribute": "A"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "slide",
+         "distance": 5
+        },
+        {
+         "kind": "shift",
+         "distance": 5,
+         "target": "self",
+         "label": "Shift into a square the target left when you slid them."
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Disorienting Strike: the shift is optional and can only end in a square the target left when you slid them."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "shadow-eviscerate": {
+  "name": "Eviscerate",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Ranged",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "choice",
+     "name": "range",
+     "prompt": "Use at melee or ranged?",
+     "options": [
+      {
+       "id": "melee",
+       "label": "Melee 1",
+       "keywords": [
+        "Melee",
+        "Strike",
+        "Weapon"
+       ],
+       "cards": [
+        {
+         "type": "target",
+         "name": "target",
+         "mode": "token",
+         "predicate": "creature",
+         "count": {
+          "value": 1,
+          "mode": "exact"
+         },
+         "distance": {
+          "form": "melee",
+          "value": 1
+         }
+        }
+       ]
+      },
+      {
+       "id": "ranged",
+       "label": "Ranged 5",
+       "keywords": [
+        "Ranged",
+        "Strike",
+        "Weapon"
+       ],
+       "cards": [
+        {
+         "type": "target",
+         "name": "target",
+         "mode": "token",
+         "predicate": "creature",
+         "count": {
+          "value": 1,
+          "mode": "exact"
+         },
+         "distance": {
+          "form": "ranged",
+          "value": 5
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 4,
+         "attribute": "A"
+        },
+        {
+         "kind": "potency",
+         "attribute": "A",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "bleeding",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "attribute": "A"
+        },
+        {
+         "kind": "potency",
+         "attribute": "A",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "bleeding",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 10,
+         "attribute": "A"
+        },
+        {
+         "kind": "potency",
+         "attribute": "A",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "bleeding",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "shadow-two-throats-at-once": {
+  "name": "Two Throats at Once",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Ranged",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "choice",
+     "name": "range",
+     "prompt": "Use at melee or ranged?",
+     "options": [
+      {
+       "id": "melee",
+       "label": "Melee 1",
+       "keywords": [
+        "Melee",
+        "Strike",
+        "Weapon"
+       ],
+       "cards": [
+        {
+         "type": "target",
+         "name": "target",
+         "mode": "token",
+         "predicate": "creatureOrObject",
+         "count": {
+          "value": 2,
+          "mode": "exact"
+         },
+         "distance": {
+          "form": "melee",
+          "value": 1
+         }
+        }
+       ]
+      },
+      {
+       "id": "ranged",
+       "label": "Ranged 5",
+       "keywords": [
+        "Ranged",
+        "Strike",
+        "Weapon"
+       ],
+       "cards": [
+        {
+         "type": "target",
+         "name": "target",
+         "mode": "token",
+         "predicate": "creatureOrObject",
+         "count": {
+          "value": 2,
+          "mode": "exact"
+         },
+         "distance": {
+          "form": "ranged",
+          "value": 5
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 4
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 10
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "shadow-coup-de-grace": {
+  "name": "Coup de Grace",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Ranged",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "choice",
+     "name": "range",
+     "prompt": "Use at melee or ranged?",
+     "options": [
+      {
+       "id": "melee",
+       "label": "Melee 1",
+       "keywords": [
+        "Melee",
+        "Strike",
+        "Weapon"
+       ],
+       "cards": [
+        {
+         "type": "target",
+         "name": "target",
+         "mode": "token",
+         "predicate": "creature",
+         "count": {
+          "value": 1,
+          "mode": "exact"
+         },
+         "distance": {
+          "form": "melee",
+          "value": 1
+         }
+        }
+       ]
+      },
+      {
+       "id": "ranged",
+       "label": "Ranged 5",
+       "keywords": [
+        "Ranged",
+        "Strike",
+        "Weapon"
+       ],
+       "cards": [
+        {
+         "type": "target",
+         "name": "target",
+         "mode": "token",
+         "predicate": "creature",
+         "count": {
+          "value": 1,
+          "mode": "exact"
+         },
+         "distance": {
+          "form": "ranged",
+          "value": 5
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 7,
+         "attribute": "A",
+         "amountDice": "2d6"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 11,
+         "attribute": "A",
+         "amountDice": "2d6"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 16,
+         "attribute": "A",
+         "amountDice": "2d6"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "shadow-one-hundred-throats": {
+  "name": "One Hundred Throats",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "One Hundred Throats: the power roll targets up to three enemies who came adjacent to you during the shift. When the enemies on your path are shown, keep at most three (click the others to drop them)."
+      },
+      {
+       "kind": "move",
+       "verb": "shift",
+       "distance": "speed",
+       "alongPath": {
+        "group": "throats",
+        "predicate": "enemy",
+        "confirm": true
+       }
+      }
+     ]
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "throats",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 3
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 9
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "shadow-setup": {
+  "name": "Setup",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Ranged",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 5
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "attribute": "A"
+        },
+        {
+         "kind": "potency",
+         "attribute": "R",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "damageWeakness",
+           "duration": "saveEnds",
+           "amount": 5
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 9,
+         "attribute": "A"
+        },
+        {
+         "kind": "potency",
+         "attribute": "R",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "damageWeakness",
+           "duration": "saveEnds",
+           "amount": 5
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 13,
+         "attribute": "A"
+        },
+        {
+         "kind": "potency",
+         "attribute": "R",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "damageWeakness",
+           "duration": "saveEnds",
+           "amount": 5
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "shadow-dancer": {
+  "name": "Dancer",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "condition",
+       "name": "other",
+       "duration": "endOfEncounter",
+       "text": "Dancer",
+       "target": "self"
+      }
+     ]
+    },
+    {
+     "type": "trigger",
+     "condition": "An enemy moves adjacent to you: you can take the Disengage move action as a free triggered action.",
+     "effectTarget": "self",
+     "match": {
+      "event": "move",
+      "filter": {
+       "whose": "enemy",
+       "entersAdjacency": true
+      }
+     },
+     "expires": {
+      "event": "combatEnd",
+      "whose": "any"
+     },
+     "effects": [
+      {
+       "kind": "shift",
+       "distance": 1,
+       "target": "self",
+       "label": "Dancer: Disengage as a free triggered action."
+      },
+      {
+       "kind": "note",
+       "text": "Dancer: this is the Disengage move action (shift 1). If your kit or another effect adds to your Disengage distance, shift the extra squares by hand."
+      }
+     ]
+    },
+    {
+     "type": "trigger",
+     "condition": "An enemy is force moved adjacent to you: you can take the Disengage move action as a free triggered action.",
+     "effectTarget": "self",
+     "match": {
+      "event": "forcedMovement",
+      "filter": {
+       "whose": "enemy",
+       "withinSquares": 1
+      }
+     },
+     "expires": {
+      "event": "combatEnd",
+      "whose": "any"
+     },
+     "effects": [
+      {
+       "kind": "shift",
+       "distance": 1,
+       "target": "self",
+       "label": "Dancer: Disengage as a free triggered action."
+      },
+      {
+       "kind": "note",
+       "text": "Dancer: this is the Disengage move action (shift 1). If your kit or another effect adds to your Disengage distance, shift the extra squares by hand."
+      }
+     ]
+    },
+    {
+     "type": "trigger",
+     "condition": "An enemy damages you: you can take the Disengage move action as a free triggered action.",
+     "effectTarget": "self",
+     "match": {
+      "event": "damage",
+      "filter": {
+       "whose": "self",
+       "minAmount": 1,
+       "excludeSelf": true
+      }
+     },
+     "expires": {
+      "event": "combatEnd",
+      "whose": "any"
+     },
+     "effects": [
+      {
+       "kind": "shift",
+       "distance": 1,
+       "target": "self",
+       "label": "Dancer: Disengage as a free triggered action."
+      },
+      {
+       "kind": "note",
+       "text": "Dancer: this is the Disengage move action (shift 1). If your kit or another effect adds to your Disengage distance, shift the extra squares by hand."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "shadow-misdirecting-strike": {
+  "name": "Misdirecting Strike",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Ranged",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "choice",
+     "name": "range",
+     "prompt": "Use at melee or ranged?",
+     "options": [
+      {
+       "id": "melee",
+       "label": "Melee 1",
+       "keywords": [
+        "Melee",
+        "Strike",
+        "Weapon"
+       ],
+       "cards": [
+        {
+         "type": "target",
+         "name": "target",
+         "mode": "token",
+         "predicate": "creature",
+         "count": {
+          "value": 1,
+          "mode": "exact"
+         },
+         "distance": {
+          "form": "melee",
+          "value": 1
+         }
+        }
+       ]
+      },
+      {
+       "id": "ranged",
+       "label": "Ranged 5",
+       "keywords": [
+        "Ranged",
+        "Strike",
+        "Weapon"
+       ],
+       "cards": [
+        {
+         "type": "target",
+         "name": "target",
+         "mode": "token",
+         "predicate": "creature",
+         "count": {
+          "value": 1,
+          "mode": "exact"
+         },
+         "distance": {
+          "form": "ranged",
+          "value": 5
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 9,
+         "attribute": "A"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 13,
+         "attribute": "A"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 18,
+         "attribute": "A"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "target",
+     "name": "taunter",
+     "mode": "token",
+     "predicate": "ally",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 5
+     },
+     "promptTitle": "Misdirecting Strike",
+     "promptText": "Pick a willing ally within 5 squares of you. The target is taunted by them."
+    },
+    {
+     "type": "effect",
+     "target": "target",
+     "effects": [
+      {
+       "kind": "condition",
+       "name": "taunted",
+       "duration": "endOfTurn",
+       "source": "taunter"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "shadow-staggering-blow": {
+  "name": "Staggering Blow",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Ranged",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "choice",
+     "name": "range",
+     "prompt": "Use at melee or ranged?",
+     "options": [
+      {
+       "id": "melee",
+       "label": "Melee 1",
+       "keywords": [
+        "Melee",
+        "Strike",
+        "Weapon"
+       ],
+       "cards": [
+        {
+         "type": "target",
+         "name": "target",
+         "mode": "token",
+         "predicate": "creature",
+         "count": {
+          "value": 1,
+          "mode": "exact"
+         },
+         "distance": {
+          "form": "melee",
+          "value": 1
+         }
+        }
+       ]
+      },
+      {
+       "id": "ranged",
+       "label": "Ranged 5",
+       "keywords": [
+        "Ranged",
+        "Strike",
+        "Weapon"
+       ],
+       "cards": [
+        {
+         "type": "target",
+         "name": "target",
+         "mode": "token",
+         "predicate": "creature",
+         "count": {
+          "value": 1,
+          "mode": "exact"
+         },
+         "distance": {
+          "form": "ranged",
+          "value": 5
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 7,
+         "attribute": "A"
+        },
+        {
+         "kind": "potency",
+         "attribute": "M",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 11,
+         "attribute": "A"
+        },
+        {
+         "kind": "potency",
+         "attribute": "M",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "prone",
+           "duration": "saveEnds",
+           "text": "and can't stand"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 16,
+         "attribute": "A"
+        },
+        {
+         "kind": "potency",
+         "attribute": "M",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "prone",
+           "duration": "saveEnds",
+           "text": "and can't stand"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "shadow-blackout": {
+  "name": "Blackout",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Magic"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "area",
+     "mode": "area",
+     "predicate": "selfAndAlly",
+     "shape": "burst",
+     "size": 3,
+     "distance": {
+      "form": "burst",
+      "value": 3
+     }
+    },
+    {
+     "type": "persistent",
+     "target": "area",
+     "label": "Blackout",
+     "cost": 0,
+     "tickAt": "never",
+     "tag": "concealment",
+     "expires": {
+      "event": "turnEnd",
+      "whose": "self",
+      "count": 2
+     },
+     "effects": []
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Blackout: the black cloud fills the area until the end of your next turn. It grants concealment to you and your allies against enemies only: an enemy standing in it gets no concealment (switch the Concealed bane off for strikes against enemies)."
+      }
+     ]
+    },
+    {
+     "type": "trigger",
+     "condition": "While you are in the Blackout area, an enemy ends their turn in the area: free triggered action to shift within the area and make a free strike against them.",
+     "effectTarget": "self",
+     "match": {
+      "event": "turnEnd",
+      "filter": {
+       "whose": "enemy",
+       "withinSquares": 6
+      }
+     },
+     "expires": {
+      "event": "turnEnd",
+      "whose": "self",
+      "count": 1,
+      "skipCurrent": true
+     },
+     "effects": [
+      {
+       "kind": "shift",
+       "distance": 6,
+       "target": "self",
+       "label": "Shift to a new location within the Blackout area."
+      },
+      {
+       "kind": "freeStrike",
+       "asPowerRoll": true,
+       "autoTarget": "eventSource",
+       "against": "enemy",
+       "text": "Blackout: free strike against the enemy who ended their turn in the area."
+      },
+      {
+       "kind": "note",
+       "text": "Blackout: only if you and that enemy are both in the area, and the shift must end within the area."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "shadow-into-the-shadows": {
+  "name": "Into the Shadows",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Magic",
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "trigger",
+     "condition": "Your next turn starts: you and the target return, and you make the power roll.",
+     "match": {
+      "event": "turnStart",
+      "filter": {
+       "whose": "self"
+      }
+     },
+     "expires": {
+      "event": "turnEnd",
+      "whose": "self",
+      "count": 1,
+      "skipCurrent": true
+     }
+    },
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     },
+     "promptTitle": "Into the Shadows",
+     "promptText": "Pick the creature or object you take into the shadows (on your return: the one that came back with you)."
+    },
+    {
+     "type": "branch",
+     "condition": {
+      "kind": "prompt",
+      "question": "Into the Shadows: are you and the target returning to the map now (the start of your next turn)?",
+      "yesLabel": "Yes, make the power roll",
+      "noLabel": "No, we are vanishing"
+     },
+     "then": [
+      {
+       "type": "powerRoll",
+       "attribute": "Agility",
+       "target": "target",
+       "tiers": {
+        "tier1": {
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 8,
+           "attribute": "A",
+           "damageType": "corruption"
+          }
+         ]
+        },
+        "tier2": {
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 13,
+           "attribute": "A",
+           "damageType": "corruption"
+          }
+         ]
+        },
+        "tier3": {
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 17,
+           "attribute": "A",
+           "damageType": "corruption"
+          }
+         ]
+        }
+       }
+      }
+     ],
+     "else": [
+      {
+       "type": "effect",
+       "target": "target",
+       "effects": [
+        {
+         "kind": "banish",
+         "duration": "startOfTurn"
+        },
+        {
+         "kind": "banish",
+         "duration": "startOfTurn",
+         "target": "self"
+        },
+        {
+         "kind": "note",
+         "text": "Into the Shadows: you and the target are removed from the encounter map until the start of your next turn, then reappear in the spaces you left or the nearest unoccupied spaces. On your return use the ready Into the Shadows trigger and answer that you are returning, to make the power roll at no cost."
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "shadow-shadowfall": {
+  "name": "Shadowfall",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Melee",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "area",
+     "mode": "area",
+     "predicate": "enemy",
+     "shape": "line",
+     "length": 10,
+     "distance": {
+      "form": "line",
+      "value": 10,
+      "secondary": 1,
+      "within": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "area",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 10
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 14
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 20
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "teleport",
+       "target": "self",
+       "distance": 11
+      },
+      {
+       "kind": "note",
+       "text": "Shadowfall: you disappear before making the power roll, and after it is resolved you appear in the first unoccupied space at the far end of the line: pick that space."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "shadow-you-talk-too-much": {
+  "name": "You Talk Too Much",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Ranged",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "choice",
+     "name": "range",
+     "prompt": "Use at melee or ranged?",
+     "options": [
+      {
+       "id": "melee",
+       "label": "Melee 1",
+       "keywords": [
+        "Melee",
+        "Strike",
+        "Weapon"
+       ],
+       "cards": [
+        {
+         "type": "target",
+         "name": "target",
+         "mode": "token",
+         "predicate": "creature",
+         "count": {
+          "value": 1,
+          "mode": "exact"
+         },
+         "distance": {
+          "form": "melee",
+          "value": 1
+         }
+        }
+       ]
+      },
+      {
+       "id": "ranged",
+       "label": "Ranged 5",
+       "keywords": [
+        "Ranged",
+        "Strike",
+        "Weapon"
+       ],
+       "cards": [
+        {
+         "type": "target",
+         "name": "target",
+         "mode": "token",
+         "predicate": "creature",
+         "count": {
+          "value": 1,
+          "mode": "exact"
+         },
+         "distance": {
+          "form": "ranged",
+          "value": 5
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 10,
+         "attribute": "A"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 15,
+         "attribute": "A"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 21,
+         "attribute": "A"
+        },
+        {
+         "kind": "potency",
+         "attribute": "P",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "target",
+     "effects": [
+      {
+       "kind": "condition",
+       "name": "other",
+       "duration": "endOfEncounter",
+       "text": "can't communicate with anyone"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "shadow-assassinate": {
+  "name": "Assassinate",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 12,
+         "attribute": "A"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 18,
+         "attribute": "A"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 24,
+         "attribute": "A"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "target",
+     "effects": [
+      {
+       "kind": "ifTarget",
+       "stamina": "winded",
+       "notKeyword": [
+        "minion",
+        "leader",
+        "solo"
+       ],
+       "question": "Is {target} winded after this damage, and not a minion, leader or solo creature?",
+       "then": [
+        {
+         "kind": "setStamina",
+         "to": 0
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "shadow-shadowgrasp": {
+  "name": "Shadowgrasp",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Magic"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "area",
+     "mode": "area",
+     "predicate": "enemy",
+     "shape": "burst",
+     "size": 2,
+     "distance": {
+      "form": "burst",
+      "value": 2
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "area",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 11,
+         "damageType": "corruption"
+        },
+        {
+         "kind": "potency",
+         "attribute": "A",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "restrained",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 16,
+         "damageType": "corruption"
+        },
+        {
+         "kind": "potency",
+         "attribute": "A",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "restrained",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 21,
+         "damageType": "corruption"
+        },
+        {
+         "kind": "potency",
+         "attribute": "A",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "restrained",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "shadow-speed-of-shadows": {
+  "name": "Speed of Shadows",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Magic"
+   ],
+   "cards": [
+    {
+     "type": "choice",
+     "name": "mode",
+     "prompt": "Speed of Shadows: how do you use your strike signature ability?",
+     "options": [
+      {
+       "id": "four",
+       "label": "Four times",
+       "keywords": [
+        "Magic"
+       ],
+       "cards": [
+        {
+         "type": "effect",
+         "target": "self",
+         "effects": [
+          {
+           "kind": "grantAbility",
+           "target": "self",
+           "which": "signature",
+           "keyword": "Strike",
+           "free": true,
+           "text": "Speed of Shadows: use a strike signature ability now."
+          },
+          {
+           "kind": "shift",
+           "distance": 2,
+           "target": "self",
+           "label": "Shift up to 2 squares between uses."
+          },
+          {
+           "kind": "grantAbility",
+           "target": "self",
+           "which": "signature",
+           "keyword": "Strike",
+           "free": true,
+           "refundIfDeclined": false,
+           "text": "Speed of Shadows: use a strike signature ability now."
+          },
+          {
+           "kind": "shift",
+           "distance": 2,
+           "target": "self",
+           "label": "Shift up to 2 squares between uses."
+          },
+          {
+           "kind": "grantAbility",
+           "target": "self",
+           "which": "signature",
+           "keyword": "Strike",
+           "free": true,
+           "refundIfDeclined": false,
+           "text": "Speed of Shadows: use a strike signature ability now."
+          },
+          {
+           "kind": "shift",
+           "distance": 2,
+           "target": "self",
+           "label": "Shift up to 2 squares between uses."
+          },
+          {
+           "kind": "grantAbility",
+           "target": "self",
+           "which": "signature",
+           "keyword": "Strike",
+           "free": true,
+           "refundIfDeclined": false,
+           "text": "Speed of Shadows: use a strike signature ability now."
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "three-edge",
+       "label": "Three times, each with an edge",
+       "keywords": [
+        "Magic"
+       ],
+       "cards": [
+        {
+         "type": "effect",
+         "target": "self",
+         "effects": [
+          {
+           "kind": "buff",
+           "target": "self",
+           "label": "Speed of Shadows: edge",
+           "modifier": "edge",
+           "appliesTo": "strikes",
+           "duration": "endOfTurn",
+           "consume": "nextRoll"
+          },
+          {
+           "kind": "grantAbility",
+           "target": "self",
+           "which": "signature",
+           "keyword": "Strike",
+           "free": true,
+           "text": "Speed of Shadows: use a strike signature ability now."
+          },
+          {
+           "kind": "shift",
+           "distance": 2,
+           "target": "self",
+           "label": "Shift up to 2 squares between uses."
+          },
+          {
+           "kind": "buff",
+           "target": "self",
+           "label": "Speed of Shadows: edge",
+           "modifier": "edge",
+           "appliesTo": "strikes",
+           "duration": "endOfTurn",
+           "consume": "nextRoll"
+          },
+          {
+           "kind": "grantAbility",
+           "target": "self",
+           "which": "signature",
+           "keyword": "Strike",
+           "free": true,
+           "refundIfDeclined": false,
+           "text": "Speed of Shadows: use a strike signature ability now."
+          },
+          {
+           "kind": "shift",
+           "distance": 2,
+           "target": "self",
+           "label": "Shift up to 2 squares between uses."
+          },
+          {
+           "kind": "buff",
+           "target": "self",
+           "label": "Speed of Shadows: edge",
+           "modifier": "edge",
+           "appliesTo": "strikes",
+           "duration": "endOfTurn",
+           "consume": "nextRoll"
+          },
+          {
+           "kind": "grantAbility",
+           "target": "self",
+           "which": "signature",
+           "keyword": "Strike",
+           "free": true,
+           "refundIfDeclined": false,
+           "text": "Speed of Shadows: use a strike signature ability now."
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "id": "two-double-edge",
+       "label": "Twice, each with a double edge",
+       "keywords": [
+        "Magic"
+       ],
+       "cards": [
+        {
+         "type": "effect",
+         "target": "self",
+         "effects": [
+          {
+           "kind": "buff",
+           "target": "self",
+           "label": "Speed of Shadows: double edge",
+           "modifier": "doubleEdge",
+           "appliesTo": "strikes",
+           "duration": "endOfTurn",
+           "consume": "nextRoll"
+          },
+          {
+           "kind": "grantAbility",
+           "target": "self",
+           "which": "signature",
+           "keyword": "Strike",
+           "free": true,
+           "text": "Speed of Shadows: use a strike signature ability now."
+          },
+          {
+           "kind": "shift",
+           "distance": 2,
+           "target": "self",
+           "label": "Shift up to 2 squares between uses."
+          },
+          {
+           "kind": "buff",
+           "target": "self",
+           "label": "Speed of Shadows: double edge",
+           "modifier": "doubleEdge",
+           "appliesTo": "strikes",
+           "duration": "endOfTurn",
+           "consume": "nextRoll"
+          },
+          {
+           "kind": "grantAbility",
+           "target": "self",
+           "which": "signature",
+           "keyword": "Strike",
+           "free": true,
+           "refundIfDeclined": false,
+           "text": "Speed of Shadows: use a strike signature ability now."
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "shadow-they-always-line-up": {
+  "name": "They Always Line Up",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Ranged",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "area",
+     "mode": "area",
+     "predicate": "enemy",
+     "shape": "line",
+     "length": 5,
+     "distance": {
+      "form": "line",
+      "value": 5,
+      "secondary": 1,
+      "within": 5
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "area",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 12
+        },
+        {
+         "kind": "potency",
+         "attribute": "M",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 18
+        },
+        {
+         "kind": "potency",
+         "attribute": "M",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 24
+        },
+        {
+         "kind": "potency",
+         "attribute": "M",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ }
+}

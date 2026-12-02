@@ -78,10 +78,12 @@ export function questionsKeptAtRoundStart(records, { now = Date.now() } = {}) {
 }
 
 /** The question as it is written on the token for the other page. Null without a question. */
-export function newOwnerQuestion({ question, yesLabel, noLabel, title, askedBy, askedByName, tokenId, tokenName } = {}, { now = Date.now() } = {}) {
+export function newOwnerQuestion({ question, yesLabel, noLabel, altLabel, title, askedBy, askedByName, tokenId, tokenName } = {}, { now = Date.now() } = {}) {
   const asked = text(question, 400);
   if (!asked) return null;
   return {
+    // A second way to say yes ("Hidden, with a test"): the answer then carries choice 'alt'.
+    ...(text(altLabel, 40) ? { altLabel: text(altLabel, 40) } : {}),
     id: `oq_${whole(now).toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
     question: asked,
     yesLabel: text(yesLabel, 40) || 'Yes',
@@ -115,7 +117,7 @@ export function ownerQuestionWaitingText(question, route) {
 }
 
 /** The token's answers with one added. Old ones go as new ones are written, so nothing has to tidy up after itself. */
-export function withOwnerAnswer(answers, id, { answer, by = '' } = {}, { now = Date.now() } = {}) {
+export function withOwnerAnswer(answers, id, { answer, by = '', choice = '' } = {}, { now = Date.now() } = {}) {
   const key = text(id, 80);
   const kept = {};
   const entries = Object.entries(answers && typeof answers === 'object' ? answers : {})
@@ -123,7 +125,7 @@ export function withOwnerAnswer(answers, id, { answer, by = '' } = {}, { now = D
     .sort((a, b) => whole(a[1].at) - whole(b[1].at))
     .slice(-(OWNER_ANSWERS_KEEP - 1));
   for (const [otherId, entry] of entries) kept[otherId] = entry;
-  if (key) kept[key] = { answer: answer === true, by: text(by, 120).toLowerCase(), at: whole(now) };
+  if (key) kept[key] = { answer: answer === true, by: text(by, 120).toLowerCase(), at: whole(now), ...(text(choice, 20) ? { choice: text(choice, 20) } : {}) };
   return kept;
 }
 
@@ -131,5 +133,5 @@ export function withOwnerAnswer(answers, id, { answer, by = '' } = {}, { now = D
 export function readOwnerAnswer(answers, id) {
   const entry = answers && typeof answers === 'object' ? answers[text(id, 80)] : null;
   if (!entry || typeof entry !== 'object' || typeof entry.answer !== 'boolean') return null;
-  return { answer: entry.answer, by: text(entry.by, 120) };
+  return { answer: entry.answer, by: text(entry.by, 120), ...(text(entry.choice, 20) ? { choice: text(entry.choice, 20) } : {}) };
 }

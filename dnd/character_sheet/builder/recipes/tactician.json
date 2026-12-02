@@ -1,0 +1,3595 @@
+{
+  "tactician-advanced-tactics": {
+    "name": "Advanced Tactics",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "trigger",
+          "condition": "The target deals damage to another creature.",
+          "match": {
+            "event": "damageDealt",
+            "filter": {
+              "whose": "ally",
+              "excludeSelf": true,
+              "withinSquares": 10,
+              "minAmount": 1
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "target": "eventSource",
+          "effects": [
+            {
+              "kind": "surgeGain",
+              "amount": 2
+            },
+            {
+              "kind": "note",
+              "text": "The target can use these 2 surges on the triggering damage: add the surge damage to that hit by hand."
+            },
+            {
+              "kind": "spend",
+              "resource": "Focus",
+              "amount": 1,
+              "prompt": "Spend 1 Focus: a potency that comes with the triggering damage is increased by 1?",
+              "effects": [
+                {
+                  "kind": "note",
+                  "text": "The potency of any potency effect that comes with the triggering damage is increased by 1: judge it again by hand.",
+                  "target": "eventSource"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-coordinated-execution": {
+    "name": "Coordinated Execution",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "trigger",
+          "condition": "The target uses an ability to deal rolled damage to a creature while hidden.",
+          "match": {
+            "event": "damageDealt",
+            "filter": {
+              "whose": "ally",
+              "excludeSelf": true,
+              "withinSquares": 10,
+              "minAmount": 1
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "target": "eventTarget",
+          "effects": [
+            {
+              "kind": "ifTarget",
+              "keyword": [
+                "leader",
+                "solo"
+              ],
+              "question": "Is {target} a leader or solo creature?",
+              "then": [
+                {
+                  "kind": "note",
+                  "text": "The triggering ability's power roll automatically obtains a tier 3 outcome: apply its tier 3 result by hand."
+                }
+              ],
+              "else": [
+                {
+                  "kind": "ifTarget",
+                  "keyword": "minion",
+                  "question": "Is {target} a minion?",
+                  "then": [
+                    {
+                      "kind": "kill"
+                    },
+                    {
+                      "kind": "note",
+                      "text": "The minion's entire squad is killed: remove the rest of the squad by hand."
+                    }
+                  ],
+                  "else": [
+                    {
+                      "kind": "setStamina",
+                      "to": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-overwatch": {
+    "name": "Overwatch",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "trigger",
+          "condition": "The target moves.",
+          "match": {
+            "event": "move",
+            "filter": {
+              "whose": "any",
+              "excludeSelf": true,
+              "withinSquares": 10,
+              "minDistance": 1
+            }
+          }
+        },
+        {
+          "type": "target",
+          "name": "striker",
+          "mode": "token",
+          "predicate": "ally",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "promptTitle": "Overwatch",
+          "promptText": "Choose one ally to make a free strike against the moving creature."
+        },
+        {
+          "type": "effect",
+          "target": "striker",
+          "effects": [
+            {
+              "kind": "freeStrike",
+              "ask": "target",
+              "against": "creature",
+              "text": "At any time during the target's movement, this ally can make a free strike against the moving creature."
+            }
+          ]
+        },
+        {
+          "type": "effect",
+          "target": "eventTarget",
+          "effects": [
+            {
+              "kind": "spend",
+              "resource": "Focus",
+              "amount": 1,
+              "prompt": "Spend 1 Focus: if the moving creature has R < average, it is slowed (EoT)?",
+              "effects": [
+                {
+                  "kind": "potency",
+                  "attribute": "R",
+                  "level": "average",
+                  "target": "eventTarget",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "slowed",
+                      "duration": "endOfTurn",
+                      "target": "eventTarget"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-parry": {
+    "name": "Parry",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Melee",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "trigger",
+          "condition": "A creature deals damage to the target (you or one ally within distance).",
+          "match": {
+            "event": "damage",
+            "filter": {
+              "whose": "ally",
+              "minAmount": 1,
+              "withinSquares": {
+                "source": "attribute",
+                "name": "Reason",
+                "add": 1,
+                "min": 2
+              }
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "spend",
+              "resource": "Focus",
+              "amount": 1,
+              "prompt": "Spend 1 Focus: this ability's distance becomes Melee 1 + your Reason score and you can shift up to your Reason score instead of 1 square?",
+              "effects": [
+                {
+                  "kind": "shift",
+                  "distance": 0,
+                  "attribute": "Reason",
+                  "target": "self"
+                }
+              ],
+              "else": [
+                {
+                  "kind": "shift",
+                  "distance": 1,
+                  "target": "self"
+                },
+                {
+                  "kind": "note",
+                  "text": "Without spending Focus the distance of Parry is Melee 2: the target must be within 2 squares of you.",
+                  "target": "self"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "effect",
+          "target": "eventTarget",
+          "effects": [
+            {
+              "kind": "ifDistance",
+              "from": "self",
+              "to": "eventTarget",
+              "max": 1,
+              "then": [
+                {
+                  "kind": "halveTriggeringDamage",
+                  "target": "eventTarget"
+                }
+              ],
+              "else": [
+                {
+                  "kind": "note",
+                  "text": "You did not end the shift adjacent to the target: the damage is not halved."
+                }
+              ]
+            },
+            {
+              "kind": "potencyReduce",
+              "amount": 1,
+              "target": "eventTarget"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-no-dying-on-my-watch": {
+    "name": "No Dying on My Watch",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Ranged",
+        "Strike",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "trigger",
+          "condition": "The target deals damage to an ally.",
+          "match": {
+            "event": "damage",
+            "filter": {
+              "whose": "ally",
+              "minAmount": 1,
+              "withinSquares": 5
+            }
+          }
+        },
+        {
+          "type": "target",
+          "name": "enemy",
+          "mode": "token",
+          "predicate": "enemy",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 5
+          },
+          "promptTitle": "Pick the Triggering Enemy",
+          "promptText": "Choose the enemy that dealt damage to your ally."
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "move",
+              "verb": "move",
+              "distance": "speed",
+              "alongPath": {
+                "predicate": "enemy",
+                "adjacentGroup": "passed",
+                "adjacent": [
+                  {
+                    "kind": "temporaryStamina",
+                    "amount": 5,
+                    "target": "eventTarget"
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "note",
+              "text": "Move toward the triggering ally and end adjacent to them, or in the nearest square if you cannot reach an adjacent one. The triggering ally gains 5 temporary Stamina for each enemy you came adjacent to during the move."
+            }
+          ]
+        },
+        {
+          "type": "effect",
+          "target": "eventTarget",
+          "effects": [
+            {
+              "kind": "ifPrompt",
+              "ask": "target",
+              "target": "eventTarget",
+              "question": "Does {target} spend a Recovery?",
+              "yesLabel": "Spend a Recovery",
+              "noLabel": "No",
+              "then": [
+                {
+                  "kind": "heal",
+                  "recoveries": 1,
+                  "target": "eventTarget"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Might",
+          "target": "enemy",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "potency",
+                  "attribute": "R",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "frightened",
+                      "duration": "saveEnds",
+                      "source": "eventTarget"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "potency",
+                  "attribute": "R",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "frightened",
+                      "duration": "saveEnds",
+                      "source": "eventTarget"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "potency",
+                  "attribute": "R",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "frightened",
+                      "duration": "saveEnds",
+                      "source": "eventTarget"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "tactician-instant-retaliation": {
+    "name": "Instant Retaliation",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Melee",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "trigger",
+          "condition": "A creature deals damage to the target.",
+          "match": {
+            "event": "damage",
+            "filter": {
+              "whose": "ally",
+              "excludeSelf": true,
+              "minAmount": 1,
+              "withinSquares": 1
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "target": "eventTarget",
+          "effects": [
+            {
+              "kind": "halveTriggeringDamage"
+            }
+          ]
+        },
+        {
+          "type": "target",
+          "name": "attacker",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "promptTitle": "Pick the Triggering Creature",
+          "promptText": "Choose the creature that dealt the damage."
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Might",
+          "target": "attacker",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "potency",
+                  "attribute": "A",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "dazed",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "potency",
+                  "attribute": "A",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "dazed",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "potency",
+                  "attribute": "A",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "dazed",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "tactician-finish-them": {
+    "name": "Finish Them!",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "trigger",
+          "condition": "The target is not a leader or solo creature, and becomes winded.",
+          "match": {
+            "event": "winded",
+            "filter": {
+              "whose": "any",
+              "excludeSelf": true,
+              "withinSquares": 10
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "target": "eventTarget",
+          "effects": [
+            {
+              "kind": "ifTarget",
+              "keyword": [
+                "leader",
+                "solo"
+              ],
+              "question": "Is {target} a leader or solo creature?",
+              "then": [
+                {
+                  "kind": "note",
+                  "text": "A leader or solo creature is not a target of Finish Them!: it is not killed."
+                }
+              ],
+              "else": [
+                {
+                  "kind": "kill"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "target",
+          "name": "winder",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "optional": true,
+          "promptTitle": "Finish Them!",
+          "promptText": "Choose the creature who caused the target to be winded."
+        },
+        {
+          "type": "effect",
+          "target": "winder",
+          "effects": [
+            {
+              "kind": "ifPrompt",
+              "ask": "target",
+              "question": "Does {target} spend a Recovery?",
+              "yesLabel": "Spend a Recovery",
+              "noLabel": "No",
+              "then": [
+                {
+                  "kind": "heal",
+                  "recoveries": 1
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-mark": {
+    "name": "Mark",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "marked",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "effect",
+          "target": "marked",
+          "effects": [
+            {
+              "kind": "applyMark",
+              "duration": "endOfEncounter",
+              "markType": "mark"
+            },
+            {
+              "kind": "buff",
+              "label": "Marked (edge against it)",
+              "modifier": "edge",
+              "side": "against",
+              "appliesTo": "abilityRolls",
+              "duration": "untilSourceDying",
+              "consume": "duration"
+            },
+            {
+              "kind": "note",
+              "text": "The mark lasts until the end of the encounter, until you are dying, or until you use Mark again. You can end it at will, and it ends if another tactician marks the creature: remove the \"Marked\" edge from the creature if the mark ends before you are dying. The edge is for you and allies within your line of effect while the marked creature is within your line of effect."
+            }
+          ]
+        },
+        {
+          "type": "trigger",
+          "condition": "A creature marked by you is reduced to 0 Stamina.",
+          "match": {
+            "event": "staminaZero",
+            "filter": {
+              "whose": "markSource"
+            }
+          },
+          "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+          },
+          "effectTarget": "self",
+          "effects": [
+            {
+              "kind": "grantAbility",
+              "target": "self",
+              "ability": "Mark",
+              "free": true,
+              "refundIfDeclined": false,
+              "text": "A creature marked by you was reduced to 0 Stamina: use Mark as a free triggered action to mark a new target within distance."
+            }
+          ]
+        },
+        {
+          "type": "trigger",
+          "condition": "You or any ally uses an ability to deal rolled damage to a creature marked by you.",
+          "match": {
+            "event": "damageDealt",
+            "filter": {
+              "whose": "ally",
+              "targetWhose": "markSource",
+              "minAmount": 1
+            }
+          },
+          "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+          },
+          "effects": [
+            {
+              "kind": "spend",
+              "resource": "Focus",
+              "amount": 1,
+              "prompt": "Spend 1 Focus for one Mark benefit (free triggered action)?",
+              "effects": [
+                {
+                  "kind": "choose",
+                  "prompt": "Choose one Mark benefit.",
+                  "options": [
+                    {
+                      "label": "Extra damage equal to twice your Reason",
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 0,
+                          "attribute": "R",
+                          "multiplier": 2,
+                          "target": "eventTarget"
+                        }
+                      ]
+                    },
+                    {
+                      "label": "The creature dealing the damage can spend a Recovery",
+                      "effects": [
+                        {
+                          "kind": "ifPrompt",
+                          "ask": "target",
+                          "target": "eventSource",
+                          "question": "Does {target} spend a Recovery?",
+                          "yesLabel": "Spend a Recovery",
+                          "noLabel": "No",
+                          "then": [
+                            {
+                              "kind": "heal",
+                              "recoveries": 1,
+                              "target": "eventSource"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "label": "The creature dealing the damage can shift up to your Reason",
+                      "effects": [
+                        {
+                          "kind": "move",
+                          "verb": "shift",
+                          "distance": 0,
+                          "attribute": "Reason",
+                          "target": "eventSource"
+                        }
+                      ]
+                    },
+                    {
+                      "label": "Taunted by you (only if you dealt the damage with a melee ability)",
+                      "effects": [
+                        {
+                          "kind": "condition",
+                          "name": "taunted",
+                          "duration": "endOfTurn",
+                          "target": "eventTarget"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-fog-of-war": {
+    "name": "Fog of War",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "marked",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 2,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "effect",
+          "target": "marked",
+          "effects": [
+            {
+              "kind": "applyMark",
+              "exclusivePerSource": false,
+              "transfer": false,
+              "duration": "endOfEncounter",
+              "markType": "mark"
+            },
+            {
+              "kind": "freeStrike",
+              "against": "creature",
+              "text": "Each target must immediately make a free strike against a creature of your choice within 5 squares of them."
+            }
+          ]
+        },
+        {
+          "type": "trigger",
+          "condition": "Mark Benefit: you or any ally makes a strike against a creature marked by you.",
+          "match": {
+            "event": "powerRoll",
+            "filter": {
+              "whose": "ally",
+              "targetWhose": "markSource",
+              "keywordsAny": [
+                "Strike"
+              ]
+            }
+          },
+          "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+          },
+          "effects": [
+            {
+              "kind": "spend",
+              "resource": "Focus",
+              "amount": 2,
+              "prompt": "Spend 2 Focus: the marked target makes a free strike against a creature of your choice within 5 squares of them?",
+              "effects": [
+                {
+                  "kind": "freeStrike",
+                  "target": "eventTarget",
+                  "against": "creature",
+                  "text": "The marked target must make a free strike against a creature of your choice within 5 squares of them."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-targets-of-opportunity": {
+    "name": "Targets of Opportunity",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "marked",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 2,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 5
+          }
+        },
+        {
+          "type": "effect",
+          "target": "marked",
+          "effects": [
+            {
+              "kind": "applyMark",
+              "exclusivePerSource": false,
+              "transfer": false,
+              "duration": "endOfEncounter",
+              "markType": "mark"
+            }
+          ]
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "surgeGain",
+              "amount": 2
+            }
+          ]
+        },
+        {
+          "type": "trigger",
+          "condition": "Mark Benefit: you or any ally makes a strike against a creature marked by you.",
+          "match": {
+            "event": "powerRoll",
+            "filter": {
+              "whose": "ally",
+              "targetWhose": "markSource",
+              "keywordsAny": [
+                "Strike"
+              ]
+            }
+          },
+          "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+          },
+          "effects": [
+            {
+              "kind": "spend",
+              "resource": "Focus",
+              "amount": 2,
+              "prompt": "Spend 2 Focus: add one additional target to the strike?",
+              "effects": [
+                {
+                  "kind": "grantAbility",
+                  "target": "eventSource",
+                  "ability": "triggering",
+                  "free": true,
+                  "text": "Your strike gains one additional target: use it again on that one target."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-battle-plan": {
+    "name": "Battle Plan",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "marked",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 3,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "effect",
+          "target": "marked",
+          "effects": [
+            {
+              "kind": "applyMark",
+              "exclusivePerSource": false,
+              "transfer": false,
+              "duration": "endOfEncounter",
+              "markType": "mark"
+            },
+            {
+              "kind": "tellDirector",
+              "text": "{user} marked {target} with Battle Plan: now and until the end of the encounter, tell {user} whether any creature marked by them has damage immunity or weakness, and its value."
+            }
+          ]
+        },
+        {
+          "type": "target",
+          "name": "allies",
+          "mode": "token",
+          "predicate": "ally",
+          "count": "all",
+          "near": {
+            "group": "self",
+            "within": 3,
+            "confirm": false
+          }
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "surgeGain",
+              "amount": 2
+            }
+          ]
+        },
+        {
+          "type": "effect",
+          "target": "allies",
+          "effects": [
+            {
+              "kind": "surgeGain",
+              "amount": 2
+            }
+          ]
+        },
+        {
+          "type": "trigger",
+          "condition": "Mark Benefit: you or any ally makes a strike against a creature marked by you.",
+          "match": {
+            "event": "powerRoll",
+            "filter": {
+              "whose": "ally",
+              "targetWhose": "markSource",
+              "keywordsAny": [
+                "Strike"
+              ]
+            }
+          },
+          "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+          },
+          "effects": [
+            {
+              "kind": "spend",
+              "resource": "Focus",
+              "amount": 2,
+              "prompt": "Spend 2 Focus: the strike ignores damage immunity and deals extra damage equal to three times your Reason?",
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 0,
+                  "attribute": "R",
+                  "multiplier": 3,
+                  "ignoreImmunity": true,
+                  "target": "eventTarget"
+                },
+                {
+                  "kind": "note",
+                  "text": "The strike ignores the marked creature's damage immunity: give back by hand any of the strike's damage that immunity took off.",
+                  "target": "eventTarget"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-hustle": {
+    "name": "Hustle!",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "marked",
+          "mode": "token",
+          "predicate": "enemy",
+          "count": {
+            "value": 2,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          },
+          "promptTitle": "Hustle!",
+          "promptText": "Mark two enemies within 10 squares of you."
+        },
+        {
+          "type": "effect",
+          "target": "marked",
+          "effects": [
+            {
+              "kind": "applyMark",
+              "exclusivePerSource": false,
+              "transfer": false,
+              "duration": "endOfEncounter",
+              "markType": "mark"
+            }
+          ]
+        },
+        {
+          "type": "target",
+          "name": "squad",
+          "mode": "area",
+          "shape": "burst",
+          "size": 2,
+          "predicate": "selfAndAlly",
+          "distance": {
+            "form": "burst",
+            "value": 2
+          }
+        },
+        {
+          "type": "effect",
+          "target": "squad",
+          "effects": [
+            {
+              "kind": "move",
+              "verb": "shift",
+              "distance": "speed"
+            },
+            {
+              "kind": "surgeGain",
+              "amount": 2
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-frontal-assault": {
+    "name": "Frontal Assault",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [],
+      "cards": [
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "Until the end of the encounter or until you are dying: any ally using the Charge main action against a creature marked by you can use a melee strike signature ability or a melee strike heroic ability instead of a melee free strike."
+            }
+          ]
+        },
+        {
+          "type": "trigger",
+          "condition": "Until the end of the encounter or until you are dying: the first time on a turn that you or any ally deals damage to a target marked by you.",
+          "match": {
+            "event": "damageDealt",
+            "filter": {
+              "whose": "ally",
+              "targetWhose": "markSource",
+              "minAmount": 1
+            }
+          },
+          "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+          },
+          "effects": [
+            {
+              "kind": "ifScopedFlag",
+              "scope": "turn",
+              "key": "frontal-assault",
+              "source": "self",
+              "target": "eventTarget",
+              "mode": "notSet",
+              "then": [
+                {
+                  "kind": "forcedMovement",
+                  "verb": "push",
+                  "distance": 2,
+                  "upTo": true,
+                  "target": "eventTarget",
+                  "from": "eventSource"
+                },
+                {
+                  "kind": "move",
+                  "verb": "shift",
+                  "distance": 2,
+                  "target": "eventSource"
+                },
+                {
+                  "kind": "setScopedFlag",
+                  "scope": "turn",
+                  "key": "frontal-assault"
+                }
+              ],
+              "else": [
+                {
+                  "kind": "note",
+                  "text": "Frontal Assault has already been used this turn."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-hit-em-hard": {
+    "name": "Hit ’Em Hard!",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [],
+      "cards": [
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "Until the end of the encounter or until you are dying: whenever you or any ally deals damage to a target marked by you, that creature gains 2 surges, which they can use immediately (add surge damage to the triggering hit by hand)."
+            }
+          ]
+        },
+        {
+          "type": "trigger",
+          "condition": "Until the end of the encounter or until you are dying: you or any ally deals damage to a target marked by you.",
+          "match": {
+            "event": "damageDealt",
+            "filter": {
+              "whose": "ally",
+              "targetWhose": "markSource",
+              "minAmount": 1
+            }
+          },
+          "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+          },
+          "resolve": "auto",
+          "effectTarget": "eventSource",
+          "effects": [
+            {
+              "kind": "surgeGain",
+              "amount": 2,
+              "target": "eventSource"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-rout": {
+    "name": "Rout",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [],
+      "cards": [
+        {
+          "type": "trigger",
+          "condition": "Until the end of the encounter or until you are dying: you or any ally deals damage to a target marked by you.",
+          "match": {
+            "event": "damageDealt",
+            "filter": {
+              "whose": "ally",
+              "targetWhose": "markSource",
+              "minAmount": 1
+            }
+          },
+          "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+          },
+          "effectTarget": "eventTarget",
+          "effects": [
+            {
+              "kind": "potency",
+              "attribute": "R",
+              "level": "average",
+              "target": "eventTarget",
+              "onFail": [
+                {
+                  "kind": "condition",
+                  "name": "frightened",
+                  "duration": "saveEnds",
+                  "target": "eventTarget",
+                  "source": "eventSource"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-stay-strong-and-focus": {
+    "name": "Stay Strong and Focus!",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [],
+      "cards": [
+        {
+          "type": "trigger",
+          "condition": "Until the end of the encounter or until you are dying: you or any ally deals damage to a target marked by you.",
+          "match": {
+            "event": "damageDealt",
+            "filter": {
+              "whose": "ally",
+              "targetWhose": "markSource",
+              "minAmount": 1
+            }
+          },
+          "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+          },
+          "effectTarget": "eventSource",
+          "effects": [
+            {
+              "kind": "ifPrompt",
+              "ask": "target",
+              "target": "eventSource",
+              "question": "Does {target} spend a Recovery?",
+              "yesLabel": "Spend a Recovery",
+              "noLabel": "No",
+              "then": [
+                {
+                  "kind": "heal",
+                  "recoveries": 1,
+                  "target": "eventSource"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-counterstrategy": {
+    "name": "Counterstrategy",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [],
+      "cards": [
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "surgeGain",
+              "amount": 6
+            }
+          ]
+        },
+        {
+          "type": "trigger",
+          "condition": "Until the end of the encounter or until you are dying: the Director spends Malice.",
+          "match": {
+            "event": "maliceSpent",
+            "filter": {}
+          },
+          "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+          },
+          "effects": []
+        },
+        {
+          "type": "target",
+          "name": "chosen",
+          "mode": "token",
+          "predicate": "selfOrAlly",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          },
+          "promptTitle": "Counterstrategy",
+          "promptText": "Choose yourself or one ally within 10 squares to gain 2 of their Heroic Resource."
+        },
+        {
+          "type": "effect",
+          "target": "chosen",
+          "effects": [
+            {
+              "kind": "resourceGain",
+              "who": "target",
+              "amount": 2
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-try-me-instead": {
+    "name": "Try Me Instead",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Melee",
+        "Strike",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "shift",
+              "distance": "speed"
+            },
+            {
+              "kind": "note",
+              "text": "Shift directly toward an ally and end adjacent to them."
+            }
+          ]
+        },
+        {
+          "type": "target",
+          "name": "ally",
+          "mode": "token",
+          "predicate": "ally",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "melee",
+            "value": 1
+          },
+          "promptTitle": "Try Me Instead",
+          "promptText": "Choose the adjacent ally to swap places with."
+        },
+        {
+          "type": "effect",
+          "target": "ally",
+          "effects": [
+            {
+              "kind": "swap"
+            },
+            {
+              "kind": "note",
+              "text": "You swap only if you can each fit into the other’s space."
+            },
+            {
+              "kind": "ifPrompt",
+              "ask": "target",
+              "question": "Does {target} spend a Recovery?",
+              "yesLabel": "Spend a Recovery",
+              "noLabel": "No",
+              "then": [
+                {
+                  "kind": "heal",
+                  "recoveries": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "target",
+          "name": "foe",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "melee",
+            "value": 1
+          },
+          "optional": true
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Reason",
+          "target": "foe",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 2,
+                  "attribute": "R"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "R",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "frightened",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 3,
+                  "attribute": "R"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "R",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "frightened",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 4,
+                  "attribute": "R"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "R",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "frightened",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "tactician-panic-in-their-lines": {
+    "name": "Panic in Their Lines",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Melee",
+        "Ranged",
+        "Strike",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 2,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "meleeOrRanged",
+            "value": 1,
+            "secondary": 5
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Might",
+          "target": "target",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 6,
+                  "attribute": "M"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "slide",
+                  "distance": 1,
+                  "onCollision": [
+                    {
+                      "kind": "freeStrike",
+                      "target": "moved",
+                      "against": "creature",
+                      "text": "Force moved into another creature: the target must make a free strike against that creature."
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 9,
+                  "attribute": "M"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "slide",
+                  "distance": 3,
+                  "onCollision": [
+                    {
+                      "kind": "freeStrike",
+                      "target": "moved",
+                      "against": "creature",
+                      "text": "Force moved into another creature: the target must make a free strike against that creature."
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 13,
+                  "attribute": "M"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "slide",
+                  "distance": 5,
+                  "onCollision": [
+                    {
+                      "kind": "freeStrike",
+                      "target": "moved",
+                      "against": "creature",
+                      "text": "Force moved into another creature: the target must make a free strike against that creature."
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "tactician-ive-got-your-back": {
+    "name": "I’ve Got Your Back",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Ranged",
+        "Strike",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 5
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Reason",
+          "target": "target",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5,
+                  "attribute": "R"
+                },
+                {
+                  "kind": "condition",
+                  "name": "taunted",
+                  "duration": "endOfTurn"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 9,
+                  "attribute": "R"
+                },
+                {
+                  "kind": "condition",
+                  "name": "taunted",
+                  "duration": "endOfTurn"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 12,
+                  "attribute": "R"
+                },
+                {
+                  "kind": "condition",
+                  "name": "taunted",
+                  "duration": "endOfTurn"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "target",
+          "name": "friend",
+          "mode": "token",
+          "predicate": "ally",
+          "count": {
+            "value": 1,
+            "mode": "upTo"
+          },
+          "optional": true,
+          "near": {
+            "group": "target",
+            "within": 1,
+            "max": 1
+          },
+          "promptTitle": "I’ve Got Your Back",
+          "promptText": "One ally adjacent to the target can spend a Recovery."
+        },
+        {
+          "type": "effect",
+          "target": "friend",
+          "effects": [
+            {
+              "kind": "ifPrompt",
+              "ask": "target",
+              "question": "Does {target} spend a Recovery?",
+              "yesLabel": "Spend a Recovery",
+              "noLabel": "No",
+              "then": [
+                {
+                  "kind": "heal",
+                  "recoveries": 1
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-to-me-squad": {
+    "name": "To Me Squad!",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Charge",
+        "Melee",
+        "Strike",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "melee",
+            "value": 1
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Might",
+          "target": "target",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 6,
+                  "attribute": "M"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 9,
+                  "attribute": "M"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 13,
+                  "attribute": "M"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "target",
+          "name": "chargers",
+          "mode": "token",
+          "predicate": "ally",
+          "count": {
+            "byTier": [
+              1,
+              1,
+              2
+            ]
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          },
+          "promptTitle": "To Me Squad!",
+          "promptText": "Choose the allies within 10 squares who can use the Charge main action as a free triggered action."
+        },
+        {
+          "type": "effect",
+          "target": "chargers",
+          "effects": [
+            {
+              "kind": "ifRoll",
+              "tier": [
+                "tier2",
+                "tier3"
+              ],
+              "then": [
+                {
+                  "kind": "buff",
+                  "label": "To Me Squad!",
+                  "modifier": "edge",
+                  "appliesTo": "melee",
+                  "duration": "endOfTurn"
+                }
+              ]
+            },
+            {
+              "kind": "ifRoll",
+              "tier": "tier1",
+              "then": [
+                {
+                  "kind": "grantAbility",
+                  "ability": "Charge",
+                  "refundIfDeclined": false,
+                  "text": "Use the Charge main action as a free triggered action. You can use a melee strike signature ability instead of a free strike for the charge."
+                }
+              ],
+              "else": [
+                {
+                  "kind": "grantAbility",
+                  "ability": "Charge",
+                  "refundIfDeclined": false,
+                  "text": "Use the Charge main action as a free triggered action. You can use a melee strike signature ability that gains an edge instead of a free strike for the charge."
+                }
+              ]
+            },
+            {
+              "kind": "note",
+              "text": "If the target is reduced to 0 Stamina before an ally has made their strike, that ally can pick a different target."
+            }
+          ]
+        },
+        {
+          "type": "effect",
+          "target": "target",
+          "effects": [
+            {
+              "kind": "ifPrompt",
+              "question": "Was {target} hit with two or more strikes as part of this ability?",
+              "then": [
+                {
+                  "kind": "potency",
+                  "attribute": "R",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "dazed",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-no-escape": {
+    "name": "No Escape",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Charge",
+        "Melee",
+        "Strike",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "melee",
+            "value": 1
+          }
+        },
+        {
+          "type": "effect",
+          "target": "target",
+          "effects": [
+            {
+              "kind": "applyMark",
+              "exclusivePerSource": false,
+              "transfer": false,
+              "duration": "endOfEncounter",
+              "markType": "mark"
+            }
+          ]
+        },
+        {
+          "type": "branch",
+          "condition": {
+            "kind": "prompt",
+            "question": "Did you use No Escape as part of the Charge main action and move through any creature’s space?",
+            "yesLabel": "Yes",
+            "noLabel": "No"
+          },
+          "then": [
+            {
+              "type": "target",
+              "name": "passed",
+              "mode": "token",
+              "predicate": "creature",
+              "count": {
+                "value": 6,
+                "mode": "upTo"
+              },
+              "optional": true,
+              "promptTitle": "No Escape",
+              "promptText": "Choose each creature whose space you moved through during the charge."
+            },
+            {
+              "type": "effect",
+              "target": "passed",
+              "effects": [
+                {
+                  "kind": "forcedMovement",
+                  "verb": "slide",
+                  "distance": 1,
+                  "upTo": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Might",
+          "target": "target",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 11,
+                  "attribute": "M"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 16,
+                  "attribute": "M"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 21,
+                  "attribute": "M"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "If you use this ability as part of the Charge main action, enemies’ spaces don’t count as difficult terrain for your movement, and each creature you slide is moved out of the path of your charge."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-that-one-is-mine": {
+    "name": "That One Is Mine!",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Melee",
+        "Ranged",
+        "Strike",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "meleeOrRanged",
+            "value": 1,
+            "secondary": 5
+          }
+        },
+        {
+          "type": "effect",
+          "target": "target",
+          "effects": [
+            {
+              "kind": "applyMark",
+              "exclusivePerSource": false,
+              "transfer": false,
+              "duration": "endOfEncounter",
+              "markType": "mark"
+            }
+          ]
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Might",
+          "target": "target",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 8,
+                  "attribute": "M"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 13,
+                  "attribute": "M"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 17,
+                  "attribute": "M"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "Until the end of the encounter or until you are dying, you can use a signature or heroic ability instead of a free strike against any target marked by you."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-concussive-strike": {
+    "name": "Concussive Strike",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Melee",
+        "Ranged",
+        "Strike",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creatureOrObject",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "meleeOrRanged",
+            "value": 1,
+            "secondary": 5
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Might",
+          "target": "target",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 3,
+                  "attribute": "M"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "M",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "dazed",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5,
+                  "attribute": "M"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "M",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "dazed",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 8,
+                  "attribute": "M"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "M",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "dazed",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "tactician-inspiring-strike": {
+    "name": "Inspiring Strike",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Melee",
+        "Ranged",
+        "Strike",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creatureOrObject",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "meleeOrRanged",
+            "value": 1,
+            "secondary": 5
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Might",
+          "target": "target",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 3,
+                  "attribute": "M"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5,
+                  "attribute": "M"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 8,
+                  "attribute": "M"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "branch",
+          "condition": {
+            "kind": "roll",
+            "tier": "tier3"
+          },
+          "then": [
+            {
+              "type": "target",
+              "name": "friend",
+              "mode": "token",
+              "predicate": "ally",
+              "count": {
+                "value": 1,
+                "mode": "exact"
+              },
+              "distance": {
+                "form": "ranged",
+                "value": 10
+              },
+              "optional": true,
+              "promptTitle": "Inspiring Strike",
+              "promptText": "Choose one ally within 10 squares: you and that ally can each spend a Recovery and gain an edge on your next ability roll."
+            },
+            {
+              "type": "effect",
+              "target": "self",
+              "effects": [
+                {
+                  "kind": "ifPrompt",
+                  "target": "self",
+                  "question": "Do you spend a Recovery?",
+                  "yesLabel": "Spend a Recovery",
+                  "noLabel": "No",
+                  "then": [
+                    {
+                      "kind": "heal",
+                      "recoveries": 1,
+                      "target": "self"
+                    }
+                  ]
+                },
+                {
+                  "kind": "buff",
+                  "target": "self",
+                  "label": "Inspiring Strike",
+                  "modifier": "edge",
+                  "appliesTo": "abilityRolls",
+                  "duration": "endOfEncounter",
+                  "consume": "nextRoll"
+                }
+              ]
+            },
+            {
+              "type": "effect",
+              "target": "friend",
+              "effects": [
+                {
+                  "kind": "ifPrompt",
+                  "ask": "target",
+                  "question": "Does {target} spend a Recovery?",
+                  "yesLabel": "Spend a Recovery",
+                  "noLabel": "No",
+                  "then": [
+                    {
+                      "kind": "heal",
+                      "recoveries": 1
+                    }
+                  ]
+                },
+                {
+                  "kind": "buff",
+                  "label": "Inspiring Strike",
+                  "modifier": "edge",
+                  "appliesTo": "abilityRolls",
+                  "duration": "endOfEncounter",
+                  "consume": "nextRoll"
+                }
+              ]
+            }
+          ],
+          "else": [
+            {
+              "type": "target",
+              "name": "friend",
+              "mode": "token",
+              "predicate": "selfOrAlly",
+              "count": {
+                "value": 1,
+                "mode": "exact"
+              },
+              "distance": {
+                "form": "ranged",
+                "value": 10
+              },
+              "optional": true,
+              "promptTitle": "Inspiring Strike",
+              "promptText": "You or one ally within 10 squares of you can spend a Recovery."
+            },
+            {
+              "type": "effect",
+              "target": "friend",
+              "effects": [
+                {
+                  "kind": "ifPrompt",
+                  "ask": "target",
+                  "question": "Does {target} spend a Recovery?",
+                  "yesLabel": "Spend a Recovery",
+                  "noLabel": "No",
+                  "then": [
+                    {
+                      "kind": "heal",
+                      "recoveries": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-hammer-and-anvil": {
+    "name": "Hammer and Anvil",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Melee",
+        "Ranged",
+        "Strike",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creatureOrObject",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "meleeOrRanged",
+            "value": 1,
+            "secondary": 5
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Might",
+          "target": "target",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5,
+                  "attribute": "M"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 9,
+                  "attribute": "M"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 12,
+                  "attribute": "M"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "target",
+          "name": "strikers",
+          "mode": "token",
+          "predicate": "ally",
+          "count": {
+            "byTier": [
+              1,
+              1,
+              2
+            ]
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          },
+          "promptTitle": "Hammer and Anvil",
+          "promptText": "Choose the allies within 10 squares who can use a strike signature ability against the target as a free triggered action."
+        },
+        {
+          "type": "effect",
+          "target": "strikers",
+          "effects": [
+            {
+              "kind": "ifRoll",
+              "tier": [
+                "tier2",
+                "tier3"
+              ],
+              "then": [
+                {
+                  "kind": "buff",
+                  "label": "Hammer and Anvil",
+                  "modifier": "edge",
+                  "appliesTo": "strikes",
+                  "duration": "endOfTurn"
+                }
+              ]
+            },
+            {
+              "kind": "grantAbility",
+              "which": "signature",
+              "keyword": "Strike",
+              "refundIfDeclined": false,
+              "text": "Use a strike signature ability against the target of Hammer and Anvil as a free triggered action. If that target is reduced to 0 Stamina before you strike, you can pick a different target."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-mind-game": {
+    "name": "Mind Game",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Melee",
+        "Ranged",
+        "Strike",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creatureOrObject",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "meleeOrRanged",
+            "value": 1,
+            "secondary": 5
+          }
+        },
+        {
+          "type": "effect",
+          "target": "target",
+          "effects": [
+            {
+              "kind": "applyMark",
+              "exclusivePerSource": false,
+              "transfer": false,
+              "duration": "endOfEncounter",
+              "markType": "mark"
+            }
+          ]
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Might",
+          "target": "target",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 4,
+                  "attribute": "M"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "R",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "weakened",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 6,
+                  "attribute": "M"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "R",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "weakened",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 10,
+                  "attribute": "M"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "R",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "weakened",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "trigger",
+          "condition": "Before the start of your next turn, the first time any ally deals damage to any target marked by you (first time only).",
+          "match": {
+            "event": "damageDealt",
+            "filter": {
+              "whose": "ally",
+              "excludeSelf": true,
+              "targetWhose": "markSource",
+              "minAmount": 1
+            }
+          },
+          "expires": {
+            "event": "turnStart",
+            "whose": "self",
+            "count": 1
+          },
+          "effectTarget": "eventSource",
+          "effects": [
+            {
+              "kind": "ifPrompt",
+              "ask": "target",
+              "target": "eventSource",
+              "question": "Does {target} spend a Recovery?",
+              "yesLabel": "Spend a Recovery",
+              "noLabel": "No",
+              "then": [
+                {
+                  "kind": "heal",
+                  "recoveries": 1,
+                  "target": "eventSource"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-squad-gear-check": {
+    "name": "Squad! Gear Check!",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Melee",
+        "Strike",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "melee",
+            "value": 1
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Might",
+          "target": "target",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 9,
+                  "attribute": "M"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 13,
+                  "attribute": "M"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 18,
+                  "attribute": "M"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "target",
+          "name": "allies",
+          "mode": "token",
+          "predicate": "ally",
+          "count": "all",
+          "near": {
+            "group": "target",
+            "within": 1,
+            "confirm": false
+          }
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "temporaryStamina",
+              "amount": 10
+            }
+          ]
+        },
+        {
+          "type": "effect",
+          "target": "allies",
+          "effects": [
+            {
+              "kind": "temporaryStamina",
+              "amount": 10
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-ill-open-and-youll-close": {
+    "name": "I’ll Open and You’ll Close",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Melee",
+        "Ranged",
+        "Strike",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "meleeOrRanged",
+            "value": 1,
+            "secondary": 5
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Might",
+          "target": "target",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 6,
+                  "attribute": "M"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 10,
+                  "attribute": "M"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 14,
+                  "attribute": "M"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "target",
+          "name": "closer",
+          "mode": "token",
+          "predicate": "ally",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          },
+          "optional": true,
+          "promptTitle": "I’ll Open and You’ll Close",
+          "promptText": "Choose one ally within 10 squares to use a heroic ability against the target."
+        },
+        {
+          "type": "effect",
+          "target": "closer",
+          "effects": [
+            {
+              "kind": "grantAbility",
+              "which": "heroic",
+              "free": true,
+              "refundIfDeclined": false,
+              "text": "Use a heroic ability against the target of I’ll Open and You’ll Close as a free triggered action without spending any Heroic Resource, as long as you have enough Heroic Resource to pay for it. If that target is reduced to 0 Stamina before you use the ability, you can pick a different target."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-their-lack-of-focus-is-their-undoing": {
+    "name": "Their Lack of Focus Is Their Undoing",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "enemy",
+          "count": {
+            "value": 3,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "effect",
+          "target": "target",
+          "effects": [
+            {
+              "kind": "buff",
+              "label": "Their Lack of Focus Is Their Undoing",
+              "tier": 3,
+              "appliesTo": "abilityRolls",
+              "duration": "endOfTurn"
+            },
+            {
+              "kind": "useAbility",
+              "ability": "signature",
+              "who": "target"
+            },
+            {
+              "kind": "note",
+              "text": "Each target uses a signature ability against one or more targets of your choosing, and each ability automatically obtains a tier 3 outcome."
+            }
+          ]
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Might",
+          "target": "target",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "potency",
+                  "attribute": "R",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "dazed",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "potency",
+                  "attribute": "R",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "dazed",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "potency",
+                  "attribute": "R",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "dazed",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "tactician-squad-hit-and-run": {
+    "name": "Squad! Hit and Run!",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "squad",
+          "mode": "token",
+          "predicate": "selfAndAlly",
+          "count": {
+            "value": 3,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          },
+          "promptText": "Choose yourself and two allies."
+        },
+        {
+          "type": "effect",
+          "target": "squad",
+          "effects": [
+            {
+              "kind": "surgeGain",
+              "amount": 2
+            },
+            {
+              "kind": "buff",
+              "label": "Squad! Hit and Run!",
+              "modifier": "edge",
+              "appliesTo": "abilityRolls",
+              "duration": "endOfTurn"
+            },
+            {
+              "kind": "grantAbility",
+              "which": "signature",
+              "refundIfDeclined": false,
+              "text": "Use a signature ability that gains an edge as a free triggered action."
+            },
+            {
+              "kind": "ifPrompt",
+              "ask": "target",
+              "question": "After resolving their ability: does {target} shift up to 2 squares and become hidden?",
+              "yesLabel": "Shift and hide",
+              "noLabel": "Not now",
+              "then": [
+                {
+                  "kind": "move",
+                  "verb": "shift",
+                  "distance": 2
+                },
+                {
+                  "kind": "hide",
+                  "mode": "auto"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-squad-forward": {
+    "name": "Squad! Forward!",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "squad",
+          "mode": "token",
+          "predicate": "selfAndAlly",
+          "count": {
+            "value": 3,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          },
+          "promptText": "Choose yourself and two allies."
+        },
+        {
+          "type": "effect",
+          "target": "squad",
+          "effects": [
+            {
+              "kind": "move",
+              "verb": "move",
+              "distance": "speed"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-squad-on-me": {
+    "name": "Squad! On Me!",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "squad",
+          "mode": "area",
+          "shape": "burst",
+          "size": 1,
+          "predicate": "selfAndAlly",
+          "distance": {
+            "form": "burst",
+            "value": 1
+          }
+        },
+        {
+          "type": "effect",
+          "target": "squad",
+          "effects": [
+            {
+              "kind": "buff",
+              "label": "Squad! On Me!",
+              "stabilityBonus": 0,
+              "attribute": "Might",
+              "duration": "startOfTurn"
+            },
+            {
+              "kind": "surgeGain",
+              "amount": 2
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-squad-remember-your-training": {
+    "name": "Squad! Remember Your Training!",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "squad",
+          "mode": "token",
+          "predicate": "selfAndAlly",
+          "count": {
+            "value": 3,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          },
+          "promptText": "Choose yourself and two allies."
+        },
+        {
+          "type": "effect",
+          "target": "squad",
+          "effects": [
+            {
+              "kind": "surgeGain",
+              "amount": 1
+            },
+            {
+              "kind": "buff",
+              "label": "Squad! Remember Your Training!",
+              "modifier": "doubleEdge",
+              "appliesTo": "abilityRolls",
+              "duration": "endOfTurn"
+            },
+            {
+              "kind": "grantAbility",
+              "which": "signature",
+              "refundIfDeclined": false,
+              "text": "Use a signature ability that has a double edge."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-strike-now": {
+    "name": "Strike Now!",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "branch",
+          "condition": {
+            "kind": "prompt",
+            "question": "Spend 5 Focus to target two allies instead of one?",
+            "yesLabel": "Spend 5 Focus",
+            "noLabel": "One ally"
+          },
+          "then": [
+            {
+              "type": "effect",
+              "target": "self",
+              "effects": [
+                {
+                  "kind": "resourceGain",
+                  "resource": "Focus",
+                  "amount": -5
+                }
+              ]
+            },
+            {
+              "type": "target",
+              "name": "allies",
+              "mode": "token",
+              "predicate": "ally",
+              "count": {
+                "value": 2,
+                "mode": "exact"
+              },
+              "distance": {
+                "form": "ranged",
+                "value": 10
+              }
+            }
+          ],
+          "else": [
+            {
+              "type": "target",
+              "name": "allies",
+              "mode": "token",
+              "predicate": "ally",
+              "count": {
+                "value": 1,
+                "mode": "exact"
+              },
+              "distance": {
+                "form": "ranged",
+                "value": 10
+              }
+            }
+          ]
+        },
+        {
+          "type": "effect",
+          "target": "allies",
+          "effects": [
+            {
+              "kind": "grantAbility",
+              "which": "signature",
+              "text": "Use a signature ability as a free triggered action."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-battle-cry": {
+    "name": "Battle Cry",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "allies",
+          "mode": "token",
+          "predicate": "ally",
+          "count": {
+            "value": 3,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Reason",
+          "target": "allies",
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "surgeGain",
+                  "amount": 1
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "surgeGain",
+                  "amount": 2
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "surgeGain",
+                  "amount": 3
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "tactician-now": {
+    "name": "Now!",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "allies",
+          "mode": "token",
+          "predicate": "ally",
+          "count": {
+            "value": 3,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "effect",
+          "target": "allies",
+          "effects": [
+            {
+              "kind": "freeStrike",
+              "ask": "target",
+              "against": "enemy",
+              "text": "Each target can make a free strike."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-this-is-what-we-planned-for": {
+    "name": "This Is What We Planned For",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "allies",
+          "mode": "token",
+          "predicate": "ally",
+          "count": {
+            "value": 2,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "effect",
+          "target": "allies",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "Each target who hasn’t acted yet this combat round can take their turn, in any order, immediately after yours: when your turn ends, start their turns from the combat tracker."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-blot-out-the-sun": {
+    "name": "Blot Out the Sun!",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "squad",
+          "mode": "area",
+          "shape": "burst",
+          "size": 3,
+          "predicate": "selfAndAlly",
+          "distance": {
+            "form": "burst",
+            "value": 3
+          }
+        },
+        {
+          "type": "effect",
+          "target": "squad",
+          "effects": [
+            {
+              "kind": "buff",
+              "label": "Blot Out the Sun!",
+              "modifier": "edge",
+              "appliesTo": "ranged",
+              "duration": "endOfTurn"
+            },
+            {
+              "kind": "freeStrike",
+              "ask": "target",
+              "against": "enemy",
+              "text": "Make a ranged free strike that gains an edge against any enemy marked by the tactician within distance of your ranged free strike."
+            },
+            {
+              "kind": "note",
+              "text": "Each target ignores banes and double banes when making this strike: switch them off in the roll window."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-win-this-day": {
+    "name": "Win This Day!",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "squad",
+          "mode": "area",
+          "shape": "burst",
+          "size": 3,
+          "predicate": "selfAndAlly",
+          "distance": {
+            "form": "burst",
+            "value": 3
+          }
+        },
+        {
+          "type": "effect",
+          "target": "squad",
+          "effects": [
+            {
+              "kind": "surgeGain",
+              "amount": 2
+            },
+            {
+              "kind": "ifPrompt",
+              "ask": "target",
+              "question": "Does {target} spend a Recovery?",
+              "yesLabel": "Spend a Recovery",
+              "noLabel": "No",
+              "then": [
+                {
+                  "kind": "heal",
+                  "recoveries": 1
+                }
+              ]
+            },
+            {
+              "kind": "endCondition",
+              "pick": "all"
+            },
+            {
+              "kind": "note",
+              "text": "Each target can also remove any other effects on them that are not conditions, and stands up if prone."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-youve-still-got-something-left": {
+    "name": "You’ve Still Got Something Left",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "ally",
+          "mode": "token",
+          "predicate": "ally",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "effect",
+          "target": "ally",
+          "effects": [
+            {
+              "kind": "buff",
+              "label": "You’ve Still Got Something Left",
+              "damageBonus": 0,
+              "attribute": "Reason",
+              "appliesTo": "strikes",
+              "duration": "endOfTurn"
+            },
+            {
+              "kind": "grantAbility",
+              "which": "heroic",
+              "keyword": "Strike",
+              "discount": 1,
+              "text": "Use a heroic ability with the Strike keyword as a free triggered action. Its Heroic Resource cost is reduced by 1 + the tactician’s Reason score (minimum 0), and it deals extra damage equal to the tactician’s Reason score."
+            },
+            {
+              "kind": "note",
+              "text": "The offer takes 1 off the cost: give back Heroic Resource equal to your Reason score as well (minimum cost 0) by hand."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-go-now-and-speed-well": {
+    "name": "Go Now and Speed Well",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "selfOrAlly",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "effect",
+          "target": "target",
+          "effects": [
+            {
+              "kind": "surgeGain",
+              "amount": 2
+            },
+            {
+              "kind": "buff",
+              "label": "Go Now and Speed Well",
+              "modifier": "doubleEdge",
+              "potencyBonus": 1,
+              "appliesTo": "abilityRolls",
+              "duration": "endOfTurn"
+            },
+            {
+              "kind": "grantAbility",
+              "which": "signatureOrHeroic",
+              "text": "Use a signature or heroic ability as a free triggered action. It has a double edge, ignores damage immunity, and its potencies are increased by 1."
+            },
+            {
+              "kind": "note",
+              "text": "The ability used this way ignores damage immunity: give back by hand any of its damage that immunity took off."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tactician-floodgates-open": {
+    "name": "Floodgates Open",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "allies",
+          "mode": "token",
+          "predicate": "ally",
+          "count": {
+            "value": 3,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "effect",
+          "target": "allies",
+          "effects": [
+            {
+              "kind": "surgeGain",
+              "amount": 1
+            },
+            {
+              "kind": "buff",
+              "label": "Floodgates Open",
+              "modifier": "edge",
+              "potencyBonus": 1,
+              "appliesTo": "abilityRolls",
+              "duration": "endOfTurn"
+            },
+            {
+              "kind": "grantAbility",
+              "which": "signature",
+              "refundIfDeclined": false,
+              "text": "Use a signature ability as a free triggered action. It gains an edge and its potencies are increased by 1."
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

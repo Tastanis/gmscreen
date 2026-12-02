@@ -1,0 +1,2758 @@
+{
+  "conduit-reap": {
+    "name": "Reap",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "allies",
+          "mode": "token",
+          "predicate": "ally",
+          "count": "all",
+          "near": {
+            "group": "self",
+            "within": 10,
+            "confirm": false
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "trigger",
+          "target": "allies",
+          "resolve": "popup",
+          "condition": "Until the start of your next turn, one of the allies targeted by Reap kills an enemy: that ally regains Stamina equal to 5 + your Intuition.",
+          "match": {
+            "event": "staminaZero",
+            "filter": {
+              "whose": "enemy"
+            }
+          },
+          "expires": {
+            "event": "turnStart",
+            "whose": "self",
+            "count": 1
+          },
+          "effects": [
+            {
+              "kind": "heal",
+              "target": "eventSource",
+              "amount": 5,
+              "attribute": "I"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-aura-of-souls": {
+    "name": "Aura of Souls",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "aura",
+              "id": "enemies",
+              "radius": 4,
+              "color": "#a78bfa",
+              "affects": "enemy",
+              "requires": {
+                "notDying": true
+              },
+              "triggers": [
+                {
+                  "event": "turnEnd",
+                  "whose": "self"
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "forcedMovement",
+                  "verb": "slide",
+                  "distance": 0,
+                  "attribute": "Intuition",
+                  "upTo": true
+                }
+              ],
+              "expires": {
+                "event": "combatEnd",
+                "whose": "any"
+              },
+              "text": "At the end of each of your turns you can slide each creature in the aura up to your Intuition (ignoring stability for your allies). Lasts until the end of the encounter or until you are dying."
+            },
+            {
+              "kind": "aura",
+              "id": "allies",
+              "radius": 4,
+              "color": "#a78bfa",
+              "affects": "ally",
+              "requires": {
+                "notDying": true
+              },
+              "triggers": [
+                {
+                  "event": "turnEnd",
+                  "whose": "self"
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "forcedMovement",
+                  "verb": "slide",
+                  "distance": 0,
+                  "attribute": "Intuition",
+                  "upTo": true,
+                  "ignoreStability": true
+                }
+              ],
+              "expires": {
+                "event": "combatEnd",
+                "whose": "any"
+              },
+              "text": "At the end of each of your turns you can slide each creature in the aura up to your Intuition (ignoring stability for your allies). Lasts until the end of the encounter or until you are dying."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-word-of-final-redemption": {
+    "name": "Word of Final Redemption",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "trigger",
+          "condition": "The target dies.",
+          "match": {
+            "event": "staminaZero",
+            "filter": {
+              "whose": "any",
+              "withinSquares": 10
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "target": "eventTarget",
+          "effects": [
+            {
+              "kind": "grantAbility",
+              "which": "mainOrManeuver",
+              "free": true,
+              "refundIfDeclined": false,
+              "text": "Before dying, uses one main action or maneuver from its stat block that the Conduit chooses, at no Heroic Resource or Malice cost. The Conduit chooses its targets."
+            },
+            {
+              "kind": "note",
+              "text": "Word of Final Redemption: you can look at the target's stat block and pick the ability. For this use your allies and enemies count as the target's allies and enemies, and you decide who it targets. The target dies afterward."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-blessing-of-fate-and-destiny": {
+    "name": "Blessing of Fate and Destiny",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "targets",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 3,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          },
+          "promptTitle": "Blessing of Fate and Destiny",
+          "promptText": "Three creatures within 10. You can pick yourself in place of one of them."
+        },
+        {
+          "type": "effect",
+          "target": "targets",
+          "effects": [
+            {
+              "kind": "choose",
+              "prompt": "Choose one effect for the targets.",
+              "options": [
+                {
+                  "label": "Roll three dice, use the best two",
+                  "effects": [
+                    {
+                      "kind": "buff",
+                      "label": "Blessing of Fate and Destiny",
+                      "dice": "keepHigh",
+                      "duration": "untilSourceDying",
+                      "consume": "duration"
+                    }
+                  ]
+                },
+                {
+                  "label": "Roll three dice, use the lowest two",
+                  "effects": [
+                    {
+                      "kind": "buff",
+                      "label": "Blessing of Fate and Destiny",
+                      "dice": "keepLow",
+                      "duration": "untilSourceDying",
+                      "consume": "duration"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-your-story-ends-here": {
+    "name": "Your Story Ends Here",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged",
+        "Strike"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "target": "target",
+          "attribute": "Intuition",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 9,
+                  "damageType": "corruption",
+                  "attribute": "I"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "R",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "weakened",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 14,
+                  "damageType": "corruption",
+                  "attribute": "I"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "R",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "weakened",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 19,
+                  "damageType": "corruption",
+                  "attribute": "I"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "R",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "weakened",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "branch",
+          "condition": {
+            "kind": "target",
+            "target": "target",
+            "stamina": "dying",
+            "question": "Did this damage kill {target}?"
+          },
+          "then": [
+            {
+              "type": "target",
+              "name": "friends",
+              "mode": "token",
+              "predicate": "selfAndAlly",
+              "count": "all",
+              "near": {
+                "group": "self",
+                "within": 10,
+                "includeSelf": true
+              },
+              "distance": {
+                "form": "ranged",
+                "value": 10
+              },
+              "promptTitle": "Your Story Ends Here",
+              "promptText": "You and each ally within 10 can spend a Recovery."
+            },
+            {
+              "type": "effect",
+              "target": "friends",
+              "effects": [
+                {
+                  "kind": "ifPrompt",
+                  "ask": "target",
+                  "question": "Does {target} spend a Recovery?",
+                  "yesLabel": "Spend a Recovery",
+                  "noLabel": "No",
+                  "then": [
+                    {
+                      "kind": "heal",
+                      "recoveries": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-bend-fate": {
+    "name": "Bend Fate",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "selfOrAlly",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "effect",
+          "target": "target",
+          "effects": [
+            {
+              "kind": "buff",
+              "label": "Bend Fate",
+              "tierShift": 1,
+              "appliesTo": "abilityRolls",
+              "duration": "untilSourceDying",
+              "consume": "duration"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-the-gods-command-you-obey": {
+    "name": "The Gods Command You Obey",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged",
+        "Strike"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "target": "target",
+          "attribute": "Intuition",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "potency",
+                  "attribute": "P",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "freeStrike",
+                      "text": "Before taking damage, the target makes a free strike against a target you choose."
+                    }
+                  ]
+                },
+                {
+                  "kind": "damage",
+                  "amount": 4,
+                  "damageType": "holy",
+                  "attribute": "I"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "potency",
+                  "attribute": "P",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "grantAbility",
+                      "which": "any",
+                      "refundIfDeclined": false,
+                      "text": "Before taking damage, uses an ability of the Conduit's choice now. The Conduit chooses any targets for that ability."
+                    }
+                  ]
+                },
+                {
+                  "kind": "damage",
+                  "amount": 7,
+                  "damageType": "holy",
+                  "attribute": "I"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "potency",
+                  "attribute": "P",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "move",
+                      "verb": "shift",
+                      "distance": "speed",
+                      "heroesMove": false
+                    },
+                    {
+                      "kind": "grantAbility",
+                      "which": "any",
+                      "refundIfDeclined": false,
+                      "text": "Before taking damage, uses an ability of the Conduit's choice now. The Conduit chooses any targets for that ability."
+                    }
+                  ]
+                },
+                {
+                  "kind": "damage",
+                  "amount": 11,
+                  "damageType": "holy",
+                  "attribute": "I"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "conduit-invocation-of-undoing": {
+    "name": "Invocation of Undoing",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "predicate": "enemy",
+          "shape": "burst",
+          "size": 4,
+          "distance": {
+            "form": "burst",
+            "value": 4
+          }
+        },
+        {
+          "type": "powerRoll",
+          "target": "area",
+          "attribute": "Intuition",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 3,
+                  "damageType": "sonic"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "push",
+                  "distance": 3
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 6,
+                  "damageType": "sonic"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "push",
+                  "distance": 5
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 9,
+                  "damageType": "sonic"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "push",
+                  "distance": 7
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "Invocation of Undoing (Special): you can choose to have this ability also deal its damage to and push objects in the area, and deal its damage to buildings. Apply that by hand."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-word-of-weakening": {
+    "name": "Word of Weakening",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged",
+        "Strike"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creatureOrObject",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "target": "target",
+          "attribute": "Intuition",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 10,
+                  "damageType": "corruption",
+                  "attribute": "I"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "A",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "weakened",
+                      "duration": "saveEnds",
+                      "link": "both"
+                    },
+                    {
+                      "kind": "condition",
+                      "name": "damageWeakness",
+                      "duration": "saveEnds",
+                      "amount": 10,
+                      "link": "both"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 15,
+                  "damageType": "corruption",
+                  "attribute": "I"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "A",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "weakened",
+                      "duration": "saveEnds",
+                      "link": "both"
+                    },
+                    {
+                      "kind": "condition",
+                      "name": "damageWeakness",
+                      "duration": "saveEnds",
+                      "amount": 10,
+                      "link": "both"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 21,
+                  "damageType": "corruption",
+                  "attribute": "I"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "A",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "weakened",
+                      "duration": "saveEnds",
+                      "link": "both"
+                    },
+                    {
+                      "kind": "condition",
+                      "name": "damageWeakness",
+                      "duration": "saveEnds",
+                      "amount": 10,
+                      "link": "both"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "conduit-wellspring-of-grace": {
+    "name": "Wellspring of Grace",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "aura",
+              "radius": 3,
+              "color": "#facc15",
+              "affects": "ally",
+              "requires": {
+                "notDying": true
+              },
+              "triggers": [
+                {
+                  "event": "occupantTurnStart"
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "note",
+                  "text": "Wellspring of Grace: this ally started their turn in the aura and can spend a Recovery."
+                }
+              ],
+              "expires": {
+                "event": "combatEnd",
+                "whose": "any"
+              },
+              "text": "Whenever an ally starts their turn in the aura, they can spend a Recovery. Lasts until the end of the encounter or until you are dying."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-revitalizing-grace": {
+    "name": "Revitalizing Grace",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "predicate": "selfAndAlly",
+          "shape": "burst",
+          "size": 4,
+          "distance": {
+            "form": "burst",
+            "value": 4
+          }
+        },
+        {
+          "type": "effect",
+          "target": "area",
+          "effects": [
+            {
+              "kind": "ifPrompt",
+              "ask": "target",
+              "question": "Does {target} spend any Recoveries?",
+              "yesLabel": "Spend Recoveries",
+              "noLabel": "No",
+              "then": [
+                {
+                  "kind": "askNumber",
+                  "question": "How many Recoveries does {target} spend?",
+                  "min": 1,
+                  "repeat": true,
+                  "then": [
+                    {
+                      "kind": "heal",
+                      "recoveries": 1
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "ifPrompt",
+              "ask": "target",
+              "question": "Does {target} end one effect on them, or stand up?",
+              "yesLabel": "Yes",
+              "noLabel": "No",
+              "then": [
+                {
+                  "kind": "choose",
+                  "prompt": "Choose one for {target}.",
+                  "options": [
+                    {
+                      "label": "End one effect (save ends or end of turn)",
+                      "effects": [
+                        {
+                          "kind": "endConditionChoice"
+                        }
+                      ]
+                    },
+                    {
+                      "label": "Stand up",
+                      "effects": [
+                        {
+                          "kind": "endCondition",
+                          "condition": "prone",
+                          "count": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-radiance-of-grace": {
+    "name": "Radiance of Grace",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "targets",
+          "mode": "token",
+          "predicate": "selfOrAlly",
+          "count": {
+            "value": 4,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          },
+          "promptTitle": "Radiance of Grace",
+          "promptText": "Four allies within 10. You can pick yourself in place of one of them."
+        },
+        {
+          "type": "effect",
+          "target": "targets",
+          "effects": [
+            {
+              "kind": "ifPrompt",
+              "ask": "target",
+              "question": "Does {target} spend any Recoveries?",
+              "yesLabel": "Spend Recoveries",
+              "noLabel": "No",
+              "then": [
+                {
+                  "kind": "askNumber",
+                  "question": "How many Recoveries does {target} spend?",
+                  "min": 1,
+                  "repeat": true,
+                  "then": [
+                    {
+                      "kind": "heal",
+                      "recoveries": 1
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "ifPrompt",
+              "ask": "target",
+              "question": "Does {target} end the effects on them that a saving throw ends or that end at the end of their turn?",
+              "yesLabel": "End them",
+              "noLabel": "No",
+              "then": [
+                {
+                  "kind": "endCondition",
+                  "duration": "saveEnds",
+                  "pick": "all"
+                },
+                {
+                  "kind": "endCondition",
+                  "duration": "endOfTurn",
+                  "pick": "all"
+                }
+              ]
+            },
+            {
+              "kind": "ifTarget",
+              "condition": "prone",
+              "then": [
+                {
+                  "kind": "ifPrompt",
+                  "ask": "target",
+                  "question": "Does {target} stand up?",
+                  "yesLabel": "Stand up",
+                  "noLabel": "Stay prone",
+                  "then": [
+                    {
+                      "kind": "endCondition",
+                      "condition": "prone",
+                      "count": 1
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "note",
+              "text": "Radiance of Grace: a target can end only some of their effects instead of all: put back by hand any they keep."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-guided-to-your-side": {
+    "name": "Guided to Your Side",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "bonded",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "promptTitle": "Guided to Your Side",
+          "promptText": "Pick the willing creature you are bonded to with Invocation of the Heart. No line of effect is needed, but you must be on the same world."
+        },
+        {
+          "type": "target",
+          "name": "travelers",
+          "mode": "token",
+          "predicate": "selfAndAlly",
+          "count": "all",
+          "near": {
+            "group": "self",
+            "within": 10,
+            "includeSelf": true
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          },
+          "promptTitle": "Guided to Your Side",
+          "promptText": "You and each ally within 10 are teleported."
+        },
+        {
+          "type": "effect",
+          "target": "travelers",
+          "effects": [
+            {
+              "kind": "teleport",
+              "distance": 5,
+              "rangeOrigin": "bonded"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-our-hearts-your-strength": {
+    "name": "Our Hearts Your Strength",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "ally",
+          "mode": "token",
+          "predicate": "ally",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "effect",
+          "target": "ally",
+          "effects": [
+            {
+              "kind": "condition",
+              "name": "other",
+              "duration": "untilDying",
+              "text": "Our Hearts Your Strength: bonus to speed and rolled damage equal to the allies within 10 squares at the start of the turn",
+              "riders": [
+                {
+                  "id": "our-hearts-your-strength",
+                  "when": "turnStart",
+                  "target": "bearer",
+                  "effects": [
+                    {
+                      "kind": "note",
+                      "text": "Our Hearts Your Strength: count your allies within 10 squares. Until the start of your next turn you have that bonus to speed and to rolled damage."
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "condition",
+              "name": "other",
+              "duration": "untilDying",
+              "text": "Our Hearts Your Strength: bonus to speed and rolled damage equal to the allies within 10 squares at the start of the turn",
+              "riders": [
+                {
+                  "id": "our-hearts-your-strength",
+                  "when": "turnStart",
+                  "target": "bearer",
+                  "effects": [
+                    {
+                      "kind": "note",
+                      "text": "Our Hearts Your Strength: count your allies within 10 squares. Until the start of your next turn you have that bonus to speed and to rolled damage."
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "note",
+              "text": "Our Hearts Your Strength lasts on each target until the end of the encounter or until that target is dying. The bonus is counted and added by hand at the start of each of the target's turns."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-lauded-by-god": {
+    "name": "Lauded by God",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "allies",
+          "mode": "token",
+          "predicate": "ally",
+          "count": {
+            "value": 2,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "effect",
+          "target": "allies",
+          "effects": [
+            {
+              "kind": "resourceGain",
+              "who": "target",
+              "amount": 3
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-alacrity-of-the-heart": {
+    "name": "Alacrity of the Heart",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "ally",
+          "mode": "token",
+          "predicate": "ally",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "effect",
+          "target": "ally",
+          "effects": [
+            {
+              "kind": "extraAction",
+              "action": "main",
+              "turn": "next"
+            },
+            {
+              "kind": "resourceGain",
+              "who": "target",
+              "amount": 3
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-faithful-friend": {
+    "name": "Faithful Friend",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "summon",
+              "name": "Faithful Friend",
+              "at": "self"
+            },
+            {
+              "kind": "note",
+              "text": "Faithful Friend: the spirit takes the form of any animal you have seen. It is incorporeal, has speed 5 and can fly, and can't physically interact with the world. While you are within 10 squares of it you sense everything that animal would sense as well as your own surroundings. You can dismiss it at any time (no action). If it takes any damage it is dismissed and you take 1d10 psychic damage that can't be reduced in any way: remove the token and apply that damage by hand."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-nature-judges-thee": {
+    "name": "Nature Judges Thee",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "predicate": "enemy",
+          "shape": "cube",
+          "size": 3,
+          "distance": {
+            "form": "cube",
+            "value": 3,
+            "within": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "target": "area",
+          "attribute": "Intuition",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 2
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "A",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "restrained",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 3
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "A",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "restrained",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 7
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "A",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "restrained",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "conduit-spirit-stampede": {
+    "name": "Spirit Stampede",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "predicate": "enemy",
+          "shape": "line",
+          "length": 10,
+          "size": 2,
+          "distance": {
+            "form": "line",
+            "value": 10,
+            "secondary": 2,
+            "within": 5
+          }
+        },
+        {
+          "type": "powerRoll",
+          "target": "area",
+          "attribute": "Intuition",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "M",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "prone",
+                      "duration": "saveEnds",
+                      "text": "and can't stand"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 8
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "M",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "prone",
+                      "duration": "saveEnds",
+                      "text": "and can't stand"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 11
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "M",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "prone",
+                      "duration": "saveEnds",
+                      "text": "and can't stand"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "conduit-thorn-cage": {
+    "name": "Thorn Cage",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged",
+        "Strike"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "target": "target",
+          "attribute": "Intuition",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 10,
+                  "attribute": "I"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "A",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "restrained",
+                      "duration": "saveEnds",
+                      "riders": [
+                        {
+                          "id": "thorn-cage",
+                          "when": "turnStart",
+                          "whose": "source",
+                          "target": "bearer",
+                          "effects": [
+                            {
+                              "kind": "damage",
+                              "amount": 10
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 15,
+                  "attribute": "I"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "A",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "restrained",
+                      "duration": "saveEnds",
+                      "riders": [
+                        {
+                          "id": "thorn-cage",
+                          "when": "turnStart",
+                          "whose": "source",
+                          "target": "bearer",
+                          "effects": [
+                            {
+                              "kind": "damage",
+                              "amount": 10
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 21,
+                  "attribute": "I"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "A",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "restrained",
+                      "duration": "saveEnds",
+                      "riders": [
+                        {
+                          "id": "thorn-cage",
+                          "when": "turnStart",
+                          "whose": "source",
+                          "target": "bearer",
+                          "effects": [
+                            {
+                              "kind": "damage",
+                              "amount": 10
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "conduit-sacred-bond": {
+    "name": "Sacred Bond",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "ally",
+          "mode": "token",
+          "predicate": "ally",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "effect",
+          "target": "ally",
+          "effects": [
+            {
+              "kind": "condition",
+              "name": "other",
+              "duration": "endOfEncounter",
+              "text": "Sacred Bond: bonded with the Conduit"
+            }
+          ]
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "condition",
+              "name": "other",
+              "duration": "endOfEncounter",
+              "text": "Sacred Bond: bonded with an ally"
+            }
+          ]
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "Sacred Bond: until the end of the encounter, whenever one of you spends a Recovery, the other can use a free triggered action to spend a Recovery too. Do that from the sheets."
+            }
+          ]
+        },
+        {
+          "type": "trigger",
+          "target": "ally",
+          "resolve": "popup",
+          "condition": "Your bonded ally takes damage: you can use a free triggered action to take the damage instead.",
+          "match": {
+            "event": "damage",
+            "filter": {
+              "whose": "target",
+              "minAmount": 1
+            }
+          },
+          "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+          },
+          "effects": [
+            {
+              "kind": "heal",
+              "target": "eventTarget",
+              "amountFrom": {
+                "source": "triggeringDamage"
+              }
+            },
+            {
+              "kind": "damage",
+              "target": "self",
+              "raw": true,
+              "amountFrom": {
+                "source": "triggeringDamage"
+              }
+            },
+            {
+              "kind": "note",
+              "text": "Sacred Bond: you took the damage instead. Your ally still suffers any other effects that came with it."
+            }
+          ]
+        },
+        {
+          "type": "trigger",
+          "target": "ally",
+          "resolve": "popup",
+          "condition": "You take damage: your bonded ally can use a free triggered action to take the damage instead.",
+          "match": {
+            "event": "damage",
+            "filter": {
+              "whose": "self",
+              "minAmount": 1
+            }
+          },
+          "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+          },
+          "effects": [
+            {
+              "kind": "heal",
+              "target": "self",
+              "amountFrom": {
+                "source": "triggeringDamage"
+              }
+            },
+            {
+              "kind": "note",
+              "text": "Sacred Bond: your bonded ally takes that damage instead. Deal the same amount to them by hand. You still suffer any other effects that came with it. (Dismiss this when the damage was the bond moving your ally's hit to you.)"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-cuirass-of-the-gods": {
+    "name": "Cuirass of the Gods",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "targets",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 3,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          },
+          "promptTitle": "Cuirass of the Gods",
+          "promptText": "Three creatures within 10. You can pick yourself in place of one of them."
+        },
+        {
+          "type": "effect",
+          "target": "targets",
+          "effects": [
+            {
+              "kind": "condition",
+              "name": "damageImmunity",
+              "duration": "startOfTurn",
+              "amount": 5
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-blessing-of-the-fortress": {
+    "name": "Blessing of the Fortress",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "aura",
+              "radius": 5,
+              "color": "#60a5fa",
+              "affects": "enemy",
+              "requires": {
+                "notDying": true
+              },
+              "triggers": [
+                {
+                  "event": "enter"
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "note",
+                  "text": "Blessing of the Fortress: no enemy can come within 5 squares of the Conduit by moving or by being force moved by an enemy. Put this enemy back outside, unless the Conduit or an ally force moved it here or the Conduit's own movement brought it closer."
+                }
+              ],
+              "expires": {
+                "event": "combatEnd",
+                "whose": "any"
+              },
+              "text": "No enemy can approach within 5 squares of you by moving or by being force moved by any enemy. Lasts until the end of the encounter or until you are dying."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-saints-tempest": {
+    "name": "Saint’s Tempest",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "predicate": "enemy",
+          "shape": "cube",
+          "size": 3,
+          "distance": {
+            "form": "cube",
+            "value": 3,
+            "within": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "target": "area",
+          "attribute": "Intuition",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 2,
+                  "damageType": "lightning"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "verticalSlide",
+                  "distance": 1
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5,
+                  "damageType": "lightning"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "verticalSlide",
+                  "distance": 2
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 7,
+                  "damageType": "lightning"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "verticalSlide",
+                  "distance": 3
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "conduit-lightning-lord": {
+    "name": "Lightning Lord",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "line1",
+          "mode": "area",
+          "predicate": "enemy",
+          "shape": "line",
+          "length": 10,
+          "size": 1,
+          "distance": {
+            "form": "line",
+            "value": 10,
+            "secondary": 1,
+            "within": 1
+          },
+          "promptTitle": "Lightning Lord: line 1 of 3",
+          "promptText": "Place a 10 x 1 line within 1 square."
+        },
+        {
+          "type": "target",
+          "name": "line2",
+          "mode": "area",
+          "predicate": "enemy",
+          "shape": "line",
+          "length": 10,
+          "size": 1,
+          "distance": {
+            "form": "line",
+            "value": 10,
+            "secondary": 1,
+            "within": 1
+          },
+          "promptTitle": "Lightning Lord: line 2 of 3",
+          "promptText": "Place a 10 x 1 line within 1 square."
+        },
+        {
+          "type": "target",
+          "name": "line3",
+          "mode": "area",
+          "predicate": "enemy",
+          "shape": "line",
+          "length": 10,
+          "size": 1,
+          "distance": {
+            "form": "line",
+            "value": 10,
+            "secondary": 1,
+            "within": 1
+          },
+          "promptTitle": "Lightning Lord: line 3 of 3",
+          "promptText": "Place a 10 x 1 line within 1 square."
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "Lightning Lord: the targets are force moved one at a time, starting with the target nearest to you, and can be pushed into other targets in the same line. Place the pushes in that order."
+            }
+          ]
+        },
+        {
+          "type": "powerRoll",
+          "target": "self",
+          "attribute": "Intuition",
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 6,
+                  "damageType": "lightning",
+                  "target": [
+                    "line1",
+                    "line2",
+                    "line3"
+                  ]
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "push",
+                  "distance": 1,
+                  "target": [
+                    "line1",
+                    "line2",
+                    "line3"
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 9,
+                  "damageType": "lightning",
+                  "target": [
+                    "line1",
+                    "line2",
+                    "line3"
+                  ]
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "push",
+                  "distance": 2,
+                  "target": [
+                    "line1",
+                    "line2",
+                    "line3"
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 13,
+                  "damageType": "lightning",
+                  "target": [
+                    "line1",
+                    "line2",
+                    "line3"
+                  ]
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "push",
+                  "distance": 3,
+                  "target": [
+                    "line1",
+                    "line2",
+                    "line3"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "conduit-godstorm": {
+    "name": "Godstorm",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "predicate": "enemy",
+          "shape": "cube",
+          "size": 5,
+          "distance": {
+            "form": "cube",
+            "value": 5,
+            "within": 5
+          }
+        },
+        {
+          "type": "powerRoll",
+          "target": "area",
+          "attribute": "Intuition",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 2,
+                  "damageType": "lightning"
+                },
+                {
+                  "kind": "damage",
+                  "amount": 2,
+                  "damageType": "sonic"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 3,
+                  "damageType": "lightning"
+                },
+                {
+                  "kind": "damage",
+                  "amount": 3,
+                  "damageType": "sonic"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5,
+                  "damageType": "lightning"
+                },
+                {
+                  "kind": "damage",
+                  "amount": 5,
+                  "damageType": "sonic"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "persistent",
+          "target": "area",
+          "label": "Godstorm",
+          "cost": 0,
+          "tickAt": "never",
+          "expires": "endOfEncounter",
+          "effects": []
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "Godstorm: the storm fills the area until the end of the encounter or until you are dying (remove it then). At the start of each of your turns you can move the storm up to 5 squares (no action required). On later turns while it is active you can use a maneuver to make its power roll again against each enemy in the area."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-morning-light": {
+    "name": "Morning Light",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "predicate": "enemy",
+          "shape": "burst",
+          "size": 3,
+          "distance": {
+            "form": "burst",
+            "value": 3
+          }
+        },
+        {
+          "type": "powerRoll",
+          "target": "area",
+          "attribute": "Intuition",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 4,
+                  "damageType": "fire"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 6,
+                  "damageType": "fire"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 10,
+                  "damageType": "fire"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "target",
+          "name": "allies",
+          "mode": "token",
+          "predicate": "ally",
+          "count": "all",
+          "near": {
+            "group": "self",
+            "within": 3,
+            "confirm": false
+          }
+        },
+        {
+          "type": "effect",
+          "target": "allies",
+          "effects": [
+            {
+              "kind": "buff",
+              "label": "Morning Light",
+              "damageBonus": 0,
+              "attribute": "Intuition",
+              "appliesTo": "strikes",
+              "duration": "endOfTurn",
+              "consume": "nextRoll"
+            },
+            {
+              "kind": "note",
+              "text": "Morning Light: the extra damage on that strike is fire damage."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-blessing-of-the-midday-sun": {
+    "name": "Blessing of the Midday Sun",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "aura",
+              "radius": 4,
+              "color": "#fbbf24",
+              "affects": "selfAndAlly",
+              "requires": {
+                "notDying": true
+              },
+              "triggers": [
+                {
+                  "event": "turnEnd",
+                  "whose": "self"
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "surgeGain",
+                  "amount": 1
+                }
+              ],
+              "expires": {
+                "event": "combatEnd",
+                "whose": "any"
+              },
+              "text": "You and each ally in the aura gain 1 surge at the end of each of your turns. Lasts until the end of the encounter or until you are dying.",
+              "id": "allies"
+            },
+            {
+              "kind": "aura",
+              "id": "enemies",
+              "radius": 4,
+              "color": "#fbbf24",
+              "affects": "enemy",
+              "requires": {
+                "notDying": true
+              },
+              "occupants": {
+                "modifier": "bane"
+              },
+              "expires": {
+                "event": "combatEnd",
+                "whose": "any"
+              },
+              "text": "Each enemy in the aura takes a bane on power rolls."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-solar-flare": {
+    "name": "Solar Flare",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "predicate": "enemy",
+          "shape": "cube",
+          "size": 5,
+          "distance": {
+            "form": "cube",
+            "value": 5,
+            "within": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "target": "area",
+          "attribute": "Intuition",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 9,
+                  "damageType": "fire"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 14,
+                  "damageType": "fire"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 19,
+                  "damageType": "fire"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "conduit-blessing-of-secrets": {
+    "name": "Blessing of Secrets",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "aura",
+              "radius": 3,
+              "color": "#64748b",
+              "affects": "selfAndAlly",
+              "toggle": true,
+              "text": "Each creature in the aura has a double edge on tests made to hide or sneak.",
+              "occupants": {
+                "modifier": "doubleEdge",
+                "appliesTo": "tests"
+              }
+            },
+            {
+              "kind": "note",
+              "text": "Blessing of Secrets: the double edge is only for tests made to hide or sneak: untick it on any other test. The aura lasts until you end it (no action required: use this again to switch it off) or until a target harms or deals damage to a creature or object."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-trinity-of-trickery": {
+    "name": "Trinity of Trickery",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "selfOrAlly",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "target",
+          "name": "spot1",
+          "mode": "area",
+          "predicate": "creature",
+          "shape": "cube",
+          "size": 1,
+          "distance": {
+            "form": "cube",
+            "value": 1,
+            "within": 10
+          },
+          "promptTitle": "Trinity of Trickery: first duplicate",
+          "promptText": "Pick the square where the first duplicate appears."
+        },
+        {
+          "type": "target",
+          "name": "spot2",
+          "mode": "area",
+          "predicate": "creature",
+          "shape": "cube",
+          "size": 1,
+          "distance": {
+            "form": "cube",
+            "value": 1,
+            "within": 10
+          },
+          "promptTitle": "Trinity of Trickery: second duplicate",
+          "promptText": "Pick the square where the second duplicate appears."
+        },
+        {
+          "type": "effect",
+          "target": "target",
+          "effects": [
+            {
+              "kind": "summon",
+              "name": "Illusory Duplicate",
+              "at": "spot1",
+              "lasts": "encounter"
+            },
+            {
+              "kind": "summon",
+              "name": "Illusory Duplicate",
+              "at": "spot2",
+              "lasts": "encounter"
+            },
+            {
+              "kind": "note",
+              "text": "Trinity of Trickery: on each of their turns the target can move each duplicate up to their speed. If the target is targeted by an ability, they can use a free triggered action to switch places with a duplicate within their line of effect, making the duplicate the target of the ability instead. When a duplicate takes damage it is destroyed: remove its token."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-divine-comedy": {
+    "name": "Divine Comedy",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "predicate": "selfAndAlly",
+          "shape": "burst",
+          "size": 5,
+          "distance": {
+            "form": "burst",
+            "value": 5
+          }
+        },
+        {
+          "type": "target",
+          "name": "partner",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "upTo"
+          },
+          "optional": true,
+          "distance": {
+            "form": "burst",
+            "value": 5
+          },
+          "promptTitle": "Divine Comedy",
+          "promptText": "Pick another creature in the area to swap places with, or skip."
+        },
+        {
+          "type": "effect",
+          "target": "partner",
+          "effects": [
+            {
+              "kind": "swap"
+            }
+          ]
+        },
+        {
+          "type": "effect",
+          "target": "area",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "Divine Comedy: each ally in the area can also choose another creature in the area and swap places with it. Move those tokens by hand. In every swap each creature must be able to fit into the space the other leaves."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-invocation-of-mystery": {
+    "name": "Invocation of Mystery",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "predicate": "selfAndAlly",
+          "shape": "burst",
+          "size": 4,
+          "distance": {
+            "form": "burst",
+            "value": 4
+          }
+        },
+        {
+          "type": "effect",
+          "target": "area",
+          "effects": [
+            {
+              "kind": "condition",
+              "name": "invisible",
+              "duration": "startOfTurn"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-night-falls": {
+    "name": "Night Falls",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "predicate": "creature",
+          "shape": "cube",
+          "size": 5,
+          "distance": {
+            "form": "cube",
+            "value": 5,
+            "within": 10
+          }
+        },
+        {
+          "type": "persistent",
+          "target": "area",
+          "label": "Night Falls",
+          "cost": 0,
+          "tickAt": "never",
+          "expires": "endOfEncounter",
+          "effects": []
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "Night Falls: the area is filled with magic darkness that your enemies can't see through, but you and your allies can. It lasts until the end of the encounter or until you are dying (remove it then). The Director rules what enemies can see and target."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-blessing-of-insight": {
+    "name": "Blessing of Insight",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "targets",
+          "mode": "token",
+          "predicate": "selfAndAlly",
+          "count": "all",
+          "near": {
+            "group": "self",
+            "within": 10,
+            "includeSelf": true
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "effect",
+          "target": "targets",
+          "effects": [
+            {
+              "kind": "condition",
+              "name": "other",
+              "duration": "untilSourceDying",
+              "text": "Blessing of Insight: gains 1 surge at the end of each of the Conduit's turns",
+              "riders": [
+                {
+                  "id": "blessing-of-insight",
+                  "when": "turnEnd",
+                  "whose": "source",
+                  "target": "bearer",
+                  "effects": [
+                    {
+                      "kind": "surgeGain",
+                      "amount": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "conduit-blade-of-the-heavens": {
+    "name": "Blade of the Heavens",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged",
+        "Strike"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 5
+          }
+        },
+        {
+          "type": "powerRoll",
+          "target": "target",
+          "attribute": "Intuition",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 8,
+                  "attribute": "I"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "A",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "prone"
+                    },
+                    {
+                      "kind": "condition",
+                      "name": "restrained",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 12,
+                  "attribute": "I"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "A",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "prone"
+                    },
+                    {
+                      "kind": "condition",
+                      "name": "restrained",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 16,
+                  "attribute": "I"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "A",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "prone"
+                    },
+                    {
+                      "kind": "condition",
+                      "name": "restrained",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "conduit-righteous-phalanx": {
+    "name": "Righteous Phalanx",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "wall",
+          "mode": "area",
+          "predicate": "enemy",
+          "shape": "wall",
+          "length": 15,
+          "distance": {
+            "form": "wall",
+            "value": 15,
+            "within": 10
+          }
+        },
+        {
+          "type": "persistent",
+          "target": "wall",
+          "label": "Righteous Phalanx",
+          "cost": 0,
+          "tickAt": "never",
+          "expires": "endOfEncounter",
+          "triggers": [
+            "onEnter",
+            "onOccupantTurnStart"
+          ],
+          "effects": [
+            {
+              "kind": "damage",
+              "amount": 15
+            }
+          ]
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "Righteous Phalanx: the wall can be placed in occupied squares, and creatures can enter and pass through it. It lasts until the end of the encounter or until you are dying (remove it then)."
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -2,6 +2,7 @@
 require_once __DIR__ . "/AtomicJsonFile.php";
 require_once __DIR__ . "/CharacterWriteReceipts.php";
 require_once __DIR__ . "/SheetChanges.php";
+require_once __DIR__ . "/AbilityCatalog.php";
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
@@ -289,6 +290,11 @@ function mergeCharacterDefaults($entry, $defaults) {
                 $normalized['actions'][$type] = $entry['actions'][$type];
             }
         }
+    }
+
+    // What the sheet takes from the ability catalog besides its abilities (AbilityCatalog.php): its kit, by id.
+    if (isset($entry['catalog']) && is_array($entry['catalog']) && !empty($entry['catalog']['kit']) && is_string($entry['catalog']['kit'])) {
+        $normalized['catalog'] = array('kit' => $entry['catalog']['kit']);
     }
 
     return $normalized;
@@ -590,6 +596,38 @@ if (!$requestedCharacter && !$is_gm && $currentUser) {
     $requestedCharacter = strtolower($currentUser);
 }
 
+// Moving the recipes that sit on sheets into the ability catalog (AbilityCatalog::planTransfer). The Director's alone,
+// for every sheet at once. Without "apply" nothing is written: the answer says what would be done.
+if ($action === 'catalog-transfer') {
+    if (!$is_gm) {
+        sendJsonResponse(array('success' => false, 'error' => 'Only the Director moves recipes into the catalog.'));
+    }
+    $applyTransfer = $requestMethod === 'POST' && !empty($_POST['apply']);
+    $transferLock = $applyTransfer ? acquireCharacterSheetWriteLock($dataDir) : null;
+    $allSheets = loadCharacterSheetData($dataDir, $dataFile, $characters);
+    $plan = AbilityCatalog::planTransfer(
+        $allSheets,
+        AbilityCatalog::readFile(AbilityCatalog::shippedFile()),
+        AbilityCatalog::readFile(AbilityCatalog::siteFile($dataDir)),
+        AbilityCatalog::rulesAbilities(),
+        AbilityCatalog::rulesKits(),
+        !empty($requestData['linkKits']),
+        // Which ability an entry is, where its name does not say: {"<hero>": {"<entry name or id>": "<catalog id>"}}.
+        is_array($transferLinks = json_decode((string) ($requestData['links'] ?? ''), true)) ? $transferLinks : array(),
+        // "useCatalog": where a hero's recipe differs from the catalog's, the catalog's is used (the hero's is taken off).
+        !empty($requestData['useCatalog'])
+    );
+    $saved = false;
+    if ($applyTransfer) {
+        backupCharacterSheetData($dataDir, $dataFile);
+        $saved = AbilityCatalog::writeSite($dataDir, $plan['site']) && saveCharacterSheetData($dataDir, $dataFile, $plan['sheets']);
+        if (!$saved) {
+            sendJsonResponse(array('success' => false, 'error' => 'The transfer could not be saved. The sheets were backed up first.'));
+        }
+    }
+    sendJsonResponse(array('success' => true, 'applied' => $saved, 'counts' => $plan['counts'], 'report' => $plan['report']));
+}
+
 if (!in_array($requestedCharacter, $characters, true)) {
     sendJsonResponse(array('success' => false, 'error' => 'Unknown character'));
 }
@@ -699,7 +737,7 @@ switch ($action) {
     case 'summary':
         $allSheets = loadCharacterSheetData($dataDir, $dataFile, $characters);
         $heroTokens = loadHeroTokens($dataDir, $heroTokenFile);
-        $sheet = $allSheets[$requestedCharacter];
+        $sheet = AbilityCatalog::resolveSheet($allSheets[$requestedCharacter], AbilityCatalog::load($dataDir));
         $sheet['hero']['heroTokens'] = $heroTokens;
         sendJsonResponse(array(
             'success' => true,
@@ -712,7 +750,7 @@ switch ($action) {
     case 'load':
         $allSheets = loadCharacterSheetData($dataDir, $dataFile, $characters);
         $heroTokens = loadHeroTokens($dataDir, $heroTokenFile);
-        $sheet = $allSheets[$requestedCharacter];
+        $sheet = AbilityCatalog::resolveSheet($allSheets[$requestedCharacter], AbilityCatalog::load($dataDir));
         $sheet['hero']['heroTokens'] = $heroTokens;
         sendJsonResponse(array('success' => true, 'data' => $sheet, 'revision' => SheetLive::revision($dataDir, $dataFile, $requestedCharacter)));
         break;
@@ -759,7 +797,9 @@ switch ($action) {
                     : 'Someone else changed this since your page last read it. Nothing was changed; the sheet will reload.',
             ) + $refused);
         }
-        $changedSheet = SheetChanges::apply($existingSheet, $changes);
+        // What the catalog filled in when the page read the sheet is taken off again before it is kept: the sheet holds
+        // the pointer, never a copy of the catalog's recipe.
+        $changedSheet = AbilityCatalog::stripResolved(SheetChanges::apply($existingSheet, $changes), AbilityCatalog::load($dataDir));
         $receipts = $existingSheet['_vttOperations'] ?? null;
         $normalizedSheet = mergeCharacterDefaults($changedSheet, getDefaultCharacterEntry());
         if ($receipts !== null) $normalizedSheet['_vttOperations'] = $receipts;
@@ -792,7 +832,7 @@ switch ($action) {
         if (!saveCharacterSheetData($dataDir, $dataFile, $allSheets)) {
             sendJsonResponse(array('success' => false, 'error' => 'Failed to save the respite'));
         }
-        $sheet = $rested['sheet'];
+        $sheet = AbilityCatalog::resolveSheet($rested['sheet'], AbilityCatalog::load($dataDir));
         $sheet['hero']['heroTokens'] = loadHeroTokens($dataDir, $heroTokenFile);
         unset($sheet['_vttOperations']);
         sendJsonResponse(array('success' => true, 'data' => $sheet, 'victories' => $rested['victories'], 'notes' => $rested['notes']));

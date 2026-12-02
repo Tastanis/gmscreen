@@ -24,6 +24,8 @@ export function renderPlayerPreviewTokens(stage,state,view,levelId) {
     if(!normalized || normalized.hidden || raw.flags?.hidden)continue;
     const conditions = ensurePlacementConditions(raw.conditions ?? raw.condition ?? null);
     if (!canPlayerMovePlacement(raw) && conditions.some(c => c.name?.trim().toLowerCase() === 'invisible')) continue;
+    // A hidden monster is not drawn for the players either (hiding.js).
+    if ((raw.monster || raw.automationTraits) && conditions.some(c => c.name?.trim().toLowerCase() === 'hidden')) continue;
     const placement={...raw,...normalized};
     const presentation=resolveVisibleTokenPresentation(placement,levels,{viewerLevelId:levelId,gmViewing:true});
     if(!presentation)continue;

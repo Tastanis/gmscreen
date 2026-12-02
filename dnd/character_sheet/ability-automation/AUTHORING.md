@@ -404,6 +404,7 @@ For PC triggered actions, this is **always-on** once the character token is pres
 | `powerRoll` | An automated power roll is accepted | `whose`, `targetWhose`, `actionKind`, `keywordsAny`, `costIncludes`, `attribute`, `tier`, `minTotal`, `maxTotal` |
 | `abilityTest` | An automated ability-test roll is accepted | same as `powerRoll` |
 | `abilityRoll` | Either an automated power roll or ability-test roll is accepted | same as `powerRoll`; payload includes `rollEvent` |
+| `rollMade` | The dice of an ability roll or a test are rolled and **not accepted yet**: the moment to react to somebody's roll (see "Reacting to a roll before it is accepted") | same as `powerRoll`; `tier` and `rollTotal` are the roll as it stands; payload includes `rollEvent` |
 | `potency` | An automated potency check is about to resolve | `whose`, `targetWhose`, `attribute`, `level`, `minTargets`, `maxTargets` |
 | `staminaZero` | Automated damage drops a token from above 0 stamina to 0 or lower | same as `staminaChange` |
 | `actionUsed` | A normal ability automation starts | `whose`, `actionKind`, `keywordsAny`, `costIncludes` |
@@ -888,6 +889,35 @@ Add `ignoreStability` to forced movement when the rule bypasses some or all of t
 
 `ignoreRestrained: true` — for "a target restrained by this creature can be force moved by this ability". Without it, pushing a restrained creature shows a reminder that it normally can't be force moved; the move picker still opens and you can move it or skip. Nothing is ever blocked, and forced movement never ends restrained by itself.
 
+#### Measured from somewhere else, after a collision, lifted
+
+```json
+{ "kind": "forcedMovement", "verb": "push", "distance": 2, "target": "adjacent", "from": "primary" }
+{ "kind": "forcedMovement", "verb": "pull", "distance": 3, "from": "area" }
+{ "kind": "forcedMovement", "verb": "push", "distance": 4,
+  "onCollision": [ { "kind": "forcedMovement", "verb": "push", "distance": 2, "target": "collided", "from": "moved" } ] }
+{ "kind": "forcedMovement", "verb": "verticalPush", "distance": 3, "up": "all" }
+{ "kind": "forcedMovement", "verb": "push", "distance": 5, "targetAttribute": "Might" }
+```
+
+`from`: where the push, pull or slide is measured from when it is not the user. A group's name: its first creature
+("each enemy adjacent to the target is pushed away from it": pick the adjacent ones with a target card's `near`, then
+`"from": "primary"`). `"area"`: the middle of the area this ability last placed, or `{ "area": "<name>" }` for one by
+its card's name ("pulled toward the centre"). Whoever used the ability places it as always; the squares offered run
+from the new origin. The creature it is measured from is not moved by it. Stability, the size bonus and who the move
+belongs to are unchanged.
+
+`onCollision`: effects that follow when the moved creature hits something. Two groups are set for them: `moved` (the
+creature that was moved) and `collided` (the creatures it ran into; nobody for a wall). A ricochet is a `slide` on
+`moved`; "the creature it hits is pushed in turn" is a push on `collided` with `"from": "moved"`. Each is one more
+placement, right after the first, with its own collision damage.
+
+`"up": "all"` on a vertical verb: all of it goes up, and the question about how much is not asked ("lifted 3
+squares"). To drop a lifted creature, follow with `{ "kind": "land" }`.
+
+`targetAttribute` (with `targetMultiplier`, default -1): the target's own characteristic changes the distance asked
+for ("reduced by the target's Might score"), before Stability.
+
 ### `amendForcedMovement`
 
 Adds squares to **the forced move the target has just been given**, instead of starting a second move. For any
@@ -1002,6 +1032,363 @@ that skill on the character sheet.
 | `bonus` | optional flat bonus |
 | `rollFormula` | optional dice formula, defaults to `"2d10"` |
 | `text` | optional reminder text shown in the roll modal |
+
+### A menu of effects, surge damage of another type, and effects that go off later
+
+```json
+{ "kind": "choose", "prompt": "Choose one for {target}.", "options": [
+    { "label": "Regain Stamina", "effects": [ { "kind": "heal", "amount": 5 } ] },
+    { "label": "Stand up", "effects": [ { "kind": "note", "text": "stands up" } ] },
+    { "label": "End one effect", "effects": [ { "kind": "endConditionChoice" } ] } ] }
+{ "kind": "buff", "label": "Coat the Blade", "surgeDamageType": "poison", "duration": "endOfEncounter" }
+{ "kind": "condition", "name": "other", "text": "Already dead", "duration": "endOfTurn",
+  "riders": [ { "when": "turnEnd", "effects": [ { "kind": "kill", "ifStaminaAtMost": "winded" } ] } ] }
+```
+
+`choose`: "choose one of the following effects", anywhere an effect goes (a tier, a trigger, a spend). One popup with
+a button for each option; the one picked runs its `effects` on the effect's own targets, and chat says which. Two or
+more options. For a choice between whole sets of cards (a different target, a different roll), use the `choice` card.
+
+`surgeDamageType` on a `buff`: while it lasts, the surge part of that creature's hits is dealt as a hit of its own, of
+that type (with the target's own weakness and immunity to it), and chat says so. Without it surge damage is part of
+the hit, as always.
+
+**Later.** An effect that goes off at the end or start of a turn rides a condition: `riders` with `"when": "turnEnd"`
+or `"turnStart"` (`"whose": "source"` for the user's turn), and a `duration` that ends at the same moment makes it
+happen once. A rider can now also `kill` (with `ifStaminaAtMost`) and `setStamina`, beside damage, healing,
+conditions and notes. What still needs the Director: something that waits a number of rounds, and an explosion that
+hits an area around the bearer (a rider's effects land on the bearer or the source only).
+
+### New things on the map: `summon` and `banish`
+
+```json
+[ { "type": "target", "name": "spot", "mode": "area", "shape": "cube", "size": 1, "distance": { "form": "cube", "value": 1, "within": 5 } },
+  { "type": "effect", "target": "self", "effects": [ { "kind": "summon", "name": "Faithful Friend", "at": "spot" } ] } ]
+{ "kind": "summon", "name": "Statue of Power", "at": "self" }
+{ "kind": "banish", "duration": "saveEnds" }
+```
+
+`summon`: a creature or an object the ability puts on the map. `name` is **the name of a token in the token
+library**: that token is used, with its picture and its numbers, so the token has to exist and be named the same
+thing. No such token: nothing is placed and chat tells the Director. `at`: the name of an area card (the square the
+summoner picked), or `"self"` / `"target"` for the square beside the user or the target. `count` (default 1; with
+`attribute`, plus that characteristic) puts several side by side.
+
+The token is made through the Director's page with no popup; from a player's page it is asked for on the summoner's
+token and appears a moment later (chat says it is waiting when the Director's page is not open). It stands on its
+summoner's side: a hero's summon is an ally, so the players can move it. It keeps its own entry in nothing: the
+Director gives it a turn or removes it by hand. An object (a statue, a font) is a token whose monster entry is an
+object, as any object on the map is.
+
+**What was summoned, afterwards.** The tokens a `summon` placed are a target group named `"summoned"` (or the
+effect's `"group"`), so the effects after it can be put on them: `{ "kind": "temporaryStamina", "amount": 10,
+"target": "summoned" }`, a `condition`, a `buff`. (From a player's page the group is filled once the Director's page
+has made the token; when that page is not open the group is empty and those effects do nothing.)
+
+**How long it stays**, all optional and all on the `summon`:
+
+| Field | What it does |
+| --- | --- |
+| `"lasts": "encounter"` | Leaves the map when the encounter ends. |
+| `"lasts": "round"` | Leaves at the end of the round. |
+| `"lasts": "turn"` | Leaves at the end of its summoner's next turn (summoned on the summoner's own turn, it stays through the end of that turn and goes at the end of the one after). Any `lasts` also goes when the encounter ends. |
+| `"atZero": "remove"` | Leaves when its Stamina reaches 0 ("it is destroyed"). Without it, a summoned creature at 0 is the Director's, as any monster is. |
+| `"withSummoner": true` | Leaves when its summoner is dying. |
+| `"replaces": true` | Using the ability again takes this summoner's earlier ones (same ability, same token) off first. |
+
+`{ "kind": "dismissSummons" }` takes back what this ability summoned for its user (`"name"`: only tokens of that
+name; `"ability"`: those another ability of theirs summoned; `"any": true`: everything they summoned; `"group"`: the
+tokens in that target group). Removing a token is done by the Director's page; chat says each time one leaves.
+
+`banish`: the target is off the map until the effect ends (`duration`, default `endOfTurn`; `turnOf`). It is a quiet
+effect named "Banished": listed with the creature's effects in the side panel, not shown over its head. The creature
+is not drawn for the players (the Director sees it faded), and areas pass it by. It comes back where it was. Its
+turns meanwhile are the Director's to skip.
+
+Not built: shape change, linked doorways, and abilities that come from another creature's space.
+
+### Changing the ability that triggered: `negateTriggering`, and the triggering ability used again
+
+A trigger is resolved while the ability that set it off is still running on somebody else's page. What a reaction
+can do to that ability:
+
+| Rule | How |
+|---|---|
+| "You take half the damage" | `halveTriggeringDamage` |
+| "You take no damage and ignore its effects" | `negateTriggering` (below) |
+| "The target takes extra damage / gains a condition too" | an effect with `"target": "eventTarget"` |
+| "The potency is reduced by 1 for the target" | `potencyReduce` with `"target": "eventTarget"` |
+| "The forced movement gains a bonus" | `amendForcedMovement` |
+| "Damage equal to the damage you just took" | `"amountFrom": { "source": "triggeringDamage" }` |
+| "Your ally's ability also targets one more creature" | `grantAbility` with `"ability": "triggering"` (below) |
+| "The enemy's triggered action is cancelled" | `tellDirector` |
+
+```json
+{ "kind": "negateTriggering" }
+{ "kind": "negateTriggering", "effects": false }
+{ "kind": "grantAbility", "target": "eventSource", "ability": "triggering", "free": true }
+```
+
+`negateTriggering` (in a trigger on `damage`, or on `targeted`): the ability that set the trigger off does nothing
+to the one who reacts. The damage that fired it is given back; what that ability already put on the reactor is taken
+off; and the reactor gets a ward ("Ignores Club") so that nothing more of that ability lands on them: its later
+damage, its conditions, its forced movement, each with a chat line. The ward goes when that ability has finished (and
+at the end of the reactor's turn at the latest). Other creatures the ability hit are untouched, and so is another
+ability of the same creature. `"damage": false` keeps the damage; `"effects": false` only gives the damage back.
+
+`grantAbility` with `"ability": "triggering"`: the creature that used the triggering ability is offered that same
+ability again (usually `"free": true`), on its own screen, to use on the one more target.
+
+### More buff kinds: speed set or halved, can't shift, can't use triggers, condition immunity, an immunity removed
+
+All are fields on a `buff`. They last the buff's duration and are not used up by a roll.
+
+```json
+{ "kind": "buff", "label": "Stasis Field", "speedSet": 0, "noShift": true, "duration": "endOfTurn" }
+{ "kind": "buff", "label": "Slow", "speedHalved": true, "duration": "saveEnds" }
+{ "kind": "buff", "label": "Steel", "conditionImmunity": ["dazed", "slowed"], "duration": "endOfEncounter" }
+{ "kind": "buff", "label": "Shower of Blood", "noTriggeredActions": true, "duration": "endOfTurn" }
+{ "kind": "buff", "label": "Primordial Bane", "removeImmunity": "fire", "duration": "endOfEncounter" }
+```
+
+| Field | What it does |
+|---|---|
+| `speedSet` | The creature's speed is this number (0 for "speed is 0"); of several, the lowest. The movement ring and count show it with the buff's name beside it, as Slowed and Grabbed do. Never refuses a move. |
+| `speedHalved` | Its speed is halved (rounded down), after everything that is added. |
+| `noShift` | "Can't shift": the board's reminder when it shifts, naming the buff. |
+| `noTriggeredActions` | "Can't use triggered actions": using one asks "use anyway?", naming the buff. |
+| `conditionImmunity` | Conditions it can't be given (names, or `"all"`). An ability's condition does not land and chat says why. The Director can still put one on by hand. |
+| `removeImmunity` | A damage type (or a list, or `"all"`): its immunity to that damage does not count while the buff lasts. |
+
+### Roll control: a tier cap, three dice, natural rolls, the tier picking the targets, `reroll`
+
+```json
+{ "kind": "buff", "label": "Phase Strike", "tierCap": 2, "side": "against", "duration": "endOfTurn" }
+{ "kind": "buff", "label": "Blessing of Fate and Destiny", "dice": "keepHigh", "duration": "endOfEncounter", "consume": "duration" }
+{ "kind": "ifRoll", "naturalMin": 17, "then": [ { "kind": "condition", "name": "prone", "duration": "endOfTurn" } ] }
+{ "type": "target", "name": "hit", "mode": "token", "predicate": "enemy", "count": { "byTier": [1, 2, 3] }, "distance": { "form": "ranged", "value": 10 } }
+{ "kind": "reroll", "keep": "lower" }
+```
+
+On a `buff` (and a `hiddenEffect` rider of type `rollBuff`), beside `"tier"` (at least that tier):
+
+- `"tierCap": 1`, `2` or `3`: the roll can't come out better than that tier. In the roll window it is a chip, ticked
+  on and named ("Tier 2 at most"), that can be clicked off. With a floor on the same roll the cap wins.
+- `"dice": "keepHigh"` or `"keepLow"`: three dice are rolled and the best two (or the worst two) kept. Chat names
+  the die set aside. One of each on the same roll is an ordinary roll.
+
+`"side": "against"` puts either on rolls made against the creature that carries it; `consume` and `appliesTo` work
+as for any buff.
+
+`ifRoll` takes `"naturalMin": 17`: the two dice alone, before anything is added ("on a natural 17 or higher").
+`"critical": true` is still a natural 19 or 20.
+
+A target card placed **after** a power roll can take `"count": { "byTier": [1, 2, 3] }`: how many are picked is set
+by the tier the roll landed on (0 for a tier: nobody). Roll first with `"target": "self"`, then the card, then an
+effect card on its group.
+
+`reroll`: "the target rerolls the power roll". `keep`: `new` (default), `lower` or `higher`. The roll is the
+roller's own, made in their window, so the roller is told on their own screen (their player, or the Director for a
+monster) with **Rerolled** / **Too late**, and chat says which. In a trigger on a roll with no target named, the
+roller is whoever made the roll. A roll already accepted is undone first; nothing is rerolled by itself.
+
+### Stamina and death rules: `kill`, `setStamina`, `staminaFloor`, `protect`, `transferCondition`
+
+```json
+{ "kind": "kill", "ifStaminaAtMost": 10 }
+{ "kind": "kill", "ifStaminaAtMost": "winded" }
+{ "kind": "setStamina", "to": "winded" }
+{ "kind": "staminaFloor", "amount": 1, "duration": "endOfTurn" }
+{ "kind": "protect", "share": "half", "duration": "endOfEncounter" }
+{ "kind": "protect", "whole": true }
+{ "kind": "transferCondition", "which": "choose" }
+```
+
+`kill`: "the target dies". A monster's Stamina goes to 0 and it is marked dead (on a player's page chat asks the
+Director to mark it: Dead is the Director's, and for monsters only). A hero's Stamina goes to 0 and they are dying.
+`ifStaminaAtMost` (a number, or `"winded"`): only then; otherwise chat says it lives. It is not damage: no immunity
+and no "can't be reduced below" stops it.
+
+`setStamina`: "its Stamina becomes X" (`to`: a number or `"winded"`). Only ever lowers it.
+
+`staminaFloor`: "can't be reduced below N Stamina" (`amount`, default 1; `duration`, default `endOfTurn`; `turnOf`).
+Shown on the creature as "Can't drop below 1 Stamina". Damage is applied and stops there, with a chat line saying how
+much was stopped: an ability's, an area's, a collision's, and damage put in with the Damage tool. A number typed
+straight into the token is the Director's word and is left alone.
+
+`protect`: a standing "takes the damage instead". The effect's targets are the protected creatures; the protector is
+the user, or `"by": "<group>"`. `share`: `"all"` (default), `"half"` (rounded down for the protector) or a number.
+The protector's part is taken off every hit on the protected creature and dealt to the protector as their own hit
+(their own immunities), with a chat line. `"whole": true` (with all of it): the protector takes the full hit, so an
+enemy's ability aimed at the protected creature moves onto the protector entirely: its damage, its conditions and its
+forced movement. A share is only damage; the rest of the ability stays on its target. What an ally does to the
+protected creature is never moved. For a flat "reduce the damage you take by N", use the `damageImmunity` condition
+with `"damageType": "all"`.
+
+`transferCondition`: a condition goes from one creature to the effect's target. `from`: `"self"` (default) or a
+group. `which`: `"choose"` (default; one is moved without asking when there is only one), `"all"`, or a condition's
+name. Hidden effects and dying are never moved.
+
+### Tied to a creature picked at use time; ending together; a number the table gives
+
+```json
+{ "kind": "condition", "name": "frightened", "duration": "saveEnds", "source": "friend" }
+{ "kind": "condition", "name": "taunted", "duration": "endOfTurn", "source": "eventSource" }
+{ "kind": "condition", "name": "slowed", "duration": "saveEnds", "link": "both" }
+{ "kind": "buff", "label": "Sapped", "modifier": "bane", "duration": "saveEnds", "consume": "duration", "link": "both" }
+{ "kind": "askNumber", "question": "How many Recoveries does {target} spend?", "max": 3,
+  "then": [ { "kind": "heal", "amount": 0, "amountFrom": { "source": "asked", "multiplier": 5 } } ] }
+{ "kind": "askNumber", "question": "How many opportunity attacks did the move set off?", "repeat": true,
+  "then": [ { "kind": "damage", "amount": 2 } ] }
+```
+
+- **`source` on a `condition`**: who it is "of" or "by", when that is not the user: "frightened of the ally you chose",
+  "taunted by a willing ally". The name of a target group (its first creature), or `eventSource` / `eventTarget` /
+  `eventActor` inside a trigger. Without it the condition is tied to the user, as before.
+- **`link`** on a `condition` or a `buff`: effects of one use of the ability with the same `link` end together, so
+  "slowed and weakened (save ends both)" is two effects with `"link": "both"`: when either ends (a save, the Director
+  removing it), the other ends on that creature too. Each use of the ability is its own set; a creature's effects
+  are never ended by another creature's save.
+- **`askNumber`**: a number only the table knows. Asked once (`question`; `{target}` is the first target's name;
+  `min` default 0, `max` optional). Then `then` runs **once** and an effect inside reads the number with
+  `"amountFrom": { "source": "asked" }` (with `multiplier` / `fraction`); or, with `"repeat": true`, `then` runs that
+  many times. Zero runs nothing (unless `"runAtZero": true`); closing the question runs nothing. Chat says the
+  number. Use it instead of a `note` whenever the only thing missing is a count.
+
+### Numbers: the user's level, multipliers, another creature's resource
+
+```json
+{ "kind": "damage", "amount": 5, "attribute": "level", "damageType": "fire" }
+{ "kind": "temporaryStamina", "amount": 0, "attribute": "Presence", "multiplier": 3 }
+{ "kind": "move", "verb": "shift", "distance": 0, "attribute": "Reason" }
+{ "kind": "buff", "label": "Exothermic Shield", "damageBonus": 0, "attribute": "Reason", "multiplier": 2, "duration": "endOfEncounter", "consume": "duration" }
+{ "kind": "buff", "label": "Stage Fright", "speedBonus": 0, "attribute": "Presence", "multiplier": -1, "duration": "endOfTurn" }
+{ "kind": "resourceGain", "who": "target", "amount": 2 }
+{ "kind": "resourceGain", "resource": "own", "amount": 1 }
+```
+
+- **`"attribute": "level"`**: the user's level, wherever a characteristic can be added: damage, healing, temporary
+  Stamina, a numeric condition (`damageImmunity` "equal to your level"), forced movement, a buff. A hero's is read
+  from the sheet, a monster's from its stat block.
+- **`multiplier`** with `attribute`: on `damage` (as before), and now on `heal`, `temporaryStamina`, `move` and
+  `buff` ("three times your Presence", "twice your Reason").
+- **`move`** takes `attribute`: added to its `distance` ("shifts up to your Reason score" for a creature the user
+  moves: `"distance": 0, "attribute": "Reason"`).
+- **A `buff`'s `damageBonus` and `speedBonus`** take `attribute`: the user's score, times `multiplier`, added to the
+  number written and worked out when the buff is applied. A negative `multiplier` makes a penalty. It is always the
+  user's score, not the score of the creature the buff is put on.
+- **`resourceGain` with `"who": "target"`**: each target of the effect gains (or, with a negative amount, loses) that
+  much of its **own** Heroic Resource, whatever it is called; no `resource` name. A creature with no sheet has none,
+  and chat says so. Without `who`, it is the user's resource as before.
+- **`"resource": "own"`** (in `resourceGain` and in `spend`): the user's bar whatever it is called, for an ancestry's,
+  a perk's or a complication's ability, which does not know the hero's class.
+
+### Two more durations: the end of the round, and until the user is dying
+
+On a `condition` or a `buff`:
+
+- `"duration": "endOfRound"`: "until the end of the round". It ends when the Director ends the round.
+- `"duration": "untilSourceDying"`: "until you are dying", where "you" is whoever used the ability. It ends, on every
+  creature it was put on, when that creature's Stamina first reaches 0 or less. (`untilDying` is the bearer's own.)
+
+Both also end with the encounter, and chat says when either ends.
+
+### A trigger card inside a main action or a maneuver
+
+"Until the end of the encounter, whenever the target moves, it takes 2 damage": the ability is cast once and leaves a
+listener behind. Put the `trigger` card **last** in the ability's cards.
+
+- **When the ability is used:** every card runs in order; the trigger card registers its listener and does nothing
+  else. The ability's cost is paid and its action is used, once.
+- **When the listener fires and is resolved** (clicked, a popup, or by itself): the trigger's own `effects` run, then
+  any cards after the trigger card. Cards before it do not run again, and the target groups picked at the cast are
+  not there: use `eventTarget` / `eventSource` / `eventActor`, or a fresh target card. **Nothing is paid again and no
+  action is used**: the cost and the action belong to the cast.
+- An ability whose own type is a triggered action is different: using it only arms it (nothing is paid), and resolving
+  it pays its cost and uses the triggered action.
+
+### Acting out of turn: `grantAbility`, `extraAction`, `tellDirector`
+
+```json
+{ "kind": "grantAbility", "which": "signature" }
+{ "kind": "grantAbility", "which": "heroic", "keyword": "Strike", "discount": 3 }
+{ "kind": "grantAbility", "which": "any", "maxCost": 7, "free": true }
+{ "kind": "extraAction", "action": "main", "turn": "next" }
+{ "kind": "tellDirector", "text": "{target} makes a free strike against a creature {user} chooses." }
+```
+
+`grantAbility`: each target may use an ability now. The target's own player is told on their screen ("Indigo lets
+Sharon use a signature ability now") with the abilities that fit, **Use it** and **Not now**; the ability picked runs
+there as that creature's own (its kit, its features, its roll). Nobody answers: the Director's page shows it after the
+usual wait, and whoever clicked has **Do it myself**. A monster's goes to the Director.
+
+| Field | Values | Notes |
+|---|---|---|
+| `which` | `signature`, `heroic`, `signatureOrHeroic`, `main`, `maneuver`, `mainOrManeuver`, `triggered`, `any` (default) | A hero's signature: a main action with no cost that is not a free strike. Heroic: it has a cost. |
+| `keyword` | string | It must have this keyword ("Strike"). |
+| `maxCost` | integer | It costs no more than this. |
+| `ability` | name | This one ability ("Charge"). |
+| `free` | `true` | It costs nothing (Flashback). Otherwise the creature pays the ability's own cost. |
+| `discount` | integer | It costs this much less. |
+| `text` | string | Words for the offer in place of the ones made from the fields. |
+| `refundIfDeclined` | `false` | By default, when nobody takes the offer up the granting ability is given back (its cost and its triggered action). Say `false` when its other effects stand on their own. |
+
+The ability used this way takes none of the creature's own actions for its turn. The list also has "Another one (used
+from the ability list, by hand)" for what is not on it: a universal action, an ability with no recipe.
+
+`extraAction`: `action` `main` (default), `maneuver` or `move`; `amount` (default 1); `"turn": "next"` for "on your
+next turn". It is a count on the token ("Extra Main Action 1"). The "you already used your main action" question uses
+one up instead of asking. What is not used goes when that creature's turn ends.
+
+`tellDirector`: for an ability that makes one of the Director's creatures act (a free strike against its ally, a move
+the user directs). The Director reads the text on their screen, with **Done** and **Can't be done**, and chat says
+which. `{target}` and `{user}` are filled in. Whoever clicked waits, with **Stop waiting**.
+
+For "takes their turn now / after this one", see `startTurn`, which takes a target.
+
+### `hide` and `searchHidden` (Hide and Sneak, Chapter 9)
+
+`hidden`, `invisible` and `concealed` are three conditions. Hidden is from the opposing side.
+
+```json
+{ "kind": "hide" }
+{ "kind": "hide", "mode": "auto" }
+{ "kind": "searchHidden", "within": 10 }
+```
+
+`hide` (default `"mode": "ask"`): the Director is asked on their own screen, "Zepha wants to hide. Is Zepha hidden?",
+with **Hidden**, **Hidden, with a test** and **Not hidden**. With a test, the creature's own Agility test with the
+Hide skill opens for its player and chat says the total. On the Director's own page nothing is asked: the click is the
+ruling. `"mode": "auto"` is for an ability that says the creature is hidden: nobody is asked. `target` works as on any
+effect (default: the group the card names).
+
+While hidden: the creature's ability rolls get the **Hidden** edge, ticked on. A hidden creature cannot be targeted
+by an ability without the Area keyword, so a hidden monster is not drawn for the players, as an invisible one is not
+(the Director sees it faded); it stays in every page's data, so an area still hits it. The token's "hide from
+players" toggle is not used: the server sends players no token with it on. A hidden hero stays on the party's screens.
+Taking the condition off the token shows it again.
+
+Hidden ends by itself when its bearer has used an ability (after it resolves); on the bearer's own turn the edge stays
+until that turn ends ("Was hidden this turn"). An ability that does not reveal its user says so at the top level:
+`"keepsHidden": true` (Hide and Search do). An ability that leaves its user hidden again ends with
+`{ "kind": "hide", "mode": "auto" }`.
+
+`searchHidden`: every hidden creature of the other side within `within` squares (default 10) makes an Agility test
+with the Hide skill against the searcher's Intuition test with the Search skill, as an opposed `requestedTest`. A
+higher total by the searcher ends that creature's hidden; a tie changes nothing. A creature with no player is rolled
+without a window, all of them at once; a hero's player rolls their own. `attribute` / `skill` (the searcher's) and
+`hideAttribute` / `hideSkill` (the hiders') change what is rolled. Line of effect is the Director's to judge.
+
+On a `requestedTest`: `"skill": "Hide"` adds a hero's skill bonus, `"autoRollUnowned": true` rolls creatures with no
+player without a window, and `"opposed": { "attribute": "Intuition", "skill": "Search", "label": "Search test" }`
+gives the user's own side a different characteristic and skill.
+
+Senses, on a monster's trait or a hero's feature: `"passives": [{ "kind": "senses", "ignores": ["hidden", "concealed", "invisible"] }]`.
+A creature hidden from a target whose senses ignore `hidden` gets no edge against it; a striker whose senses ignore
+`concealed` or `invisible` takes no bane for it.
+
+A concealing area: a persistent area with `"tag": "concealment"`. Strikes against a creature standing in it take the
+**Concealed** bane, ticked on, as with the `concealed` condition.
 
 ### `swap`
 
@@ -1261,10 +1648,10 @@ Applies or transfers a source-owned mark to the target. The main implemented mar
 
 | Field | Values |
 |---|---|
-| `markType` | string. Defaults to `"judgment"`. |
+| `markType` | string. Defaults to `"judgment"`. Each mark type is its own slot on a creature: a Tactician's marks use `"mark"`, so a Censor's judgment and a Tactician's mark sit on the same creature side by side. A trigger's `"whose": "markSource"` ("a creature marked by you") matches a mark of any type the caster put there. |
 | `target` | optional target-group name. Defaults to the current target group. |
 | `duration` | currently `"endOfEncounter"` |
-| `exclusivePerSource` | bool. Default `true`; the source can have only one mark of this type. |
+| `exclusivePerSource` | bool. Default `true`; the source can have only one mark of this type. `false`: the creatures it marked before keep their marks (a Tactician marking a second and a third creature). |
 | `exclusivePerTarget` | bool. Default `true`; a new source replaces an old source on the same target. |
 | `transfer` | bool. Default `true`; recasting moves the source's mark. |
 
@@ -1560,6 +1947,22 @@ It costs nothing more. Monsters' abilities come from their stat block; heroes' f
 
 Works for creatures moved with the picker (monsters, the user); heroes moving from a popup don't report a path.
 
+**One power roll against the creatures on the path.** `"throughGroup"`, `"adjacentGroup"` and `"group"` (both
+together) name target groups filled with the creatures the move went through or next to, for the cards that follow.
+`through` / `adjacent` effects are then optional. The groups are made even when nobody is in them.
+
+```json
+[ { "type": "effect", "target": "self", "effects": [
+    { "kind": "move", "verb": "shift", "distance": "speed", "alongPath": { "throughGroup": "trampled", "predicate": "enemy" } } ] },
+  { "type": "powerRoll", "attribute": "Might", "target": "trampled", "tiers": { "tier1": { "effects": [ { "kind": "damage", "amount": 3 } ] }, "tier2": { "effects": [ { "kind": "damage", "amount": 6 } ] }, "tier3": { "effects": [ { "kind": "damage", "amount": 9 } ] } } } ]
+```
+
+**The squares moved as an amount.** After the user's own `move` in the same ability, a damage / heal / temporary
+Stamina effect can take `"amountFrom": { "source": "movedSquares" }` ("damage equal to the squares you moved"), with
+`fraction` / `multiplier` as on any `amountFrom`. For "takes N damage for each square it willingly moves" on another
+creature, use a `move` trigger with `"amountFrom": { "source": "triggeringMovement" }`. A grabbed creature already
+comes along when its grabber moves itself.
+
 ### `land`
 
 "Knocked out of the sky", "loses its flight": each flying target stops flying; the board's fall review settles the fall from its height. `{ "kind": "land" }`.
@@ -1715,6 +2118,19 @@ Requires a `trigger` block with `match.event: "damage"` so the runtime can read 
 
 Use this for "you take half damage instead" triggered actions like Resist the Unnatural, Unearthly Reflexes, and Feedback Loop (when paired with a re-damage effect targeting the source).
 
+### A potency checked by itself (auras and areas)
+
+`potency` is one of the effects that can run with nobody at the controls: in an aura's or a persistent area's
+`effects` (not in a condition's `riders`, which take no characteristic). Each creature it reaches is checked on its own, against the numbers of
+whoever the aura or the area came from; `onFail` lands on a creature the potency beats and `onResist`
+on one that resists, and the chat line says who resisted.
+
+```json
+{ "kind": "aura", "radius": 1, "affects": "enemy", "triggers": [ { "event": "occupantTurnStart" } ],
+  "effects": [ { "kind": "potency", "attribute": "Presence", "level": "strong",
+                 "onFail": [ { "kind": "condition", "name": "frightened", "duration": "saveEnds" } ] } ] }
+```
+
 ### `floatingText`
 
 Shows the VTT's giant centered banner, using the same visual treatment as the Hesitation Is Weakness popup.
@@ -1788,6 +2204,8 @@ An aura can also carry automation that checks the aura's live occupants when a t
 | `color` | optional hex string; omit to keep the token's current aura color |
 | `target` | `"self"` (default — the caster's token) or `"target"` (each resolved target) |
 | `affects` | Target predicate for live occupants: `"creature"`, `"enemy"`, `"ally"`, `"selfOrAlly"`, `"selfAndAlly"`, etc. Defaults to `"creature"`. |
+| `occupants` | A standing rule for whoever is inside right now (that the aura `affects`), which stops the moment they leave; nothing is put on the creature. `{ "modifier": "bane" }` (or `edge`, `doubleEdge`, `doubleBane`): on their own ability rolls, shown in the roll window ticked on and named for the ability. With `"side": "against"`: on rolls made against them. `"appliesTo"`: `strikes`, `melee`, `ranged`, `tests` narrows which rolls. `"concealed": true`: strikes against them take the Concealed bane. `"ignoreDifficultTerrain": true` and `"speedBonus": 2`: their movement. An aura may have only `occupants` and no triggers. Enemies and allies treated differently: two auras with `id`s. |
+| `id` | A name of its own (`"enemies"`, `"allies"`). One ability can carry **two auras** this way: write two `aura` effects, each with its own `id`, `affects`, triggers and effects ("enemies in it take 2 damage at the end of your turn; allies in it gain a surge at the start of theirs"). Without an `id` an ability has one aura, and a second one replaces the first. |
 | `triggers` | Array of trigger objects. Supported timing/occupancy `event`: `"turnStart"`, `"turnEnd"`, `"roundStart"`, `"roundEnd"`, `"combatStart"`, `"combatEnd"`, `"enter"`, `"occupantTurnStart"`. Event-bus triggers such as `"actionUsed"`, `"damage"`, and `"powerRoll"` are also accepted; use `filter` fields such as `keywordsAny`, `actionKind`, `damageType`, and `minAmount`. Timing events default `whose` to `"self"`; event-bus triggers default `whose` to `"occupant"`. |
 | `effects` | Effects to apply to the live occupants when a trigger fires. Supported aura tick effects include `damage`, `heal`, `temporaryStamina`, `surgeGain`, `condition`, `ifMark`, `floatingText`, `note`, and `other`. |
 | `expires` | Optional lifetime object using the same shape as trigger expiry: `{ "event": "combatEnd", "whose": "any" }`, `{ "event": "turnEnd", "whose": "self", "count": 1 }`, etc. |
@@ -2565,6 +2983,31 @@ A `powerRoll` card can start with edges or banes: `"edge": 1`, `"bane": 2` (0 to
 ```json
 { "kind": "buff", "label": "Make Peace With Your God!", "tier": 3, "appliesTo": "abilityRolls", "duration": "endOfTurn" }
 ```
+
+`"tierShift": 1` (or `-1`; up to 2 either way): the outcome is one tier higher (or lower) than the roll gives. It is
+taken before a `tier` floor or a `tierCap`. The roll window shows it as a chip, "Tier +1".
+
+### Reacting to a roll before it is accepted
+
+"Whenever an ally within 5 makes an ability roll, you can use a triggered action to raise the outcome by one tier";
+"when an enemy rolls against you, they take a bane on that roll". A trigger on the event **`rollMade`** hears of the
+roll when its dice are on the table and nothing is accepted. What it puts on the roller (`"target": "eventActor"`)
+reaches the roller's open roll window about a second later: the chip appears ticked on, the tier is worked out
+again, and the window and chat say what changed it.
+
+```json
+{ "type": "trigger", "event": "rollMade", "filter": { "whose": "ally", "rollEvent": "powerRoll" }, "within": 5,
+  "effects": [ { "kind": "buff", "target": "eventActor", "label": "Inspired Strike", "tierShift": 1, "duration": "endOfTurn", "consume": "nextRoll" } ] }
+```
+
+- Any roll chip works this way: `"modifier": "edge"` / `"bane"`, `"tierShift"`, `"tier"`, `"tierCap"`, `"damageBonus"`.
+  An edge or a bane that arrives after the dice changes the total by 2 (or the tier, for a double), as the book has
+  it; the dice are not rolled again. For a new roll, use `reroll`.
+- Filters are `powerRoll`'s (`whose`, `targetWhose`, `keywordsAny`, `actionKind`, `tier`, `minTotal`, `maxTotal`):
+  `"tier": ["tier1"]` reacts only to a roll that stands at tier 1.
+- Nothing stops the roller accepting before the reaction is answered. The reaction's buff then stays on them for its
+  duration and counts for their next roll, so give it a short `duration`. To react to the **accepted** result, use
+  `powerRoll` / `abilityRoll`.
 
 ### A rider on the turns of whoever applied the condition
 

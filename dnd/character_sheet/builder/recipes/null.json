@@ -1,0 +1,3786 @@
+{
+ "null-ability-1": {
+  "name": "Dance of Blows",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Psionic",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "area",
+     "mode": "area",
+     "predicate": "enemy",
+     "shape": "burst",
+     "size": 1,
+     "distance": {
+      "form": "burst",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "area",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 3
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 4
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "target",
+     "name": "slid",
+     "mode": "token",
+     "predicate": "enemy",
+     "count": {
+      "value": 1,
+      "mode": "upTo"
+     },
+     "optional": true,
+     "promptTitle": "Slide One Adjacent Enemy",
+     "promptText": "You can slide one adjacent enemy.",
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "effect",
+     "target": "slid",
+     "effects": [
+      {
+       "kind": "forcedMovement",
+       "verb": "slide",
+       "distance": 0,
+       "attribute": "Intuition",
+       "upTo": true
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "null-ability-2": {
+  "name": "Faster Than the Eye",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Psionic",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 2,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 4
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 7
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "target",
+     "name": "extra",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "upTo"
+     },
+     "optional": true,
+     "promptTitle": "Extra Damage",
+     "promptText": "You can deal damage equal to your Agility to one adjacent creature or object.",
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "effect",
+     "target": "extra",
+     "effects": [
+      {
+       "kind": "damage",
+       "amount": 0,
+       "attribute": "A"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "null-ability-3": {
+  "name": "Inertial Step",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Psionic",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "branch",
+     "condition": {
+      "kind": "prompt",
+      "question": "Shift up to half your speed before this strike, or after it?",
+      "yesLabel": "Before",
+      "noLabel": "After"
+     },
+     "then": [
+      {
+       "type": "effect",
+       "target": "self",
+       "effects": [
+        {
+         "kind": "move",
+         "verb": "shift",
+         "distance": "halfSpeed"
+        }
+       ]
+      },
+      {
+       "type": "target",
+       "name": "target",
+       "mode": "token",
+       "predicate": "creatureOrObject",
+       "count": {
+        "value": 1,
+        "mode": "exact"
+       },
+       "distance": {
+        "form": "melee",
+        "value": 1
+       }
+      },
+      {
+       "type": "powerRoll",
+       "attribute": "Agility",
+       "target": "target",
+       "targetTiers": true,
+       "tiers": {
+        "tier1": {
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 5,
+           "attribute": "A"
+          }
+         ]
+        },
+        "tier2": {
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 7,
+           "attribute": "A"
+          }
+         ]
+        },
+        "tier3": {
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 10,
+           "attribute": "A"
+          }
+         ]
+        }
+       }
+      }
+     ],
+     "else": [
+      {
+       "type": "target",
+       "name": "target",
+       "mode": "token",
+       "predicate": "creatureOrObject",
+       "count": {
+        "value": 1,
+        "mode": "exact"
+       },
+       "distance": {
+        "form": "melee",
+        "value": 1
+       }
+      },
+      {
+       "type": "powerRoll",
+       "attribute": "Agility",
+       "target": "target",
+       "targetTiers": true,
+       "tiers": {
+        "tier1": {
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 5,
+           "attribute": "A"
+          }
+         ]
+        },
+        "tier2": {
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 7,
+           "attribute": "A"
+          }
+         ]
+        },
+        "tier3": {
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 10,
+           "attribute": "A"
+          }
+         ]
+        }
+       }
+      },
+      {
+       "type": "effect",
+       "target": "self",
+       "effects": [
+        {
+         "kind": "move",
+         "verb": "shift",
+         "distance": "halfSpeed"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "null-ability-4": {
+  "name": "Joint Lock",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Psionic",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 4,
+         "attribute": "A"
+        },
+        {
+         "kind": "potency",
+         "attribute": "A",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "grabbed",
+           "duration": "endOfEncounter"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 7,
+         "attribute": "A"
+        },
+        {
+         "kind": "potency",
+         "attribute": "A",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "grabbed",
+           "duration": "endOfEncounter"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 9,
+         "attribute": "A"
+        },
+        {
+         "kind": "potency",
+         "attribute": "A",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "grabbed",
+           "duration": "endOfEncounter"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "null-ability-6": {
+  "name": "Magnetic Strike",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Psionic",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 2
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 5,
+         "attribute": "A",
+         "damageType": "psychic"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "verticalPull",
+         "distance": 1
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 8,
+         "attribute": "A",
+         "damageType": "psychic"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "verticalPull",
+         "distance": 2
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 11,
+         "attribute": "A",
+         "damageType": "psychic"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "verticalPull",
+         "distance": 3
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "null-ability-8": {
+  "name": "Pressure Points",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Psionic",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 4,
+         "attribute": "A"
+        },
+        {
+         "kind": "potency",
+         "attribute": "A",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "weakened",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 7,
+         "attribute": "A"
+        },
+        {
+         "kind": "potency",
+         "attribute": "A",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "weakened",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 9,
+         "attribute": "A"
+        },
+        {
+         "kind": "potency",
+         "attribute": "A",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "weakened",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "null-ability-9": {
+  "name": "Chronal Spike",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Psionic",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "branch",
+     "condition": {
+      "kind": "prompt",
+      "question": "Shift up to half your speed before this strike, or after it?",
+      "yesLabel": "Before",
+      "noLabel": "After"
+     },
+     "then": [
+      {
+       "type": "effect",
+       "target": "self",
+       "effects": [
+        {
+         "kind": "move",
+         "verb": "shift",
+         "distance": "halfSpeed"
+        }
+       ]
+      },
+      {
+       "type": "target",
+       "name": "target",
+       "mode": "token",
+       "predicate": "creatureOrObject",
+       "count": {
+        "value": 1,
+        "mode": "exact"
+       },
+       "distance": {
+        "form": "melee",
+        "value": 1
+       }
+      },
+      {
+       "type": "powerRoll",
+       "attribute": "Agility",
+       "target": "target",
+       "targetTiers": true,
+       "tiers": {
+        "tier1": {
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 7,
+           "attribute": "A"
+          }
+         ]
+        },
+        "tier2": {
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 10,
+           "attribute": "A"
+          }
+         ]
+        },
+        "tier3": {
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 13,
+           "attribute": "A"
+          }
+         ]
+        }
+       }
+      }
+     ],
+     "else": [
+      {
+       "type": "target",
+       "name": "target",
+       "mode": "token",
+       "predicate": "creatureOrObject",
+       "count": {
+        "value": 1,
+        "mode": "exact"
+       },
+       "distance": {
+        "form": "melee",
+        "value": 1
+       }
+      },
+      {
+       "type": "powerRoll",
+       "attribute": "Agility",
+       "target": "target",
+       "targetTiers": true,
+       "tiers": {
+        "tier1": {
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 7,
+           "attribute": "A"
+          }
+         ]
+        },
+        "tier2": {
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 10,
+           "attribute": "A"
+          }
+         ]
+        },
+        "tier3": {
+         "effects": [
+          {
+           "kind": "damage",
+           "amount": 13,
+           "attribute": "A"
+          }
+         ]
+        }
+       }
+      },
+      {
+       "type": "effect",
+       "target": "self",
+       "effects": [
+        {
+         "kind": "move",
+         "verb": "shift",
+         "distance": "halfSpeed"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Whenever an effect lets you make a free strike or use a signature ability, you can use Chronal Spike instead, paying its Discipline cost as usual."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "null-ability-10": {
+  "name": "Psychic Pulse",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Psionic"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "area",
+     "mode": "area",
+     "predicate": "enemy",
+     "shape": "burst",
+     "size": 2,
+     "distance": {
+      "form": "burst",
+      "value": 2
+     }
+    },
+    {
+     "type": "effect",
+     "target": "area",
+     "effects": [
+      {
+       "kind": "damage",
+       "amount": 0,
+       "attribute": "I",
+       "damageType": "psychic",
+       "multiplier": 2
+      }
+     ]
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Until the start of your next turn, the size of your Null Field increases by 1: resize it by hand, and put it back at the start of your next turn."
+      },
+      {
+       "kind": "aura",
+       "enabled": true,
+       "radius": 1,
+       "target": "self",
+       "followsAura": "Null Field",
+       "color": "#c084fc",
+       "affects": "enemy",
+       "triggers": [
+        {
+         "event": "turnEnd",
+         "whose": "self"
+        }
+       ],
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 0,
+         "attribute": "Intuition",
+         "damageType": "psychic"
+        }
+       ],
+       "expires": {
+        "event": "turnStart",
+        "whose": "self",
+        "count": 1
+       }
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "null-ability-11": {
+  "name": "Relentless Nemesis",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Psionic",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "attribute": "A"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 8,
+         "attribute": "A"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 12,
+         "attribute": "A"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "trigger",
+     "target": "target",
+     "condition": "The target finishes moving (free triggered action: shift up to your speed, ending adjacent to the target).",
+     "match": {
+      "event": "move",
+      "filter": {
+       "whose": "target"
+      }
+     },
+     "expires": {
+      "event": "turnStart",
+      "whose": "self",
+      "count": 1
+     },
+     "effectTarget": "self",
+     "effects": [
+      {
+       "kind": "shift",
+       "distance": "speed",
+       "target": "self"
+      },
+      {
+       "kind": "note",
+       "text": "You must end this shift adjacent to the target."
+      }
+     ]
+    },
+    {
+     "type": "trigger",
+     "target": "target",
+     "condition": "The target finishes being force moved (free triggered action: shift up to your speed, ending adjacent to the target).",
+     "match": {
+      "event": "forcedMovement",
+      "filter": {
+       "whose": "target"
+      }
+     },
+     "expires": {
+      "event": "turnStart",
+      "whose": "self",
+      "count": 1
+     },
+     "effectTarget": "self",
+     "effects": [
+      {
+       "kind": "shift",
+       "distance": "speed",
+       "target": "self"
+      },
+      {
+       "kind": "note",
+       "text": "You must end this shift adjacent to the target."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "null-ability-13": {
+  "name": "Arcane Disruptor",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Psionic",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 8,
+         "attribute": "A",
+         "damageType": "psychic"
+        },
+        {
+         "kind": "potency",
+         "attribute": "M",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "weakened",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 12,
+         "attribute": "A",
+         "damageType": "psychic"
+        },
+        {
+         "kind": "potency",
+         "attribute": "M",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "weakened",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 16,
+         "attribute": "A",
+         "damageType": "psychic"
+        },
+        {
+         "kind": "potency",
+         "attribute": "M",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "weakened",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "trigger",
+     "target": "target",
+     "condition": "The target, while weakened by Arcane Disruptor, uses a supernatural ability that costs Malice.",
+     "match": {
+      "event": "actionUsed",
+      "filter": {
+       "whose": "target",
+       "keywordsAny": [
+        "Magic",
+        "Psionic"
+       ],
+       "costIncludes": "Malice"
+      }
+     },
+     "effectTarget": "eventActor",
+     "effects": [
+      {
+       "kind": "ifTarget",
+       "condition": "weakened",
+       "conditionFrom": "self",
+       "then": [
+        {
+         "kind": "damage",
+         "amount": 0,
+         "attribute": "I"
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "null-ability-15": {
+  "name": "Phase Strike",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Psionic",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 3,
+         "attribute": "A",
+         "damageType": "psychic"
+        },
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds",
+           "link": "out-of-phase"
+          },
+          {
+           "kind": "buff",
+           "label": "Out of phase",
+           "stabilityBonus": -2,
+           "tierCap": 2,
+           "side": "own",
+           "appliesTo": "abilityRolls",
+           "consume": "duration",
+           "duration": "endOfEncounter",
+           "link": "out-of-phase"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 4,
+         "attribute": "A",
+         "damageType": "psychic"
+        },
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds",
+           "link": "out-of-phase"
+          },
+          {
+           "kind": "buff",
+           "label": "Out of phase",
+           "stabilityBonus": -2,
+           "tierCap": 2,
+           "side": "own",
+           "appliesTo": "abilityRolls",
+           "consume": "duration",
+           "duration": "endOfEncounter",
+           "link": "out-of-phase"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "attribute": "A",
+         "damageType": "psychic"
+        },
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds",
+           "link": "out-of-phase"
+          },
+          {
+           "kind": "buff",
+           "label": "Out of phase",
+           "stabilityBonus": -2,
+           "tierCap": 2,
+           "side": "own",
+           "appliesTo": "abilityRolls",
+           "consume": "duration",
+           "duration": "endOfEncounter",
+           "link": "out-of-phase"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "null-ability-16": {
+  "name": "A Squad Unto Myself",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Psionic",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "You can take the Disengage move action as a free maneuver before or after you use this ability: shift by hand."
+      }
+     ]
+    },
+    {
+     "type": "target",
+     "name": "area",
+     "mode": "area",
+     "predicate": "enemy",
+     "shape": "burst",
+     "size": 2,
+     "distance": {
+      "form": "burst",
+      "value": 2
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "area",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 9
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 13
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "null-ability-17": {
+  "name": "Absorption Field",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "auraSize",
+       "aura": "Null Field",
+       "by": 1,
+       "until": "combatEnd"
+      },
+      {
+       "kind": "aura",
+       "enabled": true,
+       "radius": 1,
+       "target": "self",
+       "followsAura": "Null Field",
+       "color": "#a78bfa",
+       "affects": "enemy",
+       "occupants": {
+        "modifier": "bane"
+       },
+       "expires": {
+        "event": "combatEnd",
+        "whose": "any",
+        "count": 1
+       }
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "null-ability-18": {
+  "name": "Molecular Rearrangement Field",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "auraSize",
+       "aura": "Null Field",
+       "by": 1,
+       "until": "combatEnd"
+      },
+      {
+       "kind": "aura",
+       "enabled": true,
+       "radius": 1,
+       "target": "self",
+       "followsAura": "Null Field",
+       "color": "#f87171",
+       "affects": "enemy",
+       "triggers": [
+        {
+         "event": "enter"
+        },
+        {
+         "event": "occupantTurnStart"
+        }
+       ],
+       "id": "enemies",
+       "effects": [
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "bleeding",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ],
+       "expires": {
+        "event": "combatEnd",
+        "whose": "any",
+        "count": 1
+       }
+      },
+      {
+       "kind": "aura",
+       "enabled": true,
+       "radius": 1,
+       "target": "self",
+       "followsAura": "Null Field",
+       "color": "#4ade80",
+       "affects": "ally",
+       "triggers": [
+        {
+         "event": "enter"
+        },
+        {
+         "event": "occupantTurnStart"
+        }
+       ],
+       "id": "allies",
+       "effects": [
+        {
+         "kind": "temporaryStamina",
+         "amount": 0,
+         "attribute": "Intuition"
+        }
+       ],
+       "expires": {
+        "event": "combatEnd",
+        "whose": "any",
+        "count": 1
+       }
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "null-ability-19": {
+  "name": "Stabilizing Field",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "auraSize",
+       "aura": "Null Field",
+       "by": 1,
+       "until": "combatEnd"
+      },
+      {
+       "kind": "buff",
+       "target": "self",
+       "label": "Stabilizing Field",
+       "ignoreDifficultTerrain": true,
+       "potencyResist": 1,
+       "consume": "duration",
+       "duration": "endOfEncounter"
+      },
+      {
+       "kind": "aura",
+       "enabled": true,
+       "radius": 1,
+       "target": "self",
+       "followsAura": "Null Field",
+       "color": "#60a5fa",
+       "affects": "ally",
+       "occupants": {
+        "ignoreDifficultTerrain": true
+       },
+       "expires": {
+        "event": "combatEnd",
+        "whose": "any",
+        "count": 1
+       }
+      },
+      {
+       "kind": "note",
+       "text": "Each ally in your enlarged Null Field also reduces the potency of enemy effects targeting them by 1: apply by hand."
+      }
+     ]
+    },
+    {
+     "type": "trigger",
+     "resolve": "popup",
+     "condition": "You start your turn (free triggered action: end one effect on you that a save ends or that ends at the end of your turn).",
+     "match": {
+      "event": "turnStart",
+      "filter": {
+       "whose": "self"
+      }
+     },
+     "expires": {
+      "event": "combatEnd",
+      "whose": "any",
+      "count": 1
+     },
+     "effectTarget": "self",
+     "effects": [
+      {
+       "kind": "choose",
+       "target": "self",
+       "prompt": "End one effect on {target}.",
+       "options": [
+        {
+         "label": "A save-ends effect",
+         "effects": [
+          {
+           "kind": "endCondition",
+           "duration": "saveEnds",
+           "count": 1,
+           "target": "self"
+          }
+         ]
+        },
+        {
+         "label": "An end-of-turn effect",
+         "effects": [
+          {
+           "kind": "endCondition",
+           "duration": "endOfTurn",
+           "count": 1,
+           "target": "self"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "trigger",
+     "condition": "An ally in your Null Field starts their turn (their free triggered action: end one effect on them that a save ends or that ends at the end of their turn).",
+     "match": {
+      "event": "turnStart",
+      "filter": {
+       "whose": "ally",
+       "excludeSelf": true,
+       "insideAura": "Null Field"
+      }
+     },
+     "expires": {
+      "event": "combatEnd",
+      "whose": "any",
+      "count": 1
+     },
+     "effectTarget": "eventActor",
+     "effects": [
+      {
+       "kind": "choose",
+       "target": "eventActor",
+       "prompt": "End one effect on {target}.",
+       "options": [
+        {
+         "label": "A save-ends effect",
+         "effects": [
+          {
+           "kind": "endCondition",
+           "duration": "saveEnds",
+           "count": 1,
+           "target": "eventActor"
+          }
+         ]
+        },
+        {
+         "label": "An end-of-turn effect",
+         "effects": [
+          {
+           "kind": "endCondition",
+           "duration": "endOfTurn",
+           "count": 1,
+           "target": "eventActor"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "null-ability-21": {
+  "name": "Anticipating Strike",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Psionic",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "trigger",
+     "condition": "The target moves.",
+     "match": {
+      "event": "move",
+      "filter": {
+       "whose": "any",
+       "excludeSelf": true,
+       "withinSquares": 1
+      }
+     }
+    },
+    {
+     "type": "trigger",
+     "condition": "The target uses a main action.",
+     "match": {
+      "event": "actionUsed",
+      "filter": {
+       "whose": "any",
+       "excludeSelf": true,
+       "actionKind": "main",
+       "withinSquares": 1
+      }
+     }
+    },
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     },
+     "promptTitle": "Pick the Triggering Creature",
+     "promptText": "Choose the creature that moved or used a main action."
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "This strike resolves before the triggering movement or main action."
+      }
+     ]
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 7,
+         "attribute": "A"
+        },
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "restrained",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 10,
+         "attribute": "A"
+        },
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "restrained",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 13,
+         "attribute": "A"
+        },
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "restrained",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "null-ability-22": {
+  "name": "Iron Grip",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Psionic",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 10,
+         "attribute": "A"
+        },
+        {
+         "kind": "potency",
+         "attribute": "A",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "grabbed",
+           "duration": "endOfEncounter"
+          },
+          {
+           "kind": "note",
+           "text": "While grabbed this way, the target takes a bane on the Escape Grab maneuver, and each time they use it they take damage equal to twice your Agility score: apply by hand."
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 14,
+         "attribute": "A"
+        },
+        {
+         "kind": "potency",
+         "attribute": "A",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "grabbed",
+           "duration": "endOfEncounter"
+          },
+          {
+           "kind": "note",
+           "text": "While grabbed this way, the target takes a bane on the Escape Grab maneuver, and each time they use it they take damage equal to twice your Agility score: apply by hand."
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 18,
+         "attribute": "A"
+        },
+        {
+         "kind": "potency",
+         "attribute": "A",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "grabbed",
+           "duration": "endOfEncounter"
+          },
+          {
+           "kind": "note",
+           "text": "While grabbed this way, the target takes a bane on the Escape Grab maneuver, and each time they use it they take damage equal to twice your Agility score: apply by hand."
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "null-ability-23": {
+  "name": "Phase Leap",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "shift",
+       "distance": "speed",
+       "label": "Jump up to your speed without provoking opportunity attacks"
+      },
+      {
+       "kind": "note",
+       "text": "Until the end of your next turn, a static afterimage of you remains in the space you left: any enemy adjacent to it takes a bane on ability rolls, you can use your abilities from its space, and if your Null Field is active the afterimage projects that aura too. Track it by hand."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "null-ability-24": {
+  "name": "Synaptic Reset",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Psionic"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "area",
+     "mode": "area",
+     "predicate": "selfAndAlly",
+     "shape": "burst",
+     "size": 3,
+     "distance": {
+      "form": "burst",
+      "value": 3
+     }
+    },
+    {
+     "type": "effect",
+     "target": "area",
+     "effects": [
+      {
+       "kind": "ifPrompt",
+       "ask": "target",
+       "question": "Does {target} end the conditions and effects on themself?",
+       "yesLabel": "End them",
+       "noLabel": "No",
+       "then": [
+        {
+         "kind": "endCondition",
+         "pick": "all"
+        },
+        {
+         "kind": "askNumber",
+         "question": "How many conditions or effects did {target} end?",
+         "then": [
+          {
+           "kind": "temporaryStamina",
+           "amount": 0,
+           "amountFrom": {
+            "source": "asked",
+            "multiplier": 5
+           }
+          }
+         ]
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "null-ability-25": {
+  "name": "Arcane Purge",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Psionic",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 13,
+         "attribute": "A"
+        },
+        {
+         "kind": "potency",
+         "attribute": "M",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "other",
+           "duration": "saveEnds",
+           "text": "suppressed",
+           "riders": [
+            {
+             "id": "arcane-purge",
+             "when": "turnStart",
+             "target": "bearer",
+             "effects": [
+              {
+               "kind": "damage",
+               "amount": 0,
+               "attribute": "Intuition",
+               "damageType": "psychic",
+               "multiplier": 2
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 19,
+         "attribute": "A"
+        },
+        {
+         "kind": "potency",
+         "attribute": "M",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "other",
+           "duration": "saveEnds",
+           "text": "suppressed",
+           "riders": [
+            {
+             "id": "arcane-purge",
+             "when": "turnStart",
+             "target": "bearer",
+             "effects": [
+              {
+               "kind": "damage",
+               "amount": 0,
+               "attribute": "Intuition",
+               "damageType": "psychic",
+               "multiplier": 2
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 24,
+         "attribute": "A"
+        },
+        {
+         "kind": "potency",
+         "attribute": "M",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "other",
+           "duration": "saveEnds",
+           "text": "suppressed",
+           "riders": [
+            {
+             "id": "arcane-purge",
+             "when": "turnStart",
+             "target": "bearer",
+             "effects": [
+              {
+               "kind": "damage",
+               "amount": 0,
+               "attribute": "Intuition",
+               "damageType": "psychic",
+               "multiplier": 2
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "trigger",
+     "target": "target",
+     "condition": "The target, while suppressed, uses a supernatural ability.",
+     "match": {
+      "event": "actionUsed",
+      "filter": {
+       "whose": "target",
+       "keywordsAny": [
+        "Magic",
+        "Psionic"
+       ]
+      }
+     },
+     "effectTarget": "eventActor",
+     "effects": [
+      {
+       "kind": "ifTarget",
+       "condition": "suppressed",
+       "conditionFrom": "self",
+       "then": [
+        {
+         "kind": "damage",
+         "amount": 0,
+         "attribute": "I",
+         "damageType": "psychic",
+         "multiplier": 2
+        }
+       ],
+       "else": []
+      }
+     ]
+    },
+    {
+     "type": "trigger",
+     "target": "target",
+     "condition": "The target, while suppressed, uses an ability that costs Malice.",
+     "match": {
+      "event": "actionUsed",
+      "filter": {
+       "whose": "target",
+       "costIncludes": "Malice"
+      }
+     },
+     "effectTarget": "eventActor",
+     "effects": [
+      {
+       "kind": "ifTarget",
+       "condition": "suppressed",
+       "conditionFrom": "self",
+       "then": [
+        {
+         "kind": "damage",
+         "amount": 0,
+         "attribute": "I",
+         "damageType": "psychic",
+         "multiplier": 2
+        }
+       ],
+       "else": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "null-ability-26": {
+  "name": "Phase Hurl",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Psionic",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 9,
+         "attribute": "A"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 5,
+         "onCollision": [
+          {
+           "kind": "damage",
+           "amount": 0,
+           "damageType": "psychic",
+           "amountFrom": {
+            "source": "pushedSquares"
+           },
+           "target": "collided"
+          }
+         ]
+        },
+        {
+         "kind": "damage",
+         "amount": 0,
+         "damageType": "psychic",
+         "amountFrom": {
+          "source": "pushedSquares"
+         }
+        },
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 13,
+         "attribute": "A"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 7,
+         "onCollision": [
+          {
+           "kind": "damage",
+           "amount": 0,
+           "damageType": "psychic",
+           "amountFrom": {
+            "source": "pushedSquares"
+           },
+           "target": "collided"
+          }
+         ]
+        },
+        {
+         "kind": "damage",
+         "amount": 0,
+         "damageType": "psychic",
+         "amountFrom": {
+          "source": "pushedSquares"
+         }
+        },
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 18,
+         "attribute": "A"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 10,
+         "onCollision": [
+          {
+           "kind": "damage",
+           "amount": 0,
+           "damageType": "psychic",
+           "amountFrom": {
+            "source": "pushedSquares"
+           },
+           "target": "collided"
+          }
+         ]
+        },
+        {
+         "kind": "damage",
+         "amount": 0,
+         "damageType": "psychic",
+         "amountFrom": {
+          "source": "pushedSquares"
+         }
+        },
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "null-ability-27": {
+  "name": "Scalar Assault",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Psionic"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "area",
+     "mode": "area",
+     "predicate": "enemy",
+     "shape": "cube",
+     "size": 3,
+     "distance": {
+      "form": "cube",
+      "value": 3,
+      "within": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "area",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 12,
+         "damageType": "psychic"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 3
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 17,
+         "damageType": "psychic"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 5
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 23,
+         "damageType": "psychic"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "push",
+         "distance": 7
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "null-ability-28": {
+  "name": "Synaptic Anchor",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic"
+   ],
+   "cards": [
+    {
+     "type": "trigger",
+     "resolve": "popup",
+     "usesTriggeredAction": true,
+     "condition": "You or one creature in the area of your Null Field takes damage from another creature's ability.",
+     "match": {
+      "event": "damage",
+      "filter": {
+       "whose": "any",
+       "minAmount": 1,
+       "insideAura": "Null Field"
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "eventTarget",
+     "effects": [
+      {
+       "kind": "halveTriggeringDamage"
+      }
+     ]
+    },
+    {
+     "type": "effect",
+     "target": "eventSource",
+     "effects": [
+      {
+       "kind": "potency",
+       "attribute": "I",
+       "level": "average",
+       "onFail": [
+        {
+         "kind": "condition",
+         "name": "dazed",
+         "duration": "saveEnds"
+        },
+        {
+         "kind": "note",
+         "text": "While dazed this way, the triggering creature takes psychic damage equal to your Intuition score whenever they use a main action: apply by hand."
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "null-sub-1-2-2a": {
+  "name": "Blur",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "buff",
+       "target": "self",
+       "label": "Blur",
+       "modifier": "edge",
+       "appliesTo": "abilityRolls",
+       "consume": "nextRoll",
+       "duration": "endOfTurn"
+      },
+      {
+       "kind": "grantAbility",
+       "which": "signatureOrHeroic",
+       "text": "Blur: use a signature or heroic ability now. You gain an edge on its power rolls."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "null-sub-1-2-2b": {
+  "name": "Force Redirected",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Psionic",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 3
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 8,
+         "attribute": "A"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "slide",
+         "distance": 1
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 12,
+         "attribute": "A"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "slide",
+         "distance": 3
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 16,
+         "attribute": "A"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "slide",
+         "distance": 5
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "null-sub-1-6-1a": {
+  "name": "Interphase",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "buff",
+       "target": "self",
+       "label": "Interphase",
+       "modifier": "edge",
+       "appliesTo": "abilityRolls",
+       "consume": "nextRoll",
+       "duration": "endOfTurn"
+      },
+      {
+       "kind": "grantAbility",
+       "which": "signature",
+       "text": "Interphase: use a signature ability now (1 of up to 3). It gains an edge."
+      },
+      {
+       "kind": "buff",
+       "target": "self",
+       "label": "Interphase",
+       "modifier": "edge",
+       "appliesTo": "abilityRolls",
+       "consume": "nextRoll",
+       "duration": "endOfTurn"
+      },
+      {
+       "kind": "grantAbility",
+       "which": "signature",
+       "text": "Interphase: use a signature ability now (2 of up to 3). It gains an edge.",
+       "refundIfDeclined": false
+      },
+      {
+       "kind": "buff",
+       "target": "self",
+       "label": "Interphase",
+       "modifier": "edge",
+       "appliesTo": "abilityRolls",
+       "consume": "nextRoll",
+       "duration": "endOfTurn"
+      },
+      {
+       "kind": "grantAbility",
+       "which": "signature",
+       "text": "Interphase: use a signature ability now (3 of up to 3). It gains an edge.",
+       "refundIfDeclined": false
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "null-sub-1-6-1b": {
+  "name": "Phase Step",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Psionic",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Squares occupied by enemies or objects are not difficult terrain for this shift."
+      },
+      {
+       "kind": "move",
+       "verb": "shift",
+       "distance": "speed",
+       "alongPath": {
+        "throughGroup": "passed",
+        "predicate": "enemy"
+       }
+      }
+     ]
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "passed",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6
+        },
+        {
+         "kind": "potency",
+         "attribute": "M",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "instantaneous"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 8
+        },
+        {
+         "kind": "potency",
+         "attribute": "M",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "instantaneous"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 12
+        },
+        {
+         "kind": "potency",
+         "attribute": "M",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "instantaneous"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "null-sub-1-9-1a": {
+  "name": "Arrestor Cycle",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "trigger",
+     "condition": "The triggering creature starts their turn.",
+     "match": {
+      "event": "turnStart",
+      "filter": {
+       "whose": "any",
+       "excludeSelf": true,
+       "withinSquares": 10
+      }
+     }
+    },
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     },
+     "promptTitle": "Pick the Triggering Creature",
+     "promptText": "Choose the creature that is starting their turn."
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Intuition",
+     "target": "target",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "tellDirector",
+           "text": "{target} loses their turn to {user}'s Arrestor Cycle: end it now. The round continues as if they had acted."
+          }
+         ],
+         "onResist": [
+          {
+           "kind": "condition",
+           "name": "other",
+           "duration": "endOfTurn",
+           "text": "Arrestor Cycle: psychic damage for each main action"
+          },
+          {
+           "kind": "note",
+           "text": "The target keeps their turn: until the end of their next turn they take psychic damage equal to twice your Intuition score for each main action they take. Apply it by hand."
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "tellDirector",
+           "text": "{target} loses their turn to {user}'s Arrestor Cycle: end it now. The round continues as if they had acted."
+          }
+         ],
+         "onResist": [
+          {
+           "kind": "condition",
+           "name": "other",
+           "duration": "endOfTurn",
+           "text": "Arrestor Cycle: psychic damage for each main action"
+          },
+          {
+           "kind": "note",
+           "text": "The target keeps their turn: until the end of their next turn they take psychic damage equal to twice your Intuition score for each main action they take. Apply it by hand."
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "tellDirector",
+           "text": "{target} loses their turn to {user}'s Arrestor Cycle: end it now. The round continues as if they had acted."
+          }
+         ],
+         "onResist": [
+          {
+           "kind": "condition",
+           "name": "other",
+           "duration": "endOfTurn",
+           "text": "Arrestor Cycle: psychic damage for each main action"
+          },
+          {
+           "kind": "note",
+           "text": "The target keeps their turn: until the end of their next turn they take psychic damage equal to twice your Intuition score for each main action they take. Apply it by hand."
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "null-sub-1-9-1b": {
+  "name": "Time Loop",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "usageLimit": {
+    "scope": "round",
+    "key": "time-loop",
+    "target": "self"
+   },
+   "keywords": [
+    "Psionic"
+   ],
+   "cards": [
+    {
+     "type": "trigger",
+     "condition": "Another creature on the encounter map ends their turn.",
+     "match": {
+      "event": "turnEnd",
+      "filter": {
+       "whose": "any",
+       "excludeSelf": true
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "startTurn",
+       "target": "self",
+       "condition": "enemyPickNoActive",
+       "confirmOnInvalid": true
+      },
+      {
+       "kind": "note",
+       "text": "This is a bonus turn taken immediately after the triggering creature: it does not use up your own turn this round."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "null-sub-2-2-2a": {
+  "name": "Entropic Field",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Psionic",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "area",
+     "mode": "area",
+     "predicate": "enemy",
+     "shape": "cube",
+     "size": 3,
+     "distance": {
+      "form": "cube",
+      "value": 3,
+      "within": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "area",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 6,
+         "damageType": "cold"
+        },
+        {
+         "kind": "potency",
+         "attribute": "A",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 9,
+         "damageType": "cold"
+        },
+        {
+         "kind": "potency",
+         "attribute": "A",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 13,
+         "damageType": "cold"
+        },
+        {
+         "kind": "potency",
+         "attribute": "A",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "slowed",
+           "duration": "saveEnds"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "null-sub-2-2-2b": {
+  "name": "Heat Sink",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "Until the start of your next turn, the size of your Null Field increases by 1: resize it by hand, and put it back at the start of your next turn."
+      },
+      {
+       "kind": "condition",
+       "name": "concealed",
+       "duration": "startOfTurn",
+       "target": "self"
+      },
+      {
+       "kind": "aura",
+       "id": "allies",
+       "enabled": true,
+       "radius": 1,
+       "target": "self",
+       "followsAura": "Null Field",
+       "color": "#38bdf8",
+       "affects": "ally",
+       "occupants": {
+        "concealed": true
+       },
+       "expires": {
+        "event": "turnStart",
+        "whose": "self",
+        "count": 1
+       }
+      },
+      {
+       "kind": "aura",
+       "enabled": true,
+       "radius": 1,
+       "target": "self",
+       "followsAura": "Null Field",
+       "color": "#38bdf8",
+       "affects": "enemy",
+       "triggers": [
+        {
+         "event": "turnEnd",
+         "whose": "self"
+        }
+       ],
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 0,
+         "attribute": "Intuition",
+         "damageType": "cold"
+        }
+       ],
+       "expires": {
+        "event": "turnStart",
+        "whose": "self",
+        "count": 1
+       },
+       "id": "enemies"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "null-sub-2-6-1a": {
+  "name": "Ice Pillars",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creatureOrObject",
+     "count": {
+      "value": 3,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "ranged",
+      "value": 10
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Intuition",
+     "target": "target",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "forcedMovement",
+         "verb": "verticalSlide",
+         "distance": 6
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "forcedMovement",
+         "verb": "verticalSlide",
+         "distance": 8
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "forcedMovement",
+         "verb": "verticalSlide",
+         "distance": 10
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "null-sub-2-6-1b": {
+  "name": "Wall of Ice",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Area",
+    "Psionic",
+    "Ranged"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "wall",
+     "mode": "area",
+     "predicate": "creature",
+     "shape": "wall",
+     "length": 10,
+     "structure": true,
+     "wallColor": "ice",
+     "distance": {
+      "form": "wall",
+      "value": 10,
+      "within": 10
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "The wall can be placed in occupied squares: slide each creature in the area into the nearest unoccupied space of your choice by hand."
+      },
+      {
+       "kind": "note",
+       "text": "The wall remains until the end of the encounter or until you are dying (remove it by hand); its squares count as stone for damage, and you and your allies can move freely through it."
+      },
+      {
+       "kind": "note",
+       "text": "Each enemy who enters a square adjacent to the wall and has Might lower than your average potency is slowed (save ends); each enemy who is force moved into the wall and has Might lower than your average potency is restrained (save ends). Apply these by hand."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "null-sub-2-9-1a": {
+  "name": "Absolute Zero",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic"
+   ],
+   "cards": [
+    {
+     "type": "powerRoll",
+     "attribute": "Intuition",
+     "target": "self",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "temporaryStamina",
+         "amount": 20,
+         "target": "self"
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "temporaryStamina",
+         "amount": 30,
+         "target": "self"
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "temporaryStamina",
+         "amount": 40,
+         "target": "self"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "buff",
+       "target": "self",
+       "label": "Absolute Zero",
+       "potencyBonus": 2,
+       "consume": "duration",
+       "duration": "endOfEncounter"
+      },
+      {
+       "kind": "note",
+       "text": "Until the end of the encounter or until you are dead, you have immunity to all damage equal to the cold immunity from your Entropic Adaptability trait, and you ignore the negative effects of dying: apply by hand."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "null-sub-2-9-1b": {
+  "name": "Heat Drain",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Psionic",
+    "Strike"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Intuition",
+     "target": "target",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 8,
+         "attribute": "I",
+         "damageType": "cold"
+        },
+        {
+         "kind": "potency",
+         "attribute": "M",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "restrained",
+           "duration": "saveEnds",
+           "riders": [
+            {
+             "id": "heat-drain",
+             "when": "turnStart",
+             "whose": "source",
+             "target": "bearer",
+             "effects": [
+              {
+               "kind": "damage",
+               "amount": 0,
+               "attribute": "Intuition",
+               "damageType": "cold"
+              }
+             ]
+            }
+           ],
+           "link": "heat-drain"
+          },
+          {
+           "kind": "buff",
+           "label": "Heat Drain",
+           "potencyBonus": -2,
+           "side": "own",
+           "appliesTo": "abilityRolls",
+           "consume": "duration",
+           "duration": "endOfEncounter",
+           "link": "heat-drain"
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 11,
+         "attribute": "I",
+         "damageType": "cold"
+        },
+        {
+         "kind": "potency",
+         "attribute": "M",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "restrained",
+           "duration": "saveEnds",
+           "riders": [
+            {
+             "id": "heat-drain",
+             "when": "turnStart",
+             "whose": "source",
+             "target": "bearer",
+             "effects": [
+              {
+               "kind": "damage",
+               "amount": 0,
+               "attribute": "Intuition",
+               "damageType": "cold"
+              }
+             ]
+            }
+           ],
+           "link": "heat-drain"
+          },
+          {
+           "kind": "buff",
+           "label": "Heat Drain",
+           "potencyBonus": -2,
+           "side": "own",
+           "appliesTo": "abilityRolls",
+           "consume": "duration",
+           "duration": "endOfEncounter",
+           "link": "heat-drain"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 15,
+         "attribute": "I",
+         "damageType": "cold"
+        },
+        {
+         "kind": "potency",
+         "attribute": "M",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "restrained",
+           "duration": "saveEnds",
+           "riders": [
+            {
+             "id": "heat-drain",
+             "when": "turnStart",
+             "whose": "source",
+             "target": "bearer",
+             "effects": [
+              {
+               "kind": "damage",
+               "amount": 0,
+               "attribute": "Intuition",
+               "damageType": "cold"
+              }
+             ]
+            }
+           ],
+           "link": "heat-drain"
+          },
+          {
+           "kind": "buff",
+           "label": "Heat Drain",
+           "potencyBonus": -2,
+           "side": "own",
+           "appliesTo": "abilityRolls",
+           "consume": "duration",
+           "duration": "endOfEncounter",
+           "link": "heat-drain"
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "null-sub-3-2-2a": {
+  "name": "Gravitic Strike",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Psionic",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 3
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 8,
+         "attribute": "A",
+         "damageType": "psychic"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "verticalPull",
+         "distance": 3
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 12,
+         "attribute": "A",
+         "damageType": "psychic"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "verticalPull",
+         "distance": 5
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 16,
+         "attribute": "A",
+         "damageType": "psychic"
+        },
+        {
+         "kind": "forcedMovement",
+         "verb": "verticalPull",
+         "distance": 7
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "null-sub-3-6-1a": {
+  "name": "Gravitic Charge",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic"
+   ],
+   "cards": [
+    {
+     "type": "powerRoll",
+     "attribute": "Intuition",
+     "target": "self",
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "forcedMovement",
+         "verb": "verticalSlide",
+         "distance": 5,
+         "target": "self",
+         "ignoreStability": true
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "forcedMovement",
+         "verb": "verticalSlide",
+         "distance": 7,
+         "target": "self",
+         "ignoreStability": true
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "forcedMovement",
+         "verb": "verticalSlide",
+         "distance": 9,
+         "target": "self",
+         "ignoreStability": true
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "note",
+       "text": "If you slide into another creature, resolve the collision damage to both of you as if your forced movement had ended, then keep moving through that creature's space: finish the slide by hand."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "null-sub-3-6-1b": {
+  "name": "Iron Body",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic"
+   ],
+   "cards": [
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "temporaryStamina",
+       "amount": 20,
+       "target": "self"
+      },
+      {
+       "kind": "buff",
+       "target": "self",
+       "label": "Iron Body",
+       "stabilityBonus": 0,
+       "attribute": "Intuition",
+       "consume": "duration",
+       "duration": "endOfEncounter"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "null-sub-3-9-1a": {
+  "name": "Inertial Absorption",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Psionic"
+   ],
+   "cards": [
+    {
+     "type": "trigger",
+     "resolve": "popup",
+     "usesTriggeredAction": true,
+     "condition": "Another creature damages you using an ability.",
+     "match": {
+      "event": "damage",
+      "filter": {
+       "whose": "self",
+       "minAmount": 1
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "self",
+     "effects": [
+      {
+       "kind": "halveTriggeringDamage"
+      },
+      {
+       "kind": "negateTriggering",
+       "damage": false
+      },
+      {
+       "kind": "surgeGain",
+       "amount": 3,
+       "target": "self"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "null-sub-3-9-1b": {
+  "name": "Realitas",
+  "automation": {
+   "schema": "ability-automation/v3",
+   "keywords": [
+    "Melee",
+    "Psionic",
+    "Strike",
+    "Weapon"
+   ],
+   "cards": [
+    {
+     "type": "target",
+     "name": "target",
+     "mode": "token",
+     "predicate": "creature",
+     "count": {
+      "value": 1,
+      "mode": "exact"
+     },
+     "distance": {
+      "form": "melee",
+      "value": 1
+     }
+    },
+    {
+     "type": "powerRoll",
+     "attribute": "Agility",
+     "target": "target",
+     "targetTiers": true,
+     "tiers": {
+      "tier1": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 7,
+         "attribute": "A",
+         "damageType": "psychic"
+        },
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "weak",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "instantaneous",
+           "riders": [
+            {
+             "id": "realitas",
+             "when": "turnStart",
+             "whose": "source",
+             "target": "bearer",
+             "effects": [
+              {
+               "kind": "damage",
+               "amount": 0,
+               "attribute": "Intuition",
+               "damageType": "psychic",
+               "multiplier": 2
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 10,
+         "attribute": "A",
+         "damageType": "psychic"
+        },
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "average",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "instantaneous",
+           "riders": [
+            {
+             "id": "realitas",
+             "when": "turnStart",
+             "whose": "source",
+             "target": "bearer",
+             "effects": [
+              {
+               "kind": "damage",
+               "amount": 0,
+               "attribute": "Intuition",
+               "damageType": "psychic",
+               "multiplier": 2
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "damage",
+         "amount": 13,
+         "attribute": "A",
+         "damageType": "psychic"
+        },
+        {
+         "kind": "potency",
+         "attribute": "I",
+         "level": "strong",
+         "onFail": [
+          {
+           "kind": "condition",
+           "name": "dazed",
+           "duration": "instantaneous",
+           "riders": [
+            {
+             "id": "realitas",
+             "when": "turnStart",
+             "whose": "source",
+             "target": "bearer",
+             "effects": [
+              {
+               "kind": "damage",
+               "amount": 0,
+               "attribute": "Intuition",
+               "damageType": "psychic",
+               "multiplier": 2
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "type": "effect",
+     "target": "target",
+     "effects": [
+      {
+       "kind": "ifTarget",
+       "stamina": "winded",
+       "notKeyword": [
+        "leader",
+        "solo"
+       ],
+       "then": [
+        {
+         "kind": "ifPrompt",
+         "question": "Did Realitas cause {target} to become winded just now?",
+         "yesLabel": "Yes: 0 Stamina",
+         "noLabel": "No",
+         "then": [
+          {
+           "kind": "setStamina",
+           "to": 0
+          }
+         ],
+         "else": []
+        }
+       ],
+       "else": []
+      },
+      {
+       "kind": "note",
+       "text": "Any creature reduced to 0 Stamina by this ability is forgotten by all creatures of your level or lower in the timescape who are not present in the encounter (reversible only at the Director's discretion)."
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

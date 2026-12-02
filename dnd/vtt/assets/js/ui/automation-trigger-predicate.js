@@ -3,7 +3,7 @@ export function payloadPrimaryTokenId(event, payload) {
   if (event === 'damageDealt' || event === 'forcedMovementDealt') {
     return payload.sourceId || payload.casterId || payload.actorId || payload.tokenId || '';
   }
-  if (event === 'powerRoll' || event === 'abilityTest' || event === 'abilityRoll' || event === 'actionUsed' || event === 'potency') {
+  if (event === 'powerRoll' || event === 'abilityTest' || event === 'abilityRoll' || event === 'rollMade' || event === 'actionUsed' || event === 'potency') {
     return payload.actorId || payload.placementId || payload.sourceId || payload.tokenId || '';
   }
   return payload.placementId || payload.targetId || payload.actorId || payload.newTargetId || payload.tokenId || '';
@@ -41,9 +41,10 @@ export function createWhoseMatcher({
     if (whose === 'judgedTarget') {
       return getJudgedTargetForSource(casterId, 'judgment')?.id === payloadTokenId;
     }
+    // "A creature marked by you": a mark of any kind this caster put on it (a Censor's judgment, a Tactician's mark).
     if (whose === 'markSource') {
-      const mark = getPlacementMark(getPlacementFromStore(payloadTokenId), 'judgment');
-      return mark?.sourceId === casterId;
+      const marks = getPlacementFromStore(payloadTokenId)?.marks;
+      return Object.values(marks && typeof marks === 'object' ? marks : {}).some((mark) => mark && mark.sourceId === casterId);
     }
     const otherTeam = getTeamForPlacementId(payloadTokenId);
     if (whose === 'ally') {
@@ -204,7 +205,7 @@ export function buildAutomationTriggerPredicate(entry, env = {}) {
       }
       return true;
     }
-    if (event === 'powerRoll' || event === 'abilityTest' || event === 'abilityRoll') {
+    if (event === 'powerRoll' || event === 'abilityTest' || event === 'abilityRoll' || event === 'rollMade') {
       if (filter.actionKind && String(payload.actionKind || '').toLowerCase() !== String(filter.actionKind).toLowerCase()) return false;
       if (filter.costIncludes && !String(payload.cost || payload.resourceCost || '').toLowerCase().includes(String(filter.costIncludes).toLowerCase())) return false;
       if (filter.attribute && String(payload.attribute || '').toLowerCase() !== String(filter.attribute).toLowerCase()) return false;

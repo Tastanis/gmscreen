@@ -1,3 +1,5 @@
+import { autoTestRoll, skillBonusFromSkills } from './hiding.js';
+
 function clone(value) {
   return JSON.parse(JSON.stringify(value ?? null));
 }
@@ -12,16 +14,22 @@ function createId(prefix = 'requested-test') {
 }
 
 export async function buildRequestedTestUnits(spec, getProfile, getOwnerId) {
-  const attributeKey = key(spec?.attribute || 'Might');
   const enriched = [];
   for (const target of Array.isArray(spec?.targets) ? spec.targets : []) {
     if (!target?.id) continue;
     const profile = await getProfile(target.id);
     const stats = profile?.stats && typeof profile.stats === 'object' ? profile.stats : {};
+    // One side of an opposed test may roll its own characteristic and skill (a search against those hiding).
+    const attribute = target.attribute || spec?.attribute || 'Might';
+    const skill = String(target.skill ?? spec?.skill ?? '').trim();
     enriched.push({
       target: clone(target),
       profile: { name: profile?.name || target.name || 'Creature', stats: clone(stats) || {} },
-      bonus: Number.parseInt(stats[attributeKey] ?? 0, 10) || 0,
+      attribute,
+      skill,
+      skillBonus: skill ? skillBonusFromSkills(profile?.skills, skill) : 0,
+      label: target.label || '',
+      bonus: Number.parseInt(stats[key(attribute)] ?? 0, 10) || 0,
       recipientId: key(getOwnerId(target.id)) || '__gm__',
     });
   }
@@ -151,13 +159,16 @@ export function createRequestedTestCoordinator({
             recipientId: unit.representative.recipientId,
             abilityName: spec.abilityName || 'Ability',
             sourcePlacementId: spec.sourcePlacementId || null,
-            attribute: spec.attribute || 'Might',
+            attribute: unit.representative.attribute || spec.attribute || 'Might',
             rollMode: spec.rollMode || 'individual',
             targetIds: unit.members.map((item) => item.target.id),
             targetNames: unit.members.map((item) => item.target.name || 'Creature'),
             test: {
               batchId, index, count: units.length,
-              label: spec.label || `${spec.attribute || 'Might'} test`,
+              label: unit.representative.label || spec.label || `${spec.attribute || 'Might'} test`,
+              ...(unit.representative.skill ? { skill: unit.representative.skill, skillBonus: unit.representative.skillBonus } : {}),
+              // A creature with no player: rolled without a window, wherever the request lands.
+              ...(spec.autoRollUnowned === true && unit.representative.recipientId === '__gm__' ? { auto: true } : {}),
               prompt: spec.prompt || '', rollFormula: spec.rollFormula || '2d10',
               bonus: Number(spec.bonus) || 0, edge: Number(spec.edge) || 0, bane: Number(spec.bane) || 0,
               profile: unit.representative.profile,
@@ -186,9 +197,25 @@ export function createRequestedTestCoordinator({
   async function resolveAsRecipient(record) {
     if (rolling.has(record.id)) return;
     rolling.add(record.id);
-    activeRollId = record.id;
+    // A roll made without a window is not "the roll that is open": a window open for another creature stays open.
+    const windowed = record.test?.auto !== true;
+    if (windowed) activeRollId = record.id;
     try {
       const test = record.test || {};
+      if (test.auto === true) {
+        const stats = test.profile?.stats && typeof test.profile.stats === 'object' ? test.profile.stats : {};
+        const rolled = autoTestRoll({
+          bonus: (Number.parseInt(stats[key(record.attribute)] ?? 0, 10) || 0) + (Number(test.bonus) || 0) + (Number(test.skillBonus) || 0),
+          edge: test.edge, bane: test.bane,
+        });
+        await command('requestedTest.resolve', record, {
+          result: {
+            tier: rolled.tier, total: rolled.total, dice: rolled.dice, bonus: rolled.bonus, edgeCount: rolled.edge, baneCount: rolled.bane,
+            rollerTokenId: test.representativeId, rollerTokenName: test.representativeName, targetIds: record.targetIds, auto: true,
+          },
+        });
+        return;
+      }
       const result = await rollRequestedTest({
         profile: test.profile || {},
         target: getPlacement(test.representativeId) || { id: test.representativeId, name: test.representativeName },
@@ -197,6 +224,8 @@ export function createRequestedTestCoordinator({
         attribute: record.attribute,
         label: `${test.label || record.attribute} (${Number(test.index || 0) + 1} of ${Number(test.count || 1)})`,
         prompt: test.prompt,
+        skill: test.skill || '',
+        skillBonus: test.skillBonus || 0,
         rollFormula: test.rollFormula,
         bonus: test.bonus,
         edge: test.edge,

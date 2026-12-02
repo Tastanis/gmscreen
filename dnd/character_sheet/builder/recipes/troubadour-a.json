@@ -1,0 +1,2446 @@
+{
+  "troubadour-blocking": {
+    "name": "Blocking",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic",
+        "Performance"
+      ],
+      "cards": [
+        {
+          "type": "choice",
+          "name": "blockingUse",
+          "prompt": "Blocking: start or stop the performance, or teleport targets at the end of your turn?",
+          "options": [
+            {
+              "id": "performance",
+              "label": "Start or stop the performance",
+              "cards": [
+                {
+                  "type": "effect",
+                  "target": "self",
+                  "effects": [
+                    {
+                      "kind": "aura",
+                      "radius": 2,
+                      "toggle": true,
+                      "affects": "creature",
+                      "expires": {
+                        "event": "combatEnd",
+                        "whose": "any"
+                      }
+                    },
+                    {
+                      "kind": "note",
+                      "text": "Blocking: at the end of each of your turns while this performance is active, use Blocking again and choose to teleport targets."
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "teleport",
+              "label": "End of your turn: teleport targets",
+              "cards": [
+                {
+                  "type": "target",
+                  "name": "movers",
+                  "mode": "token",
+                  "predicate": "creature",
+                  "count": {
+                    "value": {
+                      "source": "attribute",
+                      "name": "Presence"
+                    },
+                    "mode": "upTo"
+                  },
+                  "promptTitle": "Pick Creatures to Teleport",
+                  "promptText": "Choose up to your Presence score of creatures in the aura.",
+                  "distance": {
+                    "form": "aura",
+                    "value": 2
+                  }
+                },
+                {
+                  "type": "effect",
+                  "target": "movers",
+                  "effects": [
+                    {
+                      "kind": "teleport",
+                      "distance": 2,
+                      "rangeOrigin": "self"
+                    },
+                    {
+                      "kind": "note",
+                      "text": "Each target lands in an unoccupied space in the area. A target can't be teleported in a way that would harm them (such as over a cliff), leave them dying, or give them a condition or other negative effect."
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-dramatic-monologue": {
+    "name": "Dramatic Monologue",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "choice",
+          "name": "monologue",
+          "prompt": "Dramatic Monologue: choose one effect.",
+          "options": [
+            {
+              "id": "victory",
+              "label": "Rousing tale of victory: an ally gains an edge",
+              "cards": [
+                {
+                  "type": "branch",
+                  "condition": {
+                    "kind": "prompt",
+                    "question": "Spend 1 Drama to choose two targets for this effect?",
+                    "yesLabel": "Spend 1 Drama",
+                    "noLabel": "One target"
+                  },
+                  "then": [
+                    {
+                      "type": "effect",
+                      "target": "self",
+                      "effects": [
+                        {
+                          "kind": "resourceGain",
+                          "resource": "Drama",
+                          "amount": -1
+                        }
+                      ]
+                    },
+                    {
+                      "type": "target",
+                      "name": "chosen",
+                      "mode": "token",
+                      "predicate": "ally",
+                      "count": {
+                        "value": 2,
+                        "mode": "exact"
+                      },
+                      "distance": {
+                        "form": "ranged",
+                        "value": 10
+                      }
+                    }
+                  ],
+                  "else": [
+                    {
+                      "type": "target",
+                      "name": "chosen",
+                      "mode": "token",
+                      "predicate": "ally",
+                      "count": {
+                        "value": 1,
+                        "mode": "exact"
+                      },
+                      "distance": {
+                        "form": "ranged",
+                        "value": 10
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "effect",
+                  "target": "chosen",
+                  "effects": [
+                    {
+                      "kind": "buff",
+                      "label": "Dramatic Monologue: edge on next power roll",
+                      "modifier": "edge",
+                      "appliesTo": "abilityRolls",
+                      "duration": "startOfTurn",
+                      "consume": "nextRoll"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "heroics",
+              "label": "Tale of high-stakes heroics: an ally gains 1 surge",
+              "cards": [
+                {
+                  "type": "branch",
+                  "condition": {
+                    "kind": "prompt",
+                    "question": "Spend 1 Drama to choose two targets for this effect?",
+                    "yesLabel": "Spend 1 Drama",
+                    "noLabel": "One target"
+                  },
+                  "then": [
+                    {
+                      "type": "effect",
+                      "target": "self",
+                      "effects": [
+                        {
+                          "kind": "resourceGain",
+                          "resource": "Drama",
+                          "amount": -1
+                        }
+                      ]
+                    },
+                    {
+                      "type": "target",
+                      "name": "chosen",
+                      "mode": "token",
+                      "predicate": "ally",
+                      "count": {
+                        "value": 2,
+                        "mode": "exact"
+                      },
+                      "distance": {
+                        "form": "ranged",
+                        "value": 10
+                      }
+                    }
+                  ],
+                  "else": [
+                    {
+                      "type": "target",
+                      "name": "chosen",
+                      "mode": "token",
+                      "predicate": "ally",
+                      "count": {
+                        "value": 1,
+                        "mode": "exact"
+                      },
+                      "distance": {
+                        "form": "ranged",
+                        "value": 10
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "effect",
+                  "target": "chosen",
+                  "effects": [
+                    {
+                      "kind": "surgeGain",
+                      "amount": 1
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "insult",
+              "label": "Insult a foe: an enemy takes a bane",
+              "cards": [
+                {
+                  "type": "branch",
+                  "condition": {
+                    "kind": "prompt",
+                    "question": "Spend 1 Drama to choose two targets for this effect?",
+                    "yesLabel": "Spend 1 Drama",
+                    "noLabel": "One target"
+                  },
+                  "then": [
+                    {
+                      "type": "effect",
+                      "target": "self",
+                      "effects": [
+                        {
+                          "kind": "resourceGain",
+                          "resource": "Drama",
+                          "amount": -1
+                        }
+                      ]
+                    },
+                    {
+                      "type": "target",
+                      "name": "chosen",
+                      "mode": "token",
+                      "predicate": "enemy",
+                      "count": {
+                        "value": 2,
+                        "mode": "exact"
+                      },
+                      "distance": {
+                        "form": "ranged",
+                        "value": 10
+                      }
+                    }
+                  ],
+                  "else": [
+                    {
+                      "type": "target",
+                      "name": "chosen",
+                      "mode": "token",
+                      "predicate": "enemy",
+                      "count": {
+                        "value": 1,
+                        "mode": "exact"
+                      },
+                      "distance": {
+                        "form": "ranged",
+                        "value": 10
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "effect",
+                  "target": "chosen",
+                  "effects": [
+                    {
+                      "kind": "buff",
+                      "label": "Dramatic Monologue: bane on next power roll",
+                      "modifier": "bane",
+                      "appliesTo": "abilityRolls",
+                      "duration": "endOfTurn",
+                      "consume": "nextRoll"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-turnabout-is-fair-play": {
+    "name": "Turnabout Is Fair Play",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "trigger",
+          "condition": "The target makes an ability roll that has an edge, a double edge, a bane, or a double bane.",
+          "match": {
+            "event": "rollMade",
+            "filter": {
+              "whose": "any",
+              "rollEvent": "powerRoll",
+              "withinSquares": 10
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "target": "eventActor",
+          "effects": [
+            {
+              "kind": "spend",
+              "resource": "Drama",
+              "amount": 3,
+              "prompt": "Spend 3 Drama: an edge becomes a double bane, a bane becomes a double edge, and a double edge or double bane is negated?",
+              "effects": [
+                {
+                  "kind": "choose",
+                  "target": "eventActor",
+                  "prompt": "What does the triggering roll have?",
+                  "options": [
+                    {
+                      "label": "edge becomes a double bane",
+                      "effects": [
+                        {
+                          "kind": "buff",
+                          "target": "eventActor",
+                          "label": "Turnabout Is Fair Play: edge becomes a double bane",
+                          "modifier": "bane",
+                          "tierShift": -1,
+                          "appliesTo": "abilityRolls",
+                          "duration": "endOfTurn",
+                          "consume": "nextRoll"
+                        }
+                      ]
+                    },
+                    {
+                      "label": "double edge is negated",
+                      "effects": [
+                        {
+                          "kind": "buff",
+                          "target": "eventActor",
+                          "label": "Turnabout Is Fair Play: double edge is negated",
+                          "modifier": "doubleBane",
+                          "appliesTo": "abilityRolls",
+                          "duration": "endOfTurn",
+                          "consume": "nextRoll"
+                        }
+                      ]
+                    },
+                    {
+                      "label": "bane becomes a double edge",
+                      "effects": [
+                        {
+                          "kind": "buff",
+                          "target": "eventActor",
+                          "label": "Turnabout Is Fair Play: bane becomes a double edge",
+                          "modifier": "edge",
+                          "tierShift": 1,
+                          "appliesTo": "abilityRolls",
+                          "duration": "endOfTurn",
+                          "consume": "nextRoll"
+                        }
+                      ]
+                    },
+                    {
+                      "label": "double bane is negated",
+                      "effects": [
+                        {
+                          "kind": "buff",
+                          "target": "eventActor",
+                          "label": "Turnabout Is Fair Play: double bane is negated",
+                          "modifier": "doubleEdge",
+                          "appliesTo": "abilityRolls",
+                          "duration": "endOfTurn",
+                          "consume": "nextRoll"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "else": [
+                {
+                  "kind": "choose",
+                  "target": "eventActor",
+                  "prompt": "What does the triggering roll have?",
+                  "options": [
+                    {
+                      "label": "edge becomes a bane",
+                      "effects": [
+                        {
+                          "kind": "buff",
+                          "target": "eventActor",
+                          "label": "Turnabout Is Fair Play: edge becomes a bane",
+                          "modifier": "doubleBane",
+                          "appliesTo": "abilityRolls",
+                          "duration": "endOfTurn",
+                          "consume": "nextRoll"
+                        }
+                      ]
+                    },
+                    {
+                      "label": "double edge becomes an edge",
+                      "effects": [
+                        {
+                          "kind": "buff",
+                          "target": "eventActor",
+                          "label": "Turnabout Is Fair Play: double edge becomes an edge",
+                          "modifier": "bane",
+                          "appliesTo": "abilityRolls",
+                          "duration": "endOfTurn",
+                          "consume": "nextRoll"
+                        }
+                      ]
+                    },
+                    {
+                      "label": "bane becomes an edge",
+                      "effects": [
+                        {
+                          "kind": "buff",
+                          "target": "eventActor",
+                          "label": "Turnabout Is Fair Play: bane becomes an edge",
+                          "modifier": "doubleEdge",
+                          "appliesTo": "abilityRolls",
+                          "duration": "endOfTurn",
+                          "consume": "nextRoll"
+                        }
+                      ]
+                    },
+                    {
+                      "label": "double bane becomes a bane",
+                      "effects": [
+                        {
+                          "kind": "buff",
+                          "target": "eventActor",
+                          "label": "Turnabout Is Fair Play: double bane becomes a bane",
+                          "modifier": "edge",
+                          "appliesTo": "abilityRolls",
+                          "duration": "endOfTurn",
+                          "consume": "nextRoll"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-guest-star": {
+    "name": "Guest Star",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "spot",
+          "mode": "area",
+          "shape": "cube",
+          "size": 1,
+          "promptTitle": "Place the Guest Star",
+          "promptText": "Pick an unoccupied space within 10 (or the bystander's space).",
+          "distance": {
+            "form": "cube",
+            "value": 1,
+            "within": 10
+          }
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "summon",
+              "name": "Guest Star",
+              "at": "spot",
+              "lasts": "encounter",
+              "atZero": "remove"
+            },
+            {
+              "kind": "note",
+              "text": "The guest star is either a bystander within distance uplifted by your magic or a mysterious new hero. You control them, they have their own turn and share your characteristics, their Stamina maximum is half yours, and their only abilities are your melee and ranged free strikes. The same bystander can't be uplifted more than once in an encounter."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-twist-at-the-end": {
+    "name": "Twist at the End",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "fallen",
+          "mode": "token",
+          "predicate": "enemy",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "promptTitle": "Pick One Dead Enemy",
+          "promptText": "Choose one dead enemy who is not a leader or solo creature.",
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "effect",
+          "target": "fallen",
+          "effects": [
+            {
+              "kind": "tellDirector",
+              "text": "Twist at the End: if {target} is not a leader or solo creature, it comes back to life with half its Stamina as an ally of {user} under your control. Work out with the players when it takes its turn each round. At the end of the encounter it turns to dust and is blown away."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-take-two": {
+    "name": "Take Two!",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic",
+        "Performance"
+      ],
+      "cards": [
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "aura",
+              "radius": 5,
+              "toggle": true,
+              "affects": "selfAndAlly",
+              "triggers": [
+                {
+                  "event": "occupantTurnStart"
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "note",
+                  "text": "Take Two!: this creature started its turn in the area. It can reroll the first power roll this turn that obtains a tier 2 outcome, and must use the new roll."
+                }
+              ],
+              "expires": {
+                "event": "combatEnd",
+                "whose": "any"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-heres-how-your-story-ends": {
+    "name": "Here’s How Your Story Ends",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "shape": "burst",
+          "size": 5,
+          "predicate": "enemy",
+          "distance": {
+            "form": "burst",
+            "value": 5
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Presence",
+          "target": "area",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 2,
+                  "damageType": "psychic"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "P",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "frightened",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5,
+                  "damageType": "psychic"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "P",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "frightened",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 7
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "P",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "frightened",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "troubadour-youre-all-my-understudies": {
+    "name": "You’re All My Understudies",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "understudies",
+          "mode": "area",
+          "shape": "burst",
+          "size": 5,
+          "predicate": "ally",
+          "distance": {
+            "form": "burst",
+            "value": 5
+          }
+        },
+        {
+          "type": "effect",
+          "target": "understudies",
+          "effects": [
+            {
+              "kind": "condition",
+              "name": "other",
+              "duration": "endOfEncounter",
+              "text": "Understudy: also has the troubadour's kit bonuses to speed, weapon distance, disengage and stability"
+            },
+            {
+              "kind": "note",
+              "text": "Until the end of the encounter, each target adds the speed bonus, weapon distance bonus, disengage bonus and stability bonus of your currently equipped kit to their own kit's bonuses. Apply those numbers by hand."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-epic": {
+    "name": "Epic",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Melee",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "foe",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "meleeOrRanged",
+            "value": 1,
+            "secondary": 10
+          }
+        },
+        {
+          "type": "target",
+          "name": "ally",
+          "mode": "token",
+          "predicate": "ally",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "promptTitle": "Pick One Ally",
+          "promptText": "Choose the ally who free strikes the target each time it uses an ability.",
+          "distance": {
+            "form": "meleeOrRanged",
+            "value": 1,
+            "secondary": 10
+          }
+        },
+        {
+          "type": "effect",
+          "target": "ally",
+          "effects": [
+            {
+              "kind": "condition",
+              "name": "other",
+              "duration": "endOfEncounter",
+              "text": "Epic: can make a free strike against the Epic target each time it uses an ability (remove when Epic ends on the target)"
+            }
+          ]
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Presence",
+          "target": "foe",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "condition",
+                  "name": "hiddenEffect",
+                  "label": "Epic: bane on ability rolls",
+                  "duration": "saveEnds",
+                  "rider": {
+                    "type": "rollModifier",
+                    "modifier": "bane",
+                    "appliesTo": {
+                      "rollEvent": "powerRoll"
+                    },
+                    "consume": "manual"
+                  }
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "condition",
+                  "name": "hiddenEffect",
+                  "label": "Epic: double bane on ability rolls",
+                  "duration": "saveEnds",
+                  "rider": {
+                    "type": "rollModifier",
+                    "modifier": "doubleBane",
+                    "appliesTo": {
+                      "rollEvent": "powerRoll"
+                    },
+                    "consume": "manual"
+                  }
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "condition",
+                  "name": "hiddenEffect",
+                  "label": "Epic: double bane on power rolls",
+                  "duration": "saveEnds",
+                  "rider": {
+                    "type": "rollModifier",
+                    "modifier": "doubleBane",
+                    "appliesTo": {
+                      "rollEvent": "abilityRoll"
+                    },
+                    "consume": "manual"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "trigger",
+          "target": "foe",
+          "condition": "While the target is affected by Epic, each time they use an ability.",
+          "match": {
+            "event": "actionUsed",
+            "filter": {
+              "whose": "target"
+            }
+          },
+          "autoResolve": true,
+          "effectTarget": "eventActor",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "Epic: if this creature is still affected by Epic, the ally chosen for Epic can make a free strike against it after this ability is resolved."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-rising-tension": {
+    "name": "Rising Tension",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "ally",
+          "mode": "token",
+          "predicate": "ally",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "effect",
+          "target": "ally",
+          "effects": [
+            {
+              "kind": "resourceGain",
+              "who": "target",
+              "amount": 3
+            },
+            {
+              "kind": "buff",
+              "label": "Rising Tension: double edge on one power roll of your choice next turn",
+              "modifier": "doubleEdge",
+              "appliesTo": "abilityRolls",
+              "duration": "endOfTurn",
+              "consume": "nextRoll"
+            },
+            {
+              "kind": "endCondition",
+              "condition": [
+                "slowed",
+                "weakened"
+              ],
+              "count": 2,
+              "pick": "all"
+            },
+            {
+              "kind": "note",
+              "text": "Rising Tension: the target can immediately take their turn after yours if they have not taken their turn already this round. Start their turn by hand when yours ends."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-acrobatics": {
+    "name": "Acrobatics",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic",
+        "Performance"
+      ],
+      "cards": [
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "aura",
+              "radius": 5,
+              "toggle": true,
+              "affects": "selfAndAlly",
+              "triggers": [
+                {
+                  "event": "occupantTurnStart"
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "buff",
+                  "label": "Acrobatics: tier 3 on one test to jump, tumble or climb while moving",
+                  "tier": 3,
+                  "appliesTo": "tests",
+                  "duration": "endOfTurn",
+                  "consume": "nextRoll"
+                }
+              ],
+              "expires": {
+                "event": "combatEnd",
+                "whose": "any"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-star-power": {
+    "name": "Star Power",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [],
+      "cards": [
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "spend",
+              "resource": "Drama",
+              "amount": 1,
+              "prompt": "Spend 1 Drama: gain a +4 bonus to speed instead of +2?",
+              "effects": [
+                {
+                  "kind": "buff",
+                  "target": "self",
+                  "label": "Star Power: +4 speed",
+                  "speedBonus": 4,
+                  "duration": "endOfTurn"
+                }
+              ],
+              "else": [
+                {
+                  "kind": "buff",
+                  "target": "self",
+                  "label": "Star Power: +2 speed",
+                  "speedBonus": 2,
+                  "duration": "endOfTurn"
+                }
+              ]
+            },
+            {
+              "kind": "buff",
+              "target": "self",
+              "label": "Star Power: next power roll is at least tier 2",
+              "tier": 2,
+              "appliesTo": "abilityRolls",
+              "duration": "endOfTurn",
+              "consume": "nextRoll"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-riposte": {
+    "name": "Riposte",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Melee"
+      ],
+      "cards": [
+        {
+          "type": "trigger",
+          "condition": "The target (you or one ally within 1) takes damage from a melee strike.",
+          "match": {
+            "event": "damage",
+            "filter": {
+              "whose": "ally",
+              "withinSquares": 1,
+              "minAmount": 1
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "target": "eventTarget",
+          "effects": [
+            {
+              "kind": "freeStrike",
+              "ask": "target",
+              "against": "enemy",
+              "text": "The target makes a free strike against the creature who made the triggering strike."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-classic-chandelier-stunt": {
+    "name": "Classic Chandelier Stunt",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Melee",
+        "Strike",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "partner",
+          "mode": "token",
+          "predicate": "ally",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "promptTitle": "Pick One Willing Ally",
+          "promptText": "Choose one willing ally within reach.",
+          "distance": {
+            "form": "melee",
+            "value": 1
+          }
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "Classic Chandelier Stunt: each target can shift up to 5 squares, including vertically, but must end this movement adjacent to the other target and on solid ground."
+            },
+            {
+              "kind": "shift",
+              "distance": 5
+            }
+          ]
+        },
+        {
+          "type": "effect",
+          "target": "partner",
+          "effects": [
+            {
+              "kind": "move",
+              "verb": "shift",
+              "distance": 5
+            }
+          ]
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "buff",
+              "target": "self",
+              "label": "Classic Chandelier Stunt: extra damage",
+              "damageBonus": 0,
+              "attribute": "Strongest",
+              "multiplier": 2,
+              "appliesTo": "strikes",
+              "duration": "endOfTurn",
+              "consume": "nextRoll"
+            },
+            {
+              "kind": "freeStrike",
+              "asPowerRoll": true,
+              "against": "enemy",
+              "text": "You make a melee free strike that deals extra damage equal to twice your highest characteristic score."
+            }
+          ]
+        },
+        {
+          "type": "effect",
+          "target": "partner",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "Classic Chandelier Stunt: the ally's melee free strike deals extra damage equal to twice the ally's own highest characteristic score. Add that extra damage by hand."
+            },
+            {
+              "kind": "freeStrike",
+              "ask": "target",
+              "against": "enemy",
+              "text": "The ally makes a melee free strike that deals extra damage equal to twice their highest characteristic score."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-en-garde": {
+    "name": "En Garde!",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Melee",
+        "Strike",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "primary",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "melee",
+            "value": 1
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Agility",
+          "target": "primary",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 7,
+                  "attribute": "A"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 11,
+                  "attribute": "A"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 16,
+                  "attribute": "A"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "target": "primary",
+          "effects": [
+            {
+              "kind": "ifPrompt",
+              "ask": "target",
+              "question": "En Garde!: does {target} make a melee free strike against the troubadour who struck them?",
+              "yesLabel": "Free strike",
+              "noLabel": "No",
+              "then": [
+                {
+                  "kind": "freeStrike",
+                  "against": "enemy",
+                  "text": "The target makes a melee free strike against the user of En Garde!."
+                },
+                {
+                  "kind": "freeStrike",
+                  "target": "self",
+                  "asPowerRoll": true,
+                  "against": "enemy",
+                  "text": "You make a melee free strike against the target of En Garde!."
+                }
+              ],
+              "else": []
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-we-cant-be-upstaged": {
+    "name": "We Can’t Be Upstaged!",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic",
+        "Performance"
+      ],
+      "cards": [
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "aura",
+              "radius": 5,
+              "toggle": true,
+              "affects": "selfAndAlly",
+              "triggers": [
+                {
+                  "event": "occupantTurnStart"
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "note",
+                  "text": "We Can't Be Upstaged!: this creature started its turn in the area. Until the end of its turn it adds the troubadour's Presence score to the distance it can shift."
+                }
+              ],
+              "expires": {
+                "event": "combatEnd",
+                "whose": "any"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-blood-on-the-stage": {
+    "name": "Blood on the Stage",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Melee",
+        "Strike",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "primary",
+          "mode": "token",
+          "predicate": "creatureOrObject",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "melee",
+            "value": 1
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Agility",
+          "target": "primary",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 12,
+                  "attribute": "A"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "M",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "bleeding",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 18,
+                  "attribute": "A"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "M",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "bleeding",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 24,
+                  "attribute": "A"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "M",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "bleeding",
+                      "duration": "saveEnds"
+                    }
+                  ],
+                  "onResist": [
+                    {
+                      "kind": "condition",
+                      "name": "bleeding",
+                      "duration": "endOfTurn"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "troubadour-fight-choreography": {
+    "name": "Fight Choreography",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Melee",
+        "Strike",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "partner",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "melee",
+            "value": 1
+          }
+        },
+        {
+          "type": "target",
+          "name": "mine",
+          "mode": "token",
+          "predicate": "enemy",
+          "count": {
+            "value": 20,
+            "mode": "upTo"
+          },
+          "excludeGroups": [
+            "partner"
+          ],
+          "promptTitle": "Pick the Enemies Your Free Strike Targets",
+          "promptText": "Divide the enemies within 3 squares of you or the target: pick the ones YOUR free strike targets. The rest are the target creature's.",
+          "distance": {
+            "form": "ranged",
+            "value": 3
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": [
+            "M",
+            "A"
+          ],
+          "target": "mine",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 2,
+                  "attribute": [
+                    "M",
+                    "A"
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5,
+                  "attribute": [
+                    "M",
+                    "A"
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 7,
+                  "attribute": [
+                    "M",
+                    "A"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "target": "partner",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "Fight Choreography: the target creature's melee free strike is one roll that targets every remaining enemy within 3 squares of either of you. The picker takes one enemy: apply the same result to the others by hand."
+            },
+            {
+              "kind": "freeStrike",
+              "against": "enemy",
+              "text": "The target creature makes a melee free strike against the enemies you assigned to it."
+            },
+            {
+              "kind": "forcedMovement",
+              "verb": "slide",
+              "distance": 5,
+              "ignoreStability": true
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-expert-fencer": {
+    "name": "Expert Fencer",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Charge",
+        "Melee",
+        "Strike",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "primary",
+          "mode": "token",
+          "predicate": "creatureOrObject",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "melee",
+            "value": 3
+          }
+        },
+        {
+          "type": "effect",
+          "target": "primary",
+          "effects": [
+            {
+              "kind": "ifDistance",
+              "from": "self",
+              "to": "target",
+              "max": 2,
+              "then": [
+                {
+                  "kind": "buff",
+                  "target": "self",
+                  "label": "Expert Fencer: target not at maximum distance",
+                  "tierCap": 2,
+                  "appliesTo": "abilityRolls",
+                  "duration": "endOfTurn",
+                  "consume": "nextRoll"
+                }
+              ],
+              "else": []
+            }
+          ]
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Agility",
+          "target": "primary",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 15,
+                  "attribute": "A"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 21,
+                  "attribute": "A"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 28,
+                  "attribute": "A"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "M",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "bleeding",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                },
+                {
+                  "kind": "ifRoll",
+                  "naturalMin": 17,
+                  "then": [
+                    {
+                      "kind": "surgeGain",
+                      "target": "self",
+                      "amount": 3
+                    },
+                    {
+                      "kind": "note",
+                      "text": "Expert Fencer: natural 17 or higher. You gain 3 surges that you can use immediately; to use them on this strike, add the surge damage by hand."
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "troubadour-renegotiated-contract": {
+    "name": "Renegotiated Contract",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Melee",
+        "Strike",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "primary",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "melee",
+            "value": 1
+          }
+        },
+        {
+          "type": "effect",
+          "target": "primary",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "Renegotiated Contract: set Stamina by hand before the roll. Add your current Stamina to the target's current Stamina; you have half that total and the target has the remainder. Neither of you can go above your Stamina maximum this way: any Stamina one of you would gain above their maximum goes to the other creature instead."
+            }
+          ]
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Presence",
+          "target": "primary",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "endConditionChoice",
+                  "target": "self"
+                },
+                {
+                  "kind": "endConditionChoice"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "endCondition",
+                  "target": "self",
+                  "duration": "saveEnds",
+                  "pick": "all"
+                },
+                {
+                  "kind": "endCondition",
+                  "target": "self",
+                  "duration": "endOfTurn",
+                  "pick": "all"
+                },
+                {
+                  "kind": "endCondition",
+                  "duration": "saveEnds",
+                  "pick": "all"
+                },
+                {
+                  "kind": "endCondition",
+                  "duration": "endOfTurn",
+                  "pick": "all"
+                },
+                {
+                  "kind": "note",
+                  "text": "Renegotiated Contract: you and the target can end any effects on yourselves that are ended by a saving throw or that end at the end of your turns. Put back any effect either of you chose to keep."
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "note",
+                  "text": "Renegotiated Contract: choose any of the current effects on you and the target that are ended by a saving throw or that end at the end of your turns. Apply the chosen effects to the target and end the rest, by hand."
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "troubadour-power-chord": {
+    "name": "Power Chord",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "shape": "burst",
+          "size": 2,
+          "predicate": "enemy",
+          "distance": {
+            "form": "burst",
+            "value": 2
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Presence",
+          "target": "area",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "forcedMovement",
+                  "verb": "push",
+                  "distance": 1
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "forcedMovement",
+                  "verb": "push",
+                  "distance": 2
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "forcedMovement",
+                  "verb": "push",
+                  "distance": 3
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "troubadour-thunder-mother": {
+    "name": "Thunder Mother",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Performance",
+        "Ranged",
+        "Strike"
+      ],
+      "cards": [
+        {
+          "type": "trigger",
+          "condition": "At the end of each combat round while this performance is active.",
+          "match": {
+            "event": "roundEnd"
+          }
+        },
+        {
+          "type": "branch",
+          "condition": {
+            "kind": "prompt",
+            "question": "Thunder Mother: is it the end of the combat round? Make the power roll against a target now?",
+            "yesLabel": "Roll now",
+            "noLabel": "Not now"
+          },
+          "then": [
+            {
+              "type": "target",
+              "name": "primary",
+              "mode": "token",
+              "predicate": "creature",
+              "count": {
+                "value": 1,
+                "mode": "exact"
+              },
+              "promptTitle": "Pick Thunder Mother's Target",
+              "promptText": "Choose one creature you have not targeted with Thunder Mother before.",
+              "distance": {
+                "form": "ranged",
+                "value": 10
+              }
+            },
+            {
+              "type": "effect",
+              "target": "primary",
+              "effects": [
+                {
+                  "kind": "note",
+                  "text": "Thunder Mother: this power roll ignores cover. You can't target the same creature twice with this effect."
+                }
+              ]
+            },
+            {
+              "type": "powerRoll",
+              "attribute": "Presence",
+              "target": "primary",
+              "targetTiers": true,
+              "tiers": {
+                "tier1": {
+                  "effects": [
+                    {
+                      "kind": "damage",
+                      "amount": 0,
+                      "attribute": "level",
+                      "damageType": "lightning"
+                    }
+                  ]
+                },
+                "tier2": {
+                  "effects": [
+                    {
+                      "kind": "damage",
+                      "amount": 5,
+                      "attribute": "level",
+                      "damageType": "lightning"
+                    }
+                  ]
+                },
+                "tier3": {
+                  "effects": [
+                    {
+                      "kind": "damage",
+                      "amount": 10,
+                      "attribute": "level",
+                      "damageType": "lightning"
+                    }
+                  ]
+                }
+              }
+            }
+          ],
+          "else": [
+            {
+              "type": "effect",
+              "target": "self",
+              "effects": [
+                {
+                  "kind": "note",
+                  "text": "Thunder Mother: at the end of each combat round while this performance is active, you can make its power roll against one creature within 10."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-ballad-of-the-beast": {
+    "name": "Ballad of the Beast",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic",
+        "Performance"
+      ],
+      "cards": [
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "aura",
+              "radius": 5,
+              "toggle": true,
+              "affects": "selfAndAlly",
+              "triggers": [
+                {
+                  "event": "occupantTurnStart"
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "surgeGain",
+                  "amount": 1
+                }
+              ],
+              "expires": {
+                "event": "combatEnd",
+                "whose": "any"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-harmonize": {
+    "name": "Harmonize",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "trigger",
+          "condition": "The target (one ally within 5) uses an ability that targets only one enemy and costs 3 or fewer of their Heroic Resource.",
+          "match": {
+            "event": "actionUsed",
+            "filter": {
+              "whose": "ally",
+              "excludeSelf": true,
+              "withinSquares": 5
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "target": "eventSource",
+          "effects": [
+            {
+              "kind": "spend",
+              "resource": "Drama",
+              "amount": 1,
+              "maxAmount": "available",
+              "prompt": "Spend 1+ Drama: the triggering ability can cost 3 + each additional Drama spent?",
+              "effects": [
+                {
+                  "kind": "note",
+                  "text": "Harmonize: the triggering ability can have a Heroic Resource cost of up to 3 + each additional Drama spent."
+                }
+              ]
+            },
+            {
+              "kind": "grantAbility",
+              "target": "eventSource",
+              "ability": "triggering",
+              "free": true,
+              "text": "Harmonize: choose one additional target for the ability you just used. Any damage dealt to the additional target is sonic damage."
+            },
+            {
+              "kind": "note",
+              "text": "Harmonize: any damage the triggering ability deals to the additional target is sonic damage. Change the type by hand."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-encore": {
+    "name": "Encore",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic",
+        "Strike"
+      ],
+      "cards": [
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "Encore: use an ability you have observed being used this combat round, by hand. It must have the Strike keyword, cost 5 or fewer of a Heroic Resource, and cost no Malice. Use your Presence score for any power rolls, and any damage you deal is sonic damage."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-tough-crowd": {
+    "name": "Tough Crowd",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "crowd",
+          "mode": "area",
+          "shape": "cube",
+          "size": 3,
+          "predicate": "enemy",
+          "distance": {
+            "form": "cube",
+            "value": 3,
+            "within": 10
+          }
+        },
+        {
+          "type": "persistent",
+          "target": "crowd",
+          "label": "Tough Crowd",
+          "cost": 0,
+          "tickAt": "never",
+          "expires": "endOfEncounter",
+          "effects": []
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "Tough Crowd: the area is haunted by a swirling horde of phantoms until the end of the encounter. Allies can enter any square of the area without spending movement. At the end of each of your turns, you can make one power roll that targets each enemy in the area."
+            }
+          ]
+        },
+        {
+          "type": "trigger",
+          "condition": "At the end of each of your turns, you can make one power roll that targets each enemy in the area.",
+          "match": {
+            "event": "turnEnd",
+            "filter": {
+              "whose": "self"
+            }
+          },
+          "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+          }
+        },
+        {
+          "type": "branch",
+          "condition": {
+            "kind": "prompt",
+            "question": "Tough Crowd: is it the end of your turn? Make the power roll against each enemy in the haunted area now?",
+            "yesLabel": "Roll now",
+            "noLabel": "Not now"
+          },
+          "then": [
+            {
+              "type": "target",
+              "name": "haunted",
+              "mode": "area",
+              "shape": "cube",
+              "size": 3,
+              "predicate": "enemy",
+              "promptTitle": "Mark the Haunted Area",
+              "promptText": "Place the cube exactly over the Tough Crowd area.",
+              "distance": {
+                "form": "cube",
+                "value": 3,
+                "within": 10
+              }
+            },
+            {
+              "type": "powerRoll",
+              "attribute": "Presence",
+              "target": "haunted",
+              "targetTiers": true,
+              "tiers": {
+                "tier1": {
+                  "effects": [
+                    {
+                      "kind": "damage",
+                      "amount": 5,
+                      "damageType": "corruption"
+                    },
+                    {
+                      "kind": "potency",
+                      "attribute": "M",
+                      "level": "weak",
+                      "onFail": [
+                        {
+                          "kind": "forcedMovement",
+                          "verb": "pull",
+                          "distance": 1,
+                          "from": {
+                            "area": "haunted"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "tier2": {
+                  "effects": [
+                    {
+                      "kind": "damage",
+                      "amount": 9,
+                      "damageType": "corruption"
+                    },
+                    {
+                      "kind": "potency",
+                      "attribute": "M",
+                      "level": "average",
+                      "onFail": [
+                        {
+                          "kind": "forcedMovement",
+                          "verb": "pull",
+                          "distance": 2,
+                          "from": {
+                            "area": "haunted"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "tier3": {
+                  "effects": [
+                    {
+                      "kind": "damage",
+                      "amount": 12,
+                      "damageType": "corruption"
+                    },
+                    {
+                      "kind": "potency",
+                      "attribute": "M",
+                      "level": "strong",
+                      "onFail": [
+                        {
+                          "kind": "forcedMovement",
+                          "verb": "pull",
+                          "distance": 3,
+                          "from": {
+                            "area": "haunted"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-fire-up-the-night": {
+    "name": "Fire Up the Night",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic",
+        "Performance"
+      ],
+      "cards": [
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "aura",
+              "radius": 5,
+              "toggle": true,
+              "affects": "selfAndAlly",
+              "triggers": [
+                {
+                  "event": "occupantTurnStart"
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "note",
+                  "text": "Fire Up the Night: this creature started its turn in the area. This turn it doesn't take a bane on strikes against creatures with concealment (switch the Concealed bane off in the roll window), and once during its turn it can search for hidden creatures as a free maneuver."
+                }
+              ],
+              "expires": {
+                "event": "combatEnd",
+                "whose": "any"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-never-ending-hero": {
+    "name": "Never-Ending Hero",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic",
+        "Performance"
+      ],
+      "cards": [
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "aura",
+              "radius": 5,
+              "toggle": true,
+              "affects": "selfAndAlly",
+              "triggers": [
+                {
+                  "event": "occupantTurnStart"
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "note",
+                  "text": "Never-Ending Hero: if this creature is dying as it starts its turn in the area, it gains an edge on power rolls and ignores the effects of bleeding until the end of its turn."
+                }
+              ],
+              "expires": {
+                "event": "combatEnd",
+                "whose": "any"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "troubadour-feedback": {
+    "name": "Feedback",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "shape": "cube",
+          "size": 3,
+          "predicate": "enemy",
+          "distance": {
+            "form": "cube",
+            "value": 3,
+            "within": 1
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Presence",
+          "target": "area",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "ifTarget",
+                  "condition": "prone",
+                  "then": [],
+                  "else": [
+                    {
+                      "kind": "damage",
+                      "amount": 7,
+                      "damageType": "sonic"
+                    },
+                    {
+                      "kind": "potency",
+                      "attribute": "P",
+                      "level": "weak",
+                      "onFail": [
+                        {
+                          "kind": "condition",
+                          "name": "prone",
+                          "duration": "instantaneous"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "ifTarget",
+                  "condition": "prone",
+                  "then": [],
+                  "else": [
+                    {
+                      "kind": "damage",
+                      "amount": 10,
+                      "damageType": "sonic"
+                    },
+                    {
+                      "kind": "potency",
+                      "attribute": "P",
+                      "level": "average",
+                      "onFail": [
+                        {
+                          "kind": "condition",
+                          "name": "prone",
+                          "duration": "instantaneous"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "ifTarget",
+                  "condition": "prone",
+                  "then": [],
+                  "else": [
+                    {
+                      "kind": "damage",
+                      "amount": 13,
+                      "damageType": "sonic"
+                    },
+                    {
+                      "kind": "potency",
+                      "attribute": "P",
+                      "level": "strong",
+                      "onFail": [
+                        {
+                          "kind": "condition",
+                          "name": "prone",
+                          "duration": "instantaneous"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "troubadour-legendary-drum-fill": {
+    "name": "Legendary Drum Fill",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "band",
+          "mode": "area",
+          "shape": "burst",
+          "size": 4,
+          "predicate": "selfAndAlly",
+          "distance": {
+            "form": "burst",
+            "value": 4
+          }
+        },
+        {
+          "type": "effect",
+          "target": "band",
+          "effects": [
+            {
+              "kind": "surgeGain",
+              "amount": 1
+            }
+          ]
+        },
+        {
+          "type": "trigger",
+          "target": "band",
+          "condition": "At the start of each combat round until the end of the encounter, each target gains 1 surge.",
+          "match": {
+            "event": "roundStart"
+          },
+          "autoResolve": true,
+          "effectTarget": "target",
+          "effects": [
+            {
+              "kind": "surgeGain",
+              "amount": 1,
+              "target": "target"
+            }
+          ],
+          "expires": {
+            "event": "combatEnd",
+            "whose": "any"
+          }
+        }
+      ]
+    }
+  },
+  "troubadour-moonlight-sonata": {
+    "name": "Moonlight Sonata",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Area",
+        "Magic",
+        "Performance"
+      ],
+      "cards": [
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "aura",
+              "radius": 5,
+              "toggle": true,
+              "affects": "ally",
+              "expires": {
+                "event": "combatEnd",
+                "whose": "any"
+              }
+            },
+            {
+              "kind": "note",
+              "text": "Moonlight Sonata: while this performance is active, each ally in the area who is dead can choose to keep taking turns. On each of their turns they can move and use either a main action or a maneuver, but can't spend Recoveries or use triggered actions. At the end of the encounter, each ally who took turns this way turns to dust and blows away. The Director keeps those tokens in the turn order by hand."
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

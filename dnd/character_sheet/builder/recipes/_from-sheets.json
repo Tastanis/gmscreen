@@ -1,0 +1,4675 @@
+{
+  "censor-1-4": {
+    "name": "Judgment",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "keywords": [
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "primary",
+          "mode": "token",
+          "predicate": "enemy",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "optional": false,
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          },
+          "promptTitle": "Judgment",
+          "promptText": "Choose one enemy within 10 squares to judge."
+        },
+        {
+          "type": "effect",
+          "target": "primary",
+          "effects": [
+            {
+              "kind": "applyMark",
+              "markType": "judgment",
+              "duration": "endOfEncounter",
+              "exclusivePerSource": true,
+              "exclusivePerTarget": true,
+              "transfer": true
+            },
+            {
+              "kind": "note",
+              "text": "Judgment ends at the end of the encounter, when you use Judgment again, when you willingly end it (no action required), or when another censor judges the target."
+            },
+            {
+              "kind": "spend",
+              "resource": "Wrath",
+              "amount": 1,
+              "prompt": "Improved Judgement: spend 1 Wrath? A target with Presence below your average potency is frightened of you (save ends).",
+              "effects": [
+                {
+                  "kind": "ifTarget",
+                  "condition": "frightened",
+                  "conditionFrom": "self",
+                  "then": [
+                    {
+                      "kind": "damage",
+                      "amount": 0,
+                      "attribute": "Presence",
+                      "multiplier": 2,
+                      "damageType": "holy"
+                    }
+                  ],
+                  "else": [
+                    {
+                      "kind": "potency",
+                      "attribute": "P",
+                      "level": "average",
+                      "onFail": [
+                        {
+                          "kind": "condition",
+                          "name": "frightened",
+                          "duration": "saveEnds"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "kind": "ifPrompt",
+              "question": "Is this the first time this turn you used Judgment to judge a creature?",
+              "yesLabel": "Apply Paragon benefit",
+              "noLabel": "Skip Paragon benefit",
+              "then": [
+                {
+                  "kind": "forcedMovement",
+                  "verb": "verticalPull",
+                  "distance": 0,
+                  "attribute": "Presence",
+                  "multiplier": 2,
+                  "upTo": true
+                }
+              ],
+              "else": []
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "censor-1-6": {
+    "name": "My Life for Yours",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "trigger",
+          "id": "trigger-my-life-self-turn",
+          "condition": "Cal starts his turn.",
+          "target": "",
+          "effectTarget": "",
+          "effects": [],
+          "match": {
+            "event": "turnStart",
+            "filter": {
+              "whose": "self"
+            }
+          }
+        },
+        {
+          "type": "trigger",
+          "id": "trigger-my-life-ally-turn",
+          "condition": "An ally starts their turn.",
+          "target": "",
+          "effectTarget": "",
+          "effects": [],
+          "match": {
+            "event": "turnStart",
+            "filter": {
+              "whose": "ally",
+              "excludeSelf": true
+            }
+          }
+        },
+        {
+          "type": "trigger",
+          "id": "trigger-my-life-self-damage",
+          "condition": "Cal takes damage.",
+          "target": "",
+          "effectTarget": "",
+          "effects": [],
+          "match": {
+            "event": "damage",
+            "filter": {
+              "whose": "self",
+              "minAmount": 1
+            }
+          }
+        },
+        {
+          "type": "trigger",
+          "id": "trigger-my-life-ally-damage",
+          "condition": "An ally takes damage.",
+          "target": "",
+          "effectTarget": "",
+          "effects": [],
+          "match": {
+            "event": "damage",
+            "filter": {
+              "whose": "ally",
+              "excludeSelf": true,
+              "minAmount": 1
+            }
+          }
+        },
+        {
+          "type": "target",
+          "id": "target-my-life-recipient",
+          "name": "recipient",
+          "mode": "token",
+          "predicate": "selfOrAlly",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "optional": false,
+          "promptText": "Choose yourself or the ally who started their turn or took the triggering damage.",
+          "distance": {
+            "form": "ranged",
+            "value": 10,
+            "secondary": 0,
+            "within": 0
+          }
+        },
+        {
+          "type": "effect",
+          "id": "effect-my-life-heal",
+          "target": "recipient",
+          "effects": [
+            {
+              "kind": "heal",
+              "recoveries": 1,
+              "recoverySource": "self",
+              "target": "recipient"
+            },
+            {
+              "kind": "ifPrompt",
+              "question": "Is the target an ally other than Cal (Blessing of Life)?",
+              "yesLabel": "Add Presence",
+              "noLabel": "No extra heal",
+              "target": "recipient",
+              "then": [
+                {
+                  "kind": "heal",
+                  "amount": 3,
+                  "target": "recipient"
+                }
+              ],
+              "else": []
+            },
+            {
+              "kind": "ifPrompt",
+              "question": "Spend 1 Wrath to end a save/end-of-turn effect on the target, or stand a prone target up?",
+              "yesLabel": "Spend Wrath",
+              "noLabel": "Skip",
+              "target": "recipient",
+              "then": [
+                {
+                  "kind": "spend",
+                  "resource": "Wrath",
+                  "amount": 1,
+                  "maxAmount": 1,
+                  "timing": "postResult",
+                  "prompt": "Spend 1 Wrath for the My Life for Yours rider.",
+                  "effects": [
+                    {
+                      "kind": "note",
+                      "text": "End one save-ends/end-of-turn effect on the target, or stand a prone target up. Apply the removal manually."
+                    }
+                  ]
+                }
+              ],
+              "else": []
+            }
+          ]
+        }
+      ],
+      "modifiers": [],
+      "passives": [],
+      "keywords": [],
+      "usageLimit": null,
+      "warnings": []
+    }
+  },
+  "censor-ability-12": {
+    "name": "Purifying Fire",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "choice",
+          "id": "choice_1780438468022_6ba29f436690a",
+          "name": "rangeMode",
+          "prompt": "Choose Purifying Fire range.",
+          "options": [
+            {
+              "id": "melee",
+              "label": "Melee 1",
+              "description": "",
+              "keywords": [
+                "Magic",
+                "Melee",
+                "Strike",
+                "Weapon"
+              ],
+              "cards": [
+                {
+                  "type": "target",
+                  "id": "target_1780438468022_0be0f52a92da18",
+                  "name": "target",
+                  "mode": "token",
+                  "predicate": "creature",
+                  "count": {
+                    "value": 1,
+                    "mode": "exact"
+                  },
+                  "optional": false,
+                  "distance": {
+                    "form": "melee",
+                    "value": 1,
+                    "secondary": 0,
+                    "within": 0
+                  }
+                }
+              ]
+            },
+            {
+              "id": "ranged",
+              "label": "Ranged 5",
+              "description": "",
+              "keywords": [
+                "Magic",
+                "Ranged",
+                "Strike",
+                "Weapon"
+              ],
+              "cards": [
+                {
+                  "type": "target",
+                  "id": "target_1780438468022_d5c6cfc387f81",
+                  "name": "target",
+                  "mode": "token",
+                  "predicate": "creature",
+                  "count": {
+                    "value": 1,
+                    "mode": "exact"
+                  },
+                  "optional": false,
+                  "distance": {
+                    "form": "ranged",
+                    "value": 5,
+                    "secondary": 0,
+                    "within": 0
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "powerRoll",
+          "id": "powerroll_1780438468022_b1ff29b826add8",
+          "attribute": "Might",
+          "bonus": 0,
+          "target": "target",
+          "rollFormula": "2d10",
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "Might",
+                  "damageType": "holy"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "Might",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "damageWeakness",
+                      "duration": "saveEnds",
+                      "amount": 3,
+                      "damageType": "fire"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 9,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "Might",
+                  "damageType": "holy"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "Might",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "damageWeakness",
+                      "duration": "saveEnds",
+                      "amount": 5,
+                      "damageType": "fire"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 12,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "Might",
+                  "damageType": "holy"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "Might",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "damageWeakness",
+                      "duration": "saveEnds",
+                      "amount": 7,
+                      "damageType": "fire"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "id": "effect_1780438468022_5c67faabe499b8",
+          "target": "",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "While the target has fire weakness from this ability, Cal can choose to have his abilities deal fire damage to that target instead of holy damage."
+            }
+          ]
+        }
+      ],
+      "modifiers": [],
+      "passives": [],
+      "keywords": [
+        "Magic",
+        "Melee",
+        "Ranged",
+        "Strike",
+        "Weapon"
+      ],
+      "usageLimit": null,
+      "warnings": []
+    }
+  },
+  "censor-ability-15": {
+    "name": "Edict of Purifying Pacifism",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "effect",
+          "id": "effect_1780439991255_3297a974e4ae8",
+          "target": "",
+          "effects": [
+            {
+              "kind": "aura",
+              "enabled": true,
+              "radius": 2,
+              "target": "self",
+              "color": "#ef4444",
+              "affects": "enemy",
+              "triggers": [
+                {
+                  "event": "actionUsed",
+                  "target": "eventActor",
+                  "whose": "occupant",
+                  "filter": {
+                    "keywordsAny": [
+                      "Strike"
+                    ]
+                  }
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 0,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "Presence",
+                  "damageType": "holy",
+                  "multiplier": 2
+                },
+                {
+                  "kind": "ifMark",
+                  "predicate": "targetJudgedBySelf",
+                  "markType": "judgment",
+                  "target": "",
+                  "then": [
+                    {
+                      "kind": "damage",
+                      "amount": 0,
+                      "amountDice": "2d6",
+                      "markBonusDice": "",
+                      "markPredicate": "",
+                      "attribute": "",
+                      "damageType": "holy"
+                    }
+                  ],
+                  "else": []
+                }
+              ],
+              "expires": {
+                "event": "combatEnd",
+                "whose": "any",
+                "count": 1
+              }
+            }
+          ]
+        }
+      ],
+      "modifiers": [],
+      "passives": [],
+      "keywords": [
+        "Area",
+        "Magic"
+      ],
+      "usageLimit": null,
+      "warnings": []
+    }
+  },
+  "censor-sub-3-2-3a": {
+    "name": "Blessing of the Faithful",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "effect",
+          "id": "effect_1780439966013_d6499468c5aee8",
+          "target": "",
+          "effects": [
+            {
+              "kind": "aura",
+              "enabled": true,
+              "radius": 3,
+              "target": "self",
+              "color": "#facc15",
+              "affects": "selfAndAlly",
+              "triggers": [
+                {
+                  "event": "turnEnd",
+                  "whose": "self"
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "surgeGain",
+                  "amount": 1
+                }
+              ],
+              "expires": {
+                "event": "combatEnd",
+                "whose": "any",
+                "count": 1
+              }
+            }
+          ]
+        }
+      ],
+      "modifiers": [],
+      "passives": [],
+      "keywords": [
+        "Area",
+        "Magic"
+      ],
+      "usageLimit": null,
+      "warnings": []
+    }
+  },
+  "elementalist-1-4": {
+    "name": "Hurl Element",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "target",
+          "id": "target_1780183076738_cebec2fa38abd8",
+          "name": "primary",
+          "mode": "token",
+          "predicate": "creatureOrObject",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "optional": false,
+          "distance": {
+            "form": "ranged",
+            "value": 10,
+            "secondary": 0,
+            "within": 0
+          }
+        },
+        {
+          "type": "powerRoll",
+          "id": "powerroll_1780183076739_92bec3f4d90488",
+          "attribute": "Reason",
+          "bonus": 0,
+          "target": "primary",
+          "rollFormula": "2d10",
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 2,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "Reason",
+                  "damageTypeOptions": [
+                    "acid",
+                    "cold",
+                    "corruption",
+                    "fire",
+                    "lightning",
+                    "poison",
+                    "sonic"
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 4,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "Reason",
+                  "damageTypeOptions": [
+                    "acid",
+                    "cold",
+                    "corruption",
+                    "fire",
+                    "lightning",
+                    "poison",
+                    "sonic"
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 6,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "Reason",
+                  "damageTypeOptions": [
+                    "acid",
+                    "cold",
+                    "corruption",
+                    "fire",
+                    "lightning",
+                    "poison",
+                    "sonic"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "modifiers": [],
+      "passives": [],
+      "keywords": [
+        "Magic",
+        "Ranged",
+        "Strike"
+      ],
+      "usageLimit": null,
+      "warnings": []
+    }
+  },
+  "elementalist-1-6": {
+    "name": "Practical Magic",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "keywords": [
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "choice",
+          "name": "practical",
+          "prompt": "Which effect?",
+          "options": [
+            {
+              "id": "knockback",
+              "label": "Knockback",
+              "cards": [
+                {
+                  "type": "target",
+                  "name": "subject",
+                  "mode": "token",
+                  "predicate": "creature",
+                  "distance": {
+                    "form": "ranged",
+                    "value": {
+                      "source": "abilityRange",
+                      "name": "Hurl Element"
+                    }
+                  },
+                  "eligible": [
+                    {
+                      "casterSizeOrSmaller": true
+                    },
+                    {
+                      "maxSizeFrom": {
+                        "attribute": "Might",
+                        "minimum": 2
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "powerRoll",
+                  "target": "subject",
+                  "attribute": "Reason",
+                  "targetTiers": true,
+                  "allowCritical": false,
+                  "tiers": {
+                    "tier1": {
+                      "effects": [
+                        {
+                          "kind": "forcedMovement",
+                          "verb": "push",
+                          "distance": 1
+                        }
+                      ]
+                    },
+                    "tier2": {
+                      "effects": [
+                        {
+                          "kind": "forcedMovement",
+                          "verb": "push",
+                          "distance": 2
+                        }
+                      ]
+                    },
+                    "tier3": {
+                      "effects": [
+                        {
+                          "kind": "forcedMovement",
+                          "verb": "push",
+                          "distance": 3
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "id": "damage",
+              "label": "Elemental damage",
+              "cards": [
+                {
+                  "type": "target",
+                  "name": "subject",
+                  "mode": "token",
+                  "predicate": "creature",
+                  "distance": {
+                    "form": "ranged",
+                    "value": {
+                      "source": "abilityRange",
+                      "name": "Hurl Element"
+                    }
+                  }
+                },
+                {
+                  "type": "effect",
+                  "target": "subject",
+                  "effects": [
+                    {
+                      "kind": "damage",
+                      "amount": 0,
+                      "attribute": "Reason",
+                      "damageTypeOptions": [
+                        "acid",
+                        "cold",
+                        "corruption",
+                        "fire",
+                        "lightning",
+                        "poison",
+                        "sonic"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "teleport",
+              "label": "Teleport",
+              "cards": [
+                {
+                  "type": "effect",
+                  "target": "self",
+                  "effects": [
+                    {
+                      "kind": "teleport",
+                      "target": "self",
+                      "distance": {
+                        "source": "attribute",
+                        "name": "Reason"
+                      },
+                      "spend": {
+                        "resource": "Essence",
+                        "amount": 1,
+                        "maxAmount": "available",
+                        "perAmount": 1,
+                        "prompt": "Spend Essence to teleport 1 extra square per Essence?"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "elementalist-1-8d": {
+    "name": "Ward of Surprising Reactivity",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "trigger",
+          "id": "trigger_1780205976739_5a23e8e4afb048",
+          "condition": "An adjacent creature deals damage to you.",
+          "target": "",
+          "effectTarget": "",
+          "effects": [],
+          "match": {
+            "event": "damage",
+            "filter": {
+              "whose": "self",
+              "withinSquares": 1,
+              "minAmount": 1
+            }
+          }
+        },
+        {
+          "type": "target",
+          "id": "target_1780205976739_4749728d7f317",
+          "name": "attacker",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "optional": false,
+          "promptTitle": "Pick the Triggering Creature",
+          "promptText": "Choose the adjacent creature that dealt damage to you.",
+          "distance": {
+            "form": "melee",
+            "value": 1,
+            "secondary": 0,
+            "within": 0
+          }
+        },
+        {
+          "type": "effect",
+          "id": "effect_1780205976739_ad12a58026a6a",
+          "target": "attacker",
+          "effects": [
+            {
+              "kind": "forcedMovement",
+              "verb": "push",
+              "distance": 0,
+              "upTo": true,
+              "attribute": "Reason",
+              "multiplier": 2
+            }
+          ]
+        }
+      ],
+      "modifiers": [],
+      "passives": [],
+      "keywords": [
+        "Fire",
+        "Magic"
+      ],
+      "usageLimit": null,
+      "warnings": []
+    }
+  },
+  "elementalist-ability-10": {
+    "name": "The Flesh, a Crucible",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "keywords": [
+        "Fire",
+        "Magic",
+        "Ranged",
+        "Strike"
+      ],
+      "maintenance": {
+        "cost": 1,
+        "mode": "targets",
+        "action": "free",
+        "breakOnTurnDamage": {
+          "source": "attribute",
+          "name": "Reason",
+          "multiply": 5,
+          "min": 1
+        }
+      },
+      "cards": [
+        {
+          "type": "target",
+          "name": "burning",
+          "mode": "token",
+          "predicate": "creatureOrObject",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "optional": false,
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Reason",
+          "target": "burning",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5,
+                  "attribute": "Reason",
+                  "damageType": "fire"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 8,
+                  "attribute": "Reason",
+                  "damageType": "fire"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 11,
+                  "attribute": "Reason",
+                  "damageType": "fire"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "elementalist-ability-13": {
+    "name": "Conflagration",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "keywords": [
+        "Area",
+        "Fire",
+        "Magic",
+        "Ranged"
+      ],
+      "maintenance": {
+        "cost": 2,
+        "mode": "repeat",
+        "action": "maneuver",
+        "breakOnTurnDamage": {
+          "source": "attribute",
+          "name": "Reason",
+          "multiply": 5,
+          "min": 1
+        }
+      },
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "predicate": "enemy",
+          "shape": "cube",
+          "size": 3,
+          "distance": {
+            "form": "cube",
+            "value": 3,
+            "within": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Reason",
+          "target": "area",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 4,
+                  "damageType": "fire"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 6,
+                  "damageType": "fire"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 10,
+                  "damageType": "fire"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "elementalist-ability-17": {
+    "name": "O Flower Aid, O Earth Defend",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "keywords": [
+        "Area",
+        "Earth",
+        "Green",
+        "Magic",
+        "Ranged"
+      ],
+      "maintenance": {
+        "cost": 1,
+        "mode": "steps",
+        "action": "free",
+        "breakOnTurnDamage": {
+          "source": "attribute",
+          "name": "Reason",
+          "multiply": 5,
+          "min": 1
+        },
+        "cards": [
+          {
+            "type": "target",
+            "name": "revived",
+            "mode": "token",
+            "predicate": "selfAndAlly",
+            "count": "all",
+            "promptTitle": "O Flower Aid, O Earth Defend",
+            "promptText": "Start of your turn: click yourself and each ally in the area, then Done. Each is asked about a Recovery."
+          },
+          {
+            "type": "effect",
+            "target": "revived",
+            "effects": [
+              {
+                "kind": "ifPrompt",
+                "ask": "target",
+                "question": "O Flower Aid, O Earth Defend: does {target} spend a Recovery?",
+                "yesLabel": "Spend a Recovery",
+                "noLabel": "No",
+                "then": [
+                  {
+                    "kind": "heal",
+                    "recoveries": 1
+                  }
+                ],
+                "else": []
+              }
+            ]
+          }
+        ]
+      },
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "predicate": "enemy",
+          "shape": "cube",
+          "size": 3,
+          "distance": {
+            "form": "cube",
+            "value": 3,
+            "within": 10
+          }
+        },
+        {
+          "type": "persistent",
+          "target": "area",
+          "label": "O Flower Aid, O Earth Defend",
+          "cost": 0,
+          "tickAt": "never",
+          "expiresAt": "startOfTurn",
+          "difficultTerrain": true,
+          "triggers": [
+            "onEnter",
+            "onOccupantTurnStart"
+          ],
+          "effects": [
+            {
+              "kind": "damage",
+              "amount": 0,
+              "attribute": "Reason"
+            }
+          ],
+          "terrainFor": "enemies"
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "At the start of your next turn (a free maneuver, once) you and each ally in the area can spend any number of Recoveries. As a maneuver you can move the area up to 5 squares (by hand). It ends if it is ever out of your line of effect."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "elementalist-ability-2": {
+    "name": "Bifurcated Incineration",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "target",
+          "id": "target_1780185245191_392bb2ec1c35f",
+          "name": "targets",
+          "mode": "token",
+          "predicate": "creatureOrObject",
+          "count": {
+            "value": 2,
+            "mode": "exact"
+          },
+          "optional": false,
+          "distance": {
+            "form": "ranged",
+            "value": 10,
+            "secondary": 0,
+            "within": 0
+          }
+        },
+        {
+          "type": "powerRoll",
+          "id": "powerroll_1780185245191_0d276c959ddbf",
+          "attribute": "Reason",
+          "bonus": 0,
+          "target": "targets",
+          "rollFormula": "2d10",
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 2,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "",
+                  "damageType": "fire"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 4,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "",
+                  "damageType": "fire"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 6,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "",
+                  "damageType": "fire"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "modifiers": [],
+      "passives": [],
+      "keywords": [
+        "Fire",
+        "Magic",
+        "Ranged",
+        "Strike"
+      ],
+      "usageLimit": null,
+      "warnings": []
+    }
+  },
+  "elementalist-ability-7": {
+    "name": "Unquiet Ground",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "keywords": [
+        "Area",
+        "Earth",
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "area",
+          "mode": "area",
+          "predicate": "enemy",
+          "shape": "cube",
+          "size": 2,
+          "distance": {
+            "form": "cube",
+            "value": 2,
+            "within": 10
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Reason",
+          "target": "area",
+          "targetTiers": true,
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 2
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 7
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "persistent",
+          "target": "area",
+          "label": "Unquiet ground",
+          "cost": 0,
+          "tickAt": "never",
+          "difficultTerrain": true,
+          "expires": "endOfEncounter",
+          "terrainFor": "enemies"
+        }
+      ]
+    }
+  },
+  "elementalist-sub-2-1-3": {
+    "name": "Explosive Assistance",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "keywords": [
+        "Triggered",
+        "Fire",
+        "Magic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "trigger",
+          "condition": "You or an ally within 10 squares force moves a creature or object.",
+          "resolve": "popup",
+          "match": {
+            "event": "forcedMovementDealt",
+            "filter": {
+              "whose": "ally",
+              "withinSquares": 10,
+              "includeResisted": true
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "target": "eventTarget",
+          "effects": [
+            {
+              "kind": "amendForcedMovement",
+              "attribute": "Reason",
+              "spend": {
+                "resource": "Essence",
+                "amount": 1,
+                "multiplier": 2,
+                "prompt": "Spend 1 Essence: the bonus is twice your Reason instead?"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "fury-unearthly-reflexes": {
+    "name": "Unearthly Reflexes",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "keywords": [],
+      "cards": [
+        {
+          "type": "trigger",
+          "condition": "You take damage.",
+          "match": {
+            "event": "damage",
+            "filter": {
+              "whose": "self",
+              "minAmount": 1
+            }
+          },
+          "resolve": "popup",
+          "usesTriggeredAction": true
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "halveTriggeringDamage",
+              "rounding": "down"
+            },
+            {
+              "kind": "spend",
+              "resource": "Fury",
+              "amount": 1,
+              "prompt": "Spend 1 Fury: the potency of any effect that came with this damage is reduced by 1 for you?",
+              "effects": [
+                {
+                  "kind": "note",
+                  "text": "The potency of the effects that came with this damage is 1 lower for you. If you now resist one, take it off by hand."
+                }
+              ]
+            },
+            {
+              "kind": "shift",
+              "distance": 0,
+              "label": "Shift up to your Agility score.",
+              "attribute": "Agility"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "human-feature-1": {
+    "name": "Detect the Supernatural",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "Detect the Supernatural: until the end of your next turn you know where every supernatural object, undead, construct and creature from another world within 5 squares is (no line of effect needed), whether each is an item or a creature, and the nature of each creature."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "human-feature-2-3": {
+    "name": "Resist the Unnatural",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "trigger",
+          "id": "trigger_1780171264783_f74a13447216f8",
+          "condition": "You take damage that isn't untyped.",
+          "target": "",
+          "effectTarget": "",
+          "effects": [],
+          "match": {
+            "event": "damage",
+            "filter": {
+              "whose": "self",
+              "minAmount": 1,
+              "damageType": [
+                "acid",
+                "cold",
+                "corruption",
+                "fire",
+                "holy",
+                "lightning",
+                "poison",
+                "psychic",
+                "sonic"
+              ]
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "id": "effect_1780171264783_56b55dfd73ebb",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "halveTriggeringDamage",
+              "rounding": "down"
+            }
+          ]
+        }
+      ],
+      "modifiers": [],
+      "passives": [],
+      "keywords": [],
+      "usageLimit": null,
+      "warnings": []
+    }
+  },
+  "kit-shining-armor-signature": {
+    "name": "Protective Attack",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "target",
+          "id": "target_1780438441228_3016b67b983e28",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "optional": false,
+          "distance": {
+            "form": "melee",
+            "value": 1,
+            "secondary": 0,
+            "within": 0
+          }
+        },
+        {
+          "type": "powerRoll",
+          "id": "powerroll_1780438441228_8803be2cbde68",
+          "attribute": [
+            "Might",
+            "Agility"
+          ],
+          "bonus": 0,
+          "target": "target",
+          "rollFormula": "2d10",
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 3,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": [
+                    "Might",
+                    "Agility"
+                  ],
+                  "damageType": "untyped"
+                },
+                {
+                  "kind": "condition",
+                  "name": "taunted",
+                  "duration": "endOfTurn"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 6,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": [
+                    "Might",
+                    "Agility"
+                  ],
+                  "damageType": "untyped"
+                },
+                {
+                  "kind": "condition",
+                  "name": "taunted",
+                  "duration": "endOfTurn"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 9,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": [
+                    "Might",
+                    "Agility"
+                  ],
+                  "damageType": "untyped"
+                },
+                {
+                  "kind": "condition",
+                  "name": "taunted",
+                  "duration": "endOfTurn"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "modifiers": [],
+      "passives": [],
+      "keywords": [
+        "Melee",
+        "Strike",
+        "Weapon"
+      ],
+      "usageLimit": null,
+      "warnings": []
+    }
+  },
+  "kit-warrior-priest-signature": {
+    "name": "Weakening Brand",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "keywords": [
+        "Magic",
+        "Melee",
+        "Strike",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creatureOrObject",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "optional": false,
+          "distance": {
+            "form": "melee",
+            "value": 1
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": [
+            "Might",
+            "Reason",
+            "Intuition",
+            "Presence"
+          ],
+          "target": "target",
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 3,
+                  "attribute": [
+                    "Might",
+                    "Reason",
+                    "Intuition",
+                    "Presence"
+                  ],
+                  "damageType": "holy",
+                  "raw": true
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5,
+                  "attribute": [
+                    "Might",
+                    "Reason",
+                    "Intuition",
+                    "Presence"
+                  ],
+                  "damageType": "holy",
+                  "raw": true
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 8,
+                  "attribute": [
+                    "Might",
+                    "Reason",
+                    "Intuition",
+                    "Presence"
+                  ],
+                  "damageType": "holy",
+                  "raw": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "target": "target",
+          "effects": [
+            {
+              "kind": "condition",
+              "name": "damageWeakness",
+              "amount": 0,
+              "duration": "endOfTurn",
+              "attribute": [
+                "Might",
+                "Reason",
+                "Intuition",
+                "Presence"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "kit-whirlwind-signature": {
+    "name": "Extension of My Arm",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "target",
+          "id": "target_1782849661297_d0101af72c2b6",
+          "name": "target",
+          "mode": "token",
+          "predicate": "enemy",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "optional": false,
+          "distance": {
+            "form": "melee",
+            "value": 3,
+            "secondary": 0,
+            "within": 0
+          }
+        },
+        {
+          "type": "powerRoll",
+          "id": "powerroll_1782849661297_3acb5ba28c1c58",
+          "attribute": [
+            "Might",
+            "Agility"
+          ],
+          "bonus": 0,
+          "target": "target",
+          "rollFormula": "2d10",
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 3,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": [
+                    "Might",
+                    "Agility"
+                  ],
+                  "damageType": "untyped"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "verticalPull",
+                  "distance": 1,
+                  "upTo": false
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 6,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": [
+                    "Might",
+                    "Agility"
+                  ],
+                  "damageType": "untyped"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "verticalPull",
+                  "distance": 2,
+                  "upTo": false
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 9,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": [
+                    "Might",
+                    "Agility"
+                  ],
+                  "damageType": "untyped"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "verticalPull",
+                  "distance": 3,
+                  "upTo": false
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "modifiers": [],
+      "passives": [],
+      "keywords": [
+        "Melee",
+        "Strike",
+        "Weapon"
+      ],
+      "usageLimit": null,
+      "warnings": []
+    }
+  },
+  "null-1-4": {
+    "name": "Null Field",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "effect",
+          "id": "effect_1793941174900_de6f959c63edc",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "aura",
+              "enabled": true,
+              "radius": 1,
+              "target": "self",
+              "autoOn": "combatStart",
+              "potency": {
+                "occupants": -1
+              },
+              "toggle": true,
+              "requires": {
+                "notDying": true
+              },
+              "color": "#a78bfa",
+              "text": "Each enemy in the Null Field reduces their potencies by 1.",
+              "affects": "enemy"
+            }
+          ]
+        }
+      ],
+      "modifiers": [],
+      "passives": [],
+      "keywords": [],
+      "usageLimit": null,
+      "warnings": []
+    }
+  },
+  "null-1-5": {
+    "name": "Inertial Shield",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "trigger",
+          "id": "trigger_1793943963789_95dea521aa44d8",
+          "condition": "You take damage.",
+          "target": "",
+          "effectTarget": "",
+          "effects": [],
+          "match": {
+            "event": "damage",
+            "filter": {
+              "whose": "self",
+              "minAmount": 1
+            }
+          },
+          "resolve": "popup",
+          "usesTriggeredAction": true
+        },
+        {
+          "type": "effect",
+          "id": "effect_1793943963789_b268e023407e6",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "halveTriggeringDamage",
+              "rounding": "up"
+            },
+            {
+              "kind": "note",
+              "text": "Spend 1 Discipline: the potency of one effect that came with the damage is reduced by 1 for you (by hand)."
+            },
+            {
+              "kind": "ifPrompt",
+              "question": "Metakinetic: use Knockback now as a free triggered action?",
+              "yesLabel": "Knockback",
+              "noLabel": "No",
+              "target": "self",
+              "then": [
+                {
+                  "kind": "useAbility",
+                  "ability": "Knockback",
+                  "who": "self",
+                  "times": 1
+                }
+              ],
+              "else": []
+            }
+          ]
+        }
+      ],
+      "modifiers": [],
+      "passives": [],
+      "keywords": [],
+      "usageLimit": null,
+      "warnings": []
+    }
+  },
+  "null-3-2": {
+    "name": "Reorder",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "trigger",
+          "id": "trigger_1793941174900_80052d5fedc32",
+          "condition": "You or an ally in your Null Field has an effect a save ends, or that ends at the end of the turn.",
+          "target": "",
+          "effectTarget": "",
+          "effects": [],
+          "match": {
+            "event": "turnStart",
+            "filter": {
+              "whose": "self",
+              "endableConditionIn": {
+                "includeSelf": true,
+                "whose": "ally",
+                "aura": "Null Field"
+              }
+            }
+          },
+          "resolve": "popup"
+        },
+        {
+          "type": "effect",
+          "id": "effect_1793941174900_fb038bd40e4178",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "endConditionChoice",
+              "among": {
+                "includeSelf": true,
+                "whose": "ally",
+                "aura": "Null Field"
+              }
+            }
+          ]
+        }
+      ],
+      "modifiers": [],
+      "passives": [],
+      "keywords": [],
+      "usageLimit": null,
+      "warnings": []
+    }
+  },
+  "null-ability-12": {
+    "name": "Stunning Blow",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "target",
+          "id": "target_1793941174900_b1a435970ec2c8",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creatureOrObject",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "optional": false,
+          "distance": {
+            "form": "melee",
+            "value": 1,
+            "secondary": 0,
+            "within": 0
+          }
+        },
+        {
+          "type": "powerRoll",
+          "id": "powerroll_1793941174900_8e4feb252453e8",
+          "attribute": "Agility",
+          "bonus": 0,
+          "target": "target",
+          "rollFormula": "2d10",
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 4,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "Agility",
+                  "damageType": "untyped"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "Intuition",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "dazed",
+                      "duration": "saveEnds"
+                    },
+                    {
+                      "kind": "condition",
+                      "name": "slowed",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "Agility",
+                  "damageType": "untyped"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "Intuition",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "dazed",
+                      "duration": "saveEnds"
+                    },
+                    {
+                      "kind": "condition",
+                      "name": "slowed",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 7,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "Agility",
+                  "damageType": "untyped"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "Intuition",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "dazed",
+                      "duration": "saveEnds"
+                    },
+                    {
+                      "kind": "condition",
+                      "name": "slowed",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "modifiers": [],
+      "passives": [],
+      "keywords": [
+        "Melee",
+        "Psionic",
+        "Strike",
+        "Weapon"
+      ],
+      "usageLimit": null,
+      "warnings": []
+    }
+  },
+  "null-ability-14": {
+    "name": "Impart Force",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "target",
+          "id": "target_1793941174900_2f42e137f28eb",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creatureOrObject",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "optional": false,
+          "distance": {
+            "form": "melee",
+            "value": 1,
+            "secondary": 0,
+            "within": 0
+          }
+        },
+        {
+          "type": "powerRoll",
+          "id": "powerroll_1793941174900_f57e030e446388",
+          "attribute": "Intuition",
+          "bonus": 2,
+          "target": "target",
+          "rollFormula": "2d10",
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "forcedMovement",
+                  "verb": "push",
+                  "distance": 3,
+                  "upTo": false
+                },
+                {
+                  "kind": "damage",
+                  "amount": 0,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "",
+                  "damageType": "psychic",
+                  "amountFrom": {
+                    "source": "pushedSquares"
+                  }
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "forcedMovement",
+                  "verb": "push",
+                  "distance": 5,
+                  "upTo": false
+                },
+                {
+                  "kind": "damage",
+                  "amount": 0,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "",
+                  "damageType": "psychic",
+                  "amountFrom": {
+                    "source": "pushedSquares"
+                  }
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "forcedMovement",
+                  "verb": "push",
+                  "distance": 7,
+                  "upTo": false
+                },
+                {
+                  "kind": "damage",
+                  "amount": 0,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "",
+                  "damageType": "psychic",
+                  "amountFrom": {
+                    "source": "pushedSquares"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "modifiers": [],
+      "passives": [],
+      "keywords": [
+        "Melee",
+        "Psionic",
+        "Strike",
+        "Weapon"
+      ],
+      "usageLimit": null,
+      "warnings": []
+    }
+  },
+  "null-ability-20": {
+    "name": "Synapse Field",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "effect",
+          "id": "effect_1793941174900_f3e47f1837d2f",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "auraSize",
+              "aura": "Null Field",
+              "by": 1,
+              "until": "combatEnd"
+            },
+            {
+              "kind": "aura",
+              "enabled": true,
+              "radius": 1,
+              "target": "self",
+              "followsAura": "Null Field",
+              "requires": {
+                "notDying": true
+              },
+              "color": "#c084fc",
+              "text": "Synapse Field: an enemy in the Null Field that takes rolled damage takes 2 x Intuition psychic damage more.",
+              "affects": "enemy",
+              "triggers": [
+                {
+                  "event": "damage",
+                  "whose": "occupant",
+                  "filter": {
+                    "rolledOnly": true
+                  }
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 0,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "Intuition",
+                  "damageType": "psychic",
+                  "multiplier": 2
+                }
+              ],
+              "expires": {
+                "event": "combatEnd",
+                "whose": "any",
+                "count": 1
+              }
+            }
+          ]
+        }
+      ],
+      "modifiers": [],
+      "passives": [],
+      "keywords": [],
+      "usageLimit": null,
+      "warnings": []
+    }
+  },
+  "null-ability-5": {
+    "name": "Kinetic Strike",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "target",
+          "id": "target_1793941174900_c25c666d6e7fb",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creatureOrObject",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "optional": false,
+          "distance": {
+            "form": "melee",
+            "value": 1,
+            "secondary": 0,
+            "within": 0
+          }
+        },
+        {
+          "type": "powerRoll",
+          "id": "powerroll_1793941174900_f7ed3af7a716d8",
+          "attribute": "Agility",
+          "bonus": 0,
+          "target": "target",
+          "rollFormula": "2d10",
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 4,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "Agility",
+                  "damageType": "untyped"
+                },
+                {
+                  "kind": "condition",
+                  "name": "taunted",
+                  "duration": "endOfTurn"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "Agility",
+                  "damageType": "untyped"
+                },
+                {
+                  "kind": "condition",
+                  "name": "taunted",
+                  "duration": "endOfTurn"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "slide",
+                  "distance": 1,
+                  "upTo": false
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 6,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "Agility",
+                  "damageType": "untyped"
+                },
+                {
+                  "kind": "condition",
+                  "name": "taunted",
+                  "duration": "endOfTurn"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "slide",
+                  "distance": 2,
+                  "upTo": false
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "modifiers": [],
+      "passives": [],
+      "keywords": [
+        "Melee",
+        "Psionic",
+        "Strike",
+        "Weapon"
+      ],
+      "usageLimit": null,
+      "warnings": []
+    }
+  },
+  "null-ability-7": {
+    "name": "Phase Inversion Strike",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "keywords": [
+        "Melee",
+        "Psionic",
+        "Strike",
+        "Weapon"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creatureOrObject",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "distance": {
+            "form": "melee",
+            "value": 1
+          }
+        },
+        {
+          "type": "powerRoll",
+          "attribute": "Agility",
+          "target": "target",
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 4,
+                  "attribute": "Agility"
+                },
+                {
+                  "kind": "teleport",
+                  "to": "opposite"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "push",
+                  "distance": 2,
+                  "afterTeleport": true
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 6,
+                  "attribute": "Agility"
+                },
+                {
+                  "kind": "teleport",
+                  "to": "opposite"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "push",
+                  "distance": 4,
+                  "afterTeleport": true
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 8,
+                  "attribute": "Agility"
+                },
+                {
+                  "kind": "teleport",
+                  "to": "opposite"
+                },
+                {
+                  "kind": "forcedMovement",
+                  "verb": "push",
+                  "distance": 6,
+                  "afterTeleport": true
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "null-sub-3-2-2b": {
+    "name": "Kinetic Shield",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "powerRoll",
+          "id": "powerroll_1793941174900_b999a16fd405",
+          "attribute": "Intuition",
+          "bonus": 0,
+          "target": "self",
+          "rollFormula": "2d10",
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "temporaryStamina",
+                  "amount": 10,
+                  "target": "self"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "temporaryStamina",
+                  "amount": 15,
+                  "target": "self"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "temporaryStamina",
+                  "amount": 20,
+                  "target": "self"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "id": "effect_1793941174900_fb303eeaf0a82",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "While this temporary Stamina lasts, Pippa can't be made bleeding, even while dying."
+            }
+          ]
+        }
+      ],
+      "modifiers": [],
+      "passives": [],
+      "keywords": [],
+      "usageLimit": null,
+      "warnings": []
+    }
+  },
+  "perk-gum-up-the-works-1": {
+    "name": "Gum Up The Works",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "keywords": [],
+      "cards": [
+        {
+          "type": "trigger",
+          "condition": "A mundane trap activates within 3 squares of you."
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "move",
+              "verb": "move",
+              "distance": 3
+            },
+            {
+              "kind": "note",
+              "text": "Move toward the trap. If you end adjacent to one of its mechanisms you can jam it, preventing it from activating; while you stay adjacent it can't go off unless an attempt to disarm it fails."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "polder-feature-1": {
+    "name": "Shadowmeld",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "keywords": [
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "condition",
+              "name": "hidden",
+              "duration": "endOfEncounter"
+            },
+            {
+              "kind": "buff",
+              "label": "Shadowmeld",
+              "modifier": "bane",
+              "side": "against",
+              "appliesTo": "strikes",
+              "duration": "endOfEncounter",
+              "consume": "duration"
+            },
+            {
+              "kind": "note",
+              "text": "You are hidden only from creatures you have cover or concealment from or who aren't observing you (take the hidden condition off if that is nobody). In shadow form: tests made to search for you take a bane; you can't move or be force moved; no main actions or maneuvers except to exit or to direct creatures you control; multi-square effects reach you only if they affect the surface. Exit as a maneuver: remove hidden and the Shadowmeld bane from your token. If the surface is destroyed the form ends and you take 1d6 damage that can't be reduced."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "polder-feature-3-4": {
+    "name": "Reactive Tumble",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "keywords": [],
+      "cards": [
+        {
+          "type": "trigger",
+          "condition": "You are force moved.",
+          "match": {
+            "event": "forcedMovement",
+            "filter": {
+              "whose": "self",
+              "minDistance": 1
+            }
+          },
+          "resolve": "popup"
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "shift",
+              "distance": 1,
+              "label": "Shift 1 square after the forced movement is resolved."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "shadow-black-ash-teleport": {
+    "name": "Black Ash Teleport",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "keywords": [
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "effect",
+          "effects": [
+            {
+              "kind": "teleport",
+              "target": "self",
+              "distance": 5,
+              "spend": {
+                "resource": "Insight",
+                "amount": 1,
+                "maxAmount": "available",
+                "perAmount": 1,
+                "prompt": "Spend Insight to teleport 1 extra square per Insight?"
+              }
+            }
+          ]
+        },
+        {
+          "type": "effect",
+          "effects": [
+            {
+              "kind": "ifPrompt",
+              "question": "Hide at your destination (concealment/cover)?",
+              "yesLabel": "Yes — gain 1 surge",
+              "noLabel": "No",
+              "target": "self",
+              "then": [
+                {
+                  "kind": "condition",
+                  "name": "hidden",
+                  "duration": "endOfEncounter",
+                  "target": "self"
+                },
+                {
+                  "kind": "surgeGain",
+                  "amount": 1,
+                  "target": "self"
+                }
+              ],
+              "else": []
+            }
+          ]
+        },
+        {
+          "type": "target",
+          "name": "burningAsh",
+          "mode": "token",
+          "predicate": "enemy",
+          "near": {
+            "teleport": true,
+            "within": 1,
+            "max": 1
+          },
+          "oncePer": {
+            "scope": "turn",
+            "key": "burning-ash"
+          },
+          "promptTitle": "Burning Ash",
+          "promptText": "One enemy next to where you left or landed takes fire damage (first time this turn). Click to pick or change it; Done with none skips."
+        },
+        {
+          "type": "effect",
+          "target": "burningAsh",
+          "effects": [
+            {
+              "kind": "damage",
+              "amount": 0,
+              "attribute": "A",
+              "damageType": "fire",
+              "raw": true
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "shadow-careful-observation": {
+    "name": "Careful Observation",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "target",
+          "id": "target_1782851040261_4e61b0016419c8",
+          "name": "assessed",
+          "mode": "token",
+          "predicate": "enemy",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "optional": false,
+          "distance": {
+            "form": "ranged",
+            "value": 20,
+            "secondary": 0,
+            "within": 0
+          }
+        },
+        {
+          "type": "effect",
+          "id": "effect_1782851040261_afcd5dc2fdaf08",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "surgeGain",
+              "amount": 1
+            },
+            {
+              "kind": "condition",
+              "name": "hiddenEffect",
+              "duration": "endOfEncounter",
+              "hidden": true,
+              "label": "Careful Observation: edge on next strike vs the assessed creature",
+              "rider": {
+                "type": "rollModifier",
+                "modifier": "edge",
+                "appliesTo": {
+                  "rollEvent": "powerRoll",
+                  "keywordsAny": [
+                    "Strike"
+                  ]
+                },
+                "consume": "nextMatchingRoll"
+              }
+            },
+            {
+              "kind": "note",
+              "text": "Edge applies only to your next strike vs the assessed creature, and only if you stay in range, keep line of effect, and strike no one else first."
+            }
+          ]
+        }
+      ],
+      "modifiers": [],
+      "passives": [],
+      "keywords": [
+        "Ranged"
+      ],
+      "usageLimit": null,
+      "warnings": []
+    }
+  },
+  "shadow-get-in-get-out": {
+    "name": "Get In Get Out",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "effect",
+          "id": "effect_1782849642118_d4867e6729f708",
+          "target": "",
+          "effects": [
+            {
+              "kind": "shift",
+              "distance": "speed",
+              "pool": "get-in-get-out",
+              "label": "Shift before the strike (from your Speed)."
+            }
+          ]
+        },
+        {
+          "type": "target",
+          "id": "target_1782849642118_e5edc8284cb7c8",
+          "name": "target",
+          "mode": "token",
+          "predicate": "enemy",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "optional": false,
+          "distance": {
+            "form": "melee",
+            "value": 2,
+            "secondary": 0,
+            "within": 0
+          }
+        },
+        {
+          "type": "powerRoll",
+          "id": "powerroll_1782849642118_6843beeab8e34",
+          "attribute": "Agility",
+          "bonus": 0,
+          "target": "target",
+          "rollFormula": "2d10",
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "Agility",
+                  "damageType": "untyped"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 8,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "Agility",
+                  "damageType": "untyped"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 11,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "Agility",
+                  "damageType": "untyped"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "id": "effect_1782849642118_ed0e22c98f2e18",
+          "target": "",
+          "effects": [
+            {
+              "kind": "shift",
+              "distance": "speed",
+              "pool": "get-in-get-out",
+              "label": "Shift after the strike (remaining Speed)."
+            }
+          ]
+        }
+      ],
+      "modifiers": [],
+      "passives": [],
+      "keywords": [
+        "Melee",
+        "Strike",
+        "Weapon"
+      ],
+      "usageLimit": null,
+      "warnings": []
+    }
+  },
+  "shadow-hesitation-is-weakness": {
+    "name": "Hesitation Is Weakness",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "trigger",
+          "id": "trigger_1784056838733_bf1ef29cec8fc",
+          "condition": "Another hero ends their turn (and didn't use Hesitation Is Weakness to start their turn).",
+          "target": "",
+          "effectTarget": "",
+          "effects": [],
+          "match": {
+            "event": "turnEnd",
+            "filter": {
+              "whose": "ally",
+              "excludeSelf": true,
+              "casterHasNotActed": true
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "id": "effect_1784056838733_1ffa3bf5fed128",
+          "target": "",
+          "effects": [
+            {
+              "kind": "startTurn",
+              "target": "self",
+              "condition": "enemyPickNoActive",
+              "confirmOnInvalid": true,
+              "invalidMessage": "It's not currently a clean moment to claim a turn. Use Hesitation Is Weakness anyway? (Still spends 1 Insight.)"
+            }
+          ]
+        }
+      ],
+      "modifiers": [],
+      "passives": [],
+      "keywords": [
+        "Free",
+        "FreeTriggered"
+      ],
+      "usageLimit": {
+        "scope": "round",
+        "key": "hesitation-is-weakness",
+        "source": "self",
+        "target": "self",
+        "message": ""
+      },
+      "warnings": []
+    }
+  },
+  "shadow-i-work-better-alone": {
+    "name": "I Work Better Alone",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "choice",
+          "id": "choice_1784056896569_c06a3b4ace7f2",
+          "name": "range",
+          "prompt": "Use at melee or ranged?",
+          "options": [
+            {
+              "id": "melee",
+              "label": "Melee 2",
+              "description": "",
+              "keywords": [
+                "Melee",
+                "Strike",
+                "Weapon"
+              ],
+              "cards": [
+                {
+                  "type": "target",
+                  "id": "target_1784056896569_e797792d9887c",
+                  "name": "target",
+                  "mode": "token",
+                  "predicate": "enemy",
+                  "count": {
+                    "value": 1,
+                    "mode": "exact"
+                  },
+                  "optional": false,
+                  "distance": {
+                    "form": "melee",
+                    "value": 2,
+                    "secondary": 0,
+                    "within": 0
+                  }
+                }
+              ]
+            },
+            {
+              "id": "ranged",
+              "label": "Ranged 5",
+              "description": "",
+              "keywords": [
+                "Ranged",
+                "Strike",
+                "Weapon"
+              ],
+              "cards": [
+                {
+                  "type": "target",
+                  "id": "target_1784056896569_3f362fe8849c18",
+                  "name": "target",
+                  "mode": "token",
+                  "predicate": "enemy",
+                  "count": {
+                    "value": 1,
+                    "mode": "exact"
+                  },
+                  "optional": false,
+                  "distance": {
+                    "form": "ranged",
+                    "value": 5,
+                    "secondary": 0,
+                    "within": 0
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "effect",
+          "id": "effect_1784056896569_8cf57b52fa4d08",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "ifPrompt",
+              "question": "Does {target} have any of your allies adjacent to them?",
+              "yesLabel": "Yes",
+              "noLabel": "No — gain 1 surge",
+              "target": "self",
+              "then": [],
+              "else": [
+                {
+                  "kind": "surgeGain",
+                  "amount": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "powerRoll",
+          "id": "powerroll_1784056896569_f104cfa3f263a8",
+          "attribute": "Agility",
+          "bonus": 0,
+          "target": "target",
+          "rollFormula": "2d10",
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 3,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "Agility",
+                  "damageType": "untyped"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 6,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "Agility",
+                  "damageType": "untyped"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 9,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "Agility",
+                  "damageType": "untyped"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "modifiers": [],
+      "passives": [],
+      "keywords": [
+        "Melee",
+        "Ranged",
+        "Strike",
+        "Weapon"
+      ],
+      "usageLimit": null,
+      "warnings": []
+    }
+  },
+  "shadow-in-all-this-confusion": {
+    "name": "In All This Confusion",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "keywords": [
+        "Magic"
+      ],
+      "cards": [
+        {
+          "type": "trigger",
+          "condition": "You take damage.",
+          "match": {
+            "event": "damage",
+            "filter": {
+              "whose": "self",
+              "minAmount": 1
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "effects": [
+            {
+              "kind": "halveTriggeringDamage",
+              "rounding": "down"
+            }
+          ]
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "spend",
+              "resource": "Insight",
+              "amount": 5,
+              "prompt": "Too Slow: spend 5 Insight? Ignore the damage's other effects, free strike whoever damaged you before you teleport, and you may spend a Recovery after.",
+              "effects": [
+                {
+                  "kind": "setScopedFlag",
+                  "scope": "turn",
+                  "key": "too-slow",
+                  "target": "target"
+                },
+                {
+                  "kind": "note",
+                  "text": "Too Slow: ignore any effects associated with the triggering damage (take them off by hand if they were applied)."
+                },
+                {
+                  "kind": "freeStrike",
+                  "asPowerRoll": true,
+                  "autoTarget": "eventSource",
+                  "against": "enemy",
+                  "text": "Too Slow: free strike a creature that damaged you."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "effect",
+          "effects": [
+            {
+              "kind": "teleport",
+              "target": "self",
+              "distance": 4,
+              "spend": {
+                "resource": "Insight",
+                "amount": 1,
+                "maxAmount": "available",
+                "perAmount": 1,
+                "prompt": "Spend Insight to teleport 1 extra square per Insight?"
+              }
+            }
+          ]
+        },
+        {
+          "type": "target",
+          "name": "burningAsh",
+          "mode": "token",
+          "predicate": "enemy",
+          "near": {
+            "teleport": true,
+            "within": 1,
+            "max": 1
+          },
+          "oncePer": {
+            "scope": "turn",
+            "key": "burning-ash"
+          },
+          "promptTitle": "Burning Ash",
+          "promptText": "One enemy next to where you left or landed takes fire damage (first time this turn). Click to pick or change it; Done with none skips."
+        },
+        {
+          "type": "effect",
+          "target": "burningAsh",
+          "effects": [
+            {
+              "kind": "damage",
+              "amount": 0,
+              "attribute": "A",
+              "damageType": "fire",
+              "raw": true
+            }
+          ]
+        },
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "ifScopedFlag",
+              "scope": "turn",
+              "key": "too-slow",
+              "target": "target",
+              "mode": "set",
+              "then": [
+                {
+                  "kind": "ifPrompt",
+                  "question": "Too Slow: spend a Recovery now that you have teleported?",
+                  "yesLabel": "Spend a Recovery",
+                  "noLabel": "No",
+                  "target": "self",
+                  "then": [
+                    {
+                      "kind": "heal",
+                      "recoveries": 1,
+                      "target": "self"
+                    }
+                  ],
+                  "else": []
+                }
+              ],
+              "else": []
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "shadow-night-watch": {
+    "name": "Night Watch",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "trigger",
+          "id": "trigger_1782851020300_e9c258e4e6d358",
+          "condition": "An ally within 5 squares takes damage from another creature's ability while you are hidden.",
+          "target": "",
+          "effectTarget": "",
+          "effects": [],
+          "match": {
+            "event": "damage",
+            "filter": {
+              "whose": "ally",
+              "excludeSelf": true,
+              "minAmount": 1
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "id": "effect_1782851020300_01f4411a796eb",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "ifPrompt",
+              "question": "Are you hidden, is the damaged ally within 5 squares of you, and was this damage caused by another creature's ability?",
+              "yesLabel": "Yes — halve the damage",
+              "noLabel": "No — do not use Night Watch",
+              "target": "self",
+              "then": [
+                {
+                  "kind": "halveTriggeringDamage",
+                  "rounding": "down"
+                },
+                {
+                  "kind": "note",
+                  "text": "Night Watch: the ally takes half the triggering damage, and you remain hidden."
+                }
+              ],
+              "else": []
+            }
+          ]
+        }
+      ],
+      "modifiers": [],
+      "passives": [],
+      "keywords": [
+        "Ranged",
+        "Weapon"
+      ],
+      "usageLimit": null,
+      "warnings": []
+    }
+  },
+  "shadow-pinning-shot": {
+    "name": "Pinning Shot",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "target",
+          "id": "target_1782850040921_a4e97788c6eaa8",
+          "name": "target",
+          "mode": "token",
+          "predicate": "enemy",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "optional": false,
+          "distance": {
+            "form": "ranged",
+            "value": 5,
+            "secondary": 0,
+            "within": 0
+          }
+        },
+        {
+          "type": "powerRoll",
+          "id": "powerroll_1782850040921_0cf8402ee3d49",
+          "attribute": "Agility",
+          "bonus": 0,
+          "target": "target",
+          "rollFormula": "2d10",
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 8,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "Agility",
+                  "damageType": "untyped"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "Agility",
+                  "level": "weak",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "restrained",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 12,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "Agility",
+                  "damageType": "untyped"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "Agility",
+                  "level": "average",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "restrained",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 16,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "Agility",
+                  "damageType": "untyped"
+                },
+                {
+                  "kind": "potency",
+                  "attribute": "Agility",
+                  "level": "strong",
+                  "onFail": [
+                    {
+                      "kind": "condition",
+                      "name": "restrained",
+                      "duration": "saveEnds"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "modifiers": [],
+      "passives": [],
+      "keywords": [
+        "Ranged",
+        "Strike",
+        "Weapon"
+      ],
+      "usageLimit": null,
+      "warnings": []
+    }
+  },
+  "shadow-shadowstrike": {
+    "name": "Shadowstrike",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "keywords": [
+        "Magic",
+        "Melee",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "choice",
+          "name": "signature",
+          "prompt": "Which signature strike, twice?",
+          "options": [
+            {
+              "id": "i-work-better-alone",
+              "label": "I Work Better Alone",
+              "keywords": [
+                "Melee",
+                "Ranged",
+                "Strike",
+                "Weapon"
+              ],
+              "cards": [
+                {
+                  "type": "effect",
+                  "target": "self",
+                  "effects": [
+                    {
+                      "kind": "useAbility",
+                      "ability": "I Work Better Alone",
+                      "times": 2
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "extension-of-my-arm",
+              "label": "Extension of My Arm",
+              "keywords": [
+                "Melee",
+                "Strike",
+                "Weapon"
+              ],
+              "cards": [
+                {
+                  "type": "effect",
+                  "target": "self",
+                  "effects": [
+                    {
+                      "kind": "useAbility",
+                      "ability": "Extension of My Arm",
+                      "times": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "talent-feedback-loop": {
+    "name": "Feedback Loop",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "trigger",
+          "id": "trigger_1780175008136_90155c88c4084",
+          "condition": "The target deals damage to an ally.",
+          "target": "",
+          "effectTarget": "",
+          "effects": [],
+          "match": {
+            "event": "damage",
+            "filter": {
+              "whose": "ally",
+              "minAmount": 1
+            }
+          }
+        },
+        {
+          "type": "target",
+          "id": "target_1780175008136_6a2007757bed48",
+          "name": "source",
+          "mode": "token",
+          "predicate": "enemy",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "optional": false,
+          "promptTitle": "Pick the Triggering Enemy",
+          "promptText": "Choose the enemy that dealt damage to your ally.",
+          "distance": {
+            "form": "ranged",
+            "value": 10,
+            "secondary": 0,
+            "within": 0
+          }
+        },
+        {
+          "type": "effect",
+          "id": "effect_1780175008136_7e44fcc88b7a6",
+          "target": "source",
+          "effects": [
+            {
+              "kind": "damage",
+              "amount": 0,
+              "amountDice": "",
+              "markBonusDice": "",
+              "markPredicate": "",
+              "attribute": "",
+              "damageType": "psychic",
+              "amountFrom": {
+                "source": "triggeringDamage",
+                "fraction": 0.5,
+                "rounding": "down"
+              }
+            }
+          ]
+        }
+      ],
+      "modifiers": [],
+      "passives": [],
+      "keywords": [
+        "Psionic",
+        "Ranged"
+      ],
+      "usageLimit": null,
+      "warnings": []
+    }
+  },
+  "talent-flashback": {
+    "name": "Flashback",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "target",
+          "id": "target_1780083676831_3a3a84d21b718",
+          "name": "ally",
+          "mode": "token",
+          "predicate": "selfOrAlly",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "optional": false,
+          "distance": {
+            "form": "ranged",
+            "value": 10,
+            "secondary": 0,
+            "within": 0
+          }
+        },
+        {
+          "type": "effect",
+          "id": "effect_1780083676831_f05e0febe15348",
+          "target": "ally",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "FLASHBACK: The target immediately reuses an ability with a base Heroic Resource cost of 7 or lower that they ALREADY USED THIS ROUND, without paying the base cost. Augmentations are paid as usual. (Resolve manually.)"
+            }
+          ]
+        },
+        {
+          "type": "effect",
+          "id": "effect_1780083676831_a80c93dc8db678",
+          "target": "",
+          "effects": [
+            {
+              "kind": "ifStrained",
+              "then": [
+                {
+                  "kind": "damage",
+                  "amount": 0,
+                  "amountDice": "1d6",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "",
+                  "damageType": "untyped",
+                  "raw": true,
+                  "target": "self"
+                },
+                {
+                  "kind": "condition",
+                  "name": "slowed",
+                  "duration": "saveEnds",
+                  "target": "self"
+                }
+              ],
+              "else": []
+            }
+          ]
+        }
+      ],
+      "modifiers": [],
+      "passives": [],
+      "keywords": [
+        "Chronopathy",
+        "Psionic",
+        "Ranged"
+      ],
+      "usageLimit": null,
+      "warnings": []
+    }
+  },
+  "talent-incinerate": {
+    "name": "Incinerate",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "branch",
+          "id": "branch_1780022654291_38fc3cc519406",
+          "condition": {
+            "kind": "strained"
+          },
+          "then": [
+            {
+              "type": "target",
+              "id": "target_1780022654291_11e1376a979c78",
+              "name": "flames",
+              "mode": "area",
+              "predicate": "enemy",
+              "count": {
+                "value": 1,
+                "mode": "exact"
+              },
+              "optional": false,
+              "promptTitle": "Place Incinerate",
+              "promptText": "Strained: place a 5 cube within 10.",
+              "distance": {
+                "form": "cube",
+                "value": 5,
+                "secondary": 0,
+                "within": 10
+              },
+              "shape": "cube",
+              "size": 5
+            }
+          ],
+          "else": [
+            {
+              "type": "target",
+              "id": "target_1780022654291_d42ae0468b5ac",
+              "name": "flames",
+              "mode": "area",
+              "predicate": "enemy",
+              "count": {
+                "value": 1,
+                "mode": "exact"
+              },
+              "optional": false,
+              "promptTitle": "Place Incinerate",
+              "promptText": "Place a 3 cube within 10.",
+              "distance": {
+                "form": "cube",
+                "value": 3,
+                "secondary": 0,
+                "within": 10
+              },
+              "shape": "cube",
+              "size": 3
+            }
+          ]
+        },
+        {
+          "type": "powerRoll",
+          "id": "powerroll_1780022654291_69cebbb11160b8",
+          "attribute": "Reason",
+          "bonus": 0,
+          "target": "flames",
+          "rollFormula": "2d10",
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 2,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "",
+                  "damageType": "fire"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 4,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "",
+                  "damageType": "fire"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 6,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "",
+                  "damageType": "fire"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "branch",
+          "id": "branch_1780022654291_0fdc04f4901728",
+          "condition": {
+            "kind": "strained"
+          },
+          "then": [
+            {
+              "type": "persistent",
+              "id": "persistent_1780022654291_f81e149bdeb498",
+              "cost": 0,
+              "resource": "",
+              "tickAt": "never",
+              "expiresAt": "endOfTurn",
+              "triggers": [
+                "onEnter",
+                "onOccupantTurnStart"
+              ],
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 2,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "",
+                  "damageType": "fire"
+                }
+              ],
+              "target": "flames"
+            }
+          ],
+          "else": [
+            {
+              "type": "persistent",
+              "id": "persistent_1780022654291_f8f7a3dd0d4078",
+              "cost": 0,
+              "resource": "",
+              "tickAt": "never",
+              "expiresAt": "startOfTurn",
+              "triggers": [
+                "onEnter",
+                "onOccupantTurnStart"
+              ],
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 2,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "",
+                  "damageType": "fire"
+                }
+              ],
+              "target": "flames"
+            }
+          ]
+        }
+      ],
+      "modifiers": [],
+      "passives": [],
+      "keywords": [
+        "Area",
+        "Fire",
+        "Psionic",
+        "Pyrokinesis",
+        "Ranged"
+      ],
+      "usageLimit": null,
+      "warnings": []
+    }
+  },
+  "talent-materialize": {
+    "name": "Materialize",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "target",
+          "id": "target_1780027494906_82d59ffe1e1ac",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creatureOrObject",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "optional": false,
+          "promptTitle": "Materialize",
+          "promptText": "Choose one creature or object within 10.",
+          "distance": {
+            "form": "ranged",
+            "value": 10,
+            "secondary": 0,
+            "within": 0
+          }
+        },
+        {
+          "type": "powerRoll",
+          "id": "powerroll_1780027494906_4a1f8ae155c718",
+          "attribute": "Reason",
+          "bonus": 0,
+          "target": "target",
+          "rollFormula": "2d10",
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 3,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "Reason",
+                  "damageType": "untyped"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 5,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "Reason",
+                  "damageType": "untyped"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 8,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "Reason",
+                  "damageType": "untyped"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "id": "effect_1780027494906_d89edc9656dd98",
+          "target": "",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "A worthless size 1M object drops onto the target to deal the damage, then rolls into an adjacent unoccupied space of your choice. The object is made of wood, stone, or metal (your choice)."
+            }
+          ]
+        },
+        {
+          "type": "branch",
+          "id": "branch_1780027494906_b04cf83b6d2118",
+          "condition": {
+            "kind": "strained"
+          },
+          "then": [
+            {
+              "type": "target",
+              "id": "target_1780027494906_83ffdde72b6ba8",
+              "name": "adjacentCreatures",
+              "mode": "token",
+              "predicate": "creature",
+              "count": {
+                "value": 8,
+                "mode": "upTo"
+              },
+              "optional": false,
+              "promptTitle": "Materialize - Strained",
+              "promptText": "Choose each creature adjacent to the target. Click Done when all adjacent creatures are selected.",
+              "rangeOrigin": "target",
+              "excludeGroups": [
+                "target"
+              ],
+              "distance": {
+                "form": "melee",
+                "value": 1,
+                "secondary": 0,
+                "within": 0
+              }
+            },
+            {
+              "type": "effect",
+              "id": "effect_1780027494906_b2094243529a7",
+              "target": "adjacentCreatures",
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 0,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "Reason",
+                  "damageType": "untyped"
+                }
+              ]
+            },
+            {
+              "type": "effect",
+              "id": "effect_1780027494906_327f6808ec3488",
+              "target": "self",
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 0,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "Reason",
+                  "damageType": "untyped",
+                  "raw": true
+                },
+                {
+                  "kind": "note",
+                  "text": "Self-damage from Materialize's strained effect can't be reduced in any way."
+                }
+              ]
+            }
+          ],
+          "else": []
+        }
+      ],
+      "modifiers": [],
+      "passives": [],
+      "keywords": [
+        "Psionic",
+        "Ranged",
+        "Resopathy",
+        "Strike"
+      ],
+      "usageLimit": null,
+      "warnings": []
+    }
+  },
+  "talent-mind-spike": {
+    "name": "Mind Spike",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "target",
+          "id": "target_mindspike_primary",
+          "name": "target",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "optional": false,
+          "promptTitle": "Mind Spike",
+          "promptText": "Choose one creature within 10.",
+          "distance": {
+            "form": "ranged",
+            "value": 10,
+            "secondary": 0,
+            "within": 0
+          }
+        },
+        {
+          "type": "powerRoll",
+          "id": "powerroll_mindspike",
+          "attribute": "Reason",
+          "bonus": 0,
+          "target": "target",
+          "rollFormula": "2d10",
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 2,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "Reason",
+                  "damageType": "psychic"
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 4,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "Reason",
+                  "damageType": "psychic"
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 6,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "Reason",
+                  "damageType": "psychic"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "branch",
+          "id": "branch_mindspike_strained",
+          "condition": {
+            "kind": "strained"
+          },
+          "then": [
+            {
+              "type": "effect",
+              "id": "effect_mindspike_target_extra",
+              "target": "target",
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 2,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "",
+                  "damageType": "psychic"
+                }
+              ]
+            },
+            {
+              "type": "effect",
+              "id": "effect_mindspike_self",
+              "target": "self",
+              "effects": [
+                {
+                  "kind": "damage",
+                  "amount": 2,
+                  "amountDice": "",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "",
+                  "damageType": "psychic",
+                  "raw": true
+                },
+                {
+                  "kind": "note",
+                  "text": "The 2 psychic damage you take from Mind Spike's strained effect can't be reduced in any way."
+                }
+              ]
+            }
+          ],
+          "else": []
+        }
+      ],
+      "modifiers": [],
+      "passives": [],
+      "keywords": [
+        "Psionic",
+        "Ranged",
+        "Strike",
+        "Telepathy"
+      ],
+      "usageLimit": null,
+      "warnings": []
+    }
+  },
+  "talent-reflector-field": {
+    "name": "Reflector Field",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "effect",
+          "id": "effect_1780180829290_b3d5e83566c8a8",
+          "target": "",
+          "effects": [
+            {
+              "kind": "ifStrained",
+              "then": [
+                {
+                  "kind": "aura",
+                  "enabled": true,
+                  "radius": 4,
+                  "target": "self",
+                  "color": "#22d3ee",
+                  "affects": "creature"
+                }
+              ],
+              "else": [
+                {
+                  "kind": "aura",
+                  "enabled": true,
+                  "radius": 3,
+                  "target": "self",
+                  "color": "#22d3ee",
+                  "affects": "creature"
+                }
+              ]
+            },
+            {
+              "kind": "note",
+              "text": "Reflector Field is up. Use Feedback Loop to reflect damage from enemies that hit allies inside the field."
+            }
+          ]
+        }
+      ],
+      "modifiers": [],
+      "passives": [],
+      "keywords": [],
+      "usageLimit": null,
+      "warnings": []
+    }
+  },
+  "talent-remote-assistance": {
+    "name": "Remote Assistance",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "keywords": [
+        "Psionic",
+        "Ranged"
+      ],
+      "cards": [
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "spend",
+              "resource": "Clarity",
+              "amount": 1,
+              "prompt": "Remote Assistance: spend 1 Clarity to target one additional creature or object?",
+              "effects": [
+                {
+                  "kind": "setScopedFlag",
+                  "scope": "turn",
+                  "key": "remote-assistance-second-target",
+                  "target": "target"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "branch",
+          "condition": {
+            "kind": "scopedFlag",
+            "scope": "turn",
+            "key": "remote-assistance-second-target",
+            "source": "self",
+            "target": "self",
+            "mode": "set"
+          },
+          "then": [
+            {
+              "type": "target",
+              "name": "assisted",
+              "mode": "token",
+              "predicate": "creatureOrObject",
+              "count": {
+                "value": 2,
+                "mode": "exact"
+              },
+              "optional": false,
+              "distance": {
+                "form": "ranged",
+                "value": 10
+              },
+              "promptTitle": "Remote Assistance",
+              "promptText": "Choose two creatures or objects within 10 squares."
+            }
+          ],
+          "else": [
+            {
+              "type": "target",
+              "name": "assisted",
+              "mode": "token",
+              "predicate": "creatureOrObject",
+              "count": {
+                "value": 1,
+                "mode": "exact"
+              },
+              "optional": false,
+              "distance": {
+                "form": "ranged",
+                "value": 10
+              },
+              "promptTitle": "Remote Assistance",
+              "promptText": "Choose one creature or object within 10 squares."
+            }
+          ]
+        },
+        {
+          "type": "effect",
+          "target": "assisted",
+          "effects": [
+            {
+              "kind": "buff",
+              "label": "Remote Assistance (an ally's next roll against this, until Indigo's next turn)",
+              "modifier": "edge",
+              "side": "against",
+              "appliesTo": "abilityRolls",
+              "duration": "endOfEncounter",
+              "consume": "nextRoll"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "talent-smolder": {
+    "name": "Smolder",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "keywords": [
+        "Psionic",
+        "Pyrokinesis",
+        "Ranged",
+        "Strike"
+      ],
+      "cards": [
+        {
+          "type": "target",
+          "name": "primary",
+          "mode": "token",
+          "predicate": "creature",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "optional": false,
+          "distance": {
+            "form": "ranged",
+            "value": 10
+          }
+        },
+        {
+          "type": "choice",
+          "name": "element",
+          "prompt": "Damage and weakness type?",
+          "options": [
+            {
+              "id": "acid",
+              "label": "Acid",
+              "cards": [
+                {
+                  "type": "powerRoll",
+                  "attribute": "Reason",
+                  "target": "primary",
+                  "tiers": {
+                    "tier1": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 3,
+                          "attribute": "Reason",
+                          "damageType": "acid"
+                        },
+                        {
+                          "kind": "potency",
+                          "attribute": "R",
+                          "level": "weak",
+                          "onFail": [
+                            {
+                              "kind": "condition",
+                              "name": "damageWeakness",
+                              "amount": 5,
+                              "damageType": "acid",
+                              "duration": "saveEnds"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    "tier2": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 6,
+                          "attribute": "Reason",
+                          "damageType": "acid"
+                        },
+                        {
+                          "kind": "potency",
+                          "attribute": "R",
+                          "level": "average",
+                          "onFail": [
+                            {
+                              "kind": "condition",
+                              "name": "damageWeakness",
+                              "amount": 5,
+                              "damageType": "acid",
+                              "duration": "saveEnds"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    "tier3": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 9,
+                          "attribute": "Reason",
+                          "damageType": "acid"
+                        },
+                        {
+                          "kind": "potency",
+                          "attribute": "R",
+                          "level": "strong",
+                          "onFail": [
+                            {
+                              "kind": "condition",
+                              "name": "damageWeakness",
+                              "amount": 8,
+                              "damageType": "acid",
+                              "duration": "saveEnds"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "id": "corruption",
+              "label": "Corruption",
+              "cards": [
+                {
+                  "type": "powerRoll",
+                  "attribute": "Reason",
+                  "target": "primary",
+                  "tiers": {
+                    "tier1": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 3,
+                          "attribute": "Reason",
+                          "damageType": "corruption"
+                        },
+                        {
+                          "kind": "potency",
+                          "attribute": "R",
+                          "level": "weak",
+                          "onFail": [
+                            {
+                              "kind": "condition",
+                              "name": "damageWeakness",
+                              "amount": 5,
+                              "damageType": "corruption",
+                              "duration": "saveEnds"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    "tier2": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 6,
+                          "attribute": "Reason",
+                          "damageType": "corruption"
+                        },
+                        {
+                          "kind": "potency",
+                          "attribute": "R",
+                          "level": "average",
+                          "onFail": [
+                            {
+                              "kind": "condition",
+                              "name": "damageWeakness",
+                              "amount": 5,
+                              "damageType": "corruption",
+                              "duration": "saveEnds"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    "tier3": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 9,
+                          "attribute": "Reason",
+                          "damageType": "corruption"
+                        },
+                        {
+                          "kind": "potency",
+                          "attribute": "R",
+                          "level": "strong",
+                          "onFail": [
+                            {
+                              "kind": "condition",
+                              "name": "damageWeakness",
+                              "amount": 8,
+                              "damageType": "corruption",
+                              "duration": "saveEnds"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "id": "fire",
+              "label": "Fire",
+              "cards": [
+                {
+                  "type": "powerRoll",
+                  "attribute": "Reason",
+                  "target": "primary",
+                  "tiers": {
+                    "tier1": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 3,
+                          "attribute": "Reason",
+                          "damageType": "fire"
+                        },
+                        {
+                          "kind": "potency",
+                          "attribute": "R",
+                          "level": "weak",
+                          "onFail": [
+                            {
+                              "kind": "condition",
+                              "name": "damageWeakness",
+                              "amount": 5,
+                              "damageType": "fire",
+                              "duration": "saveEnds"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    "tier2": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 6,
+                          "attribute": "Reason",
+                          "damageType": "fire"
+                        },
+                        {
+                          "kind": "potency",
+                          "attribute": "R",
+                          "level": "average",
+                          "onFail": [
+                            {
+                              "kind": "condition",
+                              "name": "damageWeakness",
+                              "amount": 5,
+                              "damageType": "fire",
+                              "duration": "saveEnds"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    "tier3": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 9,
+                          "attribute": "Reason",
+                          "damageType": "fire"
+                        },
+                        {
+                          "kind": "potency",
+                          "attribute": "R",
+                          "level": "strong",
+                          "onFail": [
+                            {
+                              "kind": "condition",
+                              "name": "damageWeakness",
+                              "amount": 8,
+                              "damageType": "fire",
+                              "duration": "saveEnds"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "talent-synaptic-override": {
+    "name": "Synaptic Override",
+    "automation": {
+      "schema": "ability-automation/v3",
+      "version": 3,
+      "cards": [
+        {
+          "type": "target",
+          "id": "target_1780080907446_d2bff33a912908",
+          "name": "primary",
+          "mode": "token",
+          "predicate": "enemy",
+          "count": {
+            "value": 1,
+            "mode": "exact"
+          },
+          "optional": false,
+          "distance": {
+            "form": "ranged",
+            "value": 10,
+            "secondary": 0,
+            "within": 0
+          }
+        },
+        {
+          "type": "powerRoll",
+          "id": "powerroll_1780080907446_aeb1e8008cb868",
+          "attribute": "Reason",
+          "bonus": 0,
+          "target": "primary",
+          "rollFormula": "2d10",
+          "tiers": {
+            "tier1": {
+              "effects": [
+                {
+                  "kind": "other",
+                  "text": "Tier 1 — GM: the controlled target makes a FREE STRIKE against one enemy of the Talent's choice."
+                }
+              ]
+            },
+            "tier2": {
+              "effects": [
+                {
+                  "kind": "other",
+                  "text": "Tier 2 — GM: the controlled target SHIFTS up to their speed and uses their SIGNATURE ABILITY against any enemies of the Talent's choice."
+                }
+              ]
+            },
+            "tier3": {
+              "effects": [
+                {
+                  "kind": "other",
+                  "text": "Tier 3 — GM: the controlled target MOVES up to their speed and uses their SIGNATURE ABILITY against any enemies of the Talent's choice."
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "effect",
+          "id": "effect_1780080907446_d114ca11c1ccb",
+          "target": "",
+          "effects": [
+            {
+              "kind": "note",
+              "text": "You control the target's movement. They can't be moved into harm (over a cliff, into dying, or into a condition/negative effect), but you can move them to provoke opportunity attacks."
+            },
+            {
+              "kind": "ifStrained",
+              "then": [
+                {
+                  "kind": "damage",
+                  "amount": 0,
+                  "amountDice": "1d6",
+                  "markBonusDice": "",
+                  "markPredicate": "",
+                  "attribute": "",
+                  "damageType": "untyped",
+                  "raw": true,
+                  "target": "self"
+                },
+                {
+                  "kind": "condition",
+                  "name": "weakened",
+                  "duration": "endOfTurn",
+                  "target": "self"
+                }
+              ],
+              "else": []
+            }
+          ]
+        }
+      ],
+      "modifiers": [],
+      "passives": [],
+      "keywords": [
+        "Psionic",
+        "Ranged",
+        "Telepathy"
+      ],
+      "usageLimit": null,
+      "warnings": []
+    }
+  }
+}

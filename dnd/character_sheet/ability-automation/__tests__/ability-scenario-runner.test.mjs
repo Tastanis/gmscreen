@@ -108,6 +108,7 @@ test('ability scenario runner: Judgment/Wrath registers and resolves melee damag
     },
     sourceId: 'caster-1',
     sourceName: 'Harness Hero',
+    abilityName: 'Judgment - Wrath: Melee Damage Taunt',
   });
 });
 

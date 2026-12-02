@@ -23,6 +23,23 @@
     "teleport",
     "swap",
     "abilityTest",
+    "hide",
+    "searchHidden",
+    "grantAbility",
+    "askNumber",
+    "choose",
+    "summon",
+    "dismissSummons",
+    "banish",
+    "negateTriggering",
+    "reroll",
+    "kill",
+    "setStamina",
+    "staminaFloor",
+    "protect",
+    "transferCondition",
+    "extraAction",
+    "tellDirector",
     "resourceGain",
     "surgeGain",
     "freeStrike",
@@ -75,7 +92,7 @@
   // reactions because both payloads expose the same distance field.
   // `damageDealt` is not from a trigger: it is the damage this ability has dealt so far (after immunity and
   // weakness), for "heals equal to the damage dealt".
-  const TRIGGER_VALUE_SOURCES = ["triggeringDamage", "triggeringForcedMovement", "damageDealt", "count", "pushedSquares"];
+  const TRIGGER_VALUE_SOURCES = ["triggeringDamage", "triggeringForcedMovement", "damageDealt", "count", "pushedSquares", "movedSquares", "asked"];
 
   // Standard Draw Steel ability keywords. Authors can use any string, but the
   // ones below are recognized for canonical casing and as the registry seed.
@@ -194,7 +211,7 @@
 
   // Effects that run with nobody at the controls: an aura's, an area's, a condition rider's, a trigger that resolves
   // itself. One list, because one piece of board code runs them all (applyOngoingAutomationEffects).
-  const ONGOING_EFFECT_KINDS = ["damage", "heal", "temporaryStamina", "surgeGain", "condition", "forcedMovement",
+  const ONGOING_EFFECT_KINDS = ["damage", "heal", "temporaryStamina", "surgeGain", "condition", "forcedMovement", "kill", "setStamina", "potency",
     "counter", "maliceGain", "ifMark", "floatingText", "note", "other", "buff"];
 
   // What a `buff` puts in the rider of the shown hidden effect it becomes: which rolls it is for and what it adds.
@@ -217,6 +234,16 @@
     ["ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly", "moveThroughWalls"].forEach((flag) => { if (effect[flag]) rider[flag] = true; });
     if (effect.potencyBonus) rider.potencyBonus = effect.potencyBonus;
     if (effect.tier) rider.tier = effect.tier;
+    if (effect.tierCap) rider.tierCap = effect.tierCap;
+    if (effect.tierShift) rider.tierShift = effect.tierShift;
+    // "Your surges deal poison damage": the surge part of a hit is dealt as this type.
+    if (effect.surgeDamageType) rider.surgeDamageType = effect.surgeDamageType;
+    // Rules that last (buff-rules.js).
+    if (effect.speedSet !== undefined) rider.speedSet = effect.speedSet;
+    ["speedHalved", "noShift", "noTriggeredActions"].forEach((flag) => { if (effect[flag]) rider[flag] = true; });
+    if (Array.isArray(effect.conditionImmunity) && effect.conditionImmunity.length) rider.conditionImmunity = [...effect.conditionImmunity];
+    if (Array.isArray(effect.removeImmunity) && effect.removeImmunity.length) rider.removeImmunity = [...effect.removeImmunity];
+    if (effect.dice) rider.dice = effect.dice;
     if (effect.side === "against") rider.side = "against";
     return rider;
   }
@@ -266,6 +293,9 @@
     "saveEnds",
     "endOfEncounter",
     "untilDying",
+    // "Until the end of the round"; "until you (the one who used the ability) are dying".
+    "endOfRound",
+    "untilSourceDying",
   ];
 
   const FORCED_MOVEMENT_VERBS = [
@@ -312,6 +342,8 @@
     if (!value) return "";
     const trimmed = String(value).trim();
     if (!trimmed) return "";
+    // "Your level" as a number, wherever a characteristic is added ("5 + your level fire damage").
+    if (trimmed.toLowerCase() === "level") return "Level";
     if (ATTRIBUTES.includes(trimmed)) return trimmed;
     const upper = trimmed.toUpperCase();
     if (ATTRIBUTE_SHORT[upper]) return ATTRIBUTE_SHORT[upper];
@@ -382,6 +414,10 @@
       eoe: "endOfEncounter",
       "until dying": "untilDying",
       untildying: "untilDying",
+      "end of round": "endOfRound",
+      endofround: "endOfRound",
+      "until you are dying": "untilSourceDying",
+      untilsourcedying: "untilSourceDying",
       instant: "instantaneous",
       instantaneous: "instantaneous",
       endofturn_target: "endOfTurn",
@@ -633,6 +669,10 @@
         return "swap places";
       case "abilityTest":
         return `${effect.label || "Test"} (${effect.attribute || "Strongest"})`;
+      case "hide":
+        return effect.mode === "auto" ? "hidden" : "hide (the Director says)";
+      case "searchHidden":
+        return `search for hidden creatures within ${effect.within || 10}`;
       case "resourceGain": {
         const amount = effect.amount || 0;
         const sign = amount >= 0 ? "+" : "";
@@ -780,6 +820,36 @@
         return `the potency of that damage is ${effect.amount || 1} lower for the target`;
       case "floatingText":
         return `floating text: ${effect.text || "message"}`;
+      case "askNumber":
+        return `asks: ${effect.question || "how many?"}`;
+      case "choose":
+        return `choose one: ${(effect.options || []).map((option) => option.label).join(" / ")}`;
+      case "summon":
+        return `summons ${effect.count > 1 ? `${effect.count} ` : ""}${effect.name || "a creature"}`;
+      case "dismissSummons":
+        return `${effect.name || "what was summoned"} leaves the map`;
+      case "banish":
+        return "banished from the map";
+      case "negateTriggering":
+        return "the triggering ability does nothing to you";
+      case "reroll":
+        return `the roll is rerolled (${effect.keep === "lower" ? "keep the lower" : effect.keep === "higher" ? "keep the higher" : "the new result stands"})`;
+      case "kill":
+        return effect.ifStaminaAtMost != null ? `the target dies if it has ${effect.ifStaminaAtMost === "winded" ? "its winded value" : effect.ifStaminaAtMost} Stamina or less` : "the target dies";
+      case "setStamina":
+        return `Stamina becomes ${effect.to === "winded" ? "its winded value" : effect.to}`;
+      case "staminaFloor":
+        return `can't be reduced below ${effect.amount || 1} Stamina`;
+      case "protect":
+        return `takes ${effect.share === "half" ? "half the" : effect.share === "all" || !effect.share ? "the" : `${effect.share} of the`} damage for the target`;
+      case "transferCondition":
+        return "a condition moves to the target";
+      case "grantAbility":
+        return `the target can use ${effect.ability || effect.text || `${effect.which || "an"} ability`} now${effect.free ? " at no cost" : ""}`;
+      case "extraAction":
+        return `${effect.amount > 1 ? effect.amount : "an"} extra ${effect.action || "main"} action${effect.turn === "next" ? " next turn" : ""}`;
+      case "tellDirector":
+        return `the Director is told: ${effect.text || ""}`;
       case "startTurn":
         return `start ${effect.target || "self"} turn`;
       case "aura": {

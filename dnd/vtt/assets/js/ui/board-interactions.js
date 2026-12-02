@@ -85,7 +85,7 @@ import {
   createTriggerLifetimeState,
   shouldExpireTriggerEntry,
 } from './automation-trigger-lifetime.js';
-import { getPowerRollSuggestions, collectRollPassives } from './power-roll-suggestions.js';
+import { getPowerRollSuggestions, collectRollPassives, collectSenses } from './power-roll-suggestions.js';
 import {
   createHeroicResourceBoundaryQueue,
   formatHeroicResourcePrompt,
@@ -148,6 +148,12 @@ import { movementAdjacencyChanges } from './movement-adjacency.js';
 import { normalMovementDetail } from '../sync-v2/confirmed-movement.js';
 import { setResourceTurn, noteResourceLevel, resourceLevelOf } from './resource-levels.js';
 import { createRequestedTestCoordinator } from './requested-test-coordinator.js';
+import { hasHiddenCondition } from './hiding.js';
+import { findLibraryToken, newSummonRequest, withSummonRequest, openSummonRequests, withSummonResult, readSummonResult, summonSquares, summonedFields, isBanished, summonsDueAt, summonsOf } from './summons.js';
+import { wardAgainst, withoutWardsFor, conditionsFromAbility } from './ability-ward.js';
+import { speedRulesFor, speedAfterRules, conditionImmunityFor, triggeredActionsStoppedBy, immunityRemovedFor } from './buff-rules.js';
+import { staminaFloorFor, damageAllowed, protectorFor, splitDamage, staminaValueFor, staminaAtMost } from './stamina-rules.js';
+import { grantPhrase, grantableAbilities, withExtraAction, extraActionsLeft, extraActionsAtTurnEnd } from './granted-ability.js';
 import {
   applyCanonicalPrimaryTokenSelection,
   ensureTokenSettingsElementConnected,
@@ -1567,7 +1573,8 @@ export function mountBoardInteractions(store, routes = {}) {
     getProfile: async (placementId) => {
       const placement = getPlacementFromStore(placementId);
       const stats = await getAutomationStatsForPlacement(placement);
-      return { name: tokenLabel(placement), stats };
+      const sheet = await getAutomationSheetForPlacement(placementId).catch(() => null);
+      return { name: tokenLabel(placement), stats, skills: sheet?.sidebar?.skills || null };
     },
     getOwnerId: (placementId) => getLinkedProfileUserIdForPlacement(placementId) || '__gm__',
     getPlacement: getPlacementFromStore,
@@ -3036,6 +3043,10 @@ export function mountBoardInteractions(store, routes = {}) {
     const size = (p) => Math.max(Number(p?.width) || 1, Number(p?.height) || 1);
     const held = grabsOnScene().filter((grab) => grab.grabberId === tokenId).map((grab) => getPlacementFromStore(grab.grabbedId)).filter((p) => p && size(placement) <= size(p));
     if (held.length) { rule.halve = true; rule.why.push(`Grabbing ${held.map((p) => tokenLabel(p) || 'a creature').join(', ')}: speed halved`); }
+    // A buff's "speed is 0" / "speed is halved" (buff-rules.js).
+    const buffed = speedRulesFor(ensurePlacementConditions(placement.conditions ?? placement.condition ?? null));
+    if (buffed.set !== null) { rule.limit = Math.min(rule.limit ?? Infinity, buffed.set); rule.why.push(`${buffed.labels.join(', ') || 'An effect'}: speed ${buffed.set}`); }
+    if (buffed.halved) { rule.halve = true; if (buffed.set === null) rule.why.push(`${buffed.labels.join(', ') || 'An effect'}: speed halved`); }
     if (!rule.why.length) return null;
     return { ...rule, why: rule.why.join('; ') };
   }
@@ -4246,6 +4257,27 @@ export function mountBoardInteractions(store, routes = {}) {
     }
   }
 
+  // Conditions whose rider says when they end sooner than the encounter (an ability's "until the end of the round",
+  // "until you are dying"): taken off, with one chat line for each creature.
+  function endConditionsByRider(matches, said) {
+    getPlacementsForActiveScene().forEach((placement) => {
+      const gone = conditionsOfToken(placement).filter((condition) => condition && matches(condition));
+      if (!gone.length) return;
+      gone.forEach((condition) => removeConditionFromPlacementByCondition(placement.id, condition));
+      announceToChat(`${tokenLabel(placement) || 'A creature'}: ${gone.map((condition) => condition.label || condition.name).join(', ')} ${gone.length > 1 ? 'end' : 'ends'} (${said}).`);
+    });
+  }
+
+  // "One save ends both": when an effect that carries a link ends, the other effects on that creature with the same
+  // link (from the same use of the same ability) end with it.
+  function endLinkedConditions(placementId, ended) {
+    const link = ended?.rider?.link;
+    if (!placementId || typeof link !== 'string' || !link) return;
+    conditionsOfToken(getPlacementFromStore(placementId))
+      .filter((condition) => condition?.rider?.link === link)
+      .forEach((condition) => removeConditionFromPlacementByCondition(placementId, condition));
+  }
+
   // A creature's Stamina first reaches half or less (winded) or 0 or less (dying).
   function fireWindedAndDying(change = {}) {
     const placementId = change.placementId || change.targetId;
@@ -4255,7 +4287,16 @@ export function mountBoardInteractions(store, routes = {}) {
     const max = Number.parseInt(ensurePlacementHitPoints(placement?.hp).max, 10);
     const detail = { placementId, targetId: placementId, before, after };
     if (Number.isFinite(max) && max > 0 && before > max / 2 && after <= max / 2) triggerFire('winded', detail);
-    if (before > 0 && after <= 0) triggerFire('dying', detail);
+    if (before > 0 && after <= 0) {
+      triggerFire('dying', detail);
+      // What lasts "until you are dying" ends for everybody it was put on.
+      try { endConditionsByRider((condition) => condition.rider?.untilSourceDying === true && condition.sourceId === placementId, `${tokenLabel(placement) || 'its source'} is dying`); } catch (error) { console.warn('[VTT] until-dying effects', error); }
+      // A summoned token that goes at 0 Stamina, and those that go when their summoner is dying.
+      try {
+        const gone = summonsDueAt(getPlacementsForActiveScene(), 'dying', placementId).remove;
+        if (gone.length) endSummonedTokens(gone, gone.includes(placementId) ? 'at 0 Stamina' : `${tokenLabel(placement) || 'its summoner'} is dying`);
+      } catch (error) { console.warn('[VTT] summoned tokens at 0', error); }
+    }
   }
 
   // A number an ability reads when it is used ({ source: "victories" }, an attribute, another ability's range), for
@@ -4499,6 +4540,14 @@ export function mountBoardInteractions(store, routes = {}) {
       console.warn(`[VTT] automation aura ${eventType} failed`, err);
     });
     try { expirePersistentZoneLifetimes(eventType, boundaryPayload); } catch (err) { console.warn('[VTT] zone lifetime check failed', err); }
+    // What lasts "until the end of the round" ends with it (on the Director's page, which ends the round).
+    if (eventType === 'roundEnd' && isGmUser()) {
+      try { endConditionsByRider((condition) => condition.rider?.endsAt === 'roundEnd', 'the round ended'); } catch (err) { console.warn('[VTT] end-of-round effects', err); }
+    }
+    // Summoned tokens whose time is up (the Director's page removes them).
+    if (['roundEnd', 'turnEnd', 'combatEnd'].includes(eventType)) {
+      try { endSummonsAtBoundary(eventType, boundaryPayload.placementId || ''); } catch (err) { console.warn('[VTT] summoned tokens at a boundary', err); }
+    }
     expireTriggerEntriesForBoundary(eventType, boundaryPayload);
     if (eventType === 'turnEnd') {
       endingTurnCombatantId = null;
@@ -5919,7 +5968,9 @@ export function mountBoardInteractions(store, routes = {}) {
       ? { occupants: Number.parseInt(payload.potency.occupants, 10) || 0, against: Number.parseInt(payload.potency.against, 10) || 0 }
       : null;
     const hasPotency = Boolean(potency && (potency.occupants || potency.against));
-    if ((!effects.length || !triggers.length) && !hasPotency) return null;
+    // What holds for whoever is inside it right now, and stops when they leave (aura-standing rules).
+    const standing = normalizeAuraStanding(payload.occupants);
+    if ((!effects.length || !triggers.length) && !hasPotency && !standing) return null;
     const expires = payload.expires && typeof payload.expires === 'object'
       ? JSON.parse(JSON.stringify(payload.expires))
       : null;
@@ -5945,6 +5996,7 @@ export function mountBoardInteractions(store, routes = {}) {
         ? JSON.parse(JSON.stringify(payload.requires))
         : null,
       potency: hasPotency ? potency : null,
+      occupants: standing,
       followsAura: typeof payload.followsAura === 'string' && payload.followsAura.trim() ? payload.followsAura.trim() : null,
       autoOn: typeof payload.autoOn === 'string' && payload.autoOn.trim() ? payload.autoOn.trim() : null,
     };
@@ -5953,6 +6005,35 @@ export function mountBoardInteractions(store, routes = {}) {
   // Potency changed by auras (the Null Field): `occupants` changes the potencies of the creatures inside it that it
   // affects (Null Field: enemies, -1); `against` changes potencies used by the owner or the owner's allies against a
   // creature inside it that it affects (Synaptic Break: +1). Returns the total and a line for each.
+  // A standing rule for whoever is inside an aura right now (Brandon, November 30, 2026: the recipe writers' most
+  // common gap): an edge or a bane on their rolls or on rolls against them, concealment, speed, ignoring difficult
+  // terrain. Nothing is put on the creature: it holds while they are inside and stops the moment they leave.
+  function normalizeAuraStanding(value) {
+    if (!value || typeof value !== 'object') return null;
+    const rule = {};
+    const modifier = { edge: 'edge', bane: 'bane', doubleedge: 'doubleEdge', doublebane: 'doubleBane' }[String(value.modifier || '').toLowerCase().replace(/[^a-z]/g, '')];
+    if (modifier) { rule.modifier = modifier; rule.side = String(value.side || '').toLowerCase() === 'against' ? 'against' : 'own'; }
+    if (['strikes', 'melee', 'ranged', 'tests'].includes(String(value.appliesTo || ''))) rule.appliesTo = String(value.appliesTo);
+    if (value.concealed === true) rule.concealed = true;
+    if (value.ignoreDifficultTerrain === true) rule.ignoreDifficultTerrain = true;
+    const speed = Number.parseInt(value.speedBonus, 10) || 0;
+    if (speed) rule.speedBonus = speed;
+    return Object.keys(rule).length ? rule : null;
+  }
+  function auraStandingRulesFor(placementLike) {
+    const placement = placementLike?.id ? getPlacementFromStore(placementLike.id) || placementLike : null;
+    if (!placement) return [];
+    const found = [];
+    for (const { owner, aura, automation } of getActiveAutomationAuras()) {
+      const rules = automation?.occupants;
+      if (!rules) continue;
+      if (automation.requires?.notDying && (parseHitPointNumber(ensurePlacementHitPoints(owner.hp).current) ?? 1) <= 0) continue;
+      if (!isPlacementInsideAutomationAura(owner, aura, placement)) continue;
+      found.push({ label: automation.abilityName || 'Aura', rules });
+    }
+    return found;
+  }
+
   function automationAuraPotencyChange(sourceId, targetId) {
     const source = sourceId ? getPlacementFromStore(sourceId) : null;
     const target = targetId ? getPlacementFromStore(targetId) : null;
@@ -6882,6 +6963,29 @@ export function mountBoardInteractions(store, routes = {}) {
         }
         continue;
       }
+      // "Each enemy who starts their turn in the area: P < strong, frightened": a potency checked for each creature
+      // by itself, against the numbers of whoever the aura, the area or the condition came from. What lands
+      // (`onFail`) or what a creature that resists gets (`onResist`) runs on that creature alone.
+      if (effect.kind === 'potency') {
+        const written = Object.fromEntries(Object.entries(attributeBonuses || {}).map(([name, value]) => [String(name).toLowerCase(), value]));
+        const sourceStats = Object.keys(written).length ? written : await getAutomationStatsForPlacement(getPlacementFromStore(sourceId)).catch(() => ({}));
+        for (const target of targets) {
+          let checked = null;
+          try {
+            checked = await dispatchBoardCustom('vtt:automation-check-potency', 'payload', {
+              placementId: target.id, attribute: effect.attribute,
+              threshold: Number.isFinite(Number(effect.threshold)) ? Number(effect.threshold) : effect.level, sourceStats, sourceId,
+            });
+          } catch (error) { checked = null; }
+          const lands = checked ? checked.passes === true : true;
+          const branch = lands ? effect.onFail : effect.onResist;
+          if (!lands) detailLines.push(`${tokenLabel(target) || 'A creature'} resists`);
+          if (!Array.isArray(branch) || !branch.length) continue;
+          const nested = await applyOngoingAutomationEffects({ sourceId, sourceName, abilityId, abilityName, attributeBonuses, effects: branch, placements: [target], reason, markPredicate, dispatch, damageDetails, afterDamage });
+          if (nested.detail) detailLines.push(nested.detail);
+        }
+        continue;
+      }
       if (effect.kind === 'counter') {
         const name = String(effect.name || '').trim().toLowerCase();
         const counted = targets.length ? targets : [getPlacementFromStore(sourceId)].filter(Boolean);
@@ -7041,6 +7145,28 @@ export function mountBoardInteractions(store, routes = {}) {
             },
           });
           if (result?.applied) detailLines.push(`${tokenLabel(target)} gains ${effect.label || 'a buff'}`);
+        }
+        continue;
+      }
+      // "At the end of its next turn it dies if it has 10 Stamina or less": a kill or "Stamina becomes X" that a
+      // condition's rider, an area or an aura runs by itself (stamina-rules.js).
+      if (effect.kind === 'kill' || effect.kind === 'setStamina') {
+        for (const target of targets) {
+          const live = getPlacementFromStore(target.id);
+          if (!live) continue;
+          const name = tokenLabel(live) || 'The creature';
+          if (effect.kind === 'setStamina') {
+            const result = setStaminaByAbility({ placementId: live.id, to: effect.to });
+            if (!result.skipped && !result.unchanged) detailLines.push(`${name}'s Stamina becomes ${result.current}`);
+            continue;
+          }
+          const hp = ensurePlacementHitPoints(live.hp);
+          if (!staminaAtMost({ current: parseHitPointNumber(hp.current) ?? 0, max: parseHitPointNumber(hp.max) ?? 0 }, effect.ifStaminaAtMost)) {
+            detailLines.push(`${name} has too much Stamina and lives`);
+            continue;
+          }
+          const result = killTokenByAbility({ placementId: live.id });
+          if (!result.skipped) detailLines.push(result.hero ? `${name} is dying` : `${name} dies`);
         }
         continue;
       }
@@ -7220,7 +7346,8 @@ export function mountBoardInteractions(store, routes = {}) {
         return Boolean(targetMark);
       case 'actorIsMyJudgedTarget': {
         const actorId = triggerPayload?.actorId || triggerPayload?.placementId || triggerPayload?.targetId || '';
-        return Boolean(judged?.id && actorId === judged.id);
+        // Read from the actor's own mark, so it holds for every creature a source has marked, not only the last.
+        return Boolean(actorId && (judged?.id === actorId || getPlacementMark(getPlacementFromStore(actorId), type)?.sourceId === sourceId));
       }
       case 'sourceIsJudgingTarget':
         return Boolean(targetMark && targetMark.sourceId === sourceId);
@@ -7263,7 +7390,9 @@ export function mountBoardInteractions(store, routes = {}) {
       reject?.(new Error('Mark request source or target is not on the active scene.'));
       return;
     }
-    const previousTarget = getJudgedTargetForSource(sourceId, markType);
+    // "exclusivePerSource": false (a Tactician marking a second and a third creature): the creatures this source
+    // marked before keep their marks.
+    const previousTarget = payload.exclusivePerSource === false || payload.transfer === false ? null : getJudgedTargetForSource(sourceId, markType);
     const replacedMark = getPlacementMark(target, markType);
     const affectedIds = [...new Set([sourceId, targetId, previousTarget?.id, replacedMark?.sourceId].filter(Boolean))];
     const now = Date.now();
@@ -7517,12 +7646,16 @@ export function mountBoardInteractions(store, routes = {}) {
     const target = resolvedTargetId ? getPlacementFromStore(resolvedTargetId) : null;
     const source = sourceId ? getPlacementFromStore(sourceId) : getPlacementFromStore(getPlacementMark(target, type)?.sourceId || '');
     const finalSourceId = sourceId || getPlacementMark(target, type)?.sourceId || '';
-    const ids = [...new Set([resolvedTargetId, finalSourceId].filter(Boolean))];
+    // Ended by its source with no creature named: every creature that source marked (it may have marked several).
+    const everyTarget = !targetId && sourceId
+      ? getPlacementsForActiveScene().filter((placement) => getPlacementMark(placement, type)?.sourceId === sourceId).map((placement) => placement.id)
+      : [];
+    const ids = [...new Set([resolvedTargetId, finalSourceId, ...everyTarget].filter(Boolean))];
     if (!ids.length) return { cleared: false };
     updatePlacementsByIds(ids, (placement) => {
       const marks = placement.marks && typeof placement.marks === 'object' ? { ...placement.marks } : {};
       const activeMarks = placement.activeMarks && typeof placement.activeMarks === 'object' ? { ...placement.activeMarks } : {};
-      if (placement.id === resolvedTargetId && marks[type]) delete marks[type];
+      if ((placement.id === resolvedTargetId || everyTarget.includes(placement.id)) && marks[type] && (!sourceId || marks[type].sourceId === sourceId)) delete marks[type];
       if (placement.id === finalSourceId && activeMarks[type]) delete activeMarks[type];
       placement.marks = marks;
       placement.activeMarks = activeMarks;
@@ -7619,9 +7752,10 @@ export function mountBoardInteractions(store, routes = {}) {
     if (whose === "judgedTarget") {
       return getJudgedTargetForSource(casterId, 'judgment')?.id === payloadTokenId;
     }
+    // "A creature marked by you": a mark of any kind this caster put on it (a Censor's judgment, a Tactician's mark).
     if (whose === "markSource") {
-      const mark = getPlacementMark(getPlacementFromStore(payloadTokenId), 'judgment');
-      return mark?.sourceId === casterId;
+      const marks = getPlacementFromStore(payloadTokenId)?.marks;
+      return Object.values(marks && typeof marks === 'object' ? marks : {}).some((mark) => mark && mark.sourceId === casterId);
     }
     const otherTeam = getTeamForPlacementId(payloadTokenId);
     if (whose === "ally") {
@@ -7640,7 +7774,7 @@ export function mountBoardInteractions(store, routes = {}) {
     if (event === 'damageDealt' || event === 'forcedMovementDealt') {
       return payload.sourceId || payload.casterId || payload.actorId || payload.tokenId || '';
     }
-    if (event === 'powerRoll' || event === 'abilityTest' || event === 'abilityRoll' || event === 'actionUsed' || event === 'potency') {
+    if (event === 'powerRoll' || event === 'abilityTest' || event === 'abilityRoll' || event === 'rollMade' || event === 'actionUsed' || event === 'potency') {
       return payload.actorId || payload.placementId || payload.sourceId || payload.tokenId || '';
     }
     return payload.placementId || payload.targetId || payload.actorId || payload.newTargetId || payload.tokenId || '';
@@ -13811,6 +13945,7 @@ export function mountBoardInteractions(store, routes = {}) {
       syncConditionsAfterMutation(true);
       dispatchTokenSelectionSummary();
       maybeWarnStandFirmCondition(placementId, normalized);
+      endLinkedConditions(placementId, normalized);
     }
 
     return updated && didChange;
@@ -15799,6 +15934,15 @@ export function mountBoardInteractions(store, routes = {}) {
         }
         return collectRollPassives(placement?.monster || placement?.automationTraits || null, sheet || null);
       },
+      // Senses that hiding or concealment do nothing against (a "senses" passive).
+      sensesFor: (placement) => {
+        const profileId = placement ? sheetIdForPlacement(placement) : '';
+        const sheet = profileId && characterSummaryCache instanceof Map ? characterSummaryCache.get(profileId) : null;
+        return collectSenses(placement?.monster || placement?.automationTraits || null, sheet || null);
+      },
+      zoneTagsFor: (placement) => zoneTagsForPlacement(placement?.id) || [],
+      // What the auras a creature stands in give it right now (an edge, a bane, concealment).
+      standingFor: (placement) => auraStandingRulesFor(placement),
     });
   }
 
@@ -15861,6 +16005,23 @@ export function mountBoardInteractions(store, routes = {}) {
     // Adds squares to the forced move a creature has just been given (forced-move-record.js).
     amendForcedMove: function (payload) { return dispatchBoardCustom('vtt:automation-amend-forced-move', 'payload', payload); },
     askTokenOwner: function (payload) { return dispatchBoardCustom('vtt:automation-ask-owner', 'payload', payload); },
+    // Acting out of turn (granted-ability.js): another creature uses an ability now; an extra action on a token.
+    grantAbility: function (payload) { return grantAbilityToToken(payload || {}); },
+    // Another hero gains or loses some of their own Heroic Resource.
+    giveHeroicResource: function (payload) { return giveHeroicResourceToPlacement(payload || {}); },
+    // A creature an ability summons: the library's token of that name (summons.js).
+    summonToken: function (payload) { return summonTokenForAbility(payload || {}); },
+    dismissSummons: function (payload) { return dismissSummonsForAbility(payload || {}); },
+    // Stamina and death rules (stamina-rules.js).
+    killToken: function (payload) { return killTokenByAbility(payload || {}); },
+    setStaminaOnToken: function (payload) { return setStaminaByAbility(payload || {}); },
+    moveCondition: function (payload) { return moveConditionBetweenTokens(payload || {}); },
+    // "Can't use triggered actions" on a token (buff-rules.js): the effect's name, or ''.
+    triggeredActionsStopped: function (placementId) { return triggeredActionsStoppedBy(conditionsOfToken(getPlacementFromStore(placementId))); },
+    removeConditionsFromAbility: function (payload) { return removeConditionsFromAbility(payload || {}); },
+    getProtector: function (placementId) { return protectorFor(conditionsOfToken(getPlacementFromStore(placementId)), placementId); },
+    grantExtraAction: function (payload) { return grantExtraActionToToken(payload || {}); },
+    takeExtraAction: function (payload) { return takeExtraActionFromToken(payload || {}); },
     // Temporary Stamina is kept as Stamina above the maximum: a heal allowed past it (as the ability runner does).
     applyTemporaryStamina: function (payload) { return dispatchBoardCustom('vtt:automation-apply-heal', 'payload', { ...(payload || {}), allowTempHp: true }); },
     registerTrigger: function (payload) { return dispatchBoardCustom('vtt:automation-register-trigger', 'payload', payload); },
@@ -17778,6 +17939,15 @@ export function mountBoardInteractions(store, routes = {}) {
     getPlacementsForActiveScene().forEach((placement) => {
       const set = placement?.counters && typeof placement.counters === 'object' ? placement.counters : null;
       if (!set) return;
+      // Extra actions (granted-ability.js): unused ones go when the token's own turn ends; "next turn" ones come due.
+      if (eventType === 'turnEnd' && payload.placementId === placement.id) {
+        const after = extraActionsAtTurnEnd(set);
+        if (after) {
+          updatePlacementById(placement.id, (target) => { if (Object.keys(after).length) target.counters = after; else delete target.counters; });
+          redrawAfterRuleChange();
+        }
+        return;
+      }
       const declarations = tokenCounterDeclarations(placement);
       const next = { ...set };
       let changed = false;
@@ -17944,6 +18114,8 @@ export function mountBoardInteractions(store, routes = {}) {
       });
     });
     passives.forEach((passive) => { if (gatePasses(passive.when)) take(passive, passive.label); });
+    // Whatever an aura it stands in gives its occupants (speed, ignoring difficult terrain).
+    auraStandingRulesFor(placement).forEach(({ label, rules }) => { if (rules.speedBonus || rules.ignoreDifficultTerrain) take(rules, label); });
     conditions.forEach((condition) => {
       const rider = condition?.rider;
       if (rider && typeof rider === 'object' && (rider.speedBonus || rider.disengageBonus || rider.ignoreDifficultTerrain || rider.noOpportunityAttacks || rider.moveThroughCreatures || rider.moveThroughWalls)) take(rider, condition.label || '');
@@ -18015,7 +18187,8 @@ export function mountBoardInteractions(store, routes = {}) {
     try { speed = Number((await heroMoveSpeedResolver.resolveSpeed(placement))?.speed); } catch (error) { speed = null; }
     if (!Number.isFinite(speed)) speed = heroMoveSpeedResolver.getInitialSpeed(placement);
     const captain = Number(captainBonusFor(getPlacementsForActiveScene(), placementId)?.speed) || 0;
-    return Math.max(0, Math.trunc(speed) + captain + (movementRulesFor(placement).speedBonus || 0));
+    // "Speed is 0" / "speed is halved" (buff-rules.js) come last, after everything that is added.
+    return speedAfterRules(Math.max(0, Math.trunc(speed) + captain + (movementRulesFor(placement).speedBonus || 0)), speedRulesFor(conditionsOfToken(placement)));
   }
 
   function requestHeroMoves({ moves = [], abilityName = '', sourceName = '' } = {}) {
@@ -18241,6 +18414,7 @@ export function mountBoardInteractions(store, routes = {}) {
     const wholePlacement = getPlacementFromStore(placement.id) || placement;
     maybePromptTriggerPopups(wholePlacement);
     maybePromptHeroMove(wholePlacement);
+    maybeFulfilSummons(wholePlacement);
     paintTokenCounters(tokenElement, wholePlacement);
 
     syncTokenTeamAffiliation(tokenElement, placement);
@@ -18706,6 +18880,11 @@ export function mountBoardInteractions(store, routes = {}) {
     column = Math.max(0, Math.min(column, maxColumn));
     row = Math.max(0, Math.min(row, maxRow));
 
+    return buildPlacementFromTemplate(template, column, row, size);
+  }
+
+  // A library token as a token on the map, at a square (a drop, or a creature an ability summons).
+  function buildPlacementFromTemplate(template, column, row, size = parseTokenSize(template.size)) {
     const hitPoints = normalizePlacementHitPoints(template.hp ?? template.maxHp ?? null);
     const playerVisibleSource = isTokenSourcePlayerVisible(template);
     let hidden = !playerVisibleSource;
@@ -20310,6 +20489,8 @@ export function mountBoardInteractions(store, routes = {}) {
     };
     return getPlacementsForActiveScene().filter((placement) => {
       if (!placement?.id) return false;
+      // A banished creature is not there to be hit.
+      if (isBanished(placement)) return false;
       if (!doesAutomationAreaAffectPlacement(area, placement)) return false;
       return doesAutomationTargetFilterMatch(placement, config.creature || config.affects || 'creature', config.sourcePlacement);
     });
@@ -20374,7 +20555,13 @@ export function mountBoardInteractions(store, routes = {}) {
 
   // A token of a player the GM has turned off (the site's player list): players are not sent it at all (the server's
   // projection); the GM sees it faded, as a hidden token, until the player is on again. Nothing on it is changed.
+  // A hidden monster too (hiding.js; Brandon, November 29, 2026): it is not drawn for the players, as an invisible one
+  // is not, and the Director sees it faded. It stays in every page's data, so an area still hits it. A hidden hero
+  // stays on the party's screens.
   function hasInvisibleCondition(placement) {
+    if (hasHiddenCondition(placement) && !isPlayerCharacterPlacement(placement)) return true;
+    // Banished (summons.js): gone from the map for a while. Not drawn for the players; the Director sees it faded.
+    if (isBanished(placement)) return true;
     return ensurePlacementConditions(placement?.conditions ?? placement?.condition ?? null)
       .some((condition) => String(condition?.name || '').trim().toLowerCase() === 'invisible');
   }
@@ -20455,9 +20642,29 @@ export function mountBoardInteractions(store, routes = {}) {
     const payload = detail.payload && typeof detail.payload === 'object' ? detail.payload : {};
     const resolve = typeof detail.resolve === 'function' ? detail.resolve : null;
     const reject = typeof detail.reject === 'function' ? detail.reject : null;
-    const amount = parseDamageHealAmount(payload.amount);
-    if (!payload.placementId || !amount) {
+    const askedAmount = parseDamageHealAmount(payload.amount);
+    if (!payload.placementId || !askedAmount) {
       reject?.(new Error('Automation damage request is missing a target or amount.'));
+      return;
+    }
+    // Warded against the ability it comes from (ability-ward.js): none of it lands.
+    if (payload.sourceId && payload.sourceId !== payload.placementId) {
+      const wardName = wardAgainst(conditionsOfToken(getPlacementFromStore(payload.placementId)), { sourceId: String(payload.sourceId), abilityName: String(payload.abilityName || '') });
+      const untouched = wardName ? getZeroDamageResult(payload.placementId) : null;
+      if (untouched) {
+        announceToChat(`${untouched.name || 'The creature'} takes none of that damage (${wardName}).`);
+        resolve?.({ ...untouched, originalAmount: askedAmount, amount: 0, damageType: payload.damageType || '', negated: true });
+        return;
+      }
+    }
+    // A protector takes their part of it first (stamina-rules.js); what is left is this creature's.
+    const amount = payload.redirected === true ? askedAmount : await damageKeptAfterProtector(payload.placementId, askedAmount,
+      (toId, part) => dispatchBoardCustom('vtt:automation-apply-damage', 'payload', { ...payload, placementId: toId, amount: part, redirected: true }));
+    // All of it went to the protector: this creature was not hit (its weakness adds nothing to no damage).
+    if (!amount) {
+      const untouched = getZeroDamageResult(payload.placementId);
+      if (untouched) resolve?.({ ...untouched, originalAmount: askedAmount, amount: 0, damageType: payload.damageType || '', movedToProtector: true });
+      else reject?.(new Error('Unable to update stamina for that token.'));
       return;
     }
     const beforePlacement = getPlacementFromStore(payload.placementId);
@@ -20702,6 +20909,22 @@ export function mountBoardInteractions(store, routes = {}) {
       reject?.(new Error('Automation condition request is missing a target or condition.'));
       return;
     }
+    // "Can't be made dazed" (a buff's conditionImmunity, buff-rules.js): an ability's condition does not land, and
+    // chat says why. The Director can still put it on by hand.
+    const cannotGain = conditionImmunityFor(conditionsOfToken(getPlacementFromStore(placementId)), name);
+    if (cannotGain) {
+      announceToChat(`${tokenLabel(getPlacementFromStore(placementId)) || 'The creature'} can't be made ${name} (${cannotGain}).`);
+      resolve?.({ applied: false, immune: true, name });
+      return;
+    }
+    // Warded against the ability it comes from (ability-ward.js): it does not land.
+    const warded = payload.sourceId && payload.sourceId !== placementId
+      ? wardAgainst(conditionsOfToken(getPlacementFromStore(placementId)), { sourceId: String(payload.sourceId), abilityName: String(payload.abilityName || '') }) : '';
+    if (warded) {
+      announceToChat(`${tokenLabel(getPlacementFromStore(placementId)) || 'The creature'}: ${name === 'hiddenEffect' ? 'that effect' : name} does not land (${warded}).`);
+      resolve?.({ applied: false, negated: true, name });
+      return;
+    }
     const duration = normalizeConditionDurationValue(conditionPayload.duration ?? conditionPayload.type ?? '');
     const condition = {
       name,
@@ -20731,8 +20954,8 @@ export function mountBoardInteractions(store, routes = {}) {
     if (conditionPayload.sourceName || payload.sourceName) {
       condition.sourceName = String(conditionPayload.sourceName || payload.sourceName);
     }
-    if (conditionPayload.sourceAbility) {
-      condition.sourceAbility = String(conditionPayload.sourceAbility);
+    if (conditionPayload.sourceAbility || payload.abilityName) {
+      condition.sourceAbility = String(conditionPayload.sourceAbility || payload.abilityName);
     }
     // The potency it came from (for "the potency is reduced by 1 for the target").
     const fromPotency = normalizeConditionPotency(conditionPayload.potency);
@@ -20970,12 +21193,14 @@ export function mountBoardInteractions(store, routes = {}) {
       ...defenseEntriesFromMonster(traits, 'weakness'),
       ...defenseEntriesFromConditions(conditions),
     ];
-    const immunity = pickDefense(entries, 'immunity', damageType);
+    // "Loses its fire immunity" (a buff's removeImmunity, buff-rules.js): none counts while the effect lasts.
+    const stripped = immunityRemovedFor(conditions, damageType);
+    const immunity = stripped ? { value: 0 } : pickDefense(entries, 'immunity', damageType);
     const weakness = pickDefense(entries, 'weakness', damageType);
     return {
       immunity: immunity.value,
       vulnerability: weakness.value === 'all' ? 0 : weakness.value,
-      immunityText: describeDefense('immunity', immunity, damageType),
+      immunityText: stripped ? '' : describeDefense('immunity', immunity, damageType),
       weaknessText: describeDefense('weakness', weakness, damageType),
     };
   }
@@ -21005,12 +21230,15 @@ export function mountBoardInteractions(store, routes = {}) {
     return picked.length === 1 ? picked[0] : '';
   }
 
-  async function applyManualDamageToPlacement(placementId, amount, damageType = '', { sourceId = '' } = {}) {
+  async function applyManualDamageToPlacement(placementId, amount, damageType = '', { sourceId = '', redirected = false } = {}) {
     const normalizedType = normalizeAutomationDamageType(damageType);
-    const originalAmount = parseDamageHealAmount(amount);
-    if (!placementId || !originalAmount) {
+    const askedAmount = parseDamageHealAmount(amount);
+    if (!placementId || !askedAmount) {
       return null;
     }
+    const originalAmount = redirected ? askedAmount : await damageKeptAfterProtector(placementId, askedAmount,
+      (toId, part) => applyManualDamageToPlacement(toId, part, damageType, { sourceId, redirected: true }));
+    if (!originalAmount) return getZeroDamageResult(placementId);
     const adjustment = await getAutomationDamageAdjustment(placementId, normalizedType);
     const resolution = resolveAutomationDamageAmount({ amount: originalAmount, vulnerability: adjustment.vulnerability, immunity: adjustment.immunity });
     const adjustedAmount = resolution.amount;
@@ -21556,7 +21784,24 @@ export function mountBoardInteractions(store, routes = {}) {
       return;
     }
 
-    const requestedDistance = Math.max(0, Number.parseInt(payload.distance, 10) || 0);
+    // Warded against the ability it comes from (ability-ward.js): it is not moved.
+    if (sourcePlacement.id !== targetPlacement.id) {
+      const wardName = wardAgainst(conditionsOfToken(targetPlacement), { sourceId: sourcePlacement.id, abilityName: String(payload.abilityName || '') });
+      if (wardName) {
+        announceToChat(`${tokenLabel(targetPlacement) || 'The creature'} is not moved (${wardName}).`);
+        resolve?.({ skipped: true, reason: 'negated', name: tokenLabel(targetPlacement) });
+        return;
+      }
+    }
+    let requestedDistance = Math.max(0, Number.parseInt(payload.distance, 10) || 0);
+    // "Reduced by the target's Might score": the target's own characteristic changes the distance asked for.
+    if (payload.targetAdjust?.attribute) {
+      const stats = await getAutomationStatsForPlacement(targetPlacement).catch(() => ({}));
+      const score = Number.parseInt(stats?.[String(payload.targetAdjust.attribute).trim().toLowerCase()] ?? 0, 10) || 0;
+      requestedDistance = Math.max(0, requestedDistance + score * (Number(payload.targetAdjust.multiplier) || -1));
+    }
+    // Where the move is measured from when it is not the user: another creature, or a square (the middle of an area).
+    const lineFrom = forcedMoveLineFrom(payload.origin, targetPlacement) || sourcePlacement;
     const targetTraits = await getAutomationTraitsForPlacement(targetPlacement);
     const sourceTraits = {
       ...(payload.sourceTraits && typeof payload.sourceTraits === 'object' ? payload.sourceTraits : {}),
@@ -21629,7 +21874,9 @@ export function mountBoardInteractions(store, routes = {}) {
     let acrossDistance = effectiveDistance;
     let finish = resolve;
     if (verb !== getAutomationMoveBaseVerb(verb) && effectiveDistance > 0) {
-      const answer = await askVerticalPart(targetPlacement, effectiveDistance, payload.verbLabel || verbLabel, { source: sourcePlacement, verb });
+      // "Lifted 3 squares" (verticalAll): all of it goes up, nothing is asked.
+      const answer = payload.verticalAll === true ? { up: effectiveDistance }
+        : await askVerticalPart(targetPlacement, effectiveDistance, payload.verbLabel || verbLabel, { source: lineFrom, verb });
       if (answer?.skipped) { resolve?.({ skipped: true, reason: 'user-skip' }); return; }
       verticalUp = Number(answer?.up) || 0;
       acrossDistance = Math.max(0, effectiveDistance - Math.abs(verticalUp));
@@ -21644,7 +21891,7 @@ export function mountBoardInteractions(store, routes = {}) {
       payload,
       resolve: finish,
       reject,
-      sourcePlacement,
+      sourcePlacement: lineFrom,
       targetPlacement,
       requestedDistance,
       effectiveDistance: acrossDistance,
@@ -21653,6 +21900,20 @@ export function mountBoardInteractions(store, routes = {}) {
       collisionDamageType: payload.collisionDamageType || '',
       forcedRecord,
     });
+  }
+  // The creature or the square a forced move is measured from (an ability's "from"): the squares offered run away
+  // from it or toward it, as they do from the user. Null: the user.
+  function forcedMoveLineFrom(origin, targetPlacement) {
+    if (!origin || typeof origin !== 'object') return null;
+    if (origin.id) return getPlacementFromStore(String(origin.id)) || null;
+    const column = Number(origin.column);
+    const row = Number(origin.row);
+    if (!Number.isFinite(column) || !Number.isFinite(row)) return null;
+    return {
+      id: '', name: origin.name || 'that square', column, row,
+      width: Math.max(1, Number(origin.width) || 1), height: Math.max(1, Number(origin.height) || 1),
+      levelId: origin.levelId || targetPlacement?.levelId,
+    };
   }
 
   // An ability has finished: one short entry on its user's token (Brandon, November 25, 2026: "there was no memory of
@@ -21664,7 +21925,27 @@ export function mountBoardInteractions(store, routes = {}) {
   // (createAbilityLogGuard). VTTBoardCallbacks.abilityLogStats() says how many were written and left out, and how long
   // they took, so it can be looked at after a session.
   const abilityLogGuard = createAbilityLogGuard();
+  // An ability has finished: the wards against it (ability-ward.js) have done their work.
+  function clearWardsAgainst(sourceId, abilityName) {
+    if (!sourceId) return;
+    getPlacementsForActiveScene().forEach((placement) => {
+      const kept = withoutWardsFor(conditionsOfToken(placement), { sourceId, abilityName });
+      if (!kept) return;
+      updatePlacementById(placement.id, (target) => {
+        if (kept.length) { target.conditions = kept; target.condition = kept[0]; } else { delete target.conditions; delete target.condition; }
+      });
+    });
+  }
+  // What an ability has already put on a creature, taken off again (a reaction that cancels the ability).
+  function removeConditionsFromAbility({ placementId, sourceId, abilityName } = {}) {
+    const found = conditionsFromAbility(conditionsOfToken(getPlacementFromStore(placementId)), { sourceId, abilityName });
+    let removed = 0;
+    found.forEach((condition) => { if (removeConditionFromPlacementByCondition(placementId, condition)) removed += 1; });
+    return { removed };
+  }
+
   async function recordAbilityUseOnToken(payload = {}) {
+    try { clearWardsAgainst(String(payload?.sourceId || ''), String(payload?.name || '')); } catch (error) { console.warn('[VTT] wards', error); }
     if (!combatActive) return false;
     const token = payload?.sourceId ? getPlacementFromStore(String(payload.sourceId)) : null;
     if (!token) return false;
@@ -21703,21 +21984,327 @@ export function mountBoardInteractions(store, routes = {}) {
     try {
       const token = payload.placementId ? getPlacementFromStore(String(payload.placementId)) : null;
       if (!token) { resolve({ routed: false, reason: 'missing-placement' }); return; }
-      const route = ownerQuestionRoute({ ownerUserId: getLinkedProfileUserIdForPlacement(token.id) || '', currentUserId: getCurrentUserId() || '', isDirector: isGmUser() });
+      // "to": "director": the Director's to rule on, whoever the token belongs to ("can I hide here?").
+      const route = payload.to === 'director'
+        ? (isGmUser() ? { where: 'here' } : { where: 'director', userId: DIRECTOR_USER_ID })
+        : ownerQuestionRoute({ ownerUserId: getLinkedProfileUserIdForPlacement(token.id) || '', currentUserId: getCurrentUserId() || '', isDirector: isGmUser() });
       if (route.where === 'here') { resolve({ routed: false, reason: 'here' }); return; }
       const asker = payload.sourcePlacement?.id ? getPlacementFromStore(payload.sourcePlacement.id) : null;
       const question = newOwnerQuestion({
-        question: payload.question, yesLabel: payload.yesLabel, noLabel: payload.noLabel, title: payload.title,
+        question: payload.question, yesLabel: payload.yesLabel, noLabel: payload.noLabel, altLabel: payload.altLabel, title: payload.title,
         askedBy: asker?.id || '', askedByName: payload.askedByName || (asker ? tokenLabel(asker) : ''),
         tokenId: token.id, tokenName: tokenLabel(token),
       });
       if (!question) { resolve({ routed: false, reason: 'no-question' }); return; }
-      resolve(await askOwnerOnTheirPage(token, question, route));
+      resolve(await askOwnerOnTheirPage(token, question, route, payload.wayOut || undefined));
     } catch (error) {
       console.warn('[VTT] owner question', error);
       resolve({ routed: false, reason: 'error' });
     }
   }
+  // ---------- acting out of turn (granted-ability.js) ----------
+  // Another creature's ability lets this token use an ability now. Its own player is told on their page and uses it
+  // there; nobody takes it up, the Director's page shows it (the rule for every question sent to a player); whoever
+  // asked can do it themself. Answers { used, name, byHand?, by? } or { declined }.
+  async function grantAbilityToToken(payload = {}) {
+    const token = payload.placementId ? getPlacementFromStore(String(payload.placementId)) : null;
+    if (!token) return { skipped: true, reason: 'missing-placement' };
+    if (payload.onOwnersPage !== true) {
+      const route = ownerQuestionRoute({ ownerUserId: getLinkedProfileUserIdForPlacement(token.id) || '', currentUserId: getCurrentUserId() || '', isDirector: isGmUser() });
+      const question = route.where === 'here' ? null : newOwnerQuestion({
+        question: `${tokenLabel(token)} can use ${payload.text || grantPhrase(payload)} now${payload.free ? ', at no cost' : ''}.`, yesLabel: 'Use it', noLabel: 'Not now',
+        title: payload.title || 'Ability', askedByName: payload.casterName || '', tokenId: token.id, tokenName: tokenLabel(token),
+      });
+      if (question) {
+        question.task = { kind: 'grantedAbility', payload: { placementId: token.id, which: payload.which || 'any', keyword: payload.keyword || '', maxCost: payload.maxCost ?? null, ability: payload.ability || '', free: payload.free === true, discount: Number(payload.discount) || 0, text: payload.text || '', title: payload.title || '', casterName: payload.casterName || '' } };
+        const outcome = await askOwnerOnTheirPage(token, question, route, 'Do it myself');
+        if (outcome.routed) return outcome.answer ? { used: true, by: outcome.by } : { declined: true, by: outcome.by };
+      }
+    }
+    return useGrantedAbilityHere(token, payload);
+  }
+  async function useGrantedAbilityHere(token, payload = {}) {
+    const hero = isPlayerCharacterPlacement(token);
+    const sheet = hero ? await getAutomationSheetForPlacement(token.id).catch(() => null) : null;
+    const options = grantableAbilities({ actions: hero ? sheet?.actions || {} : null, abilities: hero ? null : token.monster?.abilities || {}, which: payload.which, keyword: payload.keyword, maxCost: payload.maxCost, ability: payload.ability });
+    const picked = await chooseGrantedAbility(token, payload, options);
+    if (!picked) return { declined: true };
+    if (picked === 'other') return { used: true, name: '', byHand: true };
+    try {
+      if (hero) {
+        const ran = await window.VTTCharacterAbilities?.runGranted?.({ characterId: getAutomationProfileIdForPlacement(token.id), sourceToken: cloneJsonSafe(getPlacementFromStore(token.id) || token), abilityId: picked.id, name: picked.name, free: payload.free === true, discount: Number(payload.discount) || 0 });
+        return { used: true, name: picked.name, ...(ran?.ran ? {} : { byHand: true }) };
+      }
+      const ability = token.monster?.abilities?.[picked.category]?.[picked.index];
+      const started = ability && window.MonsterAbilityRunner?.canRun?.(ability)
+        ? await window.MonsterAbilityRunner.start(token.monster, ability, picked.category, cloneJsonSafe(getPlacementFromStore(token.id) || token), { skipTriggeredConfirm: true })
+        : { aborted: true, reason: 'no-automation' };
+      return { used: true, name: picked.name, ...(started?.aborted ? { byHand: true } : {}) };
+    } catch (error) {
+      console.warn('[VTT] granted ability', error);
+      return { used: true, name: picked.name, byHand: true };
+    }
+  }
+  // Which ability: the ones that fit, and "another one" for what is not on the list (Charge, an ability with no recipe).
+  function chooseGrantedAbility(token, payload, options) {
+    return new Promise((resolve) => {
+      const host = document.createElement('div');
+      host.className = 'heroic-resource-prompt';
+      const said = `${payload.casterName ? `${payload.casterName} lets ` : ''}${tokenLabel(token)}${payload.casterName ? '' : ' can'} use ${payload.text || grantPhrase(payload)} now${payload.free ? ', at no cost' : Number(payload.discount) > 0 ? `, for ${Number(payload.discount)} less` : ''}.`;
+      host.innerHTML = `
+        <div class="heroic-resource-prompt__modal heroic-resource-prompt--maintain" role="dialog" aria-modal="true" data-granted-ability>
+          <header class="heroic-resource-prompt__header"><h2>${escapeHtml(payload.title || 'Use an ability')}</h2></header>
+          <div class="heroic-resource-prompt__body">
+            <p>${escapeHtml(said)}</p>
+            <div class="maintain-list" style="max-height:min(46vh,380px);overflow:auto">
+              ${options.map((item, index) => `<label class="maintain-row"><span><input type="radio" name="granted-ability" value="${index}"${index === 0 ? ' checked' : ''}> <b>${escapeHtml(item.name)}</b>${item.costText ? ` (${escapeHtml(item.costText)})` : ''}${item.automated ? '' : ' - by hand'}</span></label>`).join('')}
+              <label class="maintain-row"><span><input type="radio" name="granted-ability" value="other"${options.length ? '' : ' checked'}> Another one (used from the ability list, by hand)</span></label>
+            </div>
+          </div>
+          <div class="heroic-resource-prompt__actions">
+            <button type="button" class="btn btn--ghost" data-heroic-resource-dismiss>Not now</button>
+            <button type="button" class="btn" data-heroic-resource-apply>Use it</button>
+          </div>
+        </div>`;
+      const done = (use) => {
+        const value = host.querySelector('input[name="granted-ability"]:checked')?.value;
+        host.remove();
+        if (!use) { resolve(null); return; }
+        resolve(value === 'other' ? 'other' : options[Number(value)] || null);
+      };
+      host.querySelector('[data-heroic-resource-dismiss]')?.addEventListener('click', () => done(false));
+      host.querySelector('[data-heroic-resource-apply]')?.addEventListener('click', () => done(true));
+      document.body.appendChild(host);
+      makeHeroicResourcePromptDraggable(host);
+      positionAutomationPopup(host.querySelector('.heroic-resource-prompt__modal'));
+    });
+  }
+  // An extra main action or maneuver: a count kept with the token's counters, shown on the token while it is there.
+  function grantExtraActionToToken({ placementId, kind = 'main', amount = 1, next = false } = {}) {
+    if (!getPlacementFromStore(placementId)) return { skipped: true };
+    updatePlacementById(placementId, (target) => { target.counters = withExtraAction(target.counters, kind, amount, { next }); });
+    redrawAfterRuleChange();
+    return { given: true };
+  }
+  function takeExtraActionFromToken({ placementId, kind = 'main' } = {}) {
+    const left = extraActionsLeft(getPlacementFromStore(placementId)?.counters, kind);
+    if (!left) return { taken: false, left: 0 };
+    updatePlacementById(placementId, (target) => {
+      const next = withExtraAction(target.counters, kind, -1);
+      if (Object.keys(next).length) target.counters = next; else delete target.counters;
+    });
+    redrawAfterRuleChange();
+    return { taken: true, left: left - 1 };
+  }
+
+  // ---------- Stamina and death rules (stamina-rules.js) ----------
+  function conditionsOfToken(placement) {
+    return ensurePlacementConditions(placement?.conditions ?? placement?.condition ?? null);
+  }
+  // A hit on a protected creature: its protector's part is sent to the protector (who takes it as their own hit,
+  // with their own immunities), and what is left comes back for the creature itself.
+  async function damageKeptAfterProtector(placementId, amount, sendToProtector) {
+    const placement = getPlacementFromStore(placementId);
+    const guard = protectorFor(conditionsOfToken(placement), placementId);
+    const guardToken = guard ? getPlacementFromStore(guard.id) : null;
+    if (!guardToken) return amount;
+    const { kept, moved } = splitDamage(amount, guard.share);
+    if (!moved) return amount;
+    announceToChat(`${tokenLabel(guardToken)} takes ${kept ? `${moved} of ` : ''}the damage meant for ${tokenLabel(placement)}${guard.label ? ` (${guard.label})` : ''}.`);
+    try { await sendToProtector(guard.id, moved); } catch (error) { console.warn('[VTT] protector damage', error); }
+    return kept;
+  }
+  // "The target dies": a monster's Stamina goes to 0 and it is marked dead; a hero's goes to 0 and they are dying.
+  function killTokenByAbility({ placementId } = {}) {
+    const token = placementId ? getPlacementFromStore(String(placementId)) : null;
+    if (!token) return { skipped: true };
+    const hero = isPlayerCharacterPlacement(token);
+    const hp = ensurePlacementHitPoints(token.hp);
+    const left = Math.max(0, parseHitPointNumber(hp.current) ?? 0) + Math.max(0, Number(token.tempStamina) || 0);
+    if (left > 0) applyDamageHealToPlacement(token.id, 'damage', left, { ignoreFloor: true });
+    const markedDead = !hero && isGmUser() && !getMinionSquadForPlacement(token.id);
+    if (markedDead) setPlacementDead(token.id, true);
+    return { killed: true, hero, markedDead };
+  }
+  // "Its Stamina becomes X": never raised by this, only lowered; not damage, so no immunity and no floor.
+  function setStaminaByAbility({ placementId, to } = {}) {
+    const token = placementId ? getPlacementFromStore(String(placementId)) : null;
+    if (!token) return { skipped: true };
+    const hp = ensurePlacementHitPoints(token.hp);
+    const current = parseHitPointNumber(hp.current) ?? 0;
+    const value = staminaValueFor(to, parseHitPointNumber(hp.max) ?? 0);
+    const drop = current - value + Math.max(0, Number(token.tempStamina) || 0);
+    if (current <= value || drop <= 0) return { current, unchanged: true };
+    const result = applyDamageHealToPlacement(token.id, 'damage', drop, { ignoreFloor: true });
+    return { current: result ? result.current : value, previous: current };
+  }
+  function moveConditionBetweenTokens({ fromId, toId, condition } = {}) {
+    if (!fromId || !toId || !condition || !getPlacementFromStore(toId)) return { moved: false };
+    if (!removeConditionFromPlacementByCondition(fromId, condition)) return { moved: false };
+    applyConditionToPlacement(toId, condition);
+    return { moved: true };
+  }
+
+  // ---------- summoned creatures (summons.js) ----------
+  // The token is the library's token of the same name, put on the square the summoner picked, on the summoner's side.
+  // Only the Director's page holds the library and may add a token: there it is made at once; from a player's page it
+  // is asked for on the summoner's own token, and the Director's page answers it there, with no popup.
+  function addPlacementToActiveScene(placement) {
+    const activeSceneId = getActiveSceneId();
+    if (!activeSceneId) return false;
+    placement._lastModified = Date.now();
+    boardApi.updateState?.((draft) => { ensureScenePlacementDraft(draft, activeSceneId).push(placement); });
+    markPlacementDirty(activeSceneId, placement.id);
+    const ops = USE_DELTA_SAVES && (placementsV2Enabled || !hasNonPlacementDirtyState()) ? [{ type: 'placement.add', sceneId: activeSceneId, placement }] : null;
+    persistBoardStateSnapshot({}, ops);
+    return true;
+  }
+  // A summoned token leaves the map: its time is up, it is at 0 Stamina, its summoner is dying, or the ability that
+  // made it takes it back. Only the Director's page may remove a token, so any other page marks it and the
+  // Director's page removes it when it sees the mark.
+  function endSummonedTokens(ids, why = '') {
+    const wanted = new Set((Array.isArray(ids) ? ids : []).filter((id) => getPlacementFromStore(id)?.summonedBy));
+    if (!wanted.size) return 0;
+    if (!isGmUser()) {
+      wanted.forEach((id) => updatePlacementById(id, (target) => { target.summonGone = true; }));
+      return wanted.size;
+    }
+    const activeSceneId = getActiveSceneId();
+    if (!activeSceneId) return 0;
+    const names = [];
+    const removedIds = [];
+    boardApi.updateState?.((draft) => {
+      const list = ensureScenePlacementDraft(draft, activeSceneId);
+      const next = list.filter((placement) => {
+        if (!placement || !wanted.has(placement.id)) return true;
+        removedIds.push(placement.id);
+        names.push(tokenLabel(placement) || 'a summoned creature');
+        return false;
+      });
+      if (removedIds.length) draft.boardState.placements[activeSceneId] = next;
+    });
+    if (!removedIds.length) return 0;
+    persistBoardStateSnapshot({}, USE_DELTA_SAVES ? removedIds.map((id) => ({ type: 'placement.remove', sceneId: activeSceneId, placementId: id })) : null);
+    removedIds.forEach((id) => selectedTokenIds.delete(id));
+    notifySelectionChanged();
+    announceToChat(`${names.join(', ')} ${names.length > 1 ? 'leave' : 'leaves'} the map${why ? ` (${why})` : ''}.`);
+    return removedIds.length;
+  }
+  function endSummonsAtBoundary(eventType, placementId = '') {
+    if (!isGmUser()) return;
+    const due = summonsDueAt(getPlacementsForActiveScene(), eventType, placementId);
+    due.keep.forEach((id) => updatePlacementById(id, (target) => { delete target.summonSkipsTurnEnd; }));
+    endSummonedTokens(due.remove, eventType === 'combatEnd' ? 'end of the encounter' : eventType === 'roundEnd' ? 'end of the round' : 'its time is up');
+  }
+  // An ability takes back what it summoned.
+  function dismissSummonsForAbility(payload = {}) {
+    const ids = Array.isArray(payload.ids) && payload.ids.length ? payload.ids
+      : summonsOf(getPlacementsForActiveScene(), { summonerId: String(payload.summonerId || ''), ability: payload.any === true ? '' : payload.abilityName || '', name: payload.name || '' });
+    return { removed: endSummonedTokens(ids, payload.abilityName || '') };
+  }
+  function createSummonedTokens(request, summoner) {
+    const template = findLibraryToken(boardApi.getState?.()?.tokens?.items, request.name);
+    if (!template) return { placed: 0, missing: true, name: request.name };
+    const size = parseTokenSize(template.size);
+    let placed = 0;
+    const ids = [];
+    // "The previous one disappears": this summoner's earlier ones from the same ability go first.
+    if (request.life?.replaces) endSummonedTokens(summonsOf(getPlacementsForActiveScene(), { summonerId: summoner?.id || '', ability: request.ability, name: template.name }), 'summoned again');
+    summonSquares({ column: request.column, row: request.row, count: request.count, width: size.width, height: size.height }).forEach((square) => {
+      const placement = buildPlacementFromTemplate(template, Math.max(0, square.column), Math.max(0, square.row), size);
+      Object.assign(placement, summonedFields({ summonerId: summoner?.id || '', summonerName: tokenLabel(summoner), summonerIsHero: isPlayerCharacterPlacement(summoner), ability: request.ability, life: request.life, duringOwnTurn: Boolean(summoner?.id && activeCombatantId === summoner.id) }));
+      // Shown to the players: a library monster is built hidden, and the token keeps that in its flags too.
+      if (placement.flags && typeof placement.flags === 'object') placement.flags = { ...placement.flags, hidden: false };
+      // The floor it stands on: the picked square's, else its summoner's, else the one the page is on. A token with
+      // no floor is cut from the players' view (see the note where a token is dropped).
+      placement.levelId = request.levelId || resolvePlacementLevelId(summoner) || getActiveTokenPlacementLevelId(boardApi.getState?.() ?? {}) || BASE_MAP_LEVEL_ID;
+      if (!addPlacementToActiveScene(placement)) return;
+      placed += 1;
+      ids.push(placement.id);
+      // A Monster Creator token comes without its stat block: fetched and put on the token, as for a dropped one.
+      if (template.monsterId && !placement.monster) {
+        lookUpMonsterRecord(template.monsterId).then((record) => {
+          if (!record) return;
+          updatePlacementById(placement.id, (target) => {
+            const snapshot = cloneMonsterSnapshot(record);
+            if (snapshot) { target.monster = snapshot; target.metadata = { ...(target.metadata || {}), monsterId: template.monsterId, monster: cloneMonsterSnapshot(record) }; }
+            const stamina = Number(record.stamina ?? record.hp);
+            if (!target.hp?.max && stamina > 0) target.hp = normalizePlacementHitPoints(stamina);
+          });
+        }).catch((error) => console.warn('[VTT] Monster record for a summoned token', error));
+      }
+    });
+    if (placed) announceToChat(`${tokenLabel(summoner) || 'A creature'} summons ${placed > 1 ? `${placed} ${template.name}` : template.name}${request.ability ? ` (${request.ability})` : ''}.`);
+    return { placed, missing: false, name: template.name, ids };
+  }
+  // On the Director's page: the summons asked for on a token are made, and answered on that token.
+  const summonsBeingMade = new Set();
+  function maybeFulfilSummons(placement) {
+    // A summoned token another page marked as gone is removed here.
+    if (isGmUser() && placement?.summonGone === true && placement.summonedBy && !summonsBeingMade.has(`gone:${placement.id}`)) {
+      summonsBeingMade.add(`gone:${placement.id}`);
+      window.setTimeout(() => { endSummonedTokens([placement.id]); summonsBeingMade.delete(`gone:${placement.id}`); }, 0);
+      return;
+    }
+    if (!isGmUser() || !Array.isArray(placement?.pendingSummons) || !placement.pendingSummons.length) return;
+    const open = openSummonRequests(placement.pendingSummons, placement.summonResults).filter((request) => !summonsBeingMade.has(request.id));
+    if (!open.length) return;
+    open.forEach((request) => summonsBeingMade.add(request.id));
+    window.setTimeout(() => {
+      const made = open.map((request) => [request.id, createSummonedTokens(request, getPlacementFromStore(placement.id) || placement)]);
+      updatePlacementById(placement.id, (target) => {
+        let results = target.summonResults;
+        made.forEach(([id, result]) => { results = withSummonResult(results, id, result); });
+        target.summonResults = results;
+        const left = (Array.isArray(target.pendingSummons) ? target.pendingSummons : []).filter((request) => !made.some(([id]) => id === request?.id));
+        if (left.length) target.pendingSummons = left; else delete target.pendingSummons;
+      });
+      made.filter(([, result]) => result.missing).forEach(([, result]) => showConditionBanner(`No token named "${result.name}" is in the token library, so it was not summoned.`, { tone: 'warning' }));
+    }, 0);
+  }
+  async function summonTokenForAbility(payload = {}) {
+    const summoner = payload.summonerId ? getPlacementFromStore(String(payload.summonerId)) : null;
+    const request = newSummonRequest({ name: payload.name, column: payload.column, row: payload.row, levelId: payload.levelId || '', count: payload.count, ability: payload.abilityName || '', by: getCurrentUserId() || '', life: payload.life || null });
+    if (!summoner || !request) return { skipped: true, reason: 'missing' };
+    if (isGmUser()) {
+      const result = createSummonedTokens(request, summoner);
+      if (result.missing) showConditionBanner(`No token named "${result.name}" is in the token library, so it was not summoned.`, { tone: 'warning' });
+      return result;
+    }
+    updatePlacementById(summoner.id, (target) => { target.pendingSummons = withSummonRequest(target.pendingSummons, request); });
+    // The answer arrives with the token; looked for on this page only, for a short while.
+    return new Promise((resolve) => {
+      const began = Date.now();
+      const watch = window.setInterval(() => {
+        const got = readSummonResult(getPlacementFromStore(summoner.id)?.summonResults, request.id);
+        if (got) { window.clearInterval(watch); resolve(got); return; }
+        if (Date.now() - began > 12000) { window.clearInterval(watch); resolve({ waiting: true, name: request.name }); }
+      }, 400);
+    });
+  }
+
+  // "Each target gains 2 of their Heroic Resource": the hero's own bar on its sheet, changed by the same narrow
+  // write a hero's resource gain uses. A creature with no sheet has none.
+  async function giveHeroicResourceToPlacement({ placementId, amount } = {}) {
+    const placement = placementId ? getPlacementFromStore(String(placementId)) : null;
+    const delta = Math.trunc(Number(amount)) || 0;
+    const profileId = placement ? sheetIdForPlacement(placement) : '';
+    if (!placement || !delta) return { skipped: true, reason: 'missing-fields' };
+    if (!profileId || !isHeroSheetId(profileId)) return { skipped: true, reason: 'not-pc', name: tokenLabel(placement) };
+    const endpoint = typeof routes?.sheet === 'string' && routes.sheet ? routes.sheet : '/dnd/character_sheet/handler.php';
+    try {
+      const sheet = await getAutomationSheetForPlacement(placement.id).catch(() => null);
+      const title = String(sheet?.hero?.resource?.title || sheet?.sidebar?.resource?.title || '').trim();
+      const result = await confirmCharacterWrite(endpoint, 'sync-resource', { character: profileId, delta: String(delta) });
+      if (characterSummaryCache instanceof Map) characterSummaryCache.delete(profileId);
+      document.dispatchEvent(new CustomEvent('vtt:character-sheet-updated', { detail: { characterId: profileId, change: 'resource' } }));
+      return { applied: delta, current: Number.isFinite(Number(result?.resource)) ? Number(result.resource) : null, resource: title, name: result?.name || tokenLabel(placement) };
+    } catch (error) {
+      console.warn('[VTT] heroic resource for another hero', error);
+      return { skipped: true, reason: 'save-unconfirmed', name: tokenLabel(placement) };
+    }
+  }
+
   function ownerQuestionRecordStands(tokenId, questionId) {
     const records = getPlacementFromStore(tokenId)?.pendingHeroResourcePrompts;
     return Array.isArray(records) && records.some((record) => record?.eventType === 'ownerQuestion' && record?.rule?.details?.id === questionId);
@@ -21766,7 +22353,7 @@ export function mountBoardInteractions(store, routes = {}) {
         const now = getPlacementFromStore(token.id);
         if (!now) { finish({ routed: false, reason: 'token-gone' }); return; }
         const got = readOwnerAnswer(now.questionAnswers, question.id);
-        if (got) finish({ routed: true, answer: got.answer, by: got.by });
+        if (got) finish({ routed: true, answer: got.answer, by: got.by, ...(got.choice ? { choice: got.choice } : {}) });
       }, 400);
     });
   }
@@ -21776,14 +22363,17 @@ export function mountBoardInteractions(store, routes = {}) {
     if (!question?.id) { removePendingHeroResourcePromptRecord(placementId, record?.id); return; }
     // A task rather than a yes/no (a free strike this creature makes): it is done here, on its own player's page, and
     // the answer says whether it was done.
-    const yes = question.task?.kind === 'freeStrike'
+    const yes = question.task?.kind === 'grantedAbility'
+      // An ability this creature is let to use now: picked and used here, on its own player's page.
+      ? (await useGrantedAbilityHere(getPlacementFromStore(placementId) || { id: placementId }, { ...question.task.payload, onOwnersPage: true })).used === true
+      : question.task?.kind === 'freeStrike'
       ? await new Promise((done) => {
         handleAutomationFreeStrikeRequest({ detail: {
           payload: { ...question.task.payload, onOwnersPage: true, stillWanted: () => heroResourcePromptRecordStands(placementId, record.id) },
           resolve: (result) => done(Boolean(result) && result.skipped !== true),
         } }).catch(() => done(false));
       })
-      : await confirmBoardAction(ownerQuestionText(question), { title: question.title || 'Question', confirmText: question.yesLabel || 'Yes', cancelText: question.noLabel || 'No' });
+      : await confirmBoardAction(ownerQuestionText(question), { title: question.title || 'Question', confirmText: question.yesLabel || 'Yes', cancelText: question.noLabel || 'No', ...(question.altLabel ? { altText: question.altLabel } : {}) });
     // Taken back meanwhile (the asker answered it): nothing to write, and the player is told why nothing happened.
     if (!heroResourcePromptRecordStands(placementId, record.id)) {
       const told = `${question.title || 'That question'}: already answered by ${question.askedByName || 'whoever asked'}.`;
@@ -21791,7 +22381,7 @@ export function mountBoardInteractions(store, routes = {}) {
       return;
     }
     updatePlacementById(placementId, (target) => {
-      target.questionAnswers = withOwnerAnswer(target.questionAnswers, question.id, { answer: yes === true, by: isGmUser() ? DIRECTOR_USER_ID : (getCurrentUserId() || '') });
+      target.questionAnswers = withOwnerAnswer(target.questionAnswers, question.id, { answer: yes === true || yes === 'alt', choice: yes === 'alt' ? 'alt' : '', by: isGmUser() ? DIRECTOR_USER_ID : (getCurrentUserId() || '') });
       const next = (Array.isArray(target.pendingHeroResourcePrompts) ? target.pendingHeroResourcePrompts : []).filter((r) => r && r.id !== record.id);
       target.pendingHeroResourcePrompts = next.length ? next : null;
     });
@@ -23102,7 +23692,7 @@ export function mountBoardInteractions(store, routes = {}) {
   // placement.tempStamina). Damage takes temporary Stamina first; healing stops at the maximum and never touches
   // temporary Stamina; gaining temporary Stamina ('temp', or a heal with allowTempHp) keeps the higher of held and
   // gained. The rules are character_sheet/parts/stamina-math.js, the same the sheet uses.
-  function applyDamageHealToPlacement(placementId, mode, amount, { allowTempHp = false, fireStaminaTriggers = true } = {}) {
+  function applyDamageHealToPlacement(placementId, mode, amount, { allowTempHp = false, fireStaminaTriggers = true, ignoreFloor = false } = {}) {
     if (staminaHydrationSceneId && staminaHydrationSceneId === getActiveSceneId()) {
       return null;
     }
@@ -23113,7 +23703,7 @@ export function mountBoardInteractions(store, routes = {}) {
       return null;
     }
 
-    const normalizedAmount = Number.isFinite(amount)
+    let normalizedAmount = Number.isFinite(amount)
       ? Math.max(0, Math.trunc(Math.abs(amount)))
       : null;
     if (!normalizedAmount) {
@@ -23129,6 +23719,21 @@ export function mountBoardInteractions(store, routes = {}) {
         return null;
       }
       return applyMinionSquadDamage(squad, placementId, normalizedAmount);
+    }
+
+    // "Can't be reduced below N Stamina" (stamina-rules.js): the damage is applied and stops there. For abilities,
+    // areas, collisions and damage put in by hand alike; a number typed into the token is the Director's word.
+    if (mode === 'damage' && !ignoreFloor) {
+      const now = getPlacementFromStore(placementId);
+      const floor = staminaFloorFor(conditionsOfToken(now));
+      if (floor > 0) {
+        const allowed = damageAllowed({ current: parseHitPointNumber(ensurePlacementHitPoints(now.hp).current) ?? 0, temp: now.tempStamina, amount: normalizedAmount, floor });
+        if (allowed.stopped > 0) {
+          announceToChat(`${tokenLabel(now) || 'The creature'} can't be reduced below ${floor} Stamina: ${allowed.stopped} damage stopped.`);
+          if (!allowed.amount) return getZeroDamageResult(placementId);
+          normalizedAmount = allowed.amount;
+        }
+      }
     }
 
     let result = null;
@@ -26827,6 +27432,7 @@ export function mountBoardInteractions(store, routes = {}) {
   }
 
   function clearEndOfEncounterConditions() {
+    try { endSummonsAtBoundary('combatEnd'); } catch (error) { console.warn('[VTT] summoned tokens at the end of the encounter', error); }
     const placements = getPlacementsForActiveScene();
     const isEncounterLong = (condition) => getConditionDurationType(condition) === 'end-of-encounter';
     const ids = (Array.isArray(placements) ? placements : [])
@@ -26975,13 +27581,14 @@ export function mountBoardInteractions(store, routes = {}) {
     }
 
     let didChange = false;
+    let goneByIndex = null;
     const updated = updatePlacementById(placementId, (target) => {
       const conditions = ensurePlacementConditions(target?.conditions ?? target?.condition ?? null);
       const liveIndex = instanceId
         ? conditions.findIndex((condition) => condition.instanceId === instanceId)
         : resolvedIndex;
       if (liveIndex < 0 || liveIndex >= conditions.length) return;
-      conditions.splice(liveIndex, 1);
+      [goneByIndex] = conditions.splice(liveIndex, 1);
       didChange = true;
 
       if (conditions.length) {
@@ -27005,6 +27612,7 @@ export function mountBoardInteractions(store, routes = {}) {
 
       syncConditionsAfterMutation(true);
       dispatchTokenSelectionSummary();
+      endLinkedConditions(placementId, goneByIndex);
     }
 
     return updated && didChange;

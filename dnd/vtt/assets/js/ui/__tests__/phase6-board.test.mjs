@@ -153,6 +153,7 @@ test('monster traits survive being dragged onto the map (their passives with the
 
 test('height: a fly buff takes off and lands; vertical moves ask how much goes up; landing is a fall', () => {
   assert.match(board, /if \(condition\?\.rider\?\.fly !== true\) return;\s*if \(eventType === 'conditionGained'\) takeOff\(placementId\);/);
-  assert.match(board, /if \(verb !== getAutomationMoveBaseVerb\(verb\) && effectiveDistance > 0\) \{\s*const answer = await askVerticalPart\(/);
+  // (Asked unless the ability says all of it goes up: "lifted 3 squares", verticalAll.)
+  assert.match(board, /if \(verb !== getAutomationMoveBaseVerb\(verb\) && effectiveDistance > 0\) \{[^\n]*\n[^\n]*\n\s*const answer = payload\.verticalAll === true \? \{ up: effectiveDistance \}\s*: await askVerticalPart\(/);
   assert.match(section('  async function landToken(', '  // Flies (a buff'), /target\.movementMode = 'ground'; target\.flightHeight = null;/);
 });

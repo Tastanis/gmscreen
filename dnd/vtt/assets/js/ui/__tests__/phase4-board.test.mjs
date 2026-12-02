@@ -24,6 +24,7 @@ function rulesHarness(placements) {
     sheetIdForPlacement: (p) => p.profile || '',
     characterSummaryCache: new Map([['zepha', { features: [{ title: 'Nimble', automation: { passives: [{ kind: 'movement', speedBonus: 1 }] } }] }]]),
     window: {},
+    auraStandingRulesFor: () => [],
   };
   const code = `${section('  function monsterPassivesOfKind(', '  // "Rise again" (deathRule passive)')}
     ${section('  // ---------- movement rules (movement passives and buffs) ----------', '  // The terrain cost reads this')}

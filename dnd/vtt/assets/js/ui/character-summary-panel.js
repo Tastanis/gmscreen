@@ -151,6 +151,26 @@ export function mountCharacterSummaryPanel(routes = {}, userContext = {}) {
       }
       return { ran: false, reason: 'not-found' };
     },
+    // An ability another creature's ability lets this hero use now (granted-ability.js): waited for; its own cost
+    // unless `free`, or `discount` less; it takes none of the hero's own actions.
+    async runGranted({ characterId, sourceToken = null, abilityId = '', name = '', free = false, discount = 0 } = {}) {
+      if (!characterId) return { ran: false, reason: 'no-character' };
+      const sheet = await fetchCharacterSummary(routes, characterId);
+      const actions = sheet?.actions && typeof sheet.actions === 'object' ? sheet.actions : {};
+      const wantName = String(name || '').trim().toLowerCase();
+      for (const [category, list] of Object.entries(actions)) {
+        if (!Array.isArray(list)) continue;
+        const index = list.findIndex((action, i) => action && (
+          (abilityId && (action.id === abilityId || (action._stableActionId || getStableActionId(action, category, i)) === abilityId))
+          || (wantName && String(action.name || '').trim().toLowerCase() === wantName)));
+        if (index < 0) continue;
+        const action = { ...list[index], _stableActionId: list[index]._stableActionId || getStableActionId(list[index], category, index), _granted: true };
+        if (!hasAbilityAutomation(action.automation)) return { ran: false, reason: 'no-automation', name: action.name };
+        await startAbilityAutomation(sheet, action, category, sourceToken, { characterId, routes, ...(free ? { free: true } : {}), ...(discount > 0 ? { costDiscount: discount } : {}) });
+        return { ran: true, name: action.name };
+      }
+      return { ran: false, reason: 'not-found' };
+    },
     // presetTargetIds: the creatures carrying its maintained-ability marking (board-interactions.js runMaintainedAgain).
     async runFree({ characterId, sourceToken = null, abilityId = '', name = '', presetTargetIds = [], maintenanceCastId = null, maintenanceBindings = null } = {}) {
       if (!characterId) return { ran: false, reason: 'no-character' };
@@ -3787,7 +3807,7 @@ async function applyAbilityResourceGain(sheet, payload = {}, options = {}) {
   const title = resource.title || sheet?.sidebar?.resource?.title || 'Resource';
   // If the JSON names a specific resource, only apply if it matches the
   // caster's resource bar. Otherwise, assume the caster's resource.
-  const askedName = String(payload?.resource || '').trim().toLowerCase();
+  const askedName = namedResource(payload?.resource);
   if (askedName && askedName !== title.toLowerCase()) {
     return { skipped: true, reason: 'resource-mismatch', resource: title };
   }
@@ -3816,12 +3836,19 @@ async function applyAbilityResourceGain(sheet, payload = {}, options = {}) {
 }
 
 // The hero's resource as an ability may spend it: { resource, current, capacity }. Nothing is changed or asked.
+// The resource a recipe names, in lower case. "own" or "heroic resource" names none: the hero's own bar, whatever
+// it is called (an ancestry's or a complication's ability does not know the hero's class).
+function namedResource(value) {
+  const name = String(value || '').trim().toLowerCase();
+  return name === 'own' || name === 'heroic resource' ? '' : name;
+}
+
 function peekHeroicResource(sheet, payload = {}) {
   if (!sheet) return { skipped: true, reason: 'missing-sheet' };
   const hero = sheet?.hero && typeof sheet.hero === 'object' ? sheet.hero : {};
   const resource = hero.resource && typeof hero.resource === 'object' ? hero.resource : {};
   const title = resource.title || sheet?.sidebar?.resource?.title || 'Resource';
-  const askedName = String(payload?.resource || '').trim().toLowerCase();
+  const askedName = namedResource(payload?.resource);
   if (askedName && askedName !== title.toLowerCase()) return { skipped: true, reason: 'resource-mismatch', resource: title };
   const current = Number.parseInt(resource.value ?? 0, 10) || 0;
   return { resource: title, current, capacity: Math.max(0, current - resourceFloor(hero, resource)) };
@@ -3833,7 +3860,7 @@ async function spendHeroicResource(sheet, payload = {}, options = {}) {
   const hero = sheet?.hero && typeof sheet.hero === 'object' ? sheet.hero : {};
   const resource = hero.resource && typeof hero.resource === 'object' ? hero.resource : {};
   const title = resource.title || sheet?.sidebar?.resource?.title || 'Resource';
-  const askedName = String(payload?.resource || '').trim().toLowerCase();
+  const askedName = namedResource(payload?.resource);
   if (askedName && askedName !== title.toLowerCase()) {
     return { skipped: true, reason: 'resource-mismatch', resource: title };
   }
@@ -3913,6 +3940,8 @@ async function spendAbilityResource(sheet, ability, options = {}) {
   // A maintained persistent ability used again at the start of the turn costs nothing (board-interactions.js).
   if (options?.free) return { skipped: true, free: true };
   const cost = parseAbilityResourceCost(ability?.cost);
+  // "At 3 less" (an ability another creature's ability lets this hero use).
+  if (Number(options?.costDiscount) > 0) cost.amount = Math.max(0, cost.amount - Math.trunc(Number(options.costDiscount)));
   if (!cost.amount) return { skipped: true };
   const hero = sheet?.hero && typeof sheet.hero === 'object' ? sheet.hero : {};
   const resource = hero.resource && typeof hero.resource === 'object' ? hero.resource : {};

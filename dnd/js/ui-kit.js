@@ -156,6 +156,15 @@
         confirmBtn.textContent = opts.confirmText || 'OK';
 
         footer.appendChild(cancelBtn);
+        // A third answer (opts.altText): the dialog then answers 'alt'.
+        var altBtn = null;
+        if (opts.altText && !withInput) {
+            altBtn = document.createElement('button');
+            altBtn.type = 'button';
+            altBtn.className = 'uik-btn';
+            altBtn.textContent = opts.altText;
+            footer.appendChild(altBtn);
+        }
         footer.appendChild(confirmBtn);
 
         modal.appendChild(header);
@@ -168,6 +177,7 @@
             modal: modal,
             input: input,
             cancelBtn: cancelBtn,
+            altBtn: altBtn,
             confirmBtn: confirmBtn
         };
     }
@@ -219,6 +229,9 @@
             parts.confirmBtn.addEventListener('click', function () {
                 settle(withInput ? parts.input.value : true);
             });
+            if (parts.altBtn) {
+                parts.altBtn.addEventListener('click', function () { settle('alt'); });
+            }
             parts.overlay.addEventListener('mousedown', function (event) {
                 if (event.target === parts.overlay) {
                     settle(withInput ? null : false);

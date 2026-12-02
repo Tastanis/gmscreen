@@ -244,6 +244,20 @@
     };
   }
 
+  // "Roll three dice and keep the best two" (or the worst two): one more die than the roll has, and the lowest
+  // (or highest) is set aside. `keep` > 0 keeps the high ones, < 0 the low ones.
+  function rollFormulaKeeping(formula, keep) {
+    const plain = rollFormula(formula);
+    if (!keep) return plain;
+    const sides = asInt(String(plain.notation).split("d")[1], 10) || 10;
+    const all = [...plain.rolls, Math.floor(Math.random() * Math.max(1, sides)) + 1];
+    const sorted = [...all].sort((a, b) => a - b);
+    const dropped = keep > 0 ? sorted[0] : sorted[sorted.length - 1];
+    const kept = [...all];
+    kept.splice(kept.indexOf(dropped), 1);
+    return { notation: plain.notation, rolls: kept, total: kept.reduce((sum, roll) => sum + roll, 0), dropped, keep: keep > 0 ? "high" : "low", rolled: all };
+  }
+
   function formatModifier(value) {
     const number = asInt(value);
     return `${number >= 0 ? "+" : "-"}${Math.abs(number)}`;
@@ -493,6 +507,10 @@
     if (amountFrom.source === "count") return asInt(state.countValue, 0);
     // The squares this ability force moved the creature (Impart Force: "for each square you push the target, they
     // take 1 psychic damage"): the last forced movement's, or the target's when the caller says which.
+    // The squares the user moved with this ability's own move ("damage equal to the squares you moved").
+    if (amountFrom.source === "movedSquares") return scaleTriggerValue(asInt(state.lastMovedSquares, 0), amountFrom);
+    // The number the table gave an askNumber effect around this one.
+    if (amountFrom.source === "asked") return scaleTriggerValue(asInt(state.askedNumber, 0), amountFrom);
     if (amountFrom.source === "pushedSquares") {
       const moved = state.currentEffectTargetId && state.forcedMoved ? state.forcedMoved[state.currentEffectTargetId] : state.lastForcedMoved;
       return scaleTriggerValue(asInt(moved, 0), amountFrom);
@@ -579,7 +597,8 @@
   function normalizeRollSuggestion(input) {
     if (!input || typeof input !== "object") return null;
     const kind = String(input.kind || "").trim().toLowerCase();
-    if (kind !== "edge" && kind !== "bane" && kind !== "damage" && kind !== "potency" && kind !== "tier") return null;
+    // "tiercap": the outcome is at most this tier. "dice": one more die, keeping the best two (+1) or the worst (-1).
+    if (kind !== "edge" && kind !== "bane" && kind !== "damage" && kind !== "potency" && kind !== "tier" && kind !== "tiercap" && kind !== "tiershift" && kind !== "dice") return null;
     const id = String(input.id || `${kind}-${input.label || ""}`).trim();
     const label = String(input.label || id).trim();
     if (!id || !label) return null;
@@ -592,7 +611,8 @@
       count: Math.max(1, Math.min(2, asInt(input.count, 1))),
       // +damage / +potency suggestions (timed buffs): the bonus they add.
       // "tier": the outcome is at least this tier (1-3).
-      amount: kind === "damage" || kind === "potency" ? asInt(input.amount, 0) : kind === "tier" ? Math.max(1, Math.min(3, asInt(input.amount, 3))) : 0,
+      amount: kind === "damage" || kind === "potency" ? asInt(input.amount, 0) : kind === "tier" ? Math.max(1, Math.min(3, asInt(input.amount, 3)))
+        : kind === "tiercap" ? Math.max(1, Math.min(3, asInt(input.amount, 2))) : kind === "tiershift" ? Math.max(-2, Math.min(2, asInt(input.amount, 1))) : kind === "dice" ? (asInt(input.amount, 1) < 0 ? -1 : 1) : 0,
       conditionRef: input.conditionRef && typeof input.conditionRef === "object"
         ? {
             placementId: String(input.conditionRef.placementId || ""),
@@ -617,9 +637,53 @@
   function tierRank(key) {
     return Math.max(0, P.TIER_KEYS.indexOf(key) + 1);
   }
+  // "Can't be better than tier 2": the lowest cap an active suggestion gives, or null.
+  function suggestedMaximumTier(state) {
+    let least = 0;
+    let label = "";
+    (Array.isArray(state?.rollSuggestions) ? state.rollSuggestions : []).forEach((suggestion) => {
+      if (!suggestion?.active || suggestion.kind !== "tiercap") return;
+      const tier = Math.max(1, Math.min(3, asInt(suggestion.amount, 0)));
+      if (!least || tier < least) { least = tier; label = suggestion.label || ""; }
+    });
+    return least ? { key: `tier${least}`, rank: least, label } : null;
+  }
+  // "The outcome is one tier higher" (or lower): what the active chips move the tier by, taken before any floor or cap.
+  function suggestedTierShift(holder) {
+    let shift = 0;
+    (Array.isArray(holder?.rollSuggestions) ? holder.rollSuggestions : []).forEach((suggestion) => {
+      if (suggestion?.active && suggestion.kind === "tiershift") shift += asInt(suggestion.amount, 0);
+    });
+    return shift;
+  }
+  function withTierShift(holder, key) {
+    const shift = suggestedTierShift(holder);
+    return shift ? P.shiftTierKey(key, shift) : key;
+  }
+  // The tier of the roll on the table, worked out from the dice and every chip that is on. Run when the dice are
+  // rolled, and again when a chip arrives afterwards (somebody reacted to the roll before it was accepted).
+  function settleRolledTier(state, block) {
+    const info = getPowerRollTotal(state, block);
+    state.baseTier = P.tierFromTotal(info.total);
+    const rolledTier = withTierShift(state, P.shiftTierKey(state.baseTier, info.edgeState.tierShift));
+    state.selectedTier = withMinimumTier(state, rolledTier);
+    return { ...info, rolledTier };
+  }
+
+  // The tier after what holds it up and what holds it down. A cap is taken last: it wins over a floor.
   function withMinimumTier(state, key) {
     const minimum = suggestedMinimumTier(state);
-    return minimum && minimum.rank > tierRank(key) ? minimum.key : key;
+    const raised = minimum && minimum.rank > tierRank(key) ? minimum.key : key;
+    const maximum = suggestedMaximumTier(state);
+    return maximum && maximum.rank < tierRank(raised) ? maximum.key : raised;
+  }
+  // One more die for this roll: +1 keeps the best two, -1 the worst two; one of each is an ordinary roll.
+  function suggestedExtraDie(state) {
+    let net = 0;
+    (Array.isArray(state?.rollSuggestions) ? state.rollSuggestions : []).forEach((suggestion) => {
+      if (suggestion?.active && suggestion.kind === "dice") net += asInt(suggestion.amount, 1) < 0 ? -1 : 1;
+    });
+    return Math.sign(net);
   }
 
   function getActiveRollSuggestionCounts(state) {
@@ -950,7 +1014,16 @@
       yesLabel: "Include", noLabel: "Skip" }, [target]);
   }
 
-  async function runTargetBlock(state, block) {
+  async function runTargetBlock(state, blockAsWritten) {
+    // "Tier 1: one target; tier 2: two; tier 3: three": a target card after the roll, its count set by the tier.
+    let block = blockAsWritten;
+    const byTier = Array.isArray(block.count?.byTier) ? block.count.byTier : null;
+    if (byTier) {
+      const rank = Math.max(1, P.TIER_KEYS.indexOf(state.lastPowerRoll?.tier || state.selectedTier || "") + 1);
+      const value = asInt(byTier[rank - 1], 0);
+      if (value <= 0) { setTargetGroup(state, block.name || "primary", []); return; }
+      block = { ...block, count: { ...block.count, value } };
+    }
     const labels = [];
     for (const [section, key, title] of [["distance", "value", "Range"], ["distance", "within", "Within"], ["count", "value", "Target count"]]) {
       const ref = block[section]?.[key];
@@ -1494,6 +1567,27 @@
         const previous = snapshot();
         refreshRollTargets(state, block);
         if (previous !== snapshot()) render(host, state, block);
+      } else {
+        // The dice are on the table and not accepted yet: somebody may react to the roll ("rollMade"). A chip that
+        // was not there when the dice were rolled is taken in, and the tier is worked out again.
+        // The chips the roll was made with stay as they are; only one that was not there is added.
+        const arrived = [state, ...(state.rollTargets || [])].flatMap((holder, index) => {
+          const known = new Set((holder.rollSuggestions || []).map((suggestion) => `${suggestion.kind}|${suggestion.label}`));
+          const probe = { ...holder };
+          if (index === 0) refreshPowerRollSuggestions(probe, block); else refreshPowerRollSuggestions(probe, block, [holder.target]);
+          const fresh = (probe.rollSuggestions || []).filter((suggestion) => suggestion.active && !known.has(`${suggestion.kind}|${suggestion.label}`));
+          if (fresh.length) holder.rollSuggestions = [...(holder.rollSuggestions || []), ...fresh];
+          return fresh;
+        });
+        if (arrived.length) {
+          const was = state.selectedTier;
+          (state.rollTargets || []).forEach((row) => { row.tierOverride = null; });
+          const settled = settleRolledTier(state, block);
+          const names = Array.from(new Set(arrived.map((suggestion) => suggestion.label))).join(", ");
+          state.resultText = `${names} changed the roll: ${settled.total}, ${P.tierLabel(state.selectedTier)}${was && was !== state.selectedTier ? ` (it was ${P.tierLabel(was)})` : ""}.`;
+          postChat(state.context, { message: `${state.heroName} - ${state.action.name || "Ability"}: ${state.resultText}` });
+          render(host, state, block);
+        }
       }
       timer = window.setTimeout(tick, 1000);
     };
@@ -1507,6 +1601,12 @@
       const count = Math.max(1, Math.min(2, asInt(suggestion.count, 1)));
       const icon = suggestion.kind === "tier"
         ? `Tier ${asInt(suggestion.amount, 3)}`
+        : suggestion.kind === "tiercap"
+        ? `Tier ${asInt(suggestion.amount, 2)} at most`
+        : suggestion.kind === "tiershift"
+        ? `Tier ${asInt(suggestion.amount, 1) < 0 ? "−" : "+"}${Math.abs(asInt(suggestion.amount, 1))}`
+        : suggestion.kind === "dice"
+        ? (asInt(suggestion.amount, 1) < 0 ? "3 dice, worst 2" : "3 dice, best 2")
         : suggestion.kind === "damage"
         ? `${asInt(suggestion.amount, 0) < 0 ? "-" : "+"}${Math.abs(asInt(suggestion.amount, 0))} dmg`
         : suggestion.kind === "potency"
@@ -1762,7 +1862,7 @@
     const edgeState = getEdgeState(edge, bane);
     const info = getPowerRollTotal(state, block);
     const total = state.roll ? info.total - info.edgeState.bonus + edgeState.bonus : null;
-    const tier = total == null ? "" : row.tierOverride || withMinimumTier(state, withMinimumTier(row, P.shiftTierKey(P.tierFromTotal(total), edgeState.tierShift)));
+    const tier = total == null ? "" : row.tierOverride || withMinimumTier(state, withMinimumTier(row, withTierShift(row, P.shiftTierKey(P.tierFromTotal(total), edgeState.tierShift))));
     return { id: row.target.id, name: row.target.hidden || row.target.placement?.hidden ? "Hidden target" : row.target.name, total, tier, edge, bane };
   }
 
@@ -1994,22 +2094,21 @@
       if (target.closest("[data-power-roll-roll]")) {
         refreshRollTargets(state, block);
         (state.rollTargets || []).forEach(row => { row.tierOverride = null; });
-        state.roll = rollFormula(block.rollFormula || "2d10");
+        state.roll = rollFormulaKeeping(block.rollFormula || "2d10", suggestedExtraDie(state));
         markCommitted(state);
-        const { total, attributeBonus, skill, skillBonus, bonus, edgeState } = getPowerRollTotal(state, block);
-        state.baseTier = P.tierFromTotal(total);
-        state.selectedTier = P.shiftTierKey(state.baseTier, edgeState.tierShift);
-        const rolledTier = state.selectedTier;
-        state.selectedTier = withMinimumTier(state, rolledTier);
+        const { total, attributeBonus, skill, skillBonus, bonus, edgeState, rolledTier } = settleRolledTier(state, block);
         fireActionUsedEvent(state);
+        // The dice are rolled and nothing is accepted yet: those who react to a roll hear of it now.
+        fireRollMadeEvent(state, block);
         state.resultText = state.selectedTier !== rolledTier
-          ? `Rolled ${total}. ${suggestedMinimumTier(state)?.label || "A bonus"}: ${P.tierLabel(state.selectedTier)} instead of ${P.tierLabel(rolledTier)}.`
+          ? `Rolled ${total}. ${(tierRank(state.selectedTier) < tierRank(rolledTier) ? suggestedMaximumTier(state)?.label : suggestedMinimumTier(state)?.label) || "A bonus"}: ${P.tierLabel(state.selectedTier)} instead of ${P.tierLabel(rolledTier)}.`
           : `Rolled ${total}. Auto-selected ${P.tierLabel(state.selectedTier)}${
           state.baseTier !== state.selectedTier
             ? ` from ${P.tierLabel(state.baseTier)} (${edgeState.label}).`
             : "."
         }`;
         await postChat(state.context, buildRollChatEntry(state, block, total, attributeBonus, bonus, edgeState.bonus, { skill, skillBonus }));
+        if (state.roll.dropped != null) await postChat(state.context, { message: `${state.heroName} - ${state.action.name || "Ability"}: three dice (${state.roll.rolled.join(", ")}), the ${state.roll.keep === "high" ? "lowest" : "highest"} (${state.roll.dropped}) set aside.` });
         if (finished) return;
         renderPowerRoll(host, state, block);
         return;
@@ -2242,6 +2341,10 @@
     // Opposed: the user rolls the same test (sent to its own player like the others).
     const self = state.sourcePlacement?.id ? { id: state.sourcePlacement.id, name: state.heroName || state.sourcePlacement.name || "" } : null;
     const targets = block.opposed && self && !opponents.some((target) => target?.id === self.id) ? [self, ...opponents] : opponents;
+    // Each side of an opposed test may roll its own characteristic and skill (Search against Hide).
+    const sideOf = (target) => (block.opposed && self && target?.id === self.id
+      ? { attribute: block.opposed.attribute || block.attribute, skill: block.opposed.skill ?? block.skill ?? "", label: block.opposed.label || block.label }
+      : { attribute: block.attribute, skill: block.skill || "", label: block.label });
     const response = await state.context.requestTest({
       abilityName: state.action.name || "Ability",
       sourcePlacementId: state.sourcePlacement?.id || "",
@@ -2250,8 +2353,11 @@
       targets: targets.map((target) => ({
         id: target?.id || "",
         name: target?.name || target?.label || "",
+        ...sideOf(target),
       })).filter((target) => target.id),
       attribute: block.attribute,
+      skill: block.skill || "",
+      autoRollUnowned: block.autoRollUnowned === true,
       rollMode: block.rollMode,
       rollFormula: block.rollFormula,
       label: block.label,
@@ -2311,8 +2417,11 @@
       if (!theirs) continue;
       const theirTotal = Number(theirs.total) || 0;
       const outcome = myTotal > theirTotal ? "win" : myTotal < theirTotal ? "lose" : "tie";
-      const said = outcome === "win" ? `${state.heroName} wins` : outcome === "lose" ? `${opponent.name || "the target"} wins` : "a tie";
-      await postChat(state.context, { message: `${state.heroName} - ${label}: ${state.heroName} ${myTotal} vs ${opponent.name || "the target"} ${theirTotal}: ${said}.` });
+      // A search does not name a creature that stays hidden (opposed.nameFor).
+      const theirName = (typeof block.opposed.nameFor === "function" ? block.opposed.nameFor(outcome, opponent) : "") || opponent.name || "the target";
+      const said = outcome === "win" ? `${state.heroName} wins` : outcome === "lose" ? `${theirName} wins` : "a tie";
+      await postChat(state.context, { message: `${state.heroName} - ${label}: ${state.heroName} ${myTotal} vs ${theirName} ${theirTotal}: ${said}.` });
+      if (typeof block.opposed.onOutcome === "function") await block.opposed.onOutcome(outcome, opponent);
       const effects = block.opposed[outcome] || [];
       if (!effects.length) continue;
       const group = "__opposed";
@@ -2380,13 +2489,25 @@
     }
   }
 
+  function fireRollMadeEvent(state, block) {
+    if (typeof state.context.fireTriggerEvent !== "function") return;
+    try { state.context.fireTriggerEvent({ eventType: "rollMade", payload: { ...rollEventPayload(state, block), rollEvent: block.rollEvent === "abilityTest" ? "abilityTest" : "powerRoll" } }); }
+    catch (error) { console.warn("[AbilityAutomationRunner] rollMade", error); }
+  }
+
   async function fireRollTriggerEvent(state, block) {
     if (typeof state.context.fireTriggerEvent !== "function") return;
     const eventType = block.rollEvent === "abilityTest" ? "abilityTest" : "powerRoll";
+    const payload = rollEventPayload(state, block);
+    state.context.fireTriggerEvent({ eventType, payload });
+    state.context.fireTriggerEvent({ eventType: "abilityRoll", payload: { ...payload, rollEvent: eventType } });
+  }
+
+  function rollEventPayload(state, block) {
     const targetIds = getTargetGroup(state, block.target).map((target) => target?.id).filter(Boolean);
     const targetNames = getTargetGroup(state, block.target).map((target) => target?.name || "").filter(Boolean);
     const totalInfo = getPowerRollTotal(state, block);
-    const payload = {
+    return {
       actorId: state.sourcePlacement?.id || "",
       actorName: state.heroName || "",
       actionId: state.action?.id || "",
@@ -2401,8 +2522,6 @@
       targetIds,
       targetNames,
     };
-    state.context.fireTriggerEvent({ eventType, payload });
-    state.context.fireTriggerEvent({ eventType: "abilityRoll", payload: { ...payload, rollEvent: eventType } });
   }
 
   // ---------- effect block ----------
@@ -2584,7 +2703,7 @@
       // A buff sent to a group a card of this run picked, with nobody in it ("each ally in the area", and there is
       // none): nobody gets it. Without this it would land on the user, as a buff with no target does.
       if (effect?.kind === "buff" && !targets.length && typeof effectTarget === "string" && Array.isArray(state.groups?.[effectTarget])) continue;
-      await applyEffect(state, effect, targets, ctx);
+      await applyEffect(state, effect, await withProtectors(state, effect, targets), ctx);
     }
   }
 
@@ -2658,6 +2777,8 @@
         return applyMarkEffect(state, effect, targets, ctx);
       case "endMark":
         return applyEndMarkEffect(state, effect, targets, ctx);
+      case "negateTriggering":
+        return applyNegateTriggeringEffect(state, effect);
       case "halveTriggeringDamage":
         return applyHalveTriggeringDamageEffect(state, effect, targets, ctx);
       case "potencyReduce":
@@ -2668,6 +2789,34 @@
         return applyFloatingTextEffect(state, effect);
       case "startTurn":
         return applyStartTurnEffect(state, effect, targets);
+      case "grantAbility":
+        return applyGrantAbilityEffect(state, effect, targets);
+      case "askNumber":
+        return applyAskNumberEffect(state, effect, targets, ctx);
+      case "choose":
+        return applyChooseEffect(state, effect, targets, ctx);
+      case "summon":
+        return applySummonEffect(state, effect, targets);
+      case "dismissSummons":
+        return applyDismissSummonsEffect(state, effect);
+      case "banish":
+        return applyBanishEffect(state, effect, targets);
+      case "reroll":
+        return applyRerollEffect(state, effect, targets);
+      case "kill":
+        return applyKillEffect(state, effect, targets);
+      case "setStamina":
+        return applySetStaminaEffect(state, effect, targets);
+      case "staminaFloor":
+        return applyStaminaFloorEffect(state, effect, targets);
+      case "protect":
+        return applyProtectEffect(state, effect, targets);
+      case "transferCondition":
+        return applyTransferConditionEffect(state, effect, targets);
+      case "extraAction":
+        return applyExtraActionEffect(state, effect, targets);
+      case "tellDirector":
+        return applyTellDirectorEffect(state, effect, targets);
       case "aura":
         return applyAuraEffect(state, effect, targets, ctx);
       case "auraSize":
@@ -2684,6 +2833,10 @@
         return applySwapEffect(state, effect, targets, ctx);
       case "abilityTest":
         return applyAbilityTestEffect(state, effect, targets, ctx);
+      case "hide":
+        return applyHideEffect(state, effect, targets, ctx);
+      case "searchHidden":
+        return applySearchHiddenEffect(state, effect);
       case "freeStrike":
         return applyFreeStrikeEffect(state, effect, targets, ctx);
       case "cascade":
@@ -2720,6 +2873,381 @@
     await postChat(state.context, {
       message: `${state.heroName} - ${state.action.name || "Ability"}: ${text}`,
     });
+  }
+
+  // ---------- acting out of turn ----------
+  // Brandon, November 29, 2026: the creature that is given an ability to use is told on its own player's screen and
+  // uses it there, paying what the ability costs unless the granting ability says otherwise; declined, the granting
+  // ability is refunded; not answered, it comes to the Director. An extra action is a count on the token. What one of
+  // the Director's creatures is made to do is told to the Director.
+  // A hero's page hands the runner a fixed list of board callbacks; newer ones are read from the board itself.
+  function boardFn(state, name) {
+    if (typeof state?.context?.[name] === "function") return state.context[name];
+    const board = typeof global !== "undefined" ? global.VTTBoardCallbacks : null;
+    return board && typeof board[name] === "function" ? board[name] : null;
+  }
+
+  function grantWords(effect) {
+    if (effect.text) return effect.text;
+    if (effect.ability) return effect.ability;
+    const kind = effect.keyword ? `${String(effect.keyword).toLowerCase()} ` : "";
+    const said = {
+      signature: `a signature ${kind}ability`, heroic: `a heroic ${kind}ability`, signatureOrHeroic: `a signature or heroic ${kind}ability`,
+      main: `a ${kind}main action`, maneuver: `a ${kind}maneuver`, mainOrManeuver: `a ${kind}main action or maneuver`, triggered: `a ${kind}triggered action`,
+    }[effect.which] || `an ${kind}ability`;
+    return effect.maxCost != null ? `${said} that costs ${effect.maxCost} or less` : said;
+  }
+
+  async function applyGrantAbilityEffect(state, effect, targets) {
+    const list = (targets || []).filter((target) => target && target.id);
+    if (!list.length) return;
+    const who = `${state.heroName} - ${state.action.name || "Ability"}`;
+    const what = `${grantWords(effect)}${effect.free ? " at no cost" : effect.discount ? ` for ${effect.discount} less` : ""}`;
+    const grant = boardFn(state, "grantAbility");
+    if (!grant) {
+      await postChat(state.context, { message: `${who}: ${list.map((target) => target.name || "the target").join(", ")} can use ${what} now.` });
+      return;
+    }
+    let used = 0;
+    let declined = 0;
+    for (const target of list) {
+      if (state.aborted) return;
+      const name = target.name || "the target";
+      let outcome = null;
+      try {
+        outcome = await grant({
+          placementId: target.id, which: effect.which || "any", keyword: effect.keyword || "", maxCost: effect.maxCost ?? null,
+          // "triggering": the ability that set this trigger off ("your ally's ability also targets one more creature").
+          ability: effect.ability === "triggering" ? (state.triggerPayload?.payload?.abilityName || state.triggerPayload?.abilityName || "") : effect.ability || "",
+          free: effect.free === true, discount: asInt(effect.discount, 0), text: effect.text || "",
+          title: state.action.name || "Ability", casterName: state.heroName || "",
+          sourcePlacement: state.sourcePlacement ? { id: state.sourcePlacement.id, name: state.sourcePlacement.name } : null,
+        });
+      } catch (error) { outcome = null; }
+      if (outcome?.used) {
+        used += 1;
+        await postChat(state.context, { message: `${who}: ${name} uses ${outcome.name || what}${outcome.byHand ? " (by hand)" : ""}${outcome.by === "gm" ? " (the Director answered)" : ""}.` });
+      } else if (outcome?.declined) {
+        declined += 1;
+        await postChat(state.context, { message: `${who}: ${name} does not use ${what}.` });
+      } else {
+        await postChat(state.context, { message: `${who}: ${name} can use ${what} now.` });
+      }
+    }
+    // Nobody took it up: the ability is given back, as a canceled one is.
+    if (!used && declined && effect.refundIfDeclined !== false) {
+      state.aborted = true;
+      try { await clearUsageLimit(state); } catch (error) { /* nothing was marked */ }
+      if (typeof state.context.refundAbility === "function" && !state.canceledRefunded) {
+        await state.context.refundAbility({
+          resourceSpend: state.abilityResourceSpend, triggeredActionSpend: state.triggeredActionSpend || null,
+          action: state.action, sourcePlacementId: state.sourcePlacement?.id || "", canceled: true,
+        });
+      }
+      state.canceledRefunded = true;
+      await postChat(state.context, { message: `${who}: declined, so it is given back.` });
+    }
+  }
+
+  async function applyExtraActionEffect(state, effect, targets) {
+    const list = (targets && targets.length ? targets : [state.sourcePlacement]).filter((target) => target && target.id);
+    const who = `${state.heroName} - ${state.action.name || "Ability"}`;
+    const kind = effect.action || "main";
+    const said = `${effect.amount > 1 ? `${effect.amount} extra` : "an extra"} ${kind === "main" ? "main action" : kind === "maneuver" ? "maneuver" : "move action"}${effect.amount > 1 ? "s" : ""}${effect.turn === "next" ? " on their next turn" : ""}`;
+    const give = boardFn(state, "grantExtraAction");
+    for (const target of list) {
+      if (give) await give({ placementId: target.id, kind, amount: Math.max(1, asInt(effect.amount, 1)), next: effect.turn === "next" });
+      await postChat(state.context, { message: `${who}: ${target.name || state.heroName} has ${said}${give ? "" : " (keep count by hand)"}.` });
+    }
+  }
+
+  // "The target makes a free strike against a creature of your choice": the Director's creature, so the Director is
+  // told what it is to do, and says when it is done.
+  async function applyTellDirectorEffect(state, effect, targets) {
+    const who = `${state.heroName} - ${state.action.name || "Ability"}`;
+    const list = (targets && targets.length ? targets : [state.sourcePlacement]).filter((target) => target && target.id);
+    for (const target of list) {
+      const told = String(effect.text || "").replace(/\{target\}/g, target.name || "the target").replace(/\{user\}/g, state.heroName || "the user");
+      if (!told) continue;
+      let outcome = null;
+      if (typeof state.context.askTokenOwner === "function") {
+        try {
+          outcome = await state.context.askTokenOwner({
+            placementId: target.id, to: "director", question: told, yesLabel: "Done", noLabel: "Can't be done", wayOut: "Stop waiting",
+            title: state.action.name || "Ability", askedByName: state.heroName || "",
+            sourcePlacement: state.sourcePlacement ? { id: state.sourcePlacement.id, name: state.sourcePlacement.name } : null,
+          });
+        } catch (error) { outcome = null; }
+      }
+      const result = outcome?.routed ? (outcome.answer ? " Done." : " The Director says it can't be done.") : "";
+      await postChat(state.context, { message: `${who}: ${told}${result}` });
+    }
+  }
+
+  // ---------- Stamina and death rules ----------
+  // Brandon, November 29, 2026: a kill makes a monster dead and a hero dying (Dead is for monsters only). "Can't be
+  // reduced below 1" stops the damage there. A protector who takes the whole hit, or whom the ability says takes the
+  // ability's damage, has the ability moved onto them; a share of the damage is only damage (the board moves that).
+  function staminaOfToken(placement) {
+    const hp = placement?.hp && typeof placement.hp === "object" ? placement.hp : {};
+    return { current: asInt(hp.current, 0), max: asInt(hp.max, 0) };
+  }
+  function staminaLimitMet(placement, limit) {
+    if (limit === undefined || limit === null || limit === "") return true;
+    const { current, max } = staminaOfToken(placement);
+    const most = String(limit).toLowerCase() === "winded" ? Math.floor(max / 2) : asInt(limit, 0);
+    return current <= most;
+  }
+
+  async function applyKillEffect(state, effect, targets) {
+    const who = `${state.heroName} - ${state.action.name || "Ability"}`;
+    const kill = boardFn(state, "killToken");
+    for (const target of (targets || []).filter((item) => item && item.id)) {
+      const name = target.name || "the target";
+      const live = typeof state.context.getPlacementById === "function" ? await state.context.getPlacementById(target.id) : null;
+      if (effect.ifStaminaAtMost != null && live && !staminaLimitMet(live, effect.ifStaminaAtMost)) {
+        await postChat(state.context, { message: `${who}: ${name} has more than ${String(effect.ifStaminaAtMost).toLowerCase() === "winded" ? "its winded value" : `${effect.ifStaminaAtMost} Stamina`}, so it lives.` });
+        continue;
+      }
+      const result = kill ? await kill({ placementId: target.id, abilityName: state.action.name || "Ability" }) : null;
+      if (!result || result.skipped) {
+        await postChat(state.context, { message: `${who}: ${name} dies (set its Stamina by hand).` });
+      } else if (result.hero) {
+        await postChat(state.context, { message: `${who}: ${name} is dying.` });
+      } else {
+        await postChat(state.context, { message: `${who}: ${name} dies${result.markedDead ? "" : " (Director: mark it dead)"}.` });
+      }
+    }
+  }
+
+  async function applySetStaminaEffect(state, effect, targets) {
+    const who = `${state.heroName} - ${state.action.name || "Ability"}`;
+    const set = boardFn(state, "setStaminaOnToken");
+    const said = String(effect.to).toLowerCase() === "winded" ? "its winded value" : String(effect.to);
+    for (const target of (targets || []).filter((item) => item && item.id)) {
+      const result = set ? await set({ placementId: target.id, to: effect.to }) : null;
+      await postChat(state.context, { message: result && !result.skipped
+        ? `${who}: ${target.name || "the target"}'s Stamina becomes ${result.current}${result.unchanged ? " (it was already there or lower)" : ""}.`
+        : `${who}: ${target.name || "the target"}'s Stamina becomes ${said} (by hand).` });
+    }
+  }
+
+  async function applyStaminaFloorEffect(state, effect, targets) {
+    const list = (targets && targets.length ? targets : [state.sourcePlacement]).filter((item) => item && item.id);
+    const amount = Math.max(1, asInt(effect.amount, 1));
+    await applyConditionEffect(state, {
+      kind: "condition", name: "hiddenEffect", shown: true, label: effect.label || `Can't drop below ${amount} Stamina`,
+      duration: effect.duration || "endOfTurn", ...(effect.turnOf ? { turnOf: effect.turnOf } : {}),
+      rider: { type: "staminaFloor", amount },
+    }, list, {});
+  }
+
+  // "You take the damage instead" as a standing rule: kept on each protected creature, naming its protector.
+  async function applyProtectEffect(state, effect, targets) {
+    const list = (targets || []).filter((item) => item && item.id);
+    const protector = effect.by && effect.by !== "self" ? getTargetGroup(state, effect.by)[0] : state.sourcePlacement;
+    if (!list.length || !protector?.id) return;
+    const share = effect.share === "half" || effect.share === "all" ? effect.share : asInt(effect.share, 0) > 0 ? asInt(effect.share, 0) : "all";
+    const name = protector.name || state.heroName || "The protector";
+    const takes = share === "all" ? (effect.whole ? "what is aimed at them" : "the damage") : share === "half" ? "half the damage" : `${share} of the damage`;
+    await applyConditionEffect(state, {
+      kind: "condition", name: "hiddenEffect", shown: true, label: effect.label || `${name} takes ${takes}`,
+      duration: effect.duration || "endOfEncounter", ...(effect.turnOf ? { turnOf: effect.turnOf } : {}),
+      sourceId: protector.id, sourceName: name,
+      rider: { type: "damageRedirect", share, ...(effect.whole === true && share === "all" ? { whole: true } : {}) },
+    }, list.filter((target) => target.id !== protector.id), {});
+  }
+
+  // The whole ability moves onto a protector who takes the full hit: its damage, its conditions, its forced movement.
+  const MOVED_WITH_THE_HIT = new Set(["damage", "condition", "forcedMovement"]);
+  async function withProtectors(state, effect, targets) {
+    if (!targets.length || !MOVED_WITH_THE_HIT.has(effect?.kind)) return targets;
+    const find = boardFn(state, "getProtector");
+    if (!find) return targets;
+    const isHero = (id) => (typeof state.context.isHeroPlacement === "function" ? Boolean(state.context.isHeroPlacement(id)) : null);
+    const mine = state.sourcePlacement?.id ? isHero(state.sourcePlacement.id) : null;
+    if (!state.protectors) state.protectors = new Map();
+    const out = [];
+    for (const target of targets) {
+      if (!target?.id || target.id === state.sourcePlacement?.id) { out.push(target); continue; }
+      if (!state.protectors.has(target.id)) {
+        let guard = null;
+        // Only what the other side aims at them: an ally's healing or buff stays theirs.
+        if (mine === null || isHero(target.id) !== mine) {
+          try { guard = await find(target.id); } catch (error) { guard = null; }
+        }
+        if (guard && (!guard.id || guard.id === state.sourcePlacement?.id || guard.whole !== true)) guard = null;
+        state.protectors.set(target.id, guard);
+        if (guard) await postChat(state.context, { message: `${state.heroName} - ${state.action.name || "Ability"}: ${guard.name || "its protector"} takes this in ${target.name || "the target"}'s place${guard.label ? ` (${guard.label})` : ""}.` });
+      }
+      const guard = state.protectors.get(target.id);
+      out.push(guard ? { id: guard.id, name: guard.name || "the protector" } : target);
+    }
+    return out;
+  }
+
+  // A condition goes from one creature to another ("you end one effect on yourself and the target gains it").
+  async function applyTransferConditionEffect(state, effect, targets) {
+    const who = `${state.heroName} - ${state.action.name || "Ability"}`;
+    const from = effect.from && effect.from !== "self" ? getTargetGroup(state, effect.from)[0] : state.sourcePlacement;
+    const to = (targets || []).filter((item) => item && item.id && item.id !== from?.id)[0];
+    const move = boardFn(state, "moveCondition");
+    if (!from?.id || !to || !move || typeof state.context.getPlacementById !== "function") {
+      await postChat(state.context, { message: `${who}: move the condition by hand.` });
+      return;
+    }
+    const live = await state.context.getPlacementById(from.id);
+    const all = (Array.isArray(live?.conditions) ? live.conditions : live?.condition ? [live.condition] : [])
+      .filter((condition) => condition && condition.hidden !== true && String(condition.name || "").toLowerCase() !== "hiddeneffect" && String(condition.name || "").toLowerCase() !== "dying");
+    const wanted = String(effect.which || "choose").toLowerCase();
+    let picked = [];
+    if (wanted === "all") picked = all;
+    else if (wanted !== "choose") picked = all.filter((condition) => String(condition.name || "").toLowerCase() === wanted);
+    else if (all.length <= 1) picked = all;
+    else {
+      for (const condition of all) {
+        if (await askAutomationPrompt(state, { question: `Move ${condition.label || condition.name} from ${from.name || "the user"} to ${to.name || "the target"}?`, yesLabel: "Move it", noLabel: "Not this one" }, [to])) { picked = [condition]; break; }
+      }
+    }
+    if (!picked.length) {
+      await postChat(state.context, { message: `${who}: ${from.name || state.heroName} has nothing to move.` });
+      return;
+    }
+    for (const condition of picked) {
+      const result = await move({ fromId: from.id, toId: to.id, condition });
+      await postChat(state.context, { message: result?.moved
+        ? `${who}: ${condition.label || condition.name} moves from ${from.name || state.heroName} to ${to.name || "the target"}.`
+        : `${who}: ${condition.label || condition.name} could not be moved (do it by hand).` });
+    }
+  }
+
+  // "The target rerolls the power roll": the roll is the roller's own, made in their own window, so the roller is
+  // told (their player, or the Director for a monster) and says when it is done. A roll that was already accepted is
+  // taken back with Undo first; chat says which result stands.
+  async function applyRerollEffect(state, effect, targets) {
+    const who = `${state.heroName} - ${state.action.name || "Ability"}`;
+    const keep = effect.keep === "lower" ? "keep the lower result" : effect.keep === "higher" ? "keep the higher result" : "use the new result";
+    const rollerId = state.triggerPayload?.actorId || state.triggerPayload?.sourceId || "";
+    const list = (targets && targets.length ? targets : rollerId ? [{ id: rollerId, name: state.triggerPayload?.actorName || state.triggerPayload?.sourceName || "the roller" }] : []).filter((item) => item && item.id);
+    if (!list.length) { await postChat(state.context, { message: `${who}: reroll the power roll and ${keep}.` }); return; }
+    for (const target of list) {
+      const name = target.name || "the roller";
+      const told = `${name} rerolls ${state.triggerPayload?.abilityName ? `${state.triggerPayload.abilityName}'s` : "the"} power roll and must ${keep}. If it was already accepted, undo it first.`;
+      let outcome = null;
+      if (typeof state.context.askTokenOwner === "function") {
+        try {
+          outcome = await state.context.askTokenOwner({ placementId: target.id, question: told, yesLabel: "Rerolled", noLabel: "Too late", title: state.action.name || "Reroll", askedByName: state.heroName || "",
+            sourcePlacement: state.sourcePlacement ? { id: state.sourcePlacement.id, name: state.sourcePlacement.name } : null });
+        } catch (error) { outcome = null; }
+      }
+      await postChat(state.context, { message: `${who}: ${told}${outcome?.routed ? (outcome.answer ? " Rerolled." : " Not rerolled.") : ""}` });
+    }
+  }
+
+  // ---------- new things on the map ----------
+  // Brandon, November 30, 2026: a summoned creature is the token-library token of the same name, on the square the
+  // summoner picked, and is the summoner's to run. Banished is a quiet effect that takes the creature off the map
+  // for the players until it ends.
+  async function applySummonEffect(state, effect, targets) {
+    const who = `${state.heroName} - ${state.action.name || "Ability"}`;
+    const summon = boardFn(state, "summonToken");
+    const name = effect.name || "";
+    const count = Math.max(1, asInt(effect.count, 1) + (effect.attribute ? Math.max(0, resolveAttributeBonusForDamage(state, effect.attribute)) : 0));
+    const area = effect.at && effect.at !== "self" && effect.at !== "target" ? state.areas?.[effect.at]?.template : null;
+    const beside = effect.at === "target" ? liveTokenFor(state, (targets || [])[0]) : liveTokenFor(state, state.sourcePlacement);
+    const square = area && Number.isFinite(Number(area.column))
+      ? { column: Number(area.column), row: Number(area.row), levelId: area.levelId || "" }
+      : beside && Number.isFinite(Number(beside.column)) ? { column: Number(beside.column) + Math.max(1, Number(beside.width) || 1), row: Number(beside.row), levelId: beside.levelId || "" } : null;
+    if (!summon || !square || !name) {
+      await postChat(state.context, { message: `${who}: summons ${count > 1 ? `${count} ` : ""}${name || "a creature"} (Director: place the token).` });
+      return;
+    }
+    const life = { lasts: effect.lasts || "", atZero: effect.atZero || "", withSummoner: effect.withSummoner === true, replaces: effect.replaces === true };
+    const result = await summon({ name, count, column: square.column, row: square.row, levelId: square.levelId, summonerId: state.sourcePlacement?.id || "", abilityName: state.action.name || "Ability", ...(life.lasts || life.atZero || life.withSummoner || life.replaces ? { life } : {}) });
+    // What was summoned is a target group of its own ("summoned", or the effect's `group`), for the effects after.
+    if (result?.placed && Array.isArray(result.ids) && result.ids.length) {
+      const current = state.currentGroup;
+      setTargetGroup(state, effect.group || "summoned", result.ids.map((id) => {
+        const live = typeof state.context.getPlacementById === "function" ? state.context.getPlacementById(id) : null;
+        return { ...(live && typeof live === "object" ? live : {}), id, name: (live && live.name) || result.name || name };
+      }));
+      state.currentGroup = current;
+    }
+    if (result?.missing) await postChat(state.context, { message: `${who}: no token named "${name}" is in the token library, so nothing was summoned. Director: add it, or place one by hand.` });
+    else if (result?.waiting) await postChat(state.context, { message: `${who}: ${name} is waiting for the Director's page to be open; it appears when it is.` });
+    else if (!result || result.skipped || !result.placed) await postChat(state.context, { message: `${who}: summons ${name} (Director: place the token).` });
+    // Placed: the board has said so.
+  }
+
+  // The ability takes back what it summoned: its user's tokens from this ability (or of `name`; "any": all of theirs).
+  async function applyDismissSummonsEffect(state, effect) {
+    const dismiss = boardFn(state, "dismissSummons");
+    const who = `${state.heroName} - ${state.action.name || "Ability"}`;
+    const ids = effect.group ? getTargetGroup(state, effect.group).map((token) => token.id).filter(Boolean) : [];
+    const result = dismiss ? await dismiss({ summonerId: state.sourcePlacement?.id || "", abilityName: effect.ability || state.action.name || "Ability", name: effect.name || "", any: effect.any === true, ids }) : null;
+    if (!result || !result.removed) await postChat(state.context, { message: `${who}: ${effect.name || "what was summoned"} leaves the map (Director: remove the token if it is still there).` });
+  }
+
+  async function applyBanishEffect(state, effect, targets) {
+    const list = (targets || []).filter((item) => item && item.id);
+    if (!list.length) return;
+    await applyConditionEffect(state, {
+      kind: "condition", name: "hiddenEffect", label: effect.label || "Banished", duration: effect.duration || "endOfTurn", ...(effect.turnOf ? { turnOf: effect.turnOf } : {}),
+      rider: { type: "banished" },
+    }, list, {});
+    await postChat(state.context, { message: `${state.heroName} - ${state.action.name || "Ability"}: ${list.map((target) => target.name || "the target").join(", ")} ${list.length > 1 ? "are" : "is"} off the map until it ends (Director: skip ${list.length > 1 ? "their turns" : "its turn"} meanwhile).` });
+  }
+
+  // "Choose one of the following effects" (Brandon's choice popup, inside a tier or a trigger): the option picked
+  // runs its effects on the effect's own targets. A `choice` card does the same for whole cards.
+  async function applyChooseEffect(state, effect, targets, ctx) {
+    const options = (Array.isArray(effect.options) ? effect.options : []).map((option, index) => ({ ...option, id: option.id || `option-${index + 1}` }));
+    if (!options.length) return;
+    const first = (targets || [])[0];
+    const prompt = String(effect.prompt || "Choose one.").replace(/\{target\}/g, first?.name || "the target");
+    const picked = await askChoice(state, { prompt, options });
+    if (state.aborted || !picked) return;
+    await postChat(state.context, { message: `${state.heroName} - ${state.action.name || "Ability"}: ${picked.label}.` });
+    const group = "__chosen";
+    setTargetGroup(state, group, (targets || []).filter((target) => target && target.id));
+    await applyEffects(state, picked.effects || [], effect.target || group, ctx || {});
+  }
+
+  // "Your surges deal poison damage" (a buff's surgeDamageType): the type the user's surge damage is dealt as, or "".
+  function surgeDamageTypeFor(state) {
+    const user = liveTokenFor(state, state.sourcePlacement);
+    const list = Array.isArray(user?.conditions) ? user.conditions : user?.condition ? [user.condition] : [];
+    const found = list.find((condition) => condition?.rider && typeof condition.rider.surgeDamageType === "string" && condition.rider.surgeDamageType);
+    return found ? String(found.rider.surgeDamageType).toLowerCase() : "";
+  }
+
+  // "Spend any number of Recoveries", "for each opportunity attack you set off": a number only the table knows.
+  // Asked once; then its effects run that many times ("repeat": true), or once with the number as an amount
+  // ("amountFrom": { "source": "asked" }).
+  async function applyAskNumberEffect(state, effect, targets, ctx) {
+    const low = Math.max(0, asInt(effect.min, 0));
+    const high = effect.max != null ? Math.max(low, asInt(effect.max, low)) : null;
+    const first = (targets || [])[0];
+    const question = `${String(effect.question || "How many?").replace(/\{target\}/g, first?.name || "the target")} (${high != null ? `${low} to ${high}` : `${low} or more`})`;
+    let number = NaN;
+    while (!Number.isSafeInteger(number)) {
+      const answer = state.context.askActionNumber ? await state.context.askActionNumber(question) : (typeof window !== "undefined" && window.prompt ? window.prompt(question) : null);
+      if (answer == null) return;
+      number = String(answer).trim() === "" ? NaN : Number(answer);
+    }
+    number = Math.max(low, high != null ? Math.min(high, number) : number);
+    await postChat(state.context, { message: `${state.heroName} - ${state.action.name || "Ability"}: ${effect.label || "number chosen"}: ${number}.` });
+    const saved = state.askedNumber;
+    state.askedNumber = number;
+    try {
+      const group = "__asked";
+      setTargetGroup(state, group, (targets || []).filter((target) => target && target.id));
+      const times = effect.repeat === true ? number : number > 0 || effect.runAtZero === true ? 1 : 0;
+      for (let turn = 0; turn < times; turn += 1) {
+        if (state.aborted) break;
+        await applyEffects(state, effect.then || [], effect.target || group, ctx || {});
+      }
+    } finally { state.askedNumber = saved; }
   }
 
   async function applyStartTurnEffect(state, effect, targets) {
@@ -2919,7 +3447,10 @@
         await postChat(state.context, { message: `${state.heroName} - ${state.action.name || "Ability"}: ${counted.count} counted for ${target.name || "the target"} (+${counted.extra}).` });
       }
       const amountBeforeSurge = Math.max(0, baseAmount + attributeBonus + diceAmount + markBonus + triggerValue + reachBonus + (counted ? counted.extra : 0));
-      const amount = Math.max(0, amountBeforeSurge + surgeBonus.damage);
+      // "Your surges deal poison damage": the surge part is a hit of its own, of that type.
+      const surgeType = surgeBonus.damage > 0 ? surgeDamageTypeFor(state) : "";
+      const surgeApart = Boolean(surgeType) && surgeType !== String(damageType || "").toLowerCase();
+      const amount = Math.max(0, amountBeforeSurge + (surgeApart ? 0 : surgeBonus.damage));
       // Nobody counted (or nothing pushed, nothing to scale) and nothing else: no hit of 0.
       if ((counted || effect.amountFrom) && amount <= 0) continue;
       const damagePayload = {
@@ -2941,12 +3472,20 @@
       if (surgeBonus.spent > 0) {
         damagePayload.includesSurge = true;
         damagePayload.surgeSpent = surgeBonus.spent;
-        damagePayload.surgeDamage = surgeBonus.damage;
+        damagePayload.surgeDamage = surgeApart ? 0 : surgeBonus.damage;
       }
       const result =
         typeof state.context.applyDamage === "function"
           ? await state.context.applyDamage(damagePayload)
           : null;
+      let surgeLine = "";
+      if (surgeApart && typeof state.context.applyDamage === "function") {
+        const surgeHit = await state.context.applyDamage({ ...damagePayload, amount: surgeBonus.damage, damageType: surgeType, includesSurge: true, surgeSpent: surgeBonus.spent, surgeDamage: surgeBonus.damage, chatBreakdown: false });
+        const landed = Math.max(0, Number.isFinite(surgeHit?.amount) ? surgeHit.amount : surgeBonus.damage);
+        state.damageDealt = asInt(state.damageDealt, 0) + landed;
+        if (target?.id) (state.damageTo ||= {})[target.id] = asInt(state.damageTo[target.id], 0) + landed;
+        surgeLine = `${surgeHit?.name || target.name || "Target"} takes ${landed} ${surgeType} damage from ${surgeBonus.spent > 1 ? `${surgeBonus.spent} surges` : "a surge"}.`;
+      }
       state.damageDealt = asInt(state.damageDealt, 0) + Math.max(0, Number.isFinite(result?.amount) ? result.amount : amount);
       // To each creature too, for the record of what this ability did (recordAbilityUse).
       if (target?.id) (state.damageTo ||= {})[target.id] = asInt(state.damageTo[target.id], 0) + Math.max(0, Number.isFinite(result?.amount) ? result.amount : amount);
@@ -2958,7 +3497,7 @@
       const targetName = result?.name || target.name || "Target";
       const finalAmount = Number.isFinite(result?.amount) ? result.amount : amount;
       const adjustments = [];
-      if (surgeBonus.damage > 0) adjustments.push(`+${surgeBonus.damage} surge`);
+      if (surgeBonus.damage > 0 && !surgeApart) adjustments.push(`+${surgeBonus.damage} surge`);
       if (Number.isFinite(result?.vulnerability) && result.vulnerability > 0) adjustments.push(`+${result.vulnerability} weakness`);
       if (result?.immunityAll && result.immunity > 0) adjustments.push("immune");
       else if (Number.isFinite(result?.immunity) && result.immunity > 0) adjustments.push(`-${result.immunity} immunity`);
@@ -2972,6 +3511,7 @@
           ? ` (${result.current} stamina remaining)`
           : "";
       lines.push(`${targetName} takes ${finalAmount}${damageType ? ` ${damageType}` : ""} damage${adjustmentText}${remaining}.`);
+      if (surgeLine) lines.push(surgeLine);
     }
     const visible = lines.length ? lines.join("\n") : visibleHidden ? "Hidden targets are affected." : "No damage applied.";
     await postChat(state.context, {
@@ -3052,13 +3592,37 @@
           conditionPayload.sourceAbility = state.action?.name || "";
         }
       }
-      await state.context.applyCondition?.({
+      // "Frightened of the ally", "taunted by a willing ally": the creature the condition is tied to is one picked
+      // when the ability is used ("source": a target group's name, or eventSource / eventTarget / eventActor).
+      if (effect.source) {
+        const tiedTo = getTargetGroup(state, effect.source)[0];
+        if (tiedTo?.id) { conditionPayload.sourceId = tiedTo.id; conditionPayload.sourceName = tiedTo.name || ""; }
+      }
+      // "One save ends both": effects with the same `link` from one use of an ability end together.
+      if (effect.link) {
+        if (!state.linkSeed) state.linkSeed = `${state.sourcePlacement?.id || "x"}:${Date.now().toString(36)}`;
+        conditionPayload.rider = { ...(conditionPayload.rider || {}), link: `${state.linkSeed}:${effect.link}` };
+      }
+      // "Until the end of the round" and "until you are dying": the board ends these when the round ends, or when
+      // the creature that used the ability starts dying. Until then they last the encounter.
+      if (effect.duration === "endOfRound") conditionPayload.rider = { ...(conditionPayload.rider || {}), endsAt: "roundEnd" };
+      if (effect.duration === "untilSourceDying") {
+        conditionPayload.rider = { ...(conditionPayload.rider || {}), untilSourceDying: true };
+        if (!conditionPayload.sourceId) conditionPayload.sourceId = state.sourcePlacement?.id || "";
+      }
+      const landed = await state.context.applyCondition?.({
         placementId: target.id,
         condition: conditionPayload,
         sourceId: state.sourcePlacement?.id || "",
         sourceName: state.heroName || state.sourcePlacement?.name || "",
+        // Which ability it came from, kept on the condition (a reaction that cancels the ability takes it off again).
+        abilityName: state.action?.name || "",
       });
+      // The creature can't be given it (a buff's conditionImmunity): the board has said why.
+      if (landed?.immune || landed?.negated) (ctx.immuneTargets ||= []).push(target.id);
     }
+    if (ctx.immuneTargets?.length && ctx.immuneTargets.length >= targets.filter((target) => target?.id).length) { ctx.immuneTargets = null; return; }
+    ctx.immuneTargets = null;
     // Said with the number it came to ("weakness 2"), not the 0 a characteristic was added to.
     const saidAmount = isNumeric && effect.attribute && effect.amount !== "all"
       ? Math.max(0, asInt(effect.amount, 0) + resolveAttributeBonusForDamage(state, effect.attribute) * Math.max(1, asInt(effect.multiplier, 1)))
@@ -3197,6 +3761,39 @@
   // way to retroactively report "you took half damage" without re-architecting
   // the damage pipeline. `rounding: "up"` means the player still takes the
   // larger half (book-default for Resist the Unnatural / Unearthly Reflexes).
+  // "You take no damage from the triggering ability and ignore its effects" (ability-ward.js). The damage that set
+  // the trigger off is given back, what that ability already put on the reactor is taken off, and a ward on the
+  // reactor lets nothing more of it land until the ability has finished.
+  async function applyNegateTriggeringEffect(state, effect) {
+    const who = `${state.heroName} - ${state.action.name || "Ability"}`;
+    const payload = state.triggerPayload?.payload && typeof state.triggerPayload.payload === "object" ? state.triggerPayload.payload : state.triggerPayload || null;
+    const self = state.sourcePlacement;
+    const sourceId = payload?.sourceId || payload?.actorId || "";
+    const abilityName = payload?.abilityName || "";
+    if (!payload || !self?.id || !sourceId) {
+      await postChat(state.context, { message: `${who}: nothing set this off, so there is nothing to cancel.` });
+      return;
+    }
+    const amount = asInt(payload.amount, 0);
+    const hitId = payload.placementId || payload.targetId || "";
+    if (effect.damage !== false && amount > 0 && hitId === self.id && typeof state.context.applyHeal === "function") {
+      await state.context.applyHeal({ placementId: self.id, amount, allowTempHp: false, abilityName: state.action.name || "Ability" });
+    }
+    const drop = boardFn(state, "removeConditionsFromAbility");
+    const dropped = effect.effects !== false && drop ? await drop({ placementId: self.id, sourceId, abilityName }) : null;
+    if (effect.effects !== false) {
+      await applyConditionEffect(state, {
+        kind: "condition", name: "hiddenEffect", label: `Ignores ${abilityName || "that ability"}`, duration: "endOfTurn",
+        sourceId, sourceName: payload.sourceName || payload.actorName || "",
+        rider: { type: "ignoreAbility", sourceId, abilityName },
+      }, [{ id: self.id, name: self.name || state.heroName || "" }], {});
+    }
+    const said = [];
+    if (effect.damage !== false && amount > 0 && hitId === self.id) said.push(`takes none of the ${amount} damage`);
+    if (effect.effects !== false) said.push(`ignores ${abilityName ? `${abilityName}'s` : "its"} effects${dropped?.removed ? ` (${dropped.removed} taken off)` : ""}`);
+    await postChat(state.context, { message: `${who}: ${state.heroName} ${said.join(" and ") || "is unaffected"}.` });
+  }
+
   async function applyHalveTriggeringDamageEffect(state, effect, _targets, _ctx) {
     const payload = state.triggerPayload?.payload && typeof state.triggerPayload.payload === "object"
       ? state.triggerPayload.payload
@@ -3258,6 +3855,9 @@
       case "startOfTurn": return "end-of-turn";
       case "endOfEncounter": return "end-of-encounter";
       case "untilDying": return "until-dying";
+      // Kept as lasting the encounter, with what ends it sooner written on the condition's rider (see below).
+      case "endOfRound": return "end-of-encounter";
+      case "untilSourceDying": return "end-of-encounter";
       default: return "instantaneous";
     }
   }
@@ -3299,7 +3899,7 @@
       : 0;
     const countsCreatures = effect.amountFrom?.source === "count";
     const triggerValue = countsCreatures ? 0 : resolveTriggerValue(state, effect.amountFrom);
-    const flatAmount = Math.max(0, asInt(effect.amount, 0) + attributeBonus + triggerValue);
+    const flatAmount = Math.max(0, asInt(effect.amount, 0) + attributeBonus * Math.max(1, asInt(effect.multiplier, 1)) + triggerValue);
 
     if (!recoveries && !flatAmount && !countsCreatures) return;
 
@@ -3409,6 +4009,26 @@
     }
   }
 
+  // Where a push, pull or slide is measured from when it is not the user (Brandon, November 29, 2026): another
+  // creature ("each enemy adjacent to the target is pushed away from it"), or the middle of an area that was placed
+  // ("pulled toward the centre of the area"). Null: the user, as always.
+  function forcedMoveOrigin(state, effect) {
+    const from = effect?.from;
+    if (!from || from === "self") return null;
+    const areaName = typeof from === "object" ? String(from.area || "") : from === "area" ? String(state.currentArea || "") : "";
+    if (typeof from === "object" || from === "area") {
+      const template = state.areas?.[areaName]?.template;
+      const column = Number(template?.column);
+      const row = Number(template?.row);
+      if (!Number.isFinite(column) || !Number.isFinite(row)) return null;
+      const width = Math.max(1, Number(template.width) || 1);
+      const height = Math.max(1, Number(template.height) || 1);
+      return { column: column + Math.floor((width - 1) / 2), row: row + Math.floor((height - 1) / 2), width: 1, height: 1, name: "the middle of the area", ...(template.levelId ? { levelId: template.levelId } : {}) };
+    }
+    const token = getTargetGroup(state, String(from))[0];
+    return token?.id ? { id: token.id, name: token.name || "" } : null;
+  }
+
   async function applyForcedMovementEffect(state, effect, targets) {
     // "If the target can't be teleported this way, you can't push them": said, never enforced (the push is still
     // offered and can be skipped; Brandon, November 28, 2026: "Don't stop the whole ability").
@@ -3435,14 +4055,23 @@
     }
 
     const lines = [];
+    const origin = forcedMoveOrigin(state, effect);
+    if (effect.from && effect.from !== "self" && !origin) lines.push("Nothing to measure it from: measured from the user.");
     for (const target of targets) {
       if (state.aborted) return;
       if (!target?.id) continue;
+      // The creature it is measured from is not moved by it.
+      if (origin?.id && origin.id === target.id) continue;
       const result = await state.context.forceMove({
         movement: verb,
         verb,
         distance,
         upTo: Boolean(effect.upTo),
+        ...(origin ? { origin } : {}),
+        // "Lifted 3 squares": all of it goes up, with no question about how much.
+        ...(effect.up === "all" ? { verticalAll: true } : {}),
+        // "Reduced by the target's Might score": the target's own characteristic changes the distance.
+        ...(effect.targetAttribute ? { targetAdjust: { attribute: effect.targetAttribute, multiplier: asInt(effect.targetMultiplier, -1) || -1 } } : {}),
         targetId: target.id,
         target,
         sourcePlacement: state.sourcePlacement || null,
@@ -3499,11 +4128,27 @@
       }
       if (result.resisted) continue;
       const pastVerb = ({ push: "pushed", pull: "pulled", slide: "slid", verticalPush: "vertically pushed", verticalPull: "vertically pulled", verticalSlide: "vertically slid" })[verb] || "moved";
-      lines.push(`${result.name || target.name || "Target"} is ${pastVerb} ${moved} square${moved === 1 ? "" : "s"}.`);
+      lines.push(`${result.name || target.name || "Target"} is ${pastVerb} ${moved} square${moved === 1 ? "" : "s"}${origin?.name && verb !== "slide" ? ` ${/pull/i.test(verb) ? "toward" : "away from"} ${origin.name}` : ""}.`);
       if (result.collision) {
         lines.push(
           `Collision: ${result.collision.targetName || "Target"} and ${result.collision.collidedName || "the other token"} each take ${result.collision.damage} untyped damage.`
         );
+      }
+      // What follows a collision: a ricochet, or the creature it hit pushed in turn. "moved" is the creature that
+      // was moved and "collided" what it ran into (nobody, for a wall); each is one more placement, as it comes.
+      if (Array.isArray(effect.onCollision) && effect.onCollision.length && (result.collision || tags.stoppedBy)) {
+        if (lines.length) {
+          await postChat(state.context, { message: `${state.heroName} - ${state.action.name || "Ability"}:\n${lines.join("\n")}` });
+          lines.length = 0;
+        }
+        const hit = [];
+        for (const id of tags.collidedIds) {
+          const token = typeof state.context.getPlacementById === "function" ? await state.context.getPlacementById(id) : null;
+          hit.push({ id, name: token?.name || result.collision?.collidedName || "the creature it hit" });
+        }
+        setTargetGroup(state, "moved", [target]);
+        setTargetGroup(state, "collided", hit);
+        await applyEffects(state, effect.onCollision, "moved", { sourceLabel: `${state.action.name || "Ability"} (collision)` });
       }
     }
     if (lines.length) {
@@ -4220,6 +4865,8 @@
       if (!ok) return false;
     }
     if (test.critical === true && !roll.critical) return false;
+    // "On a natural 17 or higher": the dice alone, before anything is added.
+    if (test.naturalMin != null && !(roll.natural !== null && roll.natural >= test.naturalMin)) return false;
     if (Array.isArray(test.tier) && test.tier.length && !test.tier.includes(roll.tier)) return false;
     return true;
   }
@@ -4250,7 +4897,8 @@
       }
       base = effect.distance === "halfSpeed" ? Math.floor(speed / 2) : speed;
     }
-    return Math.max(0, base + asInt(effect.bonus, 0));
+    const own = effect.attribute ? resolveAttributeBonusForDamage(state, effect.attribute) * Math.max(1, asInt(effect.multiplier, 1)) : 0;
+    return Math.max(0, base + asInt(effect.bonus, 0) + own);
   }
 
   async function moveOneCreature(state, effect, target, distance) {
@@ -4273,7 +4921,17 @@
       walkKind: effect.verb === "move" ? "walk" : "shift", abilityName: label,
     });
     state.lastMoveResult = result || null;
+    if (result && !result.skipped) {
+      const squares = Math.max(0, asInt(result.movedDistance, 0));
+      state.lastMovedSquares = squares;
+      (state.movedSquares ||= {})[target.id] = (state.movedSquares[target.id] || 0) + squares;
+    }
     return Boolean(result && !result.skipped);
+  }
+
+  // A named group as it stands, or nobody (never the current group, which getTargetGroup falls back to).
+  function getTargetGroupIfSet(state, name) {
+    return Array.isArray(state.groups?.[name]) ? state.groups[name] : [];
   }
 
   // Trample: the creatures the move went through / next to, shown pre-picked; then the effects on those kept.
@@ -4282,9 +4940,19 @@
     if (!along || !result) return;
     const casterTeam = tokenTeam(liveTokenFor(state, state.sourcePlacement));
     const lookup = (id) => liveTokenFor(state, { id });
+    // The creatures on the path as target groups for the cards that follow ("make one power roll against each
+    // creature you moved through"): throughGroup, adjacentGroup, and group for both together. They are made here
+    // even when nobody is in them, so a later card finds an empty group and not the wrong one.
+    const named = { through: along.throughGroup || "", adjacent: along.adjacentGroup || "" };
+    const addTo = (name, tokens) => {
+      if (!name) return;
+      const seen = new Set(getTargetGroupIfSet(state, name).map((token) => token.id));
+      setTargetGroup(state, name, [...getTargetGroupIfSet(state, name), ...tokens.filter((token) => !seen.has(token.id))]);
+    };
+    [named.through, named.adjacent, along.group || ""].forEach((name) => addTo(name, []));
     for (const [kind, ids] of [["through", result.throughIds], ["adjacent", result.adjacentIds]]) {
-      const effects = along[kind];
-      if (!Array.isArray(effects) || !effects.length) continue;
+      const effects = Array.isArray(along[kind]) ? along[kind] : [];
+      if (!effects.length && !named[kind] && !along.group) continue;
       let picked = (Array.isArray(ids) ? ids : []).map(lookup).filter((token) => token?.id && token.id !== mover.id
         && nearPredicateFits(along.predicate || "creature", token, casterTeam, state.sourcePlacement?.id || ""));
       if (!picked.length) continue;
@@ -4305,8 +4973,12 @@
         picked = [...selected.values()];
       }
       if (!picked.length) continue;
+      const tokens = picked.map((token) => ({ id: token.id, name: token.name || "" }));
+      addTo(named[kind], tokens);
+      addTo(along.group || "", tokens);
+      if (!effects.length) continue;
       const group = `__along_${kind}`;
-      setTargetGroup(state, group, picked.map((token) => ({ id: token.id, name: token.name || "" })));
+      setTargetGroup(state, group, tokens);
       await applyEffects(state, effects, group, { sourceLabel: state.action.name || "Ability" });
     }
   }
@@ -4577,6 +5249,16 @@
         if (amount) statRider[field] = amount;
       });
     }
+    // "Extra damage equal to your Reason", "speed minus your Presence": the user's characteristic, times
+    // `multiplier` (negative for a penalty), added to the number written, worked out as the buff is applied.
+    if (effect.attribute) {
+      const own = resolveAttributeBonusForDamage(state, effect.attribute) * (asInt(effect.multiplier, 1) || 1);
+      ["damageBonus", "speedBonus"].forEach((field) => {
+        if (effect[field] === undefined) return;
+        const amount = (Number(effect[field]) || 0) + own;
+        if (amount) statRider[field] = amount;
+      });
+    }
     await applyConditionEffect(state, {
       kind: "condition",
       name: "hiddenEffect",
@@ -4585,6 +5267,7 @@
       duration: effect.duration || "endOfTurn",
       turnOf: effect.turnOf,
       stacks: effect.stacks === true,
+      ...(effect.link ? { link: effect.link } : {}),
       rider: { ...buffRider(effect), ...statRider },
       consume: effect.consume === "duration" ? "manual" : "nextMatchingRoll",
       sourceId: state.sourcePlacement?.id || "",
@@ -4974,7 +5657,7 @@
         }
       }
       const timed = Array.isArray(effect.triggers) && effect.triggers.length && Array.isArray(effect.effects) && effect.effects.length;
-      const automation = timed || effect.potency
+      const automation = timed || effect.potency || effect.occupants
         ? {
             abilityId: state.action?.id || "",
             abilityName: state.action?.name || "Aura",
@@ -4984,6 +5667,7 @@
             triggers: timed ? effect.triggers : [],
             effects: timed ? effect.effects : [],
             potency: effect.potency || null,
+            occupants: effect.occupants || null,
             expires: effect.expires || null,
             requires: effect.requires || null,
             followsAura: effect.followsAura || null,
@@ -4999,6 +5683,8 @@
           radius,
           color: effect.color || "",
           automation,
+          // A second aura of the same ability keeps its own place (the effect's `id`).
+          ...(effect.id && automation ? { auraId: `${state.sourcePlacement?.id || id}:${String(state.action?.id || state.action?.name || "aura").toLowerCase().replace(/[^a-z0-9]+/g, "-")}:${effect.id}` } : {}),
           // Switched on by itself at a fight's start: never toggled off.
           toggle: effect.toggle === true && !state.action?._ensureAuraOn,
         });
@@ -5147,9 +5833,23 @@
     return { spent, resource };
   }
 
-  async function applyResourceGainEffect(state, effect, _targets, _ctx) {
+  async function applyResourceGainEffect(state, effect, targets, _ctx) {
     const amount = asInt(effect.amount, 0);
     if (!amount) return;
+    // "Each target gains 2 of their Heroic Resource" ("who": "target"): each creature's own bar, whatever it is
+    // called. A creature with no sheet (a monster) gains nothing, and chat says so.
+    if (effect.who === "target") {
+      const give = boardFn(state, "giveHeroicResource");
+      const who = `${state.heroName} - ${state.action.name || "Ability"}`;
+      for (const target of (targets || []).filter((item) => item && item.id)) {
+        let result = null;
+        try { result = give ? await give({ placementId: target.id, amount, abilityName: state.action.name || "Ability" }) : null; } catch (error) { result = null; }
+        if (result?.applied !== undefined) await postChat(state.context, { message: `${who}: ${result.name || target.name || "the target"} ${amount >= 0 ? "gains" : "loses"} ${Math.abs(amount)} ${result.resource || "of their Heroic Resource"}${Number.isFinite(result.current) ? ` (now ${result.current})` : ""}.` });
+        else if (result?.reason === "not-pc") await postChat(state.context, { message: `${who}: ${target.name || "the target"} has no Heroic Resource.` });
+        else await postChat(state.context, { message: `${who}: ${target.name || "the target"} ${amount >= 0 ? "gains" : "loses"} ${Math.abs(amount)} of their Heroic Resource (by hand).` });
+      }
+      return;
+    }
     const resourceName = effect.resource || "";
     if (typeof state.context.applyResourceGain === "function") {
       const result = await state.context.applyResourceGain({
@@ -5440,6 +6140,145 @@
     };
     await runPowerRollBlock(testState, block);
     if (testState.aborted) state.aborted = true;
+  }
+
+  // ---------- hiding (Draw Steel, Chapter 9: Hide and Sneak) ----------
+  // Brandon, November 29, 2026: hidden is from the opposing side; whether a creature may hide is the Director's to
+  // say ("can I hide here"), and the Director may ask for the Hide test; a monster the Director clicks Hide for is
+  // hidden at once. Hidden comes off after the creature uses an ability, unless the ability says it does not
+  // (top-level "keepsHidden": true) or hides the creature again itself (a "hide" effect with "mode": "auto").
+  function conditionOnPlacement(placement, name) {
+    const list = Array.isArray(placement?.conditions) ? placement.conditions : placement?.condition ? [placement.condition] : [];
+    return list.find((condition) => String(condition?.name || "").trim().toLowerCase() === name) || null;
+  }
+
+  async function rollHideTest(state, effect) {
+    const testState = {
+      ...state,
+      action: { ...state.action, name: effect.label || "Hide test", description: effect.text || "Agility test using the Hide skill: how well hidden you are.", range: "", cost: "" },
+      selectedTier: null, baseTier: null, edgeCount: 0, baneCount: 0, manualBonus: 0, rollSuggestions: [], roll: null, resultText: "",
+    };
+    const block = {
+      type: "powerRoll", attribute: effect.attribute || "Agility", skill: effect.skill || "Hide", bonus: 0,
+      rollFormula: "2d10", rollEvent: "abilityTest", target: "self",
+      tiers: { tier1: { effects: [] }, tier2: { effects: [] }, tier3: { effects: [] } },
+    };
+    await runPowerRollBlock(testState, block);
+    if (testState.aborted || !testState.roll) return null;
+    return getPowerRollTotal(testState, block).total;
+  }
+
+  async function applyHideEffect(state, effect, targets, _ctx) {
+    const list = targets.length ? targets : (state.sourcePlacement ? [state.sourcePlacement] : []);
+    const who = `${state.heroName} - ${state.action.name || "Ability"}`;
+    for (const target of list) {
+      if (state.aborted) return;
+      if (!target?.id) continue;
+      const name = target.name || target.label || state.heroName || "The creature";
+      let withTest = false;
+      if (effect.mode !== "auto" && typeof state.context.askTokenOwner === "function") {
+        let outcome = null;
+        try {
+          outcome = await state.context.askTokenOwner({
+            placementId: target.id, to: "director",
+            question: `${name} wants to hide. Is ${name} hidden?`,
+            yesLabel: "Hidden", altLabel: "Hidden, with a test", noLabel: "Not hidden",
+            wayOut: "Never mind",
+            title: state.action.name || "Hide", askedByName: state.heroName || "",
+            sourcePlacement: state.sourcePlacement ? { id: state.sourcePlacement.id, name: state.sourcePlacement.name } : null,
+          });
+        } catch (error) { outcome = null; }
+        if (outcome?.routed) {
+          if (outcome.answer !== true) {
+            await postChat(state.context, { message: `${who}: the Director says ${name} cannot hide here.` });
+            continue;
+          }
+          withTest = outcome.choice === "alt";
+        } else if (outcome?.reason === "asker") {
+          await postChat(state.context, { message: `${who}: taken back before the Director answered. ${name} is not hidden.` });
+          continue;
+        }
+        // Otherwise this is the Director's own page (the click is the ruling), or there was no way to ask.
+      }
+      let total = null;
+      if (withTest && state.sourcePlacement?.id === target.id) {
+        total = await rollHideTest(state, effect);
+        if (total == null) {
+          await postChat(state.context, { message: `${who}: the Hide test was not rolled. ${name} is not hidden.` });
+          continue;
+        }
+      }
+      await applyConditionEffect(state, { kind: "condition", name: "hidden", duration: effect.duration || "" }, [target], {});
+      if (!state.hidThisAbility) state.hidThisAbility = new Set();
+      state.hidThisAbility.add(target.id);
+      // The condition says in chat that it was applied; only the test's total is added here.
+      if (total != null) await postChat(state.context, { message: `${who}: ${name} is hidden (Hide test ${total}).` });
+    }
+  }
+
+  // After an ability the user is no longer hidden; the edge stays until the end of the turn they stopped hiding in.
+  async function endHiddenAfterAbility(state) {
+    if (!state || state.armingOnly || !state.committed) return;
+    if (state.automation?.keepsHidden === true) return;
+    const id = state.sourcePlacement?.id || "";
+    if (!id || state.hidThisAbility?.has(id)) return;
+    if (typeof state.context.getPlacementById !== "function" || typeof state.context.removeCondition !== "function") return;
+    const hidden = conditionOnPlacement(await state.context.getPlacementById(id), "hidden");
+    if (!hidden) return;
+    const result = await state.context.removeCondition({ placementId: id, condition: hidden, abilityName: state.action?.name || "Ability" });
+    if (!result?.removed) return;
+    const isTurnOf = boardFn(state, "isTurnOf");
+    const ownTurn = isTurnOf ? Boolean(await isTurnOf(id)) : false;
+    if (ownTurn) {
+      await applyConditionEffect(state, {
+        kind: "condition", name: "hiddenEffect", label: "Was hidden this turn", duration: "endOfTurn",
+        rider: { type: "rollModifier", modifier: "edge", appliesTo: { rollEvent: "powerRoll" }, consume: "manual" },
+      }, [{ id, name: state.sourcePlacement.name || state.heroName || "" }], {});
+    }
+    await postChat(state.context, { message: `${state.heroName} is no longer hidden (used ${state.action?.name || "an ability"})${ownTurn ? "; the edge stays until the end of this turn" : ""}.` });
+  }
+
+  // Search for Hidden Creatures: the searcher's Intuition test (Search skill) against an Agility test (Hide skill) by
+  // each hidden creature of the other side within 10 squares; a higher total finds it, a tie changes nothing.
+  async function applySearchHiddenEffect(state, effect) {
+    const self = state.sourcePlacement;
+    const who = `${state.heroName} - ${state.action.name || "Search"}`;
+    if (!self?.id || typeof state.context.getActiveScenePlacements !== "function") {
+      await postChat(state.context, { message: `${who}: compare an Intuition test (Search) with each hidden creature's Agility test (Hide).` });
+      return;
+    }
+    const within = Math.max(1, asInt(effect.within, 10));
+    const isHero = (id) => (typeof state.context.isHeroPlacement === "function" ? Boolean(state.context.isHeroPlacement(id)) : false);
+    const mine = isHero(self.id);
+    const found = [];
+    for (const placement of (await state.context.getActiveScenePlacements()) || []) {
+      if (!placement?.id || placement.id === self.id || !conditionOnPlacement(placement, "hidden")) continue;
+      if (isHero(placement.id) === mine) continue;
+      const squares = typeof state.context.getDistanceBetween === "function" ? Number(await state.context.getDistanceBetween(self.id, placement.id)) : 0;
+      if (Number.isFinite(squares) && squares > within) continue;
+      found.push({ id: placement.id, name: placement.name || placement.label || "a hidden creature" });
+    }
+    if (!found.length) {
+      await postChat(state.context, { message: `${who}: nobody is hidden within ${within} squares.` });
+      return;
+    }
+    const group = "__searchHidden";
+    setTargetGroup(state, group, found);
+    await runRequestedTestBlock(state, {
+      type: "requestedTest", id: "search-hidden", target: group, attribute: effect.hideAttribute || "Agility", skill: effect.hideSkill || "Hide",
+      rollMode: "individual", rollFormula: "2d10", label: "Hide test", prompt: `${state.heroName} is searching for hidden creatures.`,
+      bonus: 0, edge: 0, bane: 0, autoRollUnowned: true,
+      tiers: { tier1: { effects: [] }, tier2: { effects: [] }, tier3: { effects: [] } },
+      opposed: {
+        attribute: effect.attribute || "Intuition", skill: effect.skill || "Search", label: "Search test", win: [], lose: [], tie: [],
+        nameFor: (outcome, opponent) => (outcome === "win" ? opponent.name : "a hidden creature"),
+        onOutcome: async (outcome, opponent) => {
+          if (outcome !== "win" || typeof state.context.removeCondition !== "function") return;
+          const hidden = conditionOnPlacement(await state.context.getPlacementById?.(opponent.id), "hidden");
+          if (hidden) await state.context.removeCondition({ placementId: opponent.id, condition: hidden, abilityName: state.action?.name || "Search" });
+        },
+      },
+    });
   }
 
   async function applySwapEffect(state, effect, targets, _ctx) {
@@ -5947,6 +6786,10 @@
   function getActionKind(state) {
     // Switched on by itself at a fight's start (an aura's autoOn): no action used.
     if (state.action?._ensureAuraOn) return "free";
+    // An ability another creature's ability lets it use now (grantAbility): it takes none of its own turn's actions.
+    if (state.action?._granted) return "free";
+    // A trigger this ability left behind when it was cast: resolving it uses no action of its own.
+    if (state.embeddedTriggerResolve) return "free";
     // A maintained persistent ability used again at the start of the turn costs what its "Persistent N:" words say,
     // not its own action (November 10, 2026): The Flesh, a Crucible "(no action required)", Conflagration "you can use
     // a maneuver to use this ability again". Words that name neither leave the ability's own action.
@@ -6385,6 +7228,25 @@
       });
     });
 
+    // A kit's weapon damage is a number for each tier: it goes on the first damage of that tier of each power roll
+    // (`raw` damage is left alone: a kit's own signature ability already includes it).
+    const tiered = matchedModifiers.filter((m) => Array.isArray(m.apply?.damageBonusByTier) && m.apply.damageBonusByTier.some((n) => Number.parseInt(n, 10)));
+    if (tiered.length) {
+      walkAutomationBlocks(automation, (block) => {
+        if (block?.type !== "powerRoll" || !block.tiers) return;
+        ["tier1", "tier2", "tier3"].forEach((key, index) => {
+          const first = (Array.isArray(block.tiers[key]?.effects) ? block.tiers[key].effects : []).find((effect) => effect?.kind === "damage" && !effect.raw);
+          if (!first) return;
+          for (const modifier of tiered) {
+            const amount = Number.parseInt(modifier.apply.damageBonusByTier[index], 10) || 0;
+            if (!amount) continue;
+            if (modifier.reach === "melee" || modifier.reach === "ranged") (first.reachBonuses ||= []).push({ reach: modifier.reach, amount, source: modifier.source });
+            else first.amount = (Number.parseInt(first.amount, 10) || 0) + amount;
+          }
+        });
+      });
+    }
+
     // Stash a summary on state for the inspector / chat to reference.
     state.appliedModifiers = matchedModifiers;
   }
@@ -6416,6 +7278,13 @@
     // Feature modifiers are applied after leading choices so execution-scoped
     // keywords (for melee/ranged mode, etc.) can control modifier matching.
     const features = Array.isArray(options?.features) ? options.features : [];
+    // "Your level" is read like a characteristic ("attribute": "level"): the hero's from the sheet, a monster's
+    // from its stat block. Every effect that adds a characteristic can add it.
+    if (options && typeof options === "object") {
+      const characteristic = typeof options.getAttributeBonus === "function" ? options.getAttributeBonus : null;
+      const levelOf = () => asInt(options.hero?.level ?? options.sourcePlacement?.monster?.level ?? options.sourceToken?.monster?.level, 0);
+      options = { ...options, getAttributeBonus: (name) => (String(name || "").trim().toLowerCase() === "level" ? levelOf() : characteristic ? characteristic(name) : 0) };
+    }
     const state = {
       // (A name typed with a space after it showed in chat as "Heal : ...".)
       action: options?.action ? { ...options.action, ...(typeof options.action.name === "string" ? { name: options.action.name.trim() } : {}) } : {},
@@ -6491,6 +7360,11 @@
       const isArmingOnly = triggerOnlyAction && structuredTriggerBlocks.length > 0 && !isResolvingReadyTrigger && !isManualTriggerResolution;
       state.armingOnly = isArmingOnly;
       state.resolvingTrigger = isResolvingReadyTrigger || isManualTriggerResolution;
+      // A trigger a main action or a maneuver left behind ("the next time the target moves...") is being resolved:
+      // the ability was paid for and its action used when it was cast, so neither is asked for again (Brandon,
+      // November 30, 2026: the recipe writers found it charged twice).
+      const embeddedResolve = isResolvingReadyTrigger && !triggerOnlyAction && structuredTriggerBlocks.length > 0;
+      state.embeddedTriggerResolve = embeddedResolve;
       const defersActionUsed = blocks.some((block) => block?.type === "requestedTest");
       state.deferActionUsed = defersActionUsed;
 
@@ -6534,7 +7408,7 @@
         }
       }
 
-      if (!isArmingOnly) {
+      if (!isArmingOnly && !embeddedResolve) {
         const actor = liveTokenFor(state, state.sourcePlacement);
         const kind = getActionKind(state);
         const used = kind === "main" ? actor?.mainActionUsedThisTurn : kind === "maneuver" && actor?.maneuverUsedThisTurn;
@@ -6544,9 +7418,15 @@
         const isTurnOf = typeof state.context.isTurnOf === "function" ? state.context.isTurnOf
           : (typeof window !== "undefined" && typeof window.VTTBoardCallbacks?.isTurnOf === "function" ? window.VTTBoardCallbacks.isTurnOf : null);
         const ownTurn = !isTurnOf || isTurnOf(actor?.id || state.sourcePlacement?.id) !== false;
-        if (used && ownTurn && !await askAutomationPrompt(state, { question: "You already used your " + kind + " action this turn. Use this ability anyway?", yesLabel: "Use anyway", noLabel: "Cancel" }, [])) return;
+        let extra = null;
+        if (used && ownTurn) {
+          const take = boardFn(state, "takeExtraAction");
+          try { extra = take ? await take({ placementId: actor?.id || state.sourcePlacement?.id || "", kind }) : null; } catch (error) { extra = null; }
+          if (extra?.taken) await postChat(state.context, { message: `${state.heroName} - ${state.action.name || "Ability"}: uses an extra ${kind === "main" ? "main action" : kind} (${extra.left} left).` });
+        }
+        if (used && ownTurn && !extra?.taken && !await askAutomationPrompt(state, { question: "You already used your " + kind + " action this turn. Use this ability anyway?", yesLabel: "Use anyway", noLabel: "Cancel" }, [])) return;
       }
-      if (!isArmingOnly && typeof state.context.spendResource === "function") {
+      if (!isArmingOnly && !embeddedResolve && typeof state.context.spendResource === "function") {
         const spendResult = await state.context.spendResource(state.action);
         if (spendResult?.canceled) {
           closeRunner();
@@ -6563,6 +7443,15 @@
         return;
       }
 
+      if (isResolvingReadyTrigger || isManualTriggerResolution) {
+        const stopped = boardFn(state, "triggeredActionsStopped");
+        let why = "";
+        try { why = stopped ? String(await stopped(state.sourcePlacement?.id || "") || "") : ""; } catch (error) { why = ""; }
+        if (why && !await askAutomationPrompt(state, { question: `${state.heroName} can't use triggered actions (${why}). Use this ability anyway?`, yesLabel: "Use anyway", noLabel: "Cancel" }, [])) {
+          await refundRefusedAbility(state);
+          return;
+        }
+      }
       if ((isResolvingReadyTrigger || isManualTriggerResolution) && isNonFreeTriggeredAction(state.action) && typeof state.context.consumeTriggeredAction === "function") {
         const consumeResult = await state.context.consumeTriggeredAction({
           placementId: state.sourcePlacement?.id || "",
@@ -6614,6 +7503,11 @@
         await applyPowerRollEdgeCostDiscount(state);
       } catch (discountError) {
         console.warn("[AbilityAutomationRunner] edge cost discount failed", discountError);
+      }
+      try {
+        await endHiddenAfterAbility(state);
+      } catch (hiddenError) {
+        console.warn("[AbilityAutomationRunner] hidden could not be ended", hiddenError);
       }
       try {
         // Waited for: it must be sent while this ability's undo group is still open (see the board's note).
@@ -6676,7 +7570,8 @@
         context: {
           ...(options.context || {}),
           getAttributeBonus: (name) => asInt(stats[String(name || "").trim().toLowerCase()], 0),
-          getSkillBonus: () => 0,
+          // A test that names a skill (a Hide test against a search): the roller's own, read from their sheet.
+          getSkillBonus: () => (options.skill ? { skill: options.skill, bonus: asInt(options.skillBonus, 0) } : 0),
           getStrongestAttribute: () => ({ attribute, bonus: asInt(stats[attribute.toLowerCase()], 0) }),
         },
         hero: { name: profile.name || options.targetName || "Creature", stats, surges: 0 },
@@ -6694,6 +7589,7 @@
         type: "powerRoll",
         target: "self",
         attribute,
+        skill: options.skill || "",
         flatBonus: asInt(options.flatBonus, asInt(stats[attribute.toLowerCase()], 0)),
         bonus: asInt(options.bonus, 0),
         edge: asInt(options.edge, 0),
@@ -6738,6 +7634,9 @@
       return { applied: true };
     },
     __testing: {
+      rollFormulaKeeping,
+      withMinimumTier,
+      suggestedExtraDie,
       refreshPowerRollSuggestions,
       setRollSuggestionActive,
       watchPowerRollSuggestions,
