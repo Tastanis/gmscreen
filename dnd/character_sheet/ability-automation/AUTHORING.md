@@ -1576,25 +1576,29 @@ Branches based on a player/GM yes-no answer. Use this when the current runtime c
 ```json
 {
   "kind": "ifPrompt",
-  "question": "Does {target} have any allies adjacent to them?",
+  "question": "Did {target} willingly move this turn?",
   "yesLabel": "Yes",
   "noLabel": "No",
-  "target": "self",
+  "target": "primary",
   "then": [],
-  "else": [ { "kind": "surgeGain", "amount": 1 } ]
+  "else": [ { "kind": "surgeGain", "amount": 1, "target": "self" } ]
 }
 ```
 
 | Field | Values |
 |---|---|
-| `question` | text shown in the popup. `{target}` is replaced with the first current target's name. |
+| `question` | text shown in the popup. `{target}` is replaced with the name of the first creature in the group the `ifPrompt` is aimed at (its own `target`, else the effect card's). |
 | `yesLabel` | optional text for the yes button. Defaults to `"Yes"`. |
 | `noLabel` | optional text for the no button. Defaults to `"No"`. |
-| `target` | optional target-group name for branch effects. Use `"self"` when the answer applies effects to the caster. |
+| `target` | optional target-group name: who `{target}` names, and who the branch effects land on unless they say otherwise. |
 | `then` | effects applied when the player clicks yes |
 | `else` | effects applied when the player clicks no |
 
 Place `ifPrompt` before a `powerRoll` when the answer changes pre-roll state, such as gaining surges before making the roll.
+
+**A question about the target must be aimed at the target.** With `"target": "self"` on the `ifPrompt` (or on its effect card and none of its own), `{target}` is the user, and the popup reads "Does Sharon have any of your allies adjacent to them?" when the enemy was meant (Brandon, December 1, 2026: "is there an ally adjacent to the enemy, not to sharon"). Aim the `ifPrompt` at the group the question is about and put `"target": "self"` on the inner effects that are the user's.
+
+**Do not ask what the board can read.** "If the target has none of your allies adjacent to them" is `ifTarget` with `nearby`, which counts them and asks only when the board can't tell (see `ifTarget`).
 
 **Whose question is it? `"ask": "target"`.** Without `ask`, whoever clicked the ability answers. When the answer is the target's own to give ("the target can spend a Recovery", "the target can choose to fall prone"), add `"ask": "target"`:
 
@@ -1875,12 +1879,21 @@ Checks a fact about each target and gives each target the branch that fits it: "
 | `stabilityMax` / `stabilityMin` | integer | Read from the monster's stat block; asked for heroes. |
 | `stamina` | `winded`, `notWinded`, `full`, `belowFull`, `dying` | From the token's Stamina. |
 | `keyword` / `notKeyword` | string or array | The kind of creature, matched against the monster's role, types and name ("giant", "undead", "fire giant"). |
+| `nearby` | `{ "predicate", "within", "min", "keyword", ... }` | Creatures counted around the checked creature: passes with `min` (default 1) or more within `within` squares (default 1 = adjacent). `predicate` `ally` / `enemy` are the user's allies and enemies; the user is not counted (`"includeSelf": true` to count them), nor a hidden token, nor an object. The board's own distance is used, so height counts. |
 | `who` | `"target"` (default), `"self"` | `"self"` checks the user of the ability instead; the whole group then follows that answer. |
 | `target` | group name | Which group to check (defaults to the effect's group). |
 | `question` | string | Optional wording when the user has to be asked. `{target}` is replaced by the names. |
 | `then` / `else` | effect arrays | `then` runs on the targets that pass, `else` on the rest. |
 
 All the fields you give must pass ("size 1 or smaller and winded"). Chat says who passed: "Goblin is prone; Ogre is not."
+
+"If the target has none of your allies adjacent to them, you gain 1 surge before making the power roll" (I Work Better Alone): check the target and give the user the surge when the check fails. Nobody is asked while the board can tell; chat says "Goblin is not next to an ally of Sharon." The `question` is only for when it can't (no scene, or a token it can't measure to).
+
+```json
+{ "kind": "ifTarget", "target": "target", "nearby": { "predicate": "ally", "within": 1, "min": 1 },
+  "question": "Is any ally of yours adjacent to {target}? (Not counting you. No: you gain 1 surge before the roll.)",
+  "then": [], "else": [ { "kind": "surgeGain", "amount": 1, "target": "self" } ] }
+```
 
 ### `move` (other creatures)
 

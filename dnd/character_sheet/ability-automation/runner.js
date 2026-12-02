@@ -1323,13 +1323,17 @@
   }
 
   // How many creatures fit `spec` around `center` (or among the ability's targets). Returns null when the board
-  // can't tell (no scene list or distances).
-  async function countCreatures(state, spec, center, targets = []) {
+  // can't tell (no scene list or distances). `report.unmeasured` is set when the board could not say how far one
+  // that fits is: it is not counted, and a check that asks the user when unsure (ifTarget `nearby`) then asks.
+  async function countCreatures(state, spec, center, targets = [], report = {}) {
     const casterId = state.sourcePlacement?.id || "";
     const casterTeam = tokenTeam(liveTokenFor(state, state.sourcePlacement));
+    const sided = spec.predicate === "ally" || spec.predicate === "enemy";
     const fits = (token) => {
       if (!token?.id || token.hidden) return false;
       if (!nearPredicateFits(spec.predicate || "creature", token, casterTeam, casterId)) return false;
+      // An object is nobody's ally and nobody's enemy (Brandon, November 27, 2026: "Crates are counting as allies?").
+      if (sided && typeof state.context.getTargetFacts === "function" && state.context.getTargetFacts(token.id)?.kind === "object") return false;
       if (spec.keyword && spec.keyword.length) {
         const words = tokenKindWords(token);
         if (!spec.keyword.some((word) => word.split(/\s+/).every((part) => words.has(part)))) return false;
@@ -1350,7 +1354,10 @@
         if (token?.id === center.id) continue;
         if (token?.id === casterId && !spec.includeSelf) continue;
         if (!fits(token)) continue;
-        const squares = Number(await state.context.getDistanceBetween(center.id, token.id));
+        const measured = await state.context.getDistanceBetween(center.id, token.id);
+        // No answer is not "0 squares away".
+        if (measured === null || measured === undefined || measured === "") { report.unmeasured = true; continue; }
+        const squares = Number(measured);
         if (Number.isFinite(squares) && squares <= Math.max(0, asInt(spec.within, 1))) count += 1;
       }
     }
@@ -1489,7 +1496,7 @@
         }
       }
       if (verdict === false) return;
-      const base = { label: bonus.label || "Bonus", active: verdict === true, reason: test ? P.describeTargetTest(test) : "" };
+      const base = { label: bonus.label || "Bonus", active: verdict === true, reason: test ? P.describeTargetTest(test, state.heroName) : "" };
       const id = `card-bonus-${block.id || "roll"}-${index}`;
       if (bonus.modifier) {
         out.push({ ...base, id: `${id}-roll`, kind: /bane/i.test(bonus.modifier) ? "bane" : "edge", count: /^double/i.test(bonus.modifier) ? 2 : 1 });
@@ -4767,8 +4774,11 @@
   // The `nearby` part of a target check needs the board, so it is counted here, after the other facts.
   async function checkNearbyFacts(state, test, subject) {
     if (!test.nearby) return true;
-    const count = await countCreatures(state, test.nearby, subject, []);
+    const report = {};
+    const count = await countCreatures(state, test.nearby, subject, [], report);
     if (count === null) return null;
+    // One that fits could not be measured: enough are near without it, or the board can't tell and the user is asked.
+    if (report.unmeasured && count < (test.nearby.min ?? 1)) return null;
     if (count < (test.nearby.min ?? 1)) return false;
     if (test.nearby.max !== undefined && count > test.nearby.max) return false;
     return true;
@@ -4790,7 +4800,7 @@
       (result === true ? passed : result === false ? failed : unsure).push(subject);
     }
     if (!unsure.length) return { subjects, passed, failed, asked: false };
-    const question = test.question || `Is {target} ${P.describeTargetTest(test)}?`;
+    const question = test.question || `Is {target} ${P.describeTargetTest(test, state.heroName)}?`;
     const answer = await askAutomationPrompt(state, { question, yesLabel: "Yes", noLabel: "No" }, unsure);
     (answer ? passed : failed).push(...unsure);
     return { subjects, passed, failed, asked: true, answer: Boolean(answer), unsure, question };
@@ -4800,9 +4810,9 @@
     const prefix = `${state.heroName} - ${state.action.name || "Ability"}: `;
     const names = (list) => list.map((subject) => subject.name || "the target").join(", ");
     const parts = [];
-    if (result.passed.length) parts.push(`${names(result.passed)} ${result.passed.length === 1 ? "is" : "are"} ${P.describeTargetTest(test)}`);
+    if (result.passed.length) parts.push(`${names(result.passed)} ${result.passed.length === 1 ? "is" : "are"} ${P.describeTargetTest(test, state.heroName)}`);
     // "Guard B is not." said nothing when no creature passed: the test is named then too.
-    if (result.failed.length) parts.push(`${names(result.failed)} ${result.failed.length === 1 ? "is" : "are"} not${result.passed.length ? "" : ` ${P.describeTargetTest(test)}`}`);
+    if (result.failed.length) parts.push(`${names(result.failed)} ${result.failed.length === 1 ? "is" : "are"} not${result.passed.length ? "" : ` ${P.describeTargetTest(test, state.heroName)}`}`);
     const asked = result.asked ? ` (${formatPromptQuestion({ question: result.question }, result.unsure)} ${result.answer ? "Yes" : "No"})` : "";
     return `${prefix}${parts.join("; ")}.${asked}`;
   }
