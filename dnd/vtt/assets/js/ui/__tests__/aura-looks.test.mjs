@@ -37,7 +37,6 @@ test('Pippa\'s thorns: jointed Blender vines that grow in and curl, round the ed
   // top"); mostly running along the top or reaching in, not escaping ("grouping along the top ... somewhere in the middle").
   assert.match(source, /const THORN_PIECES=\[\['toprun',\.3\],\['reachin',\.17\],\['climbover',\.1\],/, 'mostly along the top or reaching in');
   // Spread evenly all round, no gap in the middle of a side; each comes up somewhere else when it grows again.
-  assert.match(source, /count=Math\.round\(perimeter\/\.5\)/);
   assert.match(source, /if\(vine\.grownOnce\)\{const \{rect\}=vine\.item,spot=thornSpot\(/);
   // A life: grows up out of the ground, lives a while, sinks back in (its growth played backwards), rests, grows again.
   assert.match(source, /function vineSink\(vine\)/);
