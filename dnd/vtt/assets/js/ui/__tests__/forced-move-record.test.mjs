@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   newForcedMoveRecord, isForcedMoveRecord, forcedMoveRecordFresh, squaresMovedSince, forcedMoveTotal, forcedMoveAllowed,
-  amendForcedMoveRecord, describeAmendedForcedMove, unplacedForcedMoveAddition, FORCED_MOVE_RECORD_IDLE_MS,
+  amendForcedMoveRecord, describeAmendedForcedMove, FORCED_MOVE_RECORD_IDLE_MS,
 } from '../forced-move-record.js';
 
 // Brandon, November 25, 2026, of Explosive Assistance: "PC 1 uses a push 3 ... The monster has a stability of 2. so PC 1
@@ -100,20 +100,4 @@ test('nothing added, or nothing left: said plainly', () => {
   assert.equal(none.remaining, 0);
   assert.equal(describeAmendedForcedMove(none), 'Push 3, Stability 2: moves 1; 1 moved, nothing more to place.');
   assert.equal(amendForcedMoveRecord(null, { amount: 3 }, at(1, 1)), null);
-});
-
-// Brandon, December 1, 2026: "when zepha tried to use it himself a second time it didnt offer the move". An ability
-// clicked again while squares it added are still unplaced is offered those squares again, not a second addition.
-test('squares an ability added and has not placed are found again; another creature\'s, or none left, are not', () => {
-  const added = amendForcedMoveRecord(push(), { amount: 3, by: 'zepha', byName: 'Zepha', ability: 'Explosive Assistance' }, at(11, 10)).record;
-  const left = unplacedForcedMoveAddition(added, at(11, 10), { by: 'zepha', ability: 'explosive assistance' });
-  assert.equal(left.added, 3);
-  assert.equal(left.remaining, 3);
-  assert.equal(left.record.bonuses.length, 1, 'nothing is added by looking');
-  assert.equal(describeAmendedForcedMove(left), 'Push 3 + 3 = 6, Stability 2: moves 4; 1 moved, 3 squares to place.');
-  assert.equal(unplacedForcedMoveAddition(added, at(14, 10), { by: 'zepha', ability: 'Explosive Assistance' }), null, 'all placed');
-  assert.equal(unplacedForcedMoveAddition(added, at(11, 10), { by: 'cal', ability: 'Explosive Assistance' }), null, 'not Cal\'s to place');
-  assert.equal(unplacedForcedMoveAddition(added, at(11, 10), { by: 'zepha', ability: 'Something Else' }), null);
-  assert.equal(unplacedForcedMoveAddition(push({ stability: 0 }), at(11, 10), { by: 'zepha' }), null, 'a push not moved all the way, with nothing added to it');
-  assert.equal(unplacedForcedMoveAddition(null, at(1, 1), { by: 'zepha' }), null);
 });

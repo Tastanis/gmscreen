@@ -257,9 +257,8 @@ shows anybody's once it has waited 25 seconds with nobody taking it up. A token'
 
 What travels as an open question on a token, by `eventType`: a heroic resource gain (the default), `ownerQuestion` (a
 yes/no for a target's own player), `saveEnds` (a creature's saving throws at the end of its turn), `auraForcedMove`,
-`persistentBreak`. (`forcedMoveAmend` is no longer written: squares added to a forced move are placed by whoever used
-the ability, on their own page. One left by a page that has not been reloaded is still shown.) A new round drops the
-ones that are no longer wanted and keeps `ownerQuestion` and `saveEnds`.
+`forcedMoveAmend`, `persistentBreak`. A new round drops the ones that are no longer wanted and keeps `ownerQuestion`
+and `saveEnds`.
 
 - **Saving throws.** A turn's end runs on the page of whoever ended it. The creature's own player rolls its saves, on
   their own page; a monster's are the Director's. The Director, ending a turn from the Director's page, keeps them.

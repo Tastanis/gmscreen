@@ -944,12 +944,9 @@ How it adds up (Brandon, November 25, 2026: "they all add together (push plus pu
   the creature's Stability, where it started, and who moved it.
 - `amendForcedMovement` adds its squares to that total. **Stability comes off the total once.** What the creature
   has already moved comes off what is left.
-- **Whoever used the ability that added the squares places what is left**, in the move's own direction (away from or
-  toward the creature that made the move), on the page they used it from: the picker opens at once, with the sum in a
-  notice ("Push 3 + 3 = 6, Stability 2: moves 4; 1 moved, 3 squares to place."). Until December 1, 2026 they went to
-  the page of whoever had made the move, who had not asked for anything.
-- Clicked again in the same turn while those squares are still unplaced (the picker was skipped), the ability offers
-  the same squares again: nothing is added, spent or asked for a second time.
+- **Whoever made the move places the squares that are left**, in the move's own direction. On their own page the
+  picker opens at once. If the bonus came from somebody else's page, the question goes to the mover's page, and to the
+  Director's when nobody takes it up.
 - Push 3 against Stability 2 moved 1. Add 6: 3 + 6 = 9, less 2 = 7, 1 already moved: 6 more to place.
 - Push 1 against Stability 3 moved nothing. Add 6: 1 + 6 = 7, less 3 = 4 to place.
 

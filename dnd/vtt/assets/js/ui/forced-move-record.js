@@ -8,13 +8,7 @@
 // together (push plus push plus push) - stability". Stability is always used; leaving it out is done by hand.
 //
 // So a move is one total. Everything that adds to it is added to the total, Stability is taken off the total once,
-// and what the creature has already moved is taken off what is left.
-//
-// Who picks the squares that are added: whoever used the ability that added them, on the page they used it from. It
-// was the one who made the move, and on December 1, 2026 that went wrong at the table (Brandon: "explosive assistance
-// was used by zepha but the popup came up for pipa. and when zepha tried to use it himself a second time it didnt
-// offer the move"): the question landed on a player who had not asked for anything. The move's own direction and
-// the creature's Stability are the record's, whoever picks.
+// and what the creature has already moved is taken off what is left. The one who made the move picks the squares.
 
 function whole(value, fallback = 0) {
   const number = Math.trunc(Number(value));
@@ -36,7 +30,7 @@ let recordCounter = 0;
  *   ignoreStability  true, or a number of points left out, as the ability said
  *   from             where the creature stood before the move
  *   by / byName      the token that moved it, and its name as it was
- *   byUser           the user whose page made the move
+ *   byUser           the user whose page made the move: they pick any squares added later
  *   ability          the ability's name
  *   round / turn     when (the fight's round and whose turn), so a record from an earlier turn is not added to
  */
@@ -135,24 +129,6 @@ export function amendForcedMoveRecord(record, { amount = 0, by = '', byName = ''
     remaining: Math.max(0, allowed - Math.max(0, moved ?? 0)),
     stabilityUsed: Math.min(total, stability - ignored),
   };
-}
-
-/**
- * What a creature's ability has added to this move and has not placed yet: the sums as they stand (as
- * amendForcedMoveRecord gives them, with `added`, the squares that ability put in), or null when it added nothing
- * to this move or nothing is left to place. `by` is the token that used the ability; `ability` its name (any of
- * that token's, when left out). Used when the ability is clicked again: the same squares are offered again, and
- * nothing is added a second time.
- */
-export function unplacedForcedMoveAddition(record, placement, { by = '', ability = '' } = {}) {
-  if (!isForcedMoveRecord(record) || !by) return null;
-  const wanted = String(ability || '').trim().toLowerCase();
-  const mine = (Array.isArray(record.bonuses) ? record.bonuses : []).filter((bonus) => bonus && String(bonus.by || '') === String(by)
-    && (!wanted || String(bonus.ability || '').trim().toLowerCase() === wanted));
-  if (!mine.length) return null;
-  const sums = amendForcedMoveRecord(record, { amount: 0 }, placement);
-  if (!sums || sums.remaining <= 0) return null;
-  return { ...sums, added: mine.reduce((sum, bonus) => sum + Math.max(0, whole(bonus.amount)), 0) };
 }
 
 /** One line saying how a move with something added to it adds up ("Push 3 + 6 = 9, Stability 2: moves 7; 1 moved, 6 to place."). */

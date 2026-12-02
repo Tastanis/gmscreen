@@ -4,14 +4,9 @@ import { createAbilityAutomationHarness } from './support/automation-harness.mjs
 
 // Brandon, November 25, 2026, of Explosive Assistance ("the forced movement distance gains a bonus equal to your
 // Reason score; spend 1 essence: twice your Reason"): the bonus must be added to the ally's push itself, with the
-// creature's Stability taken off once. It was written as a second slide that left Stability out. The effect
-// `amendForcedMovement` hands the board the squares to add; the board keeps what the push was (forced-move-record.js)
-// and answers how it adds up.
-//
-// December 1, 2026: "explosive assistance was used by zepha but the popup came up for pipa. and when zepha tried to use
-// it himself a second time it didnt offer the move." The extra squares went to the page of whoever had pushed. They
-// are now placed by whoever used the ability, on their own page, and clicking the ability again while they are still
-// unplaced offers the same squares again (nothing is asked for, spent or added twice).
+// creature's Stability taken off once, and the ally who pushed places the extra squares. It was written as a second
+// slide that left Stability out. The effect `amendForcedMovement` hands the board the squares to add; the board keeps
+// what the push was (forced-move-record.js) and answers how it adds up.
 
 const explosiveAssistance = {
   schema: 'ability-automation/v3',
@@ -24,97 +19,45 @@ const explosiveAssistance = {
   ],
 };
 
-// `again`: the ability clicked in the triggers tray with no trigger waiting (the board is asked first whether squares
-// it added are still unplaced). `consumed`: what the board says of the hero's triggered action.
-async function run({ automation = explosiveAssistance, amend, spends = [], forceMove, withBoard = true, again = false, unplaced = null, targetSelections, promptAnswers }) {
+async function run({ automation = explosiveAssistance, amend, spends = [], forceMove, withBoard = true }) {
   const harness = await createAbilityAutomationHarness({ attributes: { Reason: 3 } });
   const seen = [];
-  const asked = [];
-  const consumed = [];
   try {
     const result = await harness.runAutomation({
       automation,
-      action: { id: 'ea', name: 'Explosive Assistance', actionLabel: 'Triggered Action' },
+      action: { id: 'ea', name: 'Explosive Assistance' },
       heroName: 'Zepha',
       sourcePlacement: { id: 'zepha', name: 'Zepha' },
       spendHeroicResourceResults: spends,
-      ...(targetSelections ? { targetSelections } : {}),
-      ...(promptAnswers ? { promptAnswers } : {}),
-      ...(again ? {} : { triggerPayload: { placementId: 'goblin', targetId: 'goblin', targetName: 'Goblin', sourceId: 'frunk', sourceName: 'Frunk', movedDistance: 1, requestedDistance: 3, verb: 'push' } }),
+      triggerPayload: { placementId: 'goblin', targetId: 'goblin', targetName: 'Goblin', sourceId: 'frunk', sourceName: 'Frunk', movedDistance: 1, requestedDistance: 3, verb: 'push' },
       forceMove,
       contextOverrides: {
         getPlacementById: (id) => ({ id, name: id === 'goblin' ? 'Goblin' : id }),
-        ...(again ? { manualTriggerResolution: true } : {}),
-        consumeTriggeredAction: (payload) => { consumed.push(payload); return again ? { blocked: true, reason: 'already-used' } : { consumed: true }; },
-        ...(withBoard ? { amendForcedMove: (payload) => {
-          if (payload.resume) { asked.push(payload); return unplaced || { applied: false, resumed: false, reason: 'nothing-unplaced' }; }
-          seen.push(payload);
-          return amend(payload);
-        } } : {}),
+        ...(withBoard ? { amendForcedMove: (payload) => { seen.push(payload); return amend(payload); } } : {}),
       },
     });
-    return { result, seen, asked, consumed };
+    return { result, seen };
   } finally { harness.close(); }
 }
 const chat = (result) => result.calls.postChat.map((c) => c.message).join('\n');
 
 test('the bonus goes to the creature that was moved, with no target to pick, and the board is handed the squares', async () => {
-  const { result, seen, asked } = await run({
+  const { result, seen } = await run({
     spends: [{ canceled: true }],
-    amend: () => ({ applied: true, name: 'Goblin', remaining: 3, sentence: 'Push 3 + 3 = 6, Stability 2: moves 4; 1 moved, 3 squares to place.', placedBy: 'here', placed: { skipped: false, movedDistance: 3 }, mover: 'Frunk' }),
+    amend: () => ({ applied: true, name: 'Goblin', remaining: 3, sentence: 'Push 3 + 3 = 6, Stability 2: moves 4; 1 moved, 3 squares to place.', placedBy: 'mover', mover: 'Frunk' }),
   });
   assert.equal(result.calls.selectTarget.length, 0, 'nothing is picked by hand');
   assert.equal(seen.length, 1);
-  assert.equal(asked.length, 0, 'a trigger being answered is a new use: the board is not asked about old squares');
-  assert.deepEqual({ targetId: seen[0].targetId, bonus: seen[0].bonus, by: seen[0].sourcePlacement?.id }, { targetId: 'goblin', bonus: 3, by: 'zepha' });
+  assert.deepEqual({ targetId: seen[0].targetId, bonus: seen[0].bonus }, { targetId: 'goblin', bonus: 3 });
   assert.match(chat(result), /Goblin: \+3\. Push 3 \+ 3 = 6, Stability 2: moves 4; 1 moved, 3 squares to place\./);
-  assert.match(chat(result), /Goblin is moved 3 more squares\./);
-  assert.doesNotMatch(chat(result), /Frunk places/, 'the one who pushed is not asked to place them');
+  assert.match(chat(result), /Frunk places the 3 more\./);
   assert.equal(result.calls.forceMove.length, 0, 'no second move of its own');
-});
-
-test('the picker was skipped: chat says the squares were not placed and how to get them back', async () => {
-  const { result } = await run({
-    spends: [{ canceled: true }],
-    amend: () => ({ applied: true, name: 'Goblin', remaining: 3, sentence: 'Push 3 + 3 = 6: moves 6; 3 moved, 3 squares to place.', placedBy: 'here', placed: { skipped: true, reason: 'user-skip' } }),
-  });
-  assert.match(chat(result), /The extra squares were not placed\. Use the ability again in this turn to place them\./);
-});
-
-test('clicked again while its squares are still unplaced: the same squares, with nothing asked, spent or added twice', async () => {
-  const { result, seen, asked, consumed } = await run({
-    again: true,
-    amend: () => { throw new Error('a second addition'); },
-    unplaced: { applied: true, resumed: true, name: 'Goblin', bonus: 3, remaining: 3, sentence: 'Push 3 + 3 = 6, Stability 2: moves 4; 1 moved, 3 squares to place.', placedBy: 'here', placed: { skipped: false, movedDistance: 3 } },
-  });
-  assert.equal(asked.length, 1);
-  assert.deepEqual({ by: asked[0].sourcePlacement?.id, ability: asked[0].abilityName }, { by: 'zepha', ability: 'Explosive Assistance' });
-  assert.equal(seen.length, 0, 'nothing is added again');
-  assert.equal(consumed.length, 0, 'the triggered action is not asked for again');
-  assert.equal(result.calls.spendHeroicResource.length, 0, 'Essence is not asked for again');
-  assert.equal(result.calls.selectTarget.length, 0, 'the creature is not picked by hand');
-  assert.match(chat(result), / - Explosive Assistance:\nGoblin: Push 3 \+ 3 = 6, Stability 2: moves 4; 1 moved, 3 squares to place\.\nGoblin is moved 3 more squares\./);
-});
-
-test('clicked again with nothing left unplaced: an ordinary use by hand (asked about the triggered action, the creature picked)', async () => {
-  const { result, seen, asked, consumed } = await run({
-    again: true,
-    spends: [{ canceled: true }],
-    promptAnswers: [true],
-    targetSelections: [{ id: 'goblin', name: 'Goblin' }],
-    amend: () => ({ applied: true, name: 'Goblin', remaining: 3, sentence: 'Push 3 + 3 = 6: moves 6; 3 moved, 3 squares to place.', placedBy: 'here', placed: { skipped: false, movedDistance: 3 } }),
-  });
-  assert.equal(asked.length, 1, 'the board is asked first');
-  assert.equal(consumed.length, 1);
-  assert.equal(result.calls.selectTarget.length, 1);
-  assert.equal(seen.length, 1);
-  assert.equal(seen[0].bonus, 3);
 });
 
 test('1 Essence spent: twice the Reason is added, in one go', async () => {
   const { result, seen } = await run({
     spends: [{ spent: 1, resource: 'Essence' }],
-    amend: () => ({ applied: true, name: 'Goblin', remaining: 6, sentence: 'Push 3 + 6 = 9, Stability 2: moves 7; 1 moved, 6 squares to place.', placedBy: 'here', placed: { skipped: false, movedDistance: 6 }, mover: 'Frunk' }),
+    amend: () => ({ applied: true, name: 'Goblin', remaining: 6, sentence: 'Push 3 + 6 = 9, Stability 2: moves 7; 1 moved, 6 squares to place.', placedBy: 'mover', mover: 'Frunk' }),
   });
   assert.equal(result.calls.spendHeroicResource.length, 1);
   assert.equal(seen.length, 1, 'one addition, not two');

@@ -7,7 +7,7 @@ import {boardConditionDuration} from '../state/normalize/automation-words.js';
 import {questionIsForThisPage,questionsKeptAtRoundStart,withAnsweredHeroPrompt,heroPromptWasAnswered,questionAfterPopup,dismissalEndsOffer,ownerQuestionRoute,newOwnerQuestion,ownerQuestionText,ownerQuestionWaitingText,withOwnerAnswer,readOwnerAnswer,DIRECTOR_USER_ID} from './owner-question.js';
 import {scopedFlagKey as buildScopedFlagKey,withScopedFlag,withoutScopedFlag} from './scoped-flags.js';
 import {malicePipFills,malicePipColour} from './malice-pips.mjs';
-import {newForcedMoveRecord,isForcedMoveRecord,forcedMoveRecordFresh,amendForcedMoveRecord,describeAmendedForcedMove,unplacedForcedMoveAddition} from './forced-move-record.js';
+import {newForcedMoveRecord,isForcedMoveRecord,forcedMoveRecordFresh,amendForcedMoveRecord,describeAmendedForcedMove} from './forced-move-record.js';
 import { intersectsFloor, resolveSupportSurfaces } from './floor-support.js';
 import { isTestDummy, dummyOf, dummyHeroOf, dummyIdFor, isDummyId, dummyPlacementId, dummyName, newDummyRecord } from './test-dummy.mjs';
 import { footprintGap, followSquare } from './grab-geometry.mjs';
@@ -5510,8 +5510,6 @@ export function mountBoardInteractions(store, routes = {}) {
         return;
       }
       if (record.eventType === 'forcedMoveAmend') {
-        // No page writes these any more (the squares are placed by whoever used the ability, on their own page).
-        // One left on a token by a page that has not been reloaded is still asked.
         await placeAmendedForcedMove(record.rule?.details || {});
         return;
       }
@@ -22074,9 +22072,9 @@ export function mountBoardInteractions(store, routes = {}) {
   // ---------- adding to a forced move that has been made (effect "amendForcedMovement") ----------
   // Explosive Assistance: "the forced movement distance gains a bonus equal to your Reason score". The bonus is added
   // to the move as it was written down on the creature: the total grows, Stability is taken off the total once, what
-  // the creature has already moved comes off (Brandon, November 25, 2026). Whoever used the ability that added the
-  // squares places what is left, on the page they used it from: the picker opens there at once, with the sum in a
-  // notice. (It was the one who made the move, asked on their own page; see handleAutomationAmendForcedMoveRequest.)
+  // the creature has already moved comes off, and the one who made the move places what is left (Brandon, November
+  // 25, 2026). On that player's own page the picker opens at once; otherwise the question is sent to their page, and
+  // to the Director's if nobody takes it up.
   // A yes/no for the player who owns a token (owner-question.js). Brandon, November 25, 2026: questions "often get
   // attributed to the wrong player instead of to who they should". Answers:
   //   { routed: false, reason }        this page asks, as it always has (its own token, or the asker took it back)
@@ -22559,13 +22557,6 @@ export function mountBoardInteractions(store, routes = {}) {
     const detail = event?.detail ?? {};
     const payload = detail.payload && typeof detail.payload === 'object' ? detail.payload : {};
     const resolve = typeof detail.resolve === 'function' ? detail.resolve : null;
-    // The ability clicked again while squares it added are still unplaced: those squares, not a second addition.
-    if (payload.resume === true) {
-      let again = { applied: false, resumed: false, reason: 'failed' };
-      try { again = await resumeAmendedForcedMove(payload); } catch (error) { console.warn('[VTT] added squares could not be offered again', error); }
-      resolve?.(again);
-      return;
-    }
     const target = payload.targetId ? getPlacementFromStore(payload.targetId) : null;
     const bonus = Math.max(0, Number.parseInt(payload.bonus, 10) || 0);
     if (!target) { resolve?.({ applied: false, reason: 'missing-placement' }); return; }
@@ -22587,46 +22578,31 @@ export function mountBoardInteractions(store, routes = {}) {
     const details = { targetId: target.id, targetName: name, recordId: amended.record.id, remaining: amended.remaining, sentence, abilityName: payload.abilityName || '', byName: by ? tokenLabel(by) : '' };
     const answer = { applied: true, name, bonus, total: amended.total, allowed: amended.allowed, moved: amended.moved ?? 0, remaining: amended.remaining, sentence, mover: amended.record.byName || '' };
     if (amended.remaining <= 0) { resolve?.({ ...answer, placedBy: 'nobody' }); return; }
-    // Who places the squares: whoever used the ability that added them, here, on the page they used it from. So the
-    // offer, the question about spending and the squares are all on one screen. Whose page made the move (another
-    // player's, or the Director's for a monster or a turn the Director ran) makes no difference; and when the
-    // ability's own player is away, it is the Director who was offered it and used it, so the Director places them.
-    // They used to go to the page of whoever made the move, as a question that player had not asked for (Brandon,
-    // December 1, 2026: "explosive assistance was used by zepha but the popup came up for pipa").
-    const placed = await placeAmendedForcedMove(details, { ask: false });
-    resolve?.({ ...answer, placedBy: 'here', placed });
-  }
-
-  // Squares an ability added to a forced move and never placed (the picker was skipped, or lost to something else),
-  // offered again to whoever clicks the ability again: the same move, the same sum, nothing added or spent twice
-  // (Brandon, December 1, 2026: "when zepha tried to use it himself a second time it didnt offer the move"). Only for
-  // a move that can still be added to (forcedMoveRecordFresh). Answers { resumed: false } when there is none.
-  async function resumeAmendedForcedMove(payload = {}) {
-    const by = payload.sourcePlacement?.id ? getPlacementFromStore(payload.sourcePlacement.id) : null;
-    if (!by) return { applied: false, resumed: false, reason: 'missing-placement' };
-    const abilityName = payload.abilityName || '';
-    const when = { combatActive, round: combatRound, turn: activeCombatantId || '' };
-    for (const target of getPlacementsForActiveScene()) {
-      const record = target?.lastForcedMove;
-      const left = unplacedForcedMoveAddition(record, target, { by: by.id, ability: abilityName });
-      if (!left || !forcedMoveRecordFresh(record, when).fresh) continue;
-      const name = tokenLabel(target);
-      const sentence = describeAmendedForcedMove(left);
-      const answer = { applied: true, resumed: true, name, bonus: left.added, total: left.total, allowed: left.allowed, moved: left.moved ?? 0, remaining: left.remaining, sentence, mover: record.byName || '' };
-      // Its picker is already open on this page: said, and left as it is.
-      if (pendingAutomationMove && pendingAutomationMove.forcedRecord?.id === record.id && pendingAutomationMove.targetSnapshot?.id === target.id) {
-        updateStatus(`${abilityName || 'Forced movement'}: ${sentence} Choose a destination for ${name}, or click Skip.`);
-        return { ...answer, placedBy: 'open' };
-      }
-      const placed = await placeAmendedForcedMove({ targetId: target.id, targetName: name, recordId: record.id, remaining: left.remaining, sentence, abilityName, byName: tokenLabel(by) }, { ask: false });
-      return { ...answer, placedBy: 'here', placed };
+    // Who places the squares: whoever made the move. A monster's move is the Director's.
+    const moverToken = amended.record.by ? getPlacementFromStore(amended.record.by) : null;
+    const me = normalizeProfileId(getCurrentUserId());
+    const moverUser = normalizeProfileId(amended.record.byUser) || (moverToken ? getLinkedProfileUserIdForPlacement(moverToken.id) : null);
+    const mine = moverUser ? moverUser === me : isGmUser();
+    if (mine || !moverToken) {
+      const placed = await placeAmendedForcedMove(details, { ask: false });
+      resolve?.({ ...answer, placedBy: 'here', placed });
+      return;
     }
-    return { applied: false, resumed: false, reason: 'nothing-unplaced' };
+    const profileId = getAutomationProfileIdForPlacement(moverToken.id);
+    const routed = routeHeroicResourcePromptToOwner({
+      eventType: 'forcedMoveAmend', payload: details, placement: moverToken, profileId: profileId || moverUser, recipientUserId: moverUser,
+      rule: { id: 'forced-move-amend', effect: { kind: 'note' }, details }, eventTargetId: target.id,
+    });
+    if (!routed) {
+      const placed = await placeAmendedForcedMove(details, { ask: false });
+      resolve?.({ ...answer, placedBy: 'here', placed });
+      return;
+    }
+    resolve?.({ ...answer, placedBy: 'mover', moverUser });
   }
 
   // The squares added to a move, placed: the picker for what is left, from where the creature stands, in the move's
-  // own direction, with the sum in a notice while it is open ("Push 3 + 3 = 6 ..."). `ask` is for a question written
-  // on a token by a page that has not been reloaded since the squares went to whoever made the move: asked first.
+  // own direction. Asked first when it arrives on another page (the mover's, or the Director's).
   async function placeAmendedForcedMove(details = {}, { ask = true } = {}) {
     const target = details.targetId ? getPlacementFromStore(details.targetId) : null;
     const record = target?.lastForcedMove;
@@ -22642,20 +22618,6 @@ export function mountBoardInteractions(store, routes = {}) {
       const yes = await confirmBoardAction(`${who} adds to your ${String(word).toLowerCase()} of ${details.targetName || tokenLabel(target)}.\n${describeAmendedForcedMove(amended)}`, { title: details.abilityName || word, confirmText: `Place ${amended.remaining} more`, cancelText: 'Leave it there' });
       if (!yes) return { skipped: true, reason: 'declined' };
     }
-    // The sum, shown for as long as the picker is open (it goes with the picker, however the picker ends).
-    let sumNotice = null;
-    try {
-      sumNotice = showConditionBanner(`${details.abilityName || word}: ${describeAmendedForcedMove(amended)}`, {
-        tone: 'reminder',
-        description: `${details.targetName || tokenLabel(target)}: ${record.byName ? `${record.byName}'s ${String(word).toLowerCase()}` : `the ${String(word).toLowerCase()}`}. Pick where it ends, or click Skip.`,
-      });
-    } catch (error) { sumNotice = null; }
-    const putSumAway = () => {
-      window.clearInterval(sumWatch);
-      if (sumNotice) { try { dismissConditionBanner(sumNotice, { suppressCallback: true }); } catch (error) { /* already gone */ } }
-      sumNotice = null;
-    };
-    const sumWatch = sumNotice ? window.setInterval(() => { if (pendingAutomationMove?.forcedRecord?.id !== amended.record.id) putSumAway(); }, 500) : null;
     const result = await new Promise((resolveMove, rejectMove) => {
       startAutomationMoveSelection({
         payload: { verb, abilityName: details.abilityName || record.ability || '', sourcePlacement: source, targetId: target.id },
@@ -22671,7 +22633,6 @@ export function mountBoardInteractions(store, routes = {}) {
         forcedRecord: amended.record,
       });
     }).catch((error) => ({ skipped: true, reason: String(error?.message || error) }));
-    putSumAway();
     if (result && !result.skipped && !result.resisted) {
       const moved = Number(result.movedDistance) || 0;
       try {
