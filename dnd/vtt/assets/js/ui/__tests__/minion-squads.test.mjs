@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { squadForPlacement, squadPool, damageSquad, pickCaptain, livingCaptain, parseCaptainBonus, describeCaptainBonus, captainBonusFor, captainFeature, squadsOnScene, squadsLedBy, canBeCaptain, captainAction, squadBadge } from '../minion-squads.mjs';
+import { squadForPlacement, squadPool, damageSquad, healSquad, squadMinionsAlive, describeSquadHeal, pickCaptain, livingCaptain, parseCaptainBonus, describeCaptainBonus, captainBonusFor, captainFeature, squadsOnScene, squadsLedBy, canBeCaptain, captainAction, squadBadge } from '../minion-squads.mjs';
 
 const marker = (extra = {}) => ({ id: 'rep::ghoul', monsterId: 'ghoul', representativeId: 'g1', perMinionStamina: 8, maxPool: 32, initialMemberCount: 4, ...extra });
 const ghoul = (id, hp = 32, extra = {}) => ({ id, name: 'Sluice Ghoul', hp: { current: String(hp), max: '32' }, monster: { id: 'ghoul', role: 'Minion Harrier', stamina: 8 }, squad: marker(extra) });
@@ -34,6 +34,52 @@ test('one hit on any member comes off the shared pool and drops whole minions', 
   assert.deepEqual(damageSquad(squad, 7, 50), { previous: 7, current: 0, standingBefore: 1, standing: 0, kills: 1 }, 'the pool never goes below zero');
   assert.equal(damageSquad(squad, 32, 24).kills, 3, 'a big hit drops several');
   assert.equal(damageSquad(squad, 32, -5).current, 32);
+});
+
+// Brandon, December 1, 2026: "I was trying to use heal on some minions from the sidebar heal option to heal them 15 hp
+// and i just coudlnt click on them and heal them. it kept rejecting it." The Director's hand heals the squad's pool.
+test('healing by the Director\'s hand goes into the shared pool, up to what the minions still alive can hold', () => {
+  const placements = scene({}, [12, 12, 12, 12]);
+  const squad = squadForPlacement(placements, 'g2');
+  assert.equal(squadMinionsAlive(squad, placements), 4);
+  const healed = healSquad(squad, 12, 15, { alive: 4 });
+  assert.deepEqual(healed, { previous: 12, current: 27, healed: 15, asked: 15, alive: 4, cap: 32, max: 32, unused: 0, back: 2 });
+  assert.equal(describeSquadHeal(healed, { name: 'Sluice Ghoul' }), 'Sluice Ghoul\'s squad recovers 15 Stamina: pool 12 to 27 of 32. 2 minions that had dropped are up again.');
+  assert.equal(describeSquadHeal(healed, { name: 'Sluice Ghoul', inBattle: true }),
+    'Sluice Ghoul\'s squad recovers 15 Stamina: pool 12 to 27 of 32. 2 minions that had dropped are up again. (By the book, minions can\'t regain Stamina in a battle.)');
+  // A scratch healed: nobody had dropped, nobody comes back.
+  assert.equal(describeSquadHeal(healSquad(squad, 29, 2, { alive: 4 }), { name: 'Sluice Ghoul' }), 'Sluice Ghoul\'s squad recovers 2 Stamina: pool 29 to 31 of 32.');
+  // Never above the whole squad's pool.
+  const over = healSquad(squad, 27, 15, { alive: 4 });
+  assert.deepEqual([over.current, over.healed, over.unused], [32, 5, 10]);
+  assert.equal(describeSquadHeal(over, { name: 'Sluice Ghoul' }), 'Sluice Ghoul\'s squad recovers 5 Stamina: pool 27 to 32 of 32, the most the 4 minions still alive can have (10 of the 15 not used).');
+});
+
+test('a minion whose token is gone, or is marked as a body, is not healed back', () => {
+  // Two of the four have dropped and the Director took their tokens off: the two left can hold 16.
+  const twoLeft = scene({}, [12, 12, 12, 12]).filter((p) => !['g3', 'g4'].includes(p.id));
+  const squad = squadForPlacement(twoLeft, 'g1');
+  assert.equal(squadMinionsAlive(squad, twoLeft), 2);
+  const healed = healSquad(squad, 12, 15, { alive: squadMinionsAlive(squad, twoLeft) });
+  assert.deepEqual([healed.current, healed.healed, healed.cap, healed.unused, healed.back], [16, 4, 16, 11, 0]);
+  assert.equal(describeSquadHeal(healed, { name: 'Sluice Ghoul' }), 'Sluice Ghoul\'s squad recovers 4 Stamina: pool 12 to 16 of 32, the most the 2 minions still alive can have (11 of the 15 not used).');
+  // The same when the tokens are still on the map with the Director's skull on them.
+  const bodies = scene({}, [12, 12, 12, 12]).map((p) => (['g3', 'g4'].includes(p.id) ? { ...p, dead: true } : p));
+  const whole = squadForPlacement(bodies, 'g1');
+  assert.equal(squadMinionsAlive(whole, bodies), 2);
+  assert.equal(healSquad(whole, 12, 15, { alive: 2 }).current, 16);
+  // At full already: nothing changes, and it is said.
+  const full = healSquad(squad, 16, 15, { alive: 2 });
+  assert.deepEqual([full.current, full.healed], [16, 0]);
+  assert.equal(describeSquadHeal(full, { name: 'Sluice Ghoul', inBattle: true }), 'Sluice Ghoul\'s squad is already at full: pool 16 of 32, the most the 2 minions still alive can have. Nothing healed.');
+  // A pool above what the tokens left could hold (a token taken off for another reason) is never lowered by a heal.
+  assert.deepEqual([healSquad(squad, 20, 5, { alive: 2 }).current, healSquad(squad, 20, 5, { alive: 2 }).healed], [20, 0]);
+  // Nobody left alive.
+  const none = healSquad(whole, 0, 15, { alive: 0 });
+  assert.equal(none.healed, 0);
+  assert.equal(describeSquadHeal(none, { name: 'Sluice Ghoul' }), 'Sluice Ghoul\'s squad has no minions left alive (pool 0 of 32): nothing healed.');
+  assert.equal(healSquad(squad, 12, 0, { alive: 2 }).healed, 0);
+  assert.equal(healSquad(squad, 12, -5, { alive: 2 }).current, 12);
 });
 
 test('members that disagree about the pool (an older save) settle on the lowest, so damage is never given back', () => {

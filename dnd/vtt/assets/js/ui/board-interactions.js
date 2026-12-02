@@ -272,7 +272,7 @@ import {
   refreshCombatantStateClasses as refreshRenderedCombatantStateClasses,
   renderCombatTracker,
 } from '../combat/combat-renderer.js';
-import { squadForPlacement, squadsOnScene, squadPool, damageSquad, pickCaptain, livingCaptain, captainBonusFor, captainFeature, captainAction, squadBadge, describeCaptainBonus } from './minion-squads.mjs';
+import { squadForPlacement, squadsOnScene, squadPool, damageSquad, healSquad, squadMinionsAlive, describeSquadHeal, pickCaptain, livingCaptain, captainBonusFor, captainFeature, captainAction, squadBadge, describeCaptainBonus } from './minion-squads.mjs';
 import { lacksDefenses, monsterIdOf, restoredDefenses } from './monster-defense-repair.mjs';
 import { endEffectFor } from './end-effect.mjs';
 import { mountPopupSpot } from './popup-spot.js';
@@ -17753,6 +17753,28 @@ export function mountBoardInteractions(store, routes = {}) {
     };
   }
 
+  // Healing put in by hand with the Damage/Heal tool, on a minion of a squad: the squad's pool is healed, up to what
+  // the minions still alive can hold (healSquad). Brandon, December 1, 2026: "I was trying to use heal on some minions
+  // from the sidebar heal option to heal them 15 hp and i just coudlnt click on them and heal them. it kept rejecting
+  // it." Every heal on a squad was refused, with "Unable to update hit points for that token", because the book has
+  // minions never regaining Stamina in a battle. That still holds for abilities; the Director's own hand is never
+  // refused, and is told what the pool went from and to (and what the book says, in a fight).
+  function applyMinionSquadHealByHand(squad, clickedPlacementId, amount) {
+    if (!squad || !Number.isFinite(amount) || amount <= 0) return null;
+    const healed = healSquad(squad, readSquadCurrentPool(squad), amount, { alive: squadMinionsAlive(squad, getPlacementsForActiveScene()) });
+    const name = tokenLabel(getPlacementFromStore(clickedPlacementId)) || 'A minion';
+    if (healed.healed > 0) writeSquadStateToMembers(squad, healed.current);
+    return {
+      previous: healed.previous,
+      current: healed.current,
+      max: squad.maxPool,
+      change: healed.healed,
+      name,
+      squadHeal: healed,
+      squadHealLine: describeSquadHeal(healed, { name, inBattle: Boolean(combatActive) }),
+    };
+  }
+
   // Each minion that drops counts as dying (its "when it dies" triggers fire): the one hit first, then the nearest
   // members (the book's order). When the whole squad drops, the hit one is told by the usual Stamina-zero event.
   function fireSquadMinionDeaths(squad, hitPlacementId, hit) {
@@ -19682,13 +19704,26 @@ export function mountBoardInteractions(store, routes = {}) {
     const sourceId = action.mode === 'damage' ? manualDamageSourceFor(placement.id) : '';
     const result = action.mode === 'damage'
       ? await applyManualDamageToPlacement(placement.id, action.amount, action.damageType || '', { sourceId })
-      : applyDamageHealToPlacement(placement.id, action.mode, action.amount);
+      : applyDamageHealToPlacement(placement.id, action.mode, action.amount, { byHand: true });
     if (!result) {
       updateStatus('Unable to update hit points for that token.');
       return;
     }
     if ((result.change || result.amount || 0) > 0) {
       floatStaminaDelta(placement.id, result.change || result.amount || action.amount, action.mode === 'damage' ? 'damage' : 'heal');
+    }
+    // A minion of a squad: its squad's pool was healed (or is full). One line saying what the pool went from and to;
+    // when nothing was healed it is also said in a notice, so the tool does not look broken.
+    if (result.squadHeal) {
+      const told = shouldHideEnemyHitPointValues(placement)
+        ? (result.change > 0 ? `${result.name}'s squad recovers ${result.change} Stamina.` : `${result.name}'s squad has nothing more to heal.`)
+        : result.squadHealLine;
+      updateStatus(told);
+      if (!(result.change > 0)) {
+        try { if (typeof window.UIKit?.toast === 'function') window.UIKit.toast(told, 'info'); else showConditionBanner(told, { tone: 'reminder' }); } catch (error) { /* said in the status line */ }
+      }
+      scheduleDamageHealPromptAgain(action, 'healing', 3200);
+      return;
     }
 
     const { name, current, max, change } = result;
@@ -19710,17 +19745,18 @@ export function mountBoardInteractions(store, routes = {}) {
       : '';
     const fromText = sourceId ? ` from ${tokenLabel(getPlacementFromStore(sourceId))}` : '';
     updateStatus(`${name} ${verb} ${change} ${effectLabel}${fromText}${adjustmentText}${suffix}`);
-    if (typeof window !== 'undefined' && typeof window.setTimeout === 'function') {
-      const noun = action.mode === 'damage'
-        ? `${damageTypeLabel.toLowerCase()}damage`
-        : 'healing';
-      window.setTimeout(() => {
-        if (pendingDamageHeal) {
-          updateStatus(`Click a token to apply ${action.amount} ${noun}.`);
-        }
-      }, 1400);
-    }
+    scheduleDamageHealPromptAgain(action, action.mode === 'damage' ? `${damageTypeLabel.toLowerCase()}damage` : 'healing');
     return;
+  }
+
+  // The tool is still waiting for more tokens: after a moment the status line asks for the next one again.
+  function scheduleDamageHealPromptAgain(action, noun, delay = 1400) {
+    if (typeof window === 'undefined' || typeof window.setTimeout !== 'function') return;
+    window.setTimeout(() => {
+      if (pendingDamageHeal) {
+        updateStatus(`Click a token to apply ${action.amount} ${noun}.`);
+      }
+    }, delay);
   }
 
   function cancelDamageHealTargeting({ restoreMessage = true } = {}) {
@@ -23752,7 +23788,7 @@ export function mountBoardInteractions(store, routes = {}) {
   // placement.tempStamina). Damage takes temporary Stamina first; healing stops at the maximum and never touches
   // temporary Stamina; gaining temporary Stamina ('temp', or a heal with allowTempHp) keeps the higher of held and
   // gained. The rules are character_sheet/parts/stamina-math.js, the same the sheet uses.
-  function applyDamageHealToPlacement(placementId, mode, amount, { allowTempHp = false, fireStaminaTriggers = true, ignoreFloor = false } = {}) {
+  function applyDamageHealToPlacement(placementId, mode, amount, { allowTempHp = false, fireStaminaTriggers = true, ignoreFloor = false, byHand = false } = {}) {
     if (staminaHydrationSceneId && staminaHydrationSceneId === getActiveSceneId()) {
       return null;
     }
@@ -23771,10 +23807,14 @@ export function mountBoardInteractions(store, routes = {}) {
     }
 
     // Minion squad interception: damage goes to the shared pool, not the
-    // individual token. Heals are blocked for minions per book rules ("can't
-    // regain Stamina, and can't gain temporary Stamina").
+    // individual token. An ability's healing does nothing for minions, per book rules ("can't
+    // regain Stamina, and can't gain temporary Stamina"). Healing the Director puts in by hand
+    // (`byHand`, the Damage/Heal tool) heals the pool: see applyMinionSquadHealByHand.
     const squad = getMinionSquadForPlacement(placementId);
     if (squad) {
+      if (mode === 'heal' && byHand) {
+        return applyMinionSquadHealByHand(squad, placementId, normalizedAmount);
+      }
       if (mode !== 'damage') {
         return null;
       }

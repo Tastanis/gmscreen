@@ -51,6 +51,62 @@ export function damageSquad(squad, pool, amount) {
   return { previous: pool, current: next, standingBefore, standing, kills: Math.max(0, standingBefore - standing) };
 }
 
+/**
+ * How many of a squad's minions are still alive, as the tokens say it: its tokens on the map (a dropped minion's
+ * token is taken off by the Director, and a token that is gone is in no squad) that the Director has not marked as
+ * a body (`dead`, the skull in the token's settings).
+ */
+export function squadMinionsAlive(squad, placements) {
+  const members = new Set(Array.isArray(squad?.memberIds) ? squad.memberIds : []);
+  return list(placements).filter((placement) => members.has(placement.id) && placement.dead !== true).length;
+}
+
+/**
+ * What healing put in by hand (the Director's Damage/Heal tool) does to the pool.
+ *
+ * The book: "Because minion Stamina is tracked as a pool, minions can't be winded, can't regain Stamina, and can't
+ * gain temporary Stamina during a battle" (Monsters, Using Minions). So an ability never heals a squad. The
+ * Director's own hand is another matter: on December 1, 2026 Brandon tried to give a squad 15 back and "it kept
+ * rejecting it". The game does not refuse the Director; it heals the pool and says what the book says.
+ *
+ * The pool rises to at most what the minions still alive can hold (`alive`, from squadMinionsAlive): a minion whose
+ * token is gone, or is marked as a body, is not healed back. A minion the pool had dropped whose token still stands
+ * on the map is up again when the pool says so, and the line says how many.
+ *   previous / current   the pool before and after
+ *   healed               what it rose by
+ *   alive                minions still alive
+ *   cap                  the most those minions can hold
+ *   max                  the whole squad's pool when it was formed
+ *   unused               healing that had nowhere to go
+ *   back                 minions the pool had dropped that it now holds up again
+ */
+export function healSquad(squad, pool, amount, { alive = null } = {}) {
+  const asked = Math.max(0, Math.trunc(Number(amount) || 0));
+  const per = Math.max(1, number(squad?.perMinionStamina) ?? 1);
+  const before = Math.max(0, Math.trunc(Number(pool) || 0));
+  const onMap = Array.isArray(squad?.memberIds) ? squad.memberIds.length : 0;
+  const living = Math.max(0, Math.min(onMap, alive === null || alive === undefined ? onMap : Math.trunc(Number(alive) || 0)));
+  const max = Math.max(1, number(squad?.maxPool) ?? per * onMap);
+  const cap = Math.min(max, living * per);
+  const current = Math.max(before, Math.min(cap, before + asked));
+  const upBefore = Math.min(living, Math.ceil(before / per));
+  const upAfter = Math.min(living, Math.ceil(current / per));
+  return { previous: before, current, healed: current - before, asked, alive: living, cap, max, unused: asked - (current - before), back: Math.max(0, upAfter - upBefore) };
+}
+
+/** One line for the Director saying what a heal by hand did to a squad's pool. `inBattle` adds what the book says. */
+export function describeSquadHeal(result, { name = '', inBattle = false } = {}) {
+  if (!result) return '';
+  const who = `${String(name || '').trim() || 'The minion'}'s squad`;
+  const minions = (count) => `${count} minion${count === 1 ? '' : 's'}`;
+  if (result.alive <= 0) return `${who} has no minions left alive (pool ${result.current} of ${result.max}): nothing healed.`;
+  if (result.healed <= 0) return `${who} is already at full: pool ${result.current} of ${result.max}, the most the ${minions(result.alive)} still alive can have. Nothing healed.`;
+  const most = result.unused > 0 ? `, the most the ${minions(result.alive)} still alive can have (${result.unused} of the ${result.asked} not used)` : '';
+  const back = result.back > 0 ? ` ${result.back === 1 ? '1 minion that had dropped is' : `${result.back} minions that had dropped are`} up again.` : '';
+  const book = inBattle ? ' (By the book, minions can\'t regain Stamina in a battle.)' : '';
+  return `${who} recovers ${result.healed} Stamina: pool ${result.previous} to ${result.current} of ${result.max}${most}.${back}${book}`;
+}
+
 const isMinion = (placement) => /minion/i.test(String(placement?.monster?.organization ?? placement?.monster?.role ?? ''));
 
 /**
