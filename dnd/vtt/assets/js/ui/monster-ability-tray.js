@@ -380,6 +380,10 @@
         try {
             if (window.VTTBoardCallbacks && typeof window.VTTBoardCallbacks.fireTriggerEvent === 'function' && placementId) {
                 window.VTTBoardCallbacks.fireTriggerEvent({ eventType: 'actionUsed', payload: { actorId: placementId, actionId: '', actionName: ability.name || 'Ability', actionKind: kinds[categoryKey] || categoryKey || '', cost: cost, keywords: [] } });
+                // Used by hand, there is nothing more to wait for: it counts as done now (a bleeding monster is asked
+                // about its Stamina at once). A free triggered action is not a triggered action for that.
+                var freeTriggered = categoryKey === 'triggered_action' && cost.toLowerCase().indexOf('free') !== -1;
+                window.VTTBoardCallbacks.fireTriggerEvent({ eventType: 'actionResolved', payload: { actorId: placementId, actionId: '', actionName: ability.name || 'Ability', actionKind: freeTriggered ? 'free' : (kinds[categoryKey] || categoryKey || ''), rolledWith: [], byHand: true } });
             }
             var malice = cost.match(/(\d+)\s*malice/i);
             if (malice && categoryKey !== 'villain_action' && window.MaliceTracker && typeof window.MaliceTracker.spend === 'function') {

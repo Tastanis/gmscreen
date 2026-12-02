@@ -46,6 +46,13 @@ their existing deferred mark/refund boundary. The VTT action-use event adapter
 still sends its existing asynchronous board update without awaiting a separate
 canonical action-mark acknowledgment; this change does not claim that transport
 has been upgraded.
+When a use that went off has finished, the runner dispatches `actionResolved`
+once, after everything else: `{ actorId, actionId, actionName, actionKind,
+rolledWith }`, where `actionKind` is the ability's own kind (a granted main
+action is still `main`) and `rolledWith` lists the characteristic each accepted
+roll was made with. It is not a trigger event a recipe can listen for; the board
+applies "after it is resolved" rules there (bleeding, `bleeding-rules.js`). A
+requested test says the same for each creature it was rolled for (`test: true`).
 Token multi-pick, optional and custom prompts use the board's existing target
 prompt exclusively, including Done/cancel controls; the runner does not place
 a second overlapping target popup over it.
