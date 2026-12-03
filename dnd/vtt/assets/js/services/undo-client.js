@@ -11,7 +11,35 @@ function newGroupId() {
 export function currentUndoTag() {
   const group = globalThis.vttUndoGroup;
   if (!group || typeof group.id !== 'string' || !group.id) return {};
-  return { undoGroup: group.id, ...(group.label ? { undoLabel: String(group.label).slice(0, 80) } : {}) };
+  // History: the roll of the action this change belongs to goes with it.
+  return { undoGroup: group.id, ...(group.label ? { undoLabel: String(group.label).slice(0, 80) } : {}), ...(group.roll ? { undoRoll: String(group.roll).slice(0, 240) } : {}) };
+}
+
+// History (Brandon, December 2, 2026: "Showing the math and where things come from"): the sum behind a Stamina
+// change ("7 fire +3 weakness = 10"), said just before the change is made and taken up by that token's next
+// Stamina save (a save is queued a moment after the change, so the sum cannot ride on the call that makes it).
+const NOTE_KEPT_MS = 10000;
+const notes = new Map();
+export function noteUndo(placementId, note) {
+  const id = String(placementId || ''), text = String(note || '').slice(0, 240);
+  if (!id || !text) return;
+  notes.set(id, { text, at: Date.now() });
+}
+/** The sums waiting for these tokens, by token: each is given once. */
+export function takeUndoNotes(placementIds) {
+  const taken = {};
+  for (const id of Array.isArray(placementIds) ? placementIds : []) {
+    const kept = notes.get(String(id || ''));
+    if (!kept) continue;
+    notes.delete(String(id));
+    if (Date.now() - kept.at < NOTE_KEPT_MS) taken[id] = kept.text;
+  }
+  return taken;
+}
+
+/** The roll of the action now running, for the history ("2d10 4+7 +2 = 13 · Tier 2"). */
+export function setUndoRoll(text) {
+  if (globalThis.vttUndoGroup?.id) globalThis.vttUndoGroup.roll = String(text || '');
 }
 
 /** Runs `fn` as one action for undo (one Ctrl+Z). Inside an action already running, it is part of that one. */

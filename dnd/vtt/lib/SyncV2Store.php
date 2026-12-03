@@ -39,6 +39,8 @@ final class SyncV2Store
     private PDO $pdo;
     private string $worldId;
     private ?UndoJournal $undoJournalInstance = null;
+    /** True only while an undo is putting a turn or round back (combat.restore is never a page's to send). */
+    private bool $restoringCombat = false;
     private int $eventRetention;
     private int $snapshotInterval;
     private int $snapshotRetention;
@@ -1388,6 +1390,18 @@ final class SyncV2Store
                     return $this->rollbackConflict('encounter_mismatch', $snapshot);
                 }
                 $combat = $this->endCombatState($combat);
+            } elseif ($type === 'combat.restore') {
+                // History going back past a turn or a round (undoTurnSteps): whose turn it was and which round are
+                // put back as they were. Only an undo does this.
+                if (!$this->restoringCombat) {
+                    throw new InvalidArgumentException('Unsupported combat command.');
+                }
+                $fields = is_array($payload['fields'] ?? null) ? $payload['fields'] : [];
+                foreach (UndoJournal::COMBAT as $field) {
+                    if (array_key_exists($field, $fields)) $combat[$field] = $fields[$field];
+                }
+                $combat = $this->normalizeCombatState($combat);
+                $transition['combatantId'] = $combat['activeCombatantId'];
             } else {
                 $allowed = ['malice', 'maliceDelta', 'groups', 'lastEffect', 'lastEffects', 'intentHistory'];
                 $patch = is_array($payload['patch'] ?? null) ? $payload['patch'] : [];
@@ -1438,6 +1452,22 @@ final class SyncV2Store
                     [[$sceneId, $sceneId, ['malice' => (int) ($before['malice'] ?? 0)], ['malice' => (int) ($combat['malice'] ?? 0)]]],
                     $command, $actorId, $revision, $normalized['operationId'], 'malice');
             }
+            // History: a turn beginning or ending and a round beginning are steps of their own, so the history can be
+            // laid out by them and an undo can go back past them. A turn ending is filed in that turn; the rest in
+            // what they lead to.
+            if (in_array($type, ['turn.start', 'turn.complete', 'turn.cancel', 'round.advance', 'combat.uncomplete'], true)) {
+                $filedIn = in_array($type, ['turn.complete', 'turn.cancel'], true) ? $before : $combat;
+                $this->journalUndoSteps([...$state, 'combat' => [...$state['combat'], $sceneId => $filedIn]],
+                    [[$sceneId, $sceneId, UndoJournal::combatFields($before), [...UndoJournal::combatFields($combat), 'type' => $type,
+                        'combatantId' => $transition['combatantId'] ?? null,
+                        'maliceGain' => $type === 'round.advance' ? (int) ($combat['malice'] ?? 0) - (int) ($before['malice'] ?? 0) : 0,
+                        'heroes' => $type === 'round.advance' ? $this->combatHeroCount($state, $sceneId) : 0]]],
+                    ['payload' => []], $actorId, $revision, $normalized['operationId'], 'combat');
+            }
+            // Only the round that has begun and the one before it are kept; a new fight keeps nothing of the last.
+            if ($type === 'round.advance' || $type === 'combat.start') {
+                $this->undoJournal()->keepRounds($sceneId, (string) ($combat['encounterId'] ?? ''), (int) ($combat['round'] ?? 0));
+            }
             $this->updateWorldState($revision, $state, $serverTime);
             if ($revision % $this->snapshotInterval === 0) {
                 $this->insertSnapshot($revision, $state, $serverTime);
@@ -1466,11 +1496,18 @@ final class SyncV2Store
         if ($changes === [] || ($command['payload']['undoReplay'] ?? false) === true) return;
         $group = UndoJournal::cleanId($command['payload']['undoGroup'] ?? '') ?: $operationId;
         $label = UndoJournal::cleanLabel($command['payload']['undoLabel'] ?? '');
+        // The sum behind the change and the action's roll, as the page that made it worded them (history).
+        $note = UndoJournal::cleanNote($command['payload']['undoNote'] ?? '');
+        $roll = UndoJournal::cleanNote($command['payload']['undoRoll'] ?? '');
+        // One save can carry several tokens' changes: each has its own sum (`undoNotes`, by token).
+        $notes = is_array($command['payload']['undoNotes'] ?? null) ? $command['payload']['undoNotes'] : [];
         $now = $this->nowMilliseconds();
         foreach ($changes as [$sceneId, $entityId, $before, $after]) {
-            $turn = UndoJournal::turnKey($state['combat'][$sceneId] ?? null);
-            if ($turn === null) continue;
-            $this->undoJournal()->record($sceneId, $turn, $group, $label, $operationId, $actorId, $revision, $kind, $entityId, $before, $after, $now);
+            // Through a fight, between turns as well (history); Ctrl+Z still reads only the running turn's.
+            $moment = UndoJournal::moment($state['combat'][$sceneId] ?? null);
+            if ($moment === null) continue;
+            $this->undoJournal()->record($sceneId, $moment['key'], $group, $label, $operationId, $actorId, $revision, $kind, $entityId, $before, $after, $now, $moment,
+                UndoJournal::cleanNote($notes[$entityId] ?? '') ?: $note, $roll);
         }
     }
 
@@ -1498,7 +1535,7 @@ final class SyncV2Store
         $before = ['counter' => $counter, 'character' => $character, 'name' => UndoJournal::cleanLabel($payload['characterName'] ?? '')];
         $this->journalUndoSteps($snapshot['state'], [[$sceneId, $character, $before, [...$before, 'delta' => $delta]]],
             ['payload' => $payload], trim($actorId), (int) $snapshot['revision'], UndoJournal::cleanId($command['operationId'] ?? '') ?: ('sheet-' . bin2hex(random_bytes(6))), 'sheet');
-        return ['recorded' => UndoJournal::turnKey($snapshot['state']['combat'][$sceneId] ?? null) !== null];
+        return ['recorded' => UndoJournal::moment($snapshot['state']['combat'][$sceneId] ?? null) !== null];
     }
 
     /**
@@ -1509,7 +1546,7 @@ final class SyncV2Store
      *
      * @return array{status:string,events:array,undo:array,snapshot?:array,error?:string}
      */
-    public function undoTurnSteps(array $command, string $actorId, bool $whole): array
+    public function undoTurnSteps(array $command, string $actorId, bool $whole, ?int $fromStep = null): array
     {
         $actorId = trim($actorId);
         $sceneId = trim((string) ($command['sceneId'] ?? ''));
@@ -1518,9 +1555,16 @@ final class SyncV2Store
         $snapshot = $this->getSnapshot();
         $state = $snapshot['state'];
         $turn = UndoJournal::turnKey($state['combat'][$sceneId] ?? null);
-        if ($turn === null) throw new InvalidArgumentException('No turn is running, so there is no turn to undo.');
-        $rows = $this->undoJournal()->standing($sceneId, $turn, $whole);
-        if ($rows === []) throw new InvalidArgumentException('Nothing left to undo this turn.');
+        if ($fromStep !== null) {
+            // History, back to a point: that step and everything after it, whatever turn or round it was made in.
+            $rows = $this->undoJournal()->since($sceneId, $fromStep);
+            if ($rows === []) throw new InvalidArgumentException('Nothing from there on is left to undo.');
+        } else {
+            if ($turn === null) throw new InvalidArgumentException('No turn is running, so there is no turn to undo.');
+            $rows = $this->undoJournal()->standing($sceneId, $turn, $whole);
+            if ($rows === []) throw new InvalidArgumentException('Nothing left to undo this turn.');
+        }
+        $fight = null;
 
         $working = [];
         $restores = [];
@@ -1559,6 +1603,15 @@ final class SyncV2Store
             } elseif ($row['kind'] === 'malice') {
                 $malice += (int) ($row['before']['malice'] ?? 0) - (int) ($row['after']['malice'] ?? 0);
                 $undone[] = $row;
+            } elseif ($row['kind'] === 'combat') {
+                // A turn or a round beginning: put back only while the fight still stands where that left it.
+                $stands = $fight ?? UndoJournal::combatFields(is_array($state['combat'][$sceneId] ?? null) ? $state['combat'][$sceneId] : []);
+                if (empty($state['combat'][$sceneId]['active']) || (int) ($stands['round'] ?? 0) !== (int) ($row['after']['round'] ?? 0)
+                    || ($stands['activeCombatantId'] ?? null) !== ($row['after']['activeCombatantId'] ?? null)) { $skipped[] = [...$row, 'reason' => 'changed']; continue; }
+                $fight = UndoJournal::combatFields($row['before']);
+                // The Malice a round brought goes with the round.
+                $malice -= (int) ($row['after']['maliceGain'] ?? 0);
+                $undone[] = $row;
             } else {
                 $undone[] = $row;
             }
@@ -1584,6 +1637,16 @@ final class SyncV2Store
             catch (Throwable $error) { $this->rollbackTransactionSilently(); throw $error; }
             foreach ($mendEvents ?? [] as $mendEvent) $events[] = $mendEvent;
         }
+        if ($fight !== null) {
+            $this->restoringCombat = true;
+            try {
+                $result = $this->acceptCombatCommand(['operationId' => $operationId . ':fight', 'type' => 'combat.restore', 'sceneId' => $sceneId,
+                    'baseRevision' => 0, 'payload' => ['fields' => $fight, 'undoReplay' => true]], $actorId, true);
+            } finally {
+                $this->restoringCombat = false;
+            }
+            if (($result['status'] ?? '') === 'accepted') $events[] = $result['event'];
+        }
         if ($malice !== 0) {
             $result = $this->acceptCombatCommand(['operationId' => $operationId . ':malice', 'type' => 'combat.patch', 'sceneId' => $sceneId,
                 'baseRevision' => 0, 'payload' => ['patch' => ['maliceDelta' => max(-1000, min(1000, $malice))], 'undoReplay' => true]], $actorId, true);
@@ -1591,8 +1654,9 @@ final class SyncV2Store
         }
         // A skipped step is set aside too, or every later Ctrl+Z would stop at it and never reach older actions.
         $this->undoJournal()->markUndone([...array_column($undone, 'id'), ...array_column($skipped, 'id')], $actorId, $this->nowMilliseconds());
+        $turn = UndoJournal::turnKey($this->getSnapshot()['state']['combat'][$sceneId] ?? null);
         $describe = static fn(array $row): array => [
-            'kind' => $row['kind'], 'entityId' => $row['entity_id'], 'actorId' => $row['actor_id'], 'groupId' => $row['group_id'],
+            'id' => $row['id'], 'kind' => $row['kind'], 'entityId' => $row['entity_id'], 'actorId' => $row['actor_id'], 'groupId' => $row['group_id'],
             'label' => $row['label'], 'before' => $row['before'], 'after' => $row['after'], 'reason' => $row['reason'] ?? null,
         ];
         return [
@@ -1603,9 +1667,47 @@ final class SyncV2Store
                 'sceneId' => $sceneId,
                 'steps' => array_map($describe, $undone),
                 'skipped' => array_map($describe, $skipped),
-                'remaining' => $this->undoJournal()->actionCount($sceneId, $turn),
+                'remaining' => $turn === null ? 0 : $this->undoJournal()->actionCount($sceneId, $turn),
             ],
         ];
+    }
+
+    /**
+     * History (Brandon, December 2, 2026): every step kept for a scene, oldest first, with what the page needs to
+     * word it and no more. `have` is the stamp of what the page already holds: unchanged, nothing is sent again.
+     */
+    public function undoHistory(array $command): array
+    {
+        $sceneId = trim((string) ($command['sceneId'] ?? ''));
+        if ($sceneId === '') throw new InvalidArgumentException('History needs a scene.');
+        $combat = $this->getSnapshot()['state']['combat'][$sceneId] ?? [];
+        $combat = is_array($combat) ? $combat : [];
+        $now = ['active' => !empty($combat['active']), 'encounter' => (string) ($combat['encounterId'] ?? ''), 'round' => (int) ($combat['round'] ?? 0),
+            'combatant' => is_string($combat['activeCombatantId'] ?? null) ? $combat['activeCombatantId'] : '', 'turnKey' => UndoJournal::turnKey($combat) ?? ''];
+        $stamp = $this->undoJournal()->stamp($sceneId);
+        if (is_string($command['have'] ?? null) && $command['have'] === $stamp) return ['same' => true, 'stamp' => $stamp, 'now' => $now];
+        // What is shown of a token's change; any other field is named and its value left out.
+        $shown = ['hp', 'tempStamina', 'column', 'row', 'levelId', 'flightHeight', 'dead', 'hidden', 'malice', 'counter', 'character', 'name', 'delta',
+            'round', 'activeCombatantId', 'type', 'combatantId', 'maliceGain', 'heroes', 'triggeredActionUsedThisRound', 'mainActionUsedThisTurn', 'maneuverUsedThisTurn'];
+        $names = static fn(mixed $list): array => array_values(array_filter(array_map(
+            static fn(mixed $item): string => is_string($item) ? $item : (is_array($item) ? (string) ($item['label'] ?? $item['name'] ?? '') : ''),
+            is_array($list) && array_is_list($list) ? $list : ($list === null ? [] : [$list])), static fn(string $name): bool => $name !== ''));
+        $slim = static function (array $fields) use ($shown, $names): array {
+            $kept = [];
+            foreach ($fields as $key => $value) {
+                if ($key === 'conditions' || $key === 'condition') $kept[$key] = $names($value);
+                else $kept[$key] = in_array($key, $shown, true) ? $value : null;
+            }
+            return $kept;
+        };
+        $steps = array_map(static fn(array $row): array => [
+            'id' => $row['id'], 'kind' => $row['kind'], 'entityId' => $row['entity_id'], 'actorId' => $row['actor_id'], 'groupId' => $row['group_id'],
+            'label' => $row['label'], 'note' => (string) ($row['note'] ?? ''), 'roll' => (string) ($row['roll'] ?? ''),
+            'round' => (int) ($row['round'] ?? 0), 'combatantId' => (string) ($row['combatant_id'] ?? ''), 'turnKey' => $row['turn_key'],
+            'at' => (int) $row['created_at'], 'undone' => $row['undone_at'] !== null,
+            'before' => $slim($row['before']), 'after' => $slim($row['after']),
+        ], $this->undoJournal()->history($sceneId));
+        return ['same' => false, 'stamp' => $stamp, 'now' => $now, 'steps' => $steps];
     }
 
     public function undoMovementGroup(array $command,string $actorId,bool $isGm): array
@@ -3645,7 +3747,7 @@ final class SyncV2Store
         if (!in_array($type, [
             'combat.start', 'turn.start', 'turn.complete', 'turn.cancel',
             'combat.uncomplete', 'round.advance', 'combat.end', 'combat.patch',
-            'combat.automation.claim',
+            'combat.automation.claim', 'combat.restore',
         ], true)) {
             throw new InvalidArgumentException('Unsupported combat command.');
         }

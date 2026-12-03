@@ -18,6 +18,7 @@
     draw: '<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/>',
     damage: '<path d="M12 21s-8-5-8-11a4.5 4.5 0 018-2.8A4.5 4.5 0 0120 10c0 6-8 11-8 11z"/><path d="M8 12h2l1.5-3 2 5 1.5-2H16"/>',
     undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/>',
+    history: '<path d="M3 12a9 9 0 109-9 9 9 0 00-7.5 4"/><path d="M3 3v4h4"/><path d="M12 7v5l3.5 2"/>',
     view: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     levels: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5M3 17.5l9 5 9-5"/>',
     find: '<circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
@@ -41,6 +42,8 @@
     { id: 'mark', t: 'Mark the board', d: 'Templates (circle, rectangle, wall) and the pen.', menu: 'mark', on: () => pressed('[data-action="toggle-draw"]') },
     { id: 'tokens', t: 'Tokens', d: 'The token library: every Monster Creator monster, the heroes and your own pictures. Drag one onto the map; right-click one to change its size, side or picture.', sel: '[data-settings-launch="tokens"]', gm: true },
     { id: 'damage', t: 'Damage / heal', d: 'Set the amount, press Damage or Heal, then click a token.', sel: '#vtt-damage-heal-btn' },
+    // The History window (history-panel.js; Brandon, December 2, 2026: "a history button for the vtt on the side pannel").
+    { id: 'history', t: 'History', d: 'Everything done this round and the last, by turn, with the sums behind it. The Director can go back to any point.', on: () => !!window.vttHistory?.isOpen?.() },
     { sep: true },
     { id: 'view', t: 'View', d: 'Vision, find token, 1st person, zones.', menu: 'view', on: () => pressed('[data-action="sight-test"]') || pressed('[data-action="first-person"]') },
     { id: 'edits', t: 'Map edits', d: 'Walls, stairs, height brush, floors, fog of war.', menu: 'edits', gm: true, on: () => pressed('[data-action="map-edits"]') },
@@ -128,6 +131,7 @@
     if (t?.menu === 'view') { viewMenu(anchor); menuTool = id; return true; }
     if (t?.menu === 'mark') { markMenu(anchor); menuTool = id; return true; }
     if (t?.menu === 'edits') { editsMenu(anchor); menuTool = id; return true; }
+    if (id === 'history') { window.vttHistory?.toggle?.(); setTimeout(refresh, 60); return !!window.vttHistory; }
     if (id === 'undo') { key('z'); return true; }
     if (id === 'undoTurn') { key('z', true); return true; }
     if (id === 'endCombat') return status().combat ? press('[data-action="start-combat"]') : false;

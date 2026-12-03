@@ -11,7 +11,8 @@ import {newForcedMoveRecord,isForcedMoveRecord,forcedMoveRecordFresh,amendForced
 import { intersectsFloor, resolveSupportSurfaces } from './floor-support.js';
 import { isTestDummy, dummyOf, dummyHeroOf, dummyIdFor, isDummyId, dummyPlacementId, dummyName, newDummyRecord } from './test-dummy.mjs';
 import { footprintGap, followSquare } from './grab-geometry.mjs';
-import { postUndo, undoChatLines, inUndoGroup, currentUndoTag } from '../services/undo-client.js';
+import { postUndo, undoChatLines, inUndoGroup, currentUndoTag, noteUndo } from '../services/undo-client.js';
+import { createHistoryPanel } from './history-panel.js';
 import { coverFor } from './cover-check.mjs';
 import { objectRules, entryGaps, creaturesAlong } from './object-tokens.mjs';
 import {groundSquare} from './terrain-math.mjs';
@@ -2329,7 +2330,8 @@ export function mountBoardInteractions(store, routes = {}) {
   if (typeof window !== 'undefined') {
     window.vttUndo = {
       recordSheet(change = {}) {
-        if (!turnIsRunning()) return;
+        // Kept through a fight, between turns as well (the History window, December 2, 2026).
+        if (!combatActive) return;
         const sceneId = getActiveSceneId();
         const characterId = String(change.characterId || '').trim();
         const delta = Math.trunc(Number(change.delta) || 0);
@@ -2338,7 +2340,7 @@ export function mountBoardInteractions(store, routes = {}) {
         postUndo(turnUndoEndpoint(), {
           action: 'record', sceneId, operationId: `sheet-${globalThis.crypto?.randomUUID?.() || Date.now().toString(36)}`,
           payload: { characterId, counter: change.counter, delta, characterName: holder ? tokenLabel(holder) : undoActorName(characterId), ...currentUndoTag() },
-        }).catch((error) => console.warn('[VTT] could not keep a sheet change for undo', error));
+        }).then(() => historyPanel?.changed?.()).catch((error) => console.warn('[VTT] could not keep a sheet change for undo', error));
       },
     };
   }
@@ -2362,14 +2364,16 @@ export function mountBoardInteractions(store, routes = {}) {
     }
   }
   let turnUndoBusy = false;
-  async function performTurnUndo(whole) {
-    if (turnUndoBusy) return;
+  // `fromStep`: the History window going back to a point (that step and everything after it, whatever turn it was
+  // made in; the Director's). Its failure is the window's to say.
+  async function performTurnUndo(whole, { fromStep = null, said = null } = {}) {
+    if (turnUndoBusy) { if (fromStep !== null) throw new Error('An undo is already under way.'); return; }
     turnUndoBusy = true;
     try {
       const sceneId = getActiveSceneId();
       if (!sceneId) return;
       const whose = getCombatantLabel(activeCombatantId) || '';
-      if (whole) {
+      if (whole && fromStep === null) {
         const count = await postUndo(turnUndoEndpoint(), { action: 'count', sceneId });
         const actions = Number(count?.result?.actions) || 0;
         if (!actions) { updateStatus('Nothing to undo this turn.'); return; }
@@ -2377,13 +2381,15 @@ export function mountBoardInteractions(store, routes = {}) {
         if (!yes) return;
       }
       const result = await postUndo(turnUndoEndpoint(), {
-        action: whole ? 'turn' : 'step', sceneId,
+        action: fromStep !== null ? 'back' : whole ? 'turn' : 'step', sceneId, ...(fromStep !== null ? { fromStep } : {}),
         operationId: `undo-${globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`}`,
         socketId: tokenMovementRuntime?.getSocketId?.() || undefined,
       });
       await tokenMovementRuntime?.ingestEvents?.(result.events);
       const undo = result.undo || {};
-      const steps = Array.isArray(undo.steps) ? undo.steps : [];
+      // A turn or round put back (going back in the history) is the fight's own change: nothing of a token's to follow.
+      const steps = (Array.isArray(undo.steps) ? undo.steps : []).filter((step) => step.kind !== 'combat');
+      const turnsBack = (Array.isArray(undo.steps) ? undo.steps : []).filter((step) => step.kind === 'combat').length;
       // A hero's Stamina lives on the sheet too: it follows the token back.
       steps.forEach((step) => {
         if (step.kind !== 'placement' || !step.before) return;
@@ -2404,19 +2410,48 @@ export function mountBoardInteractions(store, routes = {}) {
         if (Number(before.column) === Number(after.column) && Number(before.row) === Number(after.row)) continue;
         try { tokenMovementController?.refundMove?.({ tokenId: step.entityId, from: { column: Number(before.column), row: Number(before.row) }, to: { column: Number(after.column), row: Number(after.row) } }); } catch (error) { /* the counter is a help, never a stop */ }
       }
-      const lines = undoChatLines(steps, { nameOf: undoTokenName, actorNameOf: undoActorName, whole, whose });
+      let lines = undoChatLines(steps, { nameOf: undoTokenName, actorNameOf: undoActorName, whole, whose });
+      if (fromStep !== null) {
+        // One short line, however far back it went: what was undone is in the History window, not in chat.
+        const count = Number(said?.actions) || 0;
+        lines = [`↶ Went back to before ${said?.what || 'a point in the history'}: ${count} action${count === 1 ? '' : 's'} undone${turnsBack ? ', and whose turn it is' : ''}.`];
+      }
       lines.forEach((line) => announceToChat(line));
-      const skipped = Array.isArray(undo.skipped) ? undo.skipped : [];
+      const skipped = (Array.isArray(undo.skipped) ? undo.skipped : []).filter((step) => step.kind !== 'combat');
       if (skipped.length) {
         const names = [...new Set(skipped.map((step) => (step.hidden ? 'a hidden creature' : undoTokenName(step.entityId) || 'a token')))];
         showConditionBanner(`Not undone: ${names.join(', ')} changed again after that.`, { tone: 'reminder' });
       }
       updateStatus(lines[0] || (skipped.length ? 'Nothing could be undone: it changed again since.' : 'Undone.'));
+      historyPanel?.changed?.();
     } catch (error) {
       updateStatus(error?.message || 'Undo failed.');
+      if (fromStep !== null) throw error;
     } finally {
       turnUndoBusy = false;
     }
+  }
+
+  // ---------- History (Brandon, December 2, 2026) ----------
+  // "a history button for the vtt on the side pannel ... a popup window which shows every single thing that has
+  // been done along with its calculation". The window (history-panel.js) shows the same record Ctrl+Z undoes from:
+  // read when it is opened and again when the board changes while it is open, never while it is shut.
+  const historyPanel = typeof document === 'undefined' ? null : createHistoryPanel({
+    load: async (have) => {
+      const sceneId = getActiveSceneId();
+      if (!sceneId) return { same: false, stamp: '', now: {}, steps: [] };
+      return (await postUndo(turnUndoEndpoint(), { action: 'history', sceneId, have })).result;
+    },
+    goBack: (stepId, said) => performTurnUndo(true, { fromStep: stepId, said }),
+    canGoBack: () => isGmUser(),
+    nameOf: undoTokenName,
+    hideStamina: (id) => { const placement = id ? getPlacementFromStore(id) : null; return placement ? shouldHideEnemyHitPointValues(placement) : false; },
+    actorName: undoActorName,
+    confirm: confirmBoardAction,
+  });
+  if (historyPanel) {
+    window.vttHistory = historyPanel;
+    boardApi.subscribe?.(() => historyPanel.changed());
   }
   window.addEventListener('keydown', (event) => {
     if (!(event.ctrlKey || event.metaKey) || event.altKey || String(event.key || '').toLowerCase() !== 'z') return;
@@ -20771,6 +20806,24 @@ export function mountBoardInteractions(store, routes = {}) {
     return saving;
   }
 
+  // History: the sum behind a damage entry, kept beside it ("7 fire +3 weakness −2 immunity = 8"). Empty when the
+  // damage is just the number asked for with no type.
+  function damageSum({ asked = 0, kept = asked, type = '', resolution = {}, surge = 0, from = '' } = {}) {
+    const kind = normalizeAutomationDamageType(type || '');
+    const weak = Number(resolution?.vulnerability) || 0, immune = Number(resolution?.immunity) || 0, ignored = Number(resolution?.ignoredImmunity) || 0;
+    const surged = Number.parseInt(surge, 10) || 0;
+    const parts = [`${asked}${kind ? ` ${kind}` : ''}`];
+    if (surged > 0) parts.push(`(${surged} of it from surges)`);
+    if (kept !== asked) parts.push(`−${asked - kept} to a protector`);
+    if (weak > 0) parts.push(`+${weak} weakness`);
+    if (immune > 0) parts.push(`−${immune} immunity`);
+    if (ignored > 0) parts.push(`(${ignored} immunity ignored)`);
+    const changed = parts.length > 1;
+    const final = Number(resolution?.amount);
+    if (!changed && !kind && !from) return '';
+    return `${from ? `${from}: ` : ''}${parts.join(' ')}${changed && Number.isFinite(final) && !(parts.length === 2 && surged > 0) ? ` = ${final}` : ''}`;
+  }
+
   async function handleAutomationDamageRequest(event) {
     const detail = event?.detail ?? {};
     const payload = detail.payload && typeof detail.payload === 'object' ? detail.payload : {};
@@ -20817,6 +20870,7 @@ export function mountBoardInteractions(store, routes = {}) {
       ignoreImmunity: payload.ignoreImmunity,
     });
     const adjustedAmount = damageResolution.amount;
+    if (adjustedAmount > 0) noteUndo(payload.placementId, damageSum({ asked: askedAmount, kept: amount, type: payload.damageType, resolution: damageResolution, surge: payload.surgeDamage }));
     const result = adjustedAmount > 0
       ? applyDamageHealToPlacement(payload.placementId, 'damage', adjustedAmount, { fireStaminaTriggers: false })
       : getZeroDamageResult(payload.placementId);
@@ -21403,7 +21457,8 @@ export function mountBoardInteractions(store, routes = {}) {
     const resolution = resolveAutomationDamageAmount({ amount: originalAmount, vulnerability: adjustment.vulnerability, immunity: adjustment.immunity });
     const adjustedAmount = resolution.amount;
     const result = adjustedAmount > 0
-      ? applyDamageHealToPlacement(placementId, 'damage', adjustedAmount, { fireStaminaTriggers: false })
+      ? (noteUndo(placementId, damageSum({ asked: askedAmount, kept: originalAmount, type: normalizedType, resolution, from: 'by hand' })),
+        applyDamageHealToPlacement(placementId, 'damage', adjustedAmount, { fireStaminaTriggers: false }))
       : getZeroDamageResult(placementId);
     if (!result) return null;
     announceDamageDefense(placementId, adjustment, resolution);
@@ -22316,6 +22371,7 @@ export function mountBoardInteractions(store, routes = {}) {
     // Filed with the ability that caused it, so one Ctrl+Z takes back both. A board change belongs to the undo group
     // that is open when it is sent, so the save is waited for inside it.
     const result = await inCausingUndoGroup(undoGroup, `${tokenLabel(token) || 'Creature'}: bleeding`, async () => {
+      noteUndo(token.id, `bleeding: 1d6 (${offer.loss.die ?? '?'}) + level ${offer.loss.level ?? 0} = ${offer.loss.amount}`);
       const applied = applyDamageHealToPlacement(token.id, 'damage', offer.loss.amount, { ignoreFloor: true });
       if (undoGroup) { try { await applied?.savePromise; } catch (error) { /* a save that fails is told where it is made */ } }
       return applied;
@@ -23414,6 +23470,7 @@ export function mountBoardInteractions(store, routes = {}) {
     if (adjustedAmount <= 0) {
       return getZeroDamageResult(placementId);
     }
+    noteUndo(placementId, damageSum({ asked: amount, type: damageType, resolution, from: 'collision' }));
     const result = applyDamageHealToPlacement(placementId, 'damage', adjustedAmount);
     if (!result) throw new Error('Collision damage could not be saved. Check the target and resolve the pending outcome.');
     if (result) {

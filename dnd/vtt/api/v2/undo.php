@@ -5,7 +5,9 @@ declare(strict_types=1);
 //   "step"   — undo the running turn's newest action (Ctrl+Z), anyone in the game;
 //   "turn"   — undo every action of the running turn (Ctrl+Shift+Z);
 //   "count"  — how many actions the running turn has to undo;
-//   "record" — a hero sheet counter change made during the turn (the sheet is not part of the board's log).
+//   "record" — a hero sheet counter change made during the turn (the sheet is not part of the board's log);
+//   "history" — every step kept for the scene (this round and the one before it), for the History window;
+//   "back"   — undo a step of the history and everything after it, whatever turn it was in (the Director).
 require_once __DIR__ . '/_common.php';
 require_once __DIR__ . '/../../lib/SyncV2PusherTransport.php';
 
@@ -26,11 +28,34 @@ try {
     if ($action === 'record') {
         vttSyncV2Respond(200, ['success' => true, 'result' => $store->recordSheetUndoStep($request, $actor)]);
     }
-    if ($action !== 'step' && $action !== 'turn') {
+    if ($action === 'history') {
+        $history = $store->undoHistory($request);
+        // A player is shown nothing of a token hidden from them, nor of one that is gone.
+        if (!$isGm && isset($history['steps'])) {
+            $sceneId = trim((string) ($request['sceneId'] ?? ''));
+            $state = $store->getSnapshot()['state'];
+            $placements = $state['placements'][$sceneId] ?? [];
+            $config = is_array($state['sceneConfig'][$sceneId] ?? null) ? $state['sceneConfig'][$sceneId] : [];
+            $history['steps'] = array_values(array_filter($history['steps'], static function (array $step) use ($placements, $config): bool {
+                if ($step['kind'] !== 'placement') return true;
+                $placement = $placements[$step['entityId']] ?? null;
+                return is_array($placement) && !vttSyncV2PlacementHiddenForPlayer($placement, $config);
+            }));
+        }
+        vttSyncV2Respond(200, ['success' => true, 'result' => $history]);
+    }
+    if ($action !== 'step' && $action !== 'turn' && $action !== 'back') {
         vttSyncV2Respond(422, ['success' => false, 'error' => 'Unknown undo action.']);
     }
+    $fromStep = null;
+    if ($action === 'back') {
+        // Going back past turns and rounds changes whose turn it is: the Director's to do.
+        if (!$isGm) vttSyncV2Respond(403, ['success' => false, 'error' => 'Only the Director goes back in the history. Ctrl+Z undoes the last action of the running turn.']);
+        $fromStep = filter_var($request['fromStep'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($fromStep === false) vttSyncV2Respond(422, ['success' => false, 'error' => 'Which step to go back to is missing.']);
+    }
 
-    $result = $store->undoTurnSteps($request, $actor, $action === 'turn');
+    $result = $store->undoTurnSteps($request, $actor, $action !== 'step', $fromStep);
     if (($result['status'] ?? '') === 'conflict') {
         vttSyncV2Respond(409, ['success' => false, 'error' => 'The board changed while undoing. Try again.']);
     }

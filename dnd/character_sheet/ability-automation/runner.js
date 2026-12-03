@@ -4880,6 +4880,33 @@
       tier: state.selectedTier || "",
       critical: Boolean(block.allowCritical !== false && twoD10 && natural !== null && natural >= 19),
     };
+    rememberRollForHistory(state, accepted);
+  }
+
+  // History (Brandon, December 2, 2026: "Showing the math and where things come from"): the accepted roll in one
+  // line, kept with everything this use of the ability changes ("2d10 4+7 +2 Might = 13 · Tier 2").
+  function rememberRollForHistory(state, accepted) {
+    try {
+      const group = globalThis.vttUndoGroup;
+      if (!group?.id || !state.roll || !Number.isFinite(accepted?.total)) return;
+      const plus = (value, word) => (value ? `${value < 0 ? "−" : "+"}${Math.abs(value)}${word ? ` ${word}` : ""}` : "");
+      const dice = Array.isArray(state.roll.rolls) && state.roll.rolls.length ? state.roll.rolls.join("+") : String(state.roll.total);
+      const edge = accepted.edgeState || {};
+      const parts = [
+        `${state.roll.notation || "2d10"} ${dice}`,
+        plus(accepted.attributeBonus, accepted.attribute && accepted.attribute !== "Flat" ? accepted.attribute : ""),
+        plus(accepted.skillBonus, accepted.skill || "skill"),
+        plus(accepted.bonus, ""),
+        plus(accepted.manualBonus, "by hand"),
+        plus(asInt(edge.bonus, 0), asInt(edge.bonus, 0) > 0 ? "edge" : "bane"),
+      ].filter(Boolean);
+      const tierNumber = /(\d)/.exec(String(state.selectedTier || ""))?.[1];
+      const tier = tierNumber ? ` · Tier ${tierNumber}` : "";
+      const shifted = !asInt(edge.bonus, 0) && edge.label && !/normal/i.test(edge.label) ? ` (${edge.label})` : "";
+      group.roll = `${parts.join(" ")} = ${accepted.total}${tier}${shifted}${state.lastPowerRoll?.critical ? " · critical" : ""}`.slice(0, 240);
+    } catch (error) {
+      /* the history is a help, never a stop */
+    }
   }
 
   function rollTestPasses(state, test) {
