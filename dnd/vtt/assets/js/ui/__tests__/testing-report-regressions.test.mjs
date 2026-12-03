@@ -75,6 +75,7 @@ test('automation damage emits the zero-stamina transition at once; a save the se
     applyDamageHealToPlacement: () => ({current: -2, max: 20, name: 'Enemy'}),
     awaitSuccessfulPlacementSave: async () => { if (failed) throw Error('conflict'); },
     tokenLabel: () => 'Enemy', announceToChat: (line) => said.push(line),
+    noteUndo: () => {}, normalizeAutomationDamageType: (type) => String(type || ''),   // the sum kept for the History window
     isAutomationPlacementHidden: () => true, shouldHideEnemyHitPointValues: () => true, announceDamageDefense() {},
     normalizeAutomationDamageType: value => value, updateStatus() {}, triggerFire: (name, payload) => events.push({name, payload}),
     shouldRevealPlacementHitPointValues: () => false,

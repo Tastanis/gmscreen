@@ -130,6 +130,7 @@ function boardWith({ tokens, me = 'sharon', director = false, answers = [], owne
       return answer === undefined ? { routed: false, reason: 'asker' } : { routed: true, answer, by: route.userId };
     },
     confirmBoardAction: async (message, options) => { log.confirms.push({ message, ...options }); return answers.length ? answers.shift() : true; },
+    noteUndo: () => {},   // the sum kept for the History window (December 2, 2026)
     applyDamageHealToPlacement: (id, mode, amount, options) => {
       log.damage.push({ id, mode, amount, options });
       const token = store.get(id);

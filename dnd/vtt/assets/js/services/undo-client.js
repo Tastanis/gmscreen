@@ -10,8 +10,48 @@ function newGroupId() {
 /** The fields a command carries so the server files its changes under the action in progress. */
 export function currentUndoTag() {
   const group = globalThis.vttUndoGroup;
-  if (!group || typeof group.id !== 'string' || !group.id) return {};
-  return { undoGroup: group.id, ...(group.label ? { undoLabel: String(group.label).slice(0, 80) } : {}) };
+  if (!group || typeof group.id !== 'string' || !group.id) return currentUndoTurn();
+  // History: the roll of the action this change belongs to goes with it.
+  return { ...currentUndoTurn(), undoGroup: group.id, ...(group.label ? { undoLabel: String(group.label).slice(0, 80) } : {}), ...(group.roll ? { undoRoll: String(group.roll).slice(0, 240) } : {}) };
+}
+
+// History: whose turn it was when a change was made ({ undoTurn: { round, combatantId } }; nothing between turns or
+// out of a fight). A change is shown at once and saved behind (December 2, 2026), so an End Turn pressed straight after
+// could reach the server first: the server then filed the damage or condition after the turn, and the History showed
+// it under "Between turns" (ten rounds played by script, December 3, 2026). The board says whose turn it is
+// (globalThis.vttUndoTurn); the server files the change in that turn if it has only just ended.
+export function currentUndoTurn() {
+  let turn = null;
+  try { turn = typeof globalThis.vttUndoTurn === 'function' ? globalThis.vttUndoTurn() : null; } catch (error) { turn = null; }
+  const round = Number(turn?.round), combatantId = typeof turn?.combatantId === 'string' ? turn.combatantId : '';
+  return Number.isInteger(round) && round > 0 && combatantId ? { undoTurn: { round, combatantId } } : {};
+}
+
+// History (Brandon, December 2, 2026: "Showing the math and where things come from"): the sum behind a Stamina
+// change ("7 fire +3 weakness = 10"), said just before the change is made and taken up by that token's next
+// Stamina save (a save is queued a moment after the change, so the sum cannot ride on the call that makes it).
+const NOTE_KEPT_MS = 10000;
+const notes = new Map();
+export function noteUndo(placementId, note) {
+  const id = String(placementId || ''), text = String(note || '').slice(0, 240);
+  if (!id || !text) return;
+  notes.set(id, { text, at: Date.now() });
+}
+/** The sums waiting for these tokens, by token: each is given once. */
+export function takeUndoNotes(placementIds) {
+  const taken = {};
+  for (const id of Array.isArray(placementIds) ? placementIds : []) {
+    const kept = notes.get(String(id || ''));
+    if (!kept) continue;
+    notes.delete(String(id));
+    if (Date.now() - kept.at < NOTE_KEPT_MS) taken[id] = kept.text;
+  }
+  return taken;
+}
+
+/** The roll of the action now running, for the history ("2d10 4+7 +2 = 13 · Tier 2"). */
+export function setUndoRoll(text) {
+  if (globalThis.vttUndoGroup?.id) globalThis.vttUndoGroup.roll = String(text || '');
 }
 
 /** Runs `fn` as one action for undo (one Ctrl+Z). Inside an action already running, it is part of that one. */
@@ -75,6 +115,10 @@ export function describeUndoStep(step, { nameOf = () => '', actorName = '' } = {
     const what = COUNTER_WORDS[step.after?.counter] || 'resource';
     const who = step.after?.name || nameOf(step.entityId) || '';
     return `${Math.abs(delta)} ${what} ${delta > 0 ? 'gained' : 'spent'}${who ? ` by ${who}` : ''}`;
+  }
+  if (step.kind === 'token') {
+    const who = step.after?.hidden ? 'a hidden creature' : (step.after?.name || step.before?.name || nameOf(step.entityId) || 'a token');
+    return step.after?.change === 'removed' ? `${who} taken off the map` : `${who} put on the map`;
   }
   if (step.hidden) return 'a change to a hidden creature';
   const name = nameOf(step.entityId) || 'a token';

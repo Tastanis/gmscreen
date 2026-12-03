@@ -5,7 +5,7 @@ import { createCommandClient } from './command-client.js';
 import { createRecoveryPolling } from './recovery-polling.js';
 import { createSerialQueue } from './serial-queue.js';
 import { copyDesigns } from '../state/shared-designs.js';
-import { currentUndoTag } from '../services/undo-client.js';
+import { currentUndoTag, currentUndoTurn, takeUndoNotes } from '../services/undo-client.js';
 import { rebasePlacementPatch } from './placement-rebase.js';
 
 function clone(value) {
@@ -235,7 +235,11 @@ export function createTokenMovementRuntime({
   // turn comes, so a change sent right after another (damage, then the push that follows it) carries
   // the revision the first one produced instead of the one both started from.
   const enqueueTokenChange = createSerialQueue();
+  // History: which turn a move was made in is read when it is made, like the turn of any other change
+  // (undo-client.js currentUndoTurn), and sent with it when its turn in the queue comes.
+  const turnWhenMade = new WeakMap();
   function submitOne(sceneId, move, retry = true) {
+    if (move && typeof move === 'object' && !turnWhenMade.has(move)) turnWhenMade.set(move, currentUndoTurn());
     return enqueueTokenChange(() => sendOne(sceneId, move, retry));
   }
 
@@ -276,7 +280,7 @@ export function createTokenMovementRuntime({
           ...(move.moveAnyway === true ? {moveAnyway:true} : {}),
           ...(move.climbDown === true ? {climbDown:true} : {}),
           ...(move.undoRevision !== undefined ? { undoRevision: move.undoRevision } : {}),
-          ...(move.undoRevision === undefined ? currentUndoTag() : {}),
+          ...(move.undoRevision === undefined ? { ...currentUndoTag(), ...(turnWhenMade.get(move) || {}) } : {}),
         },
         {
           sceneId,
@@ -427,7 +431,9 @@ export function createTokenMovementRuntime({
     // Which undo step the change belongs to is read now, when the change is made, not when its turn in the queue
     // comes: what an ability does is no longer waited for one change at a time (December 2, 2026), so its later
     // changes can be sent after the ability itself has finished.
-    const undoTag = currentUndoTag();
+    // History: the sum behind a Stamina change goes with the save that carries it (undo-client.js noteUndo).
+    const undoNotes = takeUndoNotes((Array.isArray(ops) ? ops : []).filter((op) => op?.patch && ('hp' in op.patch || 'tempStamina' in op.patch)).map((op) => op.placementId));
+    const undoTag = Object.keys(undoNotes).length ? { ...currentUndoTag(), undoNotes } : currentUndoTag();
     return enqueueTokenChange(() => sendPlacementOps(ops, retry, undoTag));
   }
 

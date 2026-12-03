@@ -53,9 +53,9 @@ test('one action is one group; commands carry it; an inner action belongs to the
   const runtime = (await readFile(new URL('../../sync-v2/token-movement-runtime.js', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
   // The group is read when the change is made, not when its turn in the queue comes (December 2, 2026: what an
   // ability does is not waited for one change at a time, so a later change can be sent after the ability is over).
-  assert.match(runtime, /const undoTag = currentUndoTag\(\);\s+return enqueueTokenChange\(\(\) => sendPlacementOps\(ops, retry, undoTag\)\);/);
+  assert.match(runtime, /const undoTag = Object\.keys\(undoNotes\)\.length \? \{ \.\.\.currentUndoTag\(\), undoNotes \} : currentUndoTag\(\);\s+return enqueueTokenChange\(\(\) => sendPlacementOps\(ops, retry, undoTag\)\);/);
   assert.match(runtime, /submit\('placement\.batch', \{ actions, \.\.\.undoTag \}\)/);
-  assert.match(runtime, /\.\.\.\(move\.undoRevision === undefined \? currentUndoTag\(\) : \{\}\)/);
+  assert.match(runtime, /\.\.\.\(move\.undoRevision === undefined \? \{ \.\.\.currentUndoTag\(\), \.\.\.\(turnWhenMade\.get\(move\) \|\| \{\}\) \} : \{\}\)/);
 });
 
 test('an ability use is one group and asks the page first (start-turn hook)', async () => {
@@ -79,7 +79,7 @@ test('keys: Ctrl+Z / Ctrl+Shift+Z during a turn go to the turn undo; without a t
   assert.match(keys, /if \(!turnIsRunning\(\)\) \{/);
   assert.match(keys, /event\.stopImmediatePropagation\(\);\s*performTurnUndo\(event\.shiftKey\);/);
   assert.match(keys, /target\.closest\('input, textarea, select/);
-  assert.match(section('  async function performTurnUndo(whole) {', "  window.addEventListener('keydown'"), /confirmBoardAction\(`Undo all of /);
+  assert.match(section('  async function performTurnUndo(whole, { fromStep = null, said = null } = {}) {', "  window.addEventListener('keydown'"), /confirmBoardAction\(`Undo all of /);
 });
 
 test('"Start <name>\'s turn?": combat on, nobody\'s turn, own creature, once a round', async () => {
