@@ -11,7 +11,7 @@
   const gm = !!$('[data-viewer-role="gm"]');
 
   const I = {
-    tokens: '<circle cx="8" cy="8" r="4.5"/><circle cx="16" cy="16" r="4.5"/><path d="M15 4.5h5M17.5 2v5"/>',
+    tokens: '<circle cx="12" cy="12" r="9.5"/><path d="M8.2 9c-.900-1.1-1.2-2.3-.800-3.600M15.8 9c.900-1.1 1.2-2.3.800-3.6"/><circle cx="9.4" cy="11.6" r="1.3" fill="currentColor" stroke="none"/><circle cx="14.6" cy="11.6" r="1.3" fill="currentColor" stroke="none"/><path d="M8 15.300l1.3 1.4 1.4-1.4 1.3 1.4 1.3-1.4 1.4 1.4 1.3-1.4"/>',
     measure: '<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>',
     mark: '<path d="M4 20l4-1 9-9-3-3-9 9z"/><circle cx="17" cy="17" r="4" stroke-dasharray="2 2"/>',
     templates: '<circle cx="8" cy="8" r="5"/><rect x="11" y="11" width="10" height="10" rx="1"/>',
@@ -26,7 +26,7 @@
     vision: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><path d="M4 4l16 16"/>',
     zones: '<path d="M12 2l8.7 5v10L12 22l-8.7-5V7z"/><path d="M12 8l3.5 2v4L12 16l-3.5-2v-4z"/>',
     show: '<path d="M4 10v4l11 5V5z"/><path d="M15 9a3 3 0 010 6"/>',
-    edits: '<path d="M3 5h18v14H3z"/><path d="M3 10h18M3 15h18M8 5v5M15 5v5M11 10v5M6 15v4M17 15v4"/>',
+    edits: '<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M12.5 4l-2.5 5 4.5 3-3.5 4 1.5 4" stroke-width="2.1"/><path d="M3 12h6.500M15.5 12H21"/>',
     walls: '<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 9h18M3 14h18M9 4v5M15 9v5M9 14v6"/>',
     clear: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
     fog: '<path d="M6 16a4 4 0 01.5-8A5.5 5.5 0 0117 8.5a3.8 3.8 0 01.5 7.5z"/><path d="M5 20h14"/>',

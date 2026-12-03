@@ -13,29 +13,35 @@
   if (SERVED) import('/dnd/vtt/board3d/quality.mjs').then((m) => { MQ = m; }).catch(() => { MQ = null; });
 
   // ---------------------------------------------------------------- icons (simple line drawings)
+  // Redrawn to Brandon's list, December 2, 2026: heroes "Just PC, like the letters"; the map "should be the grid";
+  // scenes "that like layers symbol"; dice "a d6 with some of the dots"; "the test just say test on the paper";
+  // projects "the progress bar filling up with maybe a percentage sign"; relationships "2 hands shaking"; people
+  // "the letters NPC over a person"; campus "a map but with the dotted line to the x"; rules "a scroll with like
+  // itemized lines"; Arcane Construction "a hammer forge"; tokens "a circle around like a monster"; map edits "just
+  // show the broken wall".
   const I = {
-    heroes: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6"/><circle cx="17" cy="9" r="2.4"/><path d="M15.5 14.2c3 .1 5.5 2.4 5.5 5.8"/>',
-    scenes: '<path d="M7 3l5 2 5-2v13l-5 2-5-2z"/><path d="M3 7l4-1M21 7l-4-1M3 7v13l4-1M21 7v13l-4-1"/>',
-    map: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
+    heroes: '<text x="12" y="16.6" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="800" font-size="13" fill="currentColor" stroke="none">PC</text>',
+    scenes: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 12l9 5 9-5M3 16l9 5 9-5"/>',
+    map: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/><circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"/>',
     creatures: '<path d="M12 3c-4.4 0-8 3.2-8 7.3 0 2.4 1.2 4.4 3 5.7V20h10v-4c1.8-1.3 3-3.3 3-5.7C20 6.2 16.4 3 12 3z"/><circle cx="9" cy="11" r="1.6"/><circle cx="15" cy="11" r="1.6"/><path d="M10 20v-2M14 20v-2"/>',
     combat: '<path d="M4 20l9-9M14.5 3.5L20 4l.5 5.5L11 19l-2-2zM4 4l6 6M20 20l-6-6M3 17l4 4"/>',
-    dice: '<path d="M12 2l8 6-3 11H7L4 8z"/><path d="M12 2v7M4 8l8 1 8-1M7 19l5-10 5 10"/>',
+    dice: '<rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><circle cx="8" cy="8" r="1.35" fill="currentColor" stroke="none"/><circle cx="16" cy="8" r="1.35" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.35" fill="currentColor" stroke="none"/><circle cx="8" cy="16" r="1.35" fill="currentColor" stroke="none"/><circle cx="16" cy="16" r="1.35" fill="currentColor" stroke="none"/>',
     chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
-    test: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.5h6V4M8.5 13l2.5 2.5 4.5-5"/>',
-    projects: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/><path d="M15.5 16.5l1.5 1.5 3-3"/>',
-    relations: '<path d="M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z"/><path d="M9 11h6"/>',
+    test: '<rect x="1.5" y="3.5" width="21" height="17" rx="2"/><text x="12" y="14.6" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="800" font-size="7" fill="currentColor" stroke="none">TEST</text>',
+    projects: '<rect x="1.5" y="6" width="21" height="12" rx="6"/><path d="M6.5 12h3.5" stroke-width="7" opacity=".5"/><text x="16.4" y="15.6" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="800" font-size="10" fill="currentColor" stroke="none">%</text>',
+    relations: '<path d="M11 17l2 2a1 1 0 103-3"/><path d="M14 14l2.5 2.5a1 1 0 103-3l-3.88-3.88a3 3 0 00-4.24 0l-.88.88a1 1 0 11-3-3l2.81-2.81a5.79 5.79 0 017.06-.87l.47.28a2 2 0 001.42.25L21 4"/><path d="M21 3l1 11h-2"/><path d="M3 3L2 14l6.5 6.500a1 1 0 103-3"/><path d="M3 4h8"/>',
     malice: '<path d="M12 21c4 0 7-2.8 7-6.6 0-3-2-5-3.5-6.9-.4 1.9-1.4 3-2.6 3.4.4-3.4-1-6.4-3.9-7.9.3 3.3-1.5 5.4-3 7.3C4.8 12 5 13 5 14.4 5 18.2 8 21 12 21z"/>',
-    people: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="11" r="2.5"/><path d="M5.5 17c.6-2 2-3 3.5-3s2.9 1 3.5 3M14 9h4M14 12h4"/>',
-    campus: '<path d="M3 21h18M5 21V10l7-5 7 5v11"/><path d="M9 21v-6h6v6M12 5V2"/>',
+    people: '<circle cx="12" cy="4.6" r="2.7"/><path d="M5.5 12c.8-2.3 3.3-3.5 6.5-3.500s5.7 1.2 6.5 3.5"/><text x="12" y="22.4" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="800" font-size="9.8" fill="currentColor" stroke="none">NPC</text>',
+    campus: '<path d="M3 5.500l6-2 6 2 6-2v15l-6 2-6-2-6 2z"/><path d="M6.5 16c3 0 2.5-4.5 5.5-4.5 1.5 0 2 .8 2.5 1.5" stroke-dasharray="2 2.2" stroke-width="1.9"/><path d="M15.5 6.500l3.4 3.400M18.9 6.500l-3.4 3.4" stroke-width="2.1"/>',
     notes: '<path d="M6 3h10l3 3v15H6z"/><path d="M9 9h7M9 13h7M9 17h4"/>',
-    rules: '<path d="M4 4h6a3 3 0 013 3v13a2 2 0 00-2-2H4zM20 4h-6a3 3 0 00-3 3v13a2 2 0 012-2h7z"/>',
+    rules: '<path d="M15 12h-5M15 8h-5"/><path d="M19 17V5a2 2 0 00-2-2H4"/><path d="M8 21h12a2 2 0 002-2v-1a1 1 0 00-1-1H11a1 1 0 00-1 1v1a2 2 0 11-4 0V5a2 2 0 10-4 0v2a1 1 0 001 1h3"/>',
     workshop: '<path d="M14 4l6 6-3 3-6-6z"/><path d="M12.5 8.5L4 17l3 3 8.5-8.5"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
     layouts: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M10 10v10"/>',
     help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 015 .5c0 1.5-2.5 2-2.5 3.5M12 17h.01"/>',
     logout: '<path d="M15 4h3a2 2 0 012 2v12a2 2 0 01-2 2h-3M10 17l5-5-5-5M15 12H4"/>',
-    tokens: '<circle cx="8" cy="8" r="4.5"/><circle cx="16" cy="16" r="4.5"/><path d="M15 4.5h5M17.5 2v5"/>',
-    arcane: '<path d="M12 2l3 6 6 1-4.5 4.5L18 20l-6-3-6 3 1.5-6.5L3 9l6-1z"/>',
+    tokens: '<circle cx="12" cy="12" r="9.5"/><path d="M8.2 9c-.900-1.1-1.2-2.3-.800-3.600M15.8 9c.900-1.1 1.2-2.3.800-3.6"/><circle cx="9.4" cy="11.6" r="1.3" fill="currentColor" stroke="none"/><circle cx="14.6" cy="11.6" r="1.3" fill="currentColor" stroke="none"/><path d="M8 15.300l1.3 1.4 1.4-1.4 1.3 1.4 1.3-1.4 1.4 1.4 1.3-1.4"/>',
+    arcane: '<path d="M7 10H6a4 4 0 01-4-4 1 1 0 011-1h4"/><path d="M7 5a1 1 0 011-1h13a1 1 0 011 1 7 7 0 01-7 7H8a1 1 0 01-1-1z"/><path d="M9 12v5M15 12v5"/><path d="M5 20a3 3 0 013-3h8a3 3 0 013 3 1 1 0 01-1 1H6a1 1 0 01-1-1"/>',
     player: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>',
     picture: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/>',
     radio: '<circle cx="12" cy="12" r="7"/>', radioOn: '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/>',
@@ -49,7 +55,7 @@
     mark: '<path d="M4 20l4-1 9-9-3-3-9 9z"/><circle cx="17" cy="17" r="4" stroke-dasharray="2 2"/>',
     damage: '<path d="M12 21s-8-5-8-11a4.5 4.5 0 018-2.8A4.5 4.5 0 0120 10c0 6-8 11-8 11z"/><path d="M8 12h2l1.5-3 2 5 1.5-2H16"/>',
     view: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
-    edits: '<path d="M3 5h18v14H3z"/><path d="M3 10h18M3 15h18M8 5v5M15 5v5M11 10v5M6 15v4M17 15v4"/>',
+    edits: '<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M12.5 4l-2.5 5 4.5 3-3.5 4 1.5 4" stroke-width="2.1"/><path d="M3 12h6.500M15.5 12H21"/>',
     templates: '<circle cx="8" cy="8" r="5"/><rect x="11" y="11" width="10" height="10" rx="1"/>',
     draw: '<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/>',
   };
@@ -822,7 +828,7 @@
   }
   function flyCampus(btn) {
     menuFly(btn, 'Campus', [
-      { t: 'Campus map', icon: 'map', note: '3D hexes', go: () => apps.page('Campus map') },
+      { t: 'Campus map', icon: 'campus', note: '3D hexes', go: () => apps.page('Campus map') },
       { t: 'Schedule', icon: 'layouts', note: 'this week', go: () => apps.page('Schedule') },
     ]);
   }
@@ -837,7 +843,7 @@
     menuFly(btn, 'Workshop', [
       { t: 'Monster Creator', icon: 'creatures', go: () => apps.page('Monster Creator') },
       { t: 'Organisation templates', icon: 'notes', go: () => apps.page('Templates') },
-      { t: 'Arcane Construction', icon: 'workshop', go: () => apps.page('Arcane Construction') },
+      { t: 'Arcane Construction', icon: 'arcane', go: () => apps.page('Arcane Construction') },
       { t: 'Players & roster', icon: 'heroes', go: () => apps.page('Players') },
     ]);
   }
