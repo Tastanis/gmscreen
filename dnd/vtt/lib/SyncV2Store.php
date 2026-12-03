@@ -2007,6 +2007,7 @@ final class SyncV2Store
                     $patch['_movementUndo'] = [];
                     $next = [...$next, ...$patch];
                 }
+                $plan=null;
                 if($restore===null && $action['forcedDestination']!==null){
                     $plan=ForcedMovement::plan($current,$next,$action['forcedDestination'],$action['movementKind'],$state['placements'][$sceneId],$movementConfig);
                     $next['column']=$plan['column'];$next['row']=$plan['row'];$patch['column']=$plan['column'];$patch['row']=$plan['row'];
@@ -2063,7 +2064,9 @@ final class SyncV2Store
                 $next['_entityRevision'] = $nextRevision;
                 if ($restore !== null) { $next = [...$next, ...$restore]; $patch = [...$patch, ...$restore]; }
                 if ($restore === null && (array_key_exists('column', $patch) || array_key_exists('row', $patch))) {
-                    $next['_movementUndo'] = MovementUndo::broke(MovementUndo::record($current, $next, $actorId, $movementConfig['mapLevels'] ?? [], $normalized['operationId'], $groupMove), $brokeWalls);
+                    $next['_movementUndo'] = MovementUndo::note(MovementUndo::broke(MovementUndo::record($current, $next, $actorId, $movementConfig['mapLevels'] ?? [], $normalized['operationId'], $groupMove), $brokeWalls),
+                        MovementUndo::kindOf($action['forcedDestination'] !== null || $action['teleportChoice'] !== null ? $action['movementKind'] : ($action['saidKind'] ? $action['movementKind'] : 'walk'), $action['forcedDestination'], $action['teleportChoice'] !== null, array_key_exists('lastForcedMove', $patch) ? $patch['lastForcedMove'] : null),
+                        $action['path'], $action['forcedDestination'] !== null && (!empty($brokeWalls) || (is_array($plan ?? null) && (!empty($plan['wall']) || !empty($plan['collidedIds'])))));
                     $patch['_movementUndo'] = $next['_movementUndo'];
                 }
                 if ($restore === null && (array_key_exists('column', $patch) || array_key_exists('row', $patch) || array_key_exists('levelId', $patch))) {
@@ -2445,7 +2448,9 @@ final class SyncV2Store
                 if($fall){$landing=FallOutcome::landing($next,$state['placements'][$sceneId],$movementConfig);$next=$landing['placement'];unset($landing['placement']);$landing=FallOutcome::withBreaks($fall,$landing);(new CollisionEffects($this->pdo,$this->worldId))->recordFall($normalized['operationId'],$sceneId,$actorId,$placementId,[...$fall,...$landing,'movementKind'=>$normalized['movementKind']]);}
             }
             if($collisionPlan!==null)(new CollisionEffects($this->pdo,$this->worldId))->record($normalized['operationId'],$sceneId,$actorId,$placementId,$collisionPlan,'',$breakDamage);
-            if ($restore === null) $next['_movementUndo'] = MovementUndo::broke(MovementUndo::record($current, $next, $actorId, $mapLevels, $normalized['operationId']), $brokeWalls);
+            if ($restore === null) $next['_movementUndo'] = MovementUndo::note(MovementUndo::broke(MovementUndo::record($current, $next, $actorId, $mapLevels, $normalized['operationId']), $brokeWalls),
+                MovementUndo::kindOf($normalized['movementKind'], $normalized['forcedDestination'] ?? null, $normalized['teleportChoice'] !== null), $normalized['path'],
+                !empty($brokeWalls) || ($collisionPlan !== null && (!empty($collisionPlan['wall']) || !empty($collisionPlan['collidedIds']))));
             $state['placements'][$sceneId][$placementId] = $next;
             $event['payload']['column'] = $next['column'];
             $event['payload']['row'] = $next['row'];
@@ -3778,6 +3783,7 @@ final class SyncV2Store
                 }
                 $entry['patch'] = $action['patch'];
                 $entry['movementKind'] = $this->normalizeMovementKind($action['movementKind'] ?? 'forced');
+                $entry['saidKind'] = isset($action['movementKind']);
                 $entry['path'] = $this->normalizeMovementPath($action['path'] ?? []);
                 $entry['forcedDestination'] = $action['forcedDestination'] ?? null;
                 $entry['teleportChoice']=$action['teleportChoice']??null;

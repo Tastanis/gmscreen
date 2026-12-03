@@ -48,6 +48,38 @@ final class MovementUndo
         return $receipt;
     }
 
+    /**
+     * Notes on the newest entry how the token moved, for every page to show it move (board3d/token-motion.mjs): the
+     * kind ('walk', 'shift', 'slide', 'push', 'pull', 'teleport'), the corners of the way it went, and whether a
+     * forced move was stopped by a wall or a creature. Only the newest entry keeps its corners.
+     */
+    public static function note(array $receipt, string $kind, array $path = [], bool $hit = false): array
+    {
+        if (empty($receipt['history'])) return $receipt;
+        foreach ($receipt['history'] as $i => $entry) unset($receipt['history'][$i]['path'], $receipt['history'][$i]['hit']);
+        $last = array_key_last($receipt['history']);
+        $receipt['history'][$last]['kind'] = in_array($kind, ['walk', 'shift', 'slide', 'push', 'pull', 'teleport'], true) ? $kind : 'walk';
+        $corners = [];
+        foreach (array_slice($path, 0, 24) as $point) {
+            if (is_array($point) && is_numeric($point['column'] ?? null) && is_numeric($point['row'] ?? null)) $corners[] = ['column' => (float) $point['column'], 'row' => (float) $point['row']];
+        }
+        if ($corners) $receipt['history'][$last]['path'] = $corners;
+        if ($hit) $receipt['history'][$last]['hit'] = true;
+        return $receipt;
+    }
+
+    /** What a move is called for showing it: a forced move is a push or a pull when it says so, otherwise a slide. */
+    public static function kindOf(string $movementKind, mixed $forcedIntent, bool $teleport = false, mixed $record = null): string
+    {
+        if ($teleport || $movementKind === 'teleport') return 'teleport';
+        if ($movementKind !== 'forced') return $movementKind === 'shift' ? 'shift' : 'walk';
+        // The verb: of the line the move was made along, or of the record an ability writes with its move
+        // (placement.lastForcedMove; "verticalPush" is a push).
+        $verb = strtolower((string) (is_array($forcedIntent) && is_string($forcedIntent['by']['verb'] ?? null) ? $forcedIntent['by']['verb']
+            : (is_array($record) && is_string($record['verb'] ?? null) ? $record['verb'] : '')));
+        return str_contains($verb, 'pull') ? 'pull' : (str_contains($verb, 'push') ? 'push' : 'slide');
+    }
+
     /** The walls the move that would be undone next broke through. */
     public static function lastBroke(array $placement): array
     {

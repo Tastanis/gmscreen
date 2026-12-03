@@ -24288,6 +24288,12 @@ export function mountBoardInteractions(store, routes = {}) {
       return false;
     }
 
+    // How this page is about to move the token, for the 3D board to show it at once (board3d/token-motion.mjs): the
+    // server's own word on the move arrives a moment after the token has already been drawn on its new square.
+    if (forcedDestination || teleportChoice || movementKind === 'teleport') {
+      globalThis.vttMoveHint = { id: placementId, at: globalThis.performance?.now?.() ?? Date.now(),
+        kind: teleportChoice || movementKind === 'teleport' ? 'teleport' : (['push', 'pull'].includes(forcedDestination?.by?.verb) ? forcedDestination.by.verb : 'slide') };
+    }
     const state = boardApi.getState?.() ?? {};
     // A token on another scene (a hero's token on the players' scene while the Director looks at another one).
     const onActiveScene = !sceneId || sceneId === (state.boardState?.activeSceneId ?? null);
