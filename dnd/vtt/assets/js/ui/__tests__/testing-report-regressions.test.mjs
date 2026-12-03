@@ -63,8 +63,8 @@ test('projected automation data survives hydration and matches GM potency and de
   assert.equal(defense(player.automationTraits, 'weakness', 'cold'), 3);
 });
 
-test('accepted automation damage emits the zero-stamina transition; rejected saves emit nothing', async () => {
-  const events = [];
+test('automation damage emits the zero-stamina transition at once; a save the server does not take is said in chat', async () => {
+  const events = [], said = [];
   let failed = false, resolved, rejected;
   const placement = { id: 'enemy', hp: { current: '3', max: '20' } };
   const deps = {
@@ -74,6 +74,7 @@ test('accepted automation damage emits the zero-stamina transition; rejected sav
     resolveAutomationDamageAmount: ({amount}) => ({amount, immunity: 0}),
     applyDamageHealToPlacement: () => ({current: -2, max: 20, name: 'Enemy'}),
     awaitSuccessfulPlacementSave: async () => { if (failed) throw Error('conflict'); },
+    tokenLabel: () => 'Enemy', announceToChat: (line) => said.push(line),
     isAutomationPlacementHidden: () => true, shouldHideEnemyHitPointValues: () => true, announceDamageDefense() {},
     normalizeAutomationDamageType: value => value, updateStatus() {}, triggerFire: (name, payload) => events.push({name, payload}),
     shouldRevealPlacementHitPointValues: () => false,
@@ -81,15 +82,20 @@ test('accepted automation damage emits the zero-stamina transition; rejected sav
     applyDeathRule: () => false, // no rise-again rule on this creature (death-counters.test.mjs covers the rule)
     damageKeptAfterProtector: async (id, amount) => amount, // nobody protects this creature (stamina-rules.test.mjs covers that)
   };
-  const handler = new Function('deps', `with(deps) { ${section(board, '  async function handleAutomationDamageRequest(', '  async function handleAutomationSurgeGainRequest(')} return handleAutomationDamageRequest; }`)(deps);
+  const handler = new Function('deps', `with(deps) { ${section(board, '  function saveBehindAbility(', '  const knownSurges = new Map(), surgeGainsOnTheirWay = new Map();')} return handleAutomationDamageRequest; }`)(deps);
   const detail = {payload:{placementId:'enemy',amount:5},resolve:value=>resolved=value,reject:error=>rejected=error};
   await handler({detail});
   assert.equal(events.find(event => event.name === 'staminaZero').payload.before, 3);
   assert.equal(events.find(event => event.name === 'staminaChange').payload.delta, -5);
   assert.equal(resolved.hideHitPointValues, true);
+  // A save the server does not take (Brandon, December 2, 2026: "on aoe things it like takes a full several seconds
+  // to go around and do the damage to each thing"): the ability is not held up for the save and not stopped by it.
+  // It is answered as before, and the refusal is said in chat.
   events.length = 0; failed = true; resolved = null;
   await handler({detail});
-  assert.equal(rejected.message, 'conflict'); assert.equal(resolved, null); assert.deepEqual(events, []);
+  await new Promise((done) => setTimeout(done, 5));
+  assert.equal(rejected, undefined); assert.equal(resolved.hideHitPointValues, true);
+  assert.deepEqual(said, ['Enemy: 5 damage was not saved (conflict). Check the token and put it right by hand.']);
 });
 
 test('forced movement applies Stability and only the larger melee-weapon bonus', async () => {
@@ -118,8 +124,9 @@ test('forced movement applies Stability and only the larger melee-weapon bonus',
   }
 });
 
-test('healing reports and emits stamina changes only after accepted persistence', async () => {
-  const events = []; let release, resolved, rejected;
+// Until December 2, 2026 this read "only after accepted persistence": the ability waited for each save.
+test('healing is reported at once; a save the server does not take is said in chat', async () => {
+  const events = [], said = []; let release, resolved, rejected;
   const deps = {
     parseDamageHealAmount:Number, getPlacementFromStore:()=>({id:'hero',hp:{current:'5',max:'20'}}),
     parseHitPointNumber:Number, ensurePlacementHitPoints:hp=>hp,
@@ -128,14 +135,18 @@ test('healing reports and emits stamina changes only after accepted persistence'
       return {current:10,max:20,change:5,name:'Hero'};
     },
     awaitSuccessfulPlacementSave:()=>new Promise((resolve,reject)=>{release={resolve,reject};}),
+    tokenLabel:()=>'Hero', announceToChat:(line)=>said.push(line), console:{warn(){}},
+    saveBehindAbility:(result,what)=>{const saving=deps.awaitSuccessfulPlacementSave(result);saving.catch((error)=>said.push(`${what} was not saved (${error.message}).`));return saving;},
     isAutomationPlacementHidden:()=>true,shouldHideEnemyHitPointValues:()=>false,
     updateStatus:()=>events.push('status'), triggerFire:(name)=>events.push(name),shouldRevealPlacementHitPointValues:()=>true,
     renderTokens(){},boardApi:{},tokenLayer:null,viewState:{},refreshTokenSettings(){},
   };
   const handler = new Function('deps', `with(deps) { ${section(board, '  async function handleAutomationHealRequest(', '  async function handleAutomationConditionRequest(')} return handleAutomationHealRequest; }`)(deps);
   const detail={payload:{placementId:'hero',amount:5},resolve:value=>resolved=value,reject:error=>rejected=error};
-  let pending=handler({detail}); assert.deepEqual(events,[]); assert.equal(resolved,undefined);
-  release.resolve(); await pending; assert.deepEqual(events,['status','staminaChange']); assert.equal(resolved.current,10);
-  events.length=0; resolved=null; pending=handler({detail}); release.reject(Error('conflict')); await pending;
-  assert.equal(rejected.message,'conflict'); assert.equal(resolved,null); assert.deepEqual(events,[]);
+  await handler({detail}); assert.deepEqual(events,['status','staminaChange']); assert.equal(resolved.current,10, 'answered before the save is');
+  release.resolve();
+  events.length=0; resolved=null; await handler({detail}); release.reject(Error('conflict'));
+  await new Promise((done) => setTimeout(done, 5));
+  assert.equal(rejected,undefined); assert.equal(resolved.current,10); assert.deepEqual(events,['status','staminaChange']);
+  assert.deepEqual(said,['Hero: 5 Stamina regained was not saved (conflict).']);
 });

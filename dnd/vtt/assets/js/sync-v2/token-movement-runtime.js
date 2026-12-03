@@ -424,17 +424,21 @@ export function createTokenMovementRuntime({
 
   async function submitPlacementOps(ops, retry = true) {
     if (!placementsEnabled) return null;
-    return enqueueTokenChange(() => sendPlacementOps(ops, retry));
+    // Which undo step the change belongs to is read now, when the change is made, not when its turn in the queue
+    // comes: what an ability does is no longer waited for one change at a time (December 2, 2026), so its later
+    // changes can be sent after the ability itself has finished.
+    const undoTag = currentUndoTag();
+    return enqueueTokenChange(() => sendPlacementOps(ops, retry, undoTag));
   }
 
-  async function sendPlacementOps(ops, retry = true) {
+  async function sendPlacementOps(ops, retry = true, undoTag = currentUndoTag()) {
     if (!placementsEnabled) return null;
     await start();
     const actions = legacyOpsToActions(ops);
     if (!actions.length) return null;
     const before = clone(store.getConfirmedSnapshot());
     try {
-      return await commandClient.submit('placement.batch', { actions, ...currentUndoTag() });
+      return await commandClient.submit('placement.batch', { actions, ...undoTag });
     } catch (error) {
       const conflictSnapshot = error?.response?.snapshot;
       if (error?.status === 409 && conflictSnapshot) {
@@ -459,7 +463,7 @@ export function createTokenMovementRuntime({
           const rebased = rebaseActionsToOps(actions, before, conflictSnapshot);
           if (rebased) {
             try {
-              return await sendPlacementOps(rebased, false);
+              return await sendPlacementOps(rebased, false, undoTag);
             } catch (again) {
               const failed = new Error('Your change clashed with another change to this token and was not saved, even on a second try. Check the token and try again.');
               failed.cause = again;
@@ -470,7 +474,7 @@ export function createTokenMovementRuntime({
           changed.cause = error;
           throw changed;
         }
-        return sendPlacementOps(ops, false);
+        return sendPlacementOps(ops, false, undoTag);
       }
       reconcileSnapshot(store.getConfirmedSnapshot(), { source: 'rejected' });
       throw error;

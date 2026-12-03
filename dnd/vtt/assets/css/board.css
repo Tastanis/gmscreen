@@ -2988,7 +2988,9 @@
   text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85), 0 0 4px rgba(0, 0, 0, 0.85);
   z-index: 60;
   white-space: nowrap;
-  animation: vtt-token-float-number 1500ms ease-out forwards;
+  /* Three seconds, and plain to read for most of them (it was a second and a half, fading all the way). The length
+     is also in board-interactions.js (STAMINA_FLOAT_ANIMATION_MS). */
+  animation: vtt-token-float-number 3000ms ease-out forwards;
   will-change: transform, opacity;
 }
 
@@ -3019,8 +3021,12 @@
     transform: translate(calc(-50% + var(--float-stagger-x, 0px)), 0) scale(0.85);
     opacity: 0;
   }
-  15% {
+  8% {
     transform: translate(calc(-50% + var(--float-stagger-x, 0px)), -6px) scale(1.05);
+    opacity: 1;
+  }
+  70% {
+    transform: translate(calc(-50% + var(--float-stagger-x, 0px)), -44px) scale(1);
     opacity: 1;
   }
   100% {
