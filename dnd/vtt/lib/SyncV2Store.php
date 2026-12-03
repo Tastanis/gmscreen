@@ -1506,6 +1506,16 @@ final class SyncV2Store
             // Through a fight, between turns as well (history); Ctrl+Z still reads only the running turn's.
             $moment = UndoJournal::moment($state['combat'][$sceneId] ?? null);
             if ($moment === null) continue;
+            // A change made in a turn that ended a moment before its save arrived is filed in that turn (the page
+            // shows a change at once and saves it behind, so an End Turn pressed straight after can get here first).
+            $claimed = $command['payload']['undoTurn'] ?? null;
+            if (is_array($claimed)) {
+                $round = filter_var($claimed['round'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+                $combatant = UndoJournal::cleanId($claimed['combatantId'] ?? '');
+                if ($round !== false && $combatant !== '' && ($round !== $moment['round'] || $combatant !== $moment['combatant'])) {
+                    $moment = $this->undoJournal()->turnJustEnded($sceneId, $moment['encounter'], $round, $combatant, $now - UndoJournal::LATE_MS) ?? $moment;
+                }
+            }
             $this->undoJournal()->record($sceneId, $moment['key'], $group, $label, $operationId, $actorId, $revision, $kind, $entityId, $before, $after, $now, $moment,
                 UndoJournal::cleanNote($notes[$entityId] ?? '') ?: $note, $roll);
         }
@@ -1686,6 +1696,7 @@ final class SyncV2Store
             'combatant' => is_string($combat['activeCombatantId'] ?? null) ? $combat['activeCombatantId'] : '', 'turnKey' => UndoJournal::turnKey($combat) ?? ''];
         $stamp = $this->undoJournal()->stamp($sceneId);
         if (is_string($command['have'] ?? null) && $command['have'] === $stamp) return ['same' => true, 'stamp' => $stamp, 'now' => $now];
+        $from = filter_var($command['from'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 0;
         // What is shown of a token's change; any other field is named and its value left out.
         $shown = ['hp', 'tempStamina', 'column', 'row', 'levelId', 'flightHeight', 'dead', 'hidden', 'malice', 'counter', 'character', 'name', 'delta',
             'round', 'activeCombatantId', 'type', 'combatantId', 'maliceGain', 'heroes', 'triggeredActionUsedThisRound', 'mainActionUsedThisTurn', 'maneuverUsedThisTurn'];
@@ -1706,7 +1717,12 @@ final class SyncV2Store
             'round' => (int) ($row['round'] ?? 0), 'combatantId' => (string) ($row['combatant_id'] ?? ''), 'turnKey' => $row['turn_key'],
             'at' => (int) $row['created_at'], 'undone' => $row['undone_at'] !== null,
             'before' => $slim($row['before']), 'after' => $slim($row['after']),
-        ], $this->undoJournal()->history($sceneId));
+        ], $from ? $this->undoJournal()->after($sceneId, $from) : $this->undoJournal()->history($sceneId));
+        // A page that says which step it has up to ("from") is sent only the newer ones, with what it needs to bring
+        // its own list up to date: the oldest step still kept and which steps are undone. Sending the whole list
+        // (some 140 KB in a fight of fourteen) after every action of an open History window was most of its cost.
+        if ($from) return ['same' => false, 'part' => true, 'stamp' => $stamp, 'now' => $now, 'steps' => $steps,
+            'oldest' => $this->undoJournal()->oldest($sceneId), 'undone' => $this->undoJournal()->undoneIds($sceneId)];
         return ['same' => false, 'stamp' => $stamp, 'now' => $now, 'steps' => $steps];
     }
 

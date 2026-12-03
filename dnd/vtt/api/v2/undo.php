@@ -29,6 +29,9 @@ try {
         vttSyncV2Respond(200, ['success' => true, 'result' => $store->recordSheetUndoStep($request, $actor)]);
     }
     if ($action === 'history') {
+        // Only the Director is sent just what is new: what a player may see of the list changes with what is hidden
+        // from them, so a player's page is sent their whole list each time it has changed.
+        if (!$isGm) unset($request['from']);
         $history = $store->undoHistory($request);
         // A player is shown nothing of a token hidden from them, nor of one that is gone.
         if (!$isGm && isset($history['steps'])) {

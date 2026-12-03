@@ -6,8 +6,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { layOutHistory, historyLines, countBack } from '../history-panel.js';
-import { currentUndoTag, noteUndo, takeUndoNotes, setUndoRoll, inUndoGroup } from '../../services/undo-client.js';
+import { layOutHistory, historyLines, countBack, joinHistory } from '../history-panel.js';
+import { currentUndoTag, currentUndoTurn, noteUndo, takeUndoNotes, setUndoRoll, inUndoGroup } from '../../services/undo-client.js';
 
 const names = { cal: 'Cal', gob: 'Goblin' };
 const nameOf = (id) => names[id] || '';
@@ -115,4 +115,57 @@ test('the window asks the server only when open, and the Table has the button', 
   assert.match(board, /action: fromStep !== null \? 'back' : whole \? 'turn' : 'step'/);
   assert.match(embed, /\{ id: 'history', t: 'History'/);
   assert.match(embed, /if \(id === 'history'\) \{ window\.vttHistory\?\.toggle\?\.\(\);/);
+});
+
+// Stress test, December 3, 2026 (ten rounds, fourteen in the fight): an open History window read its whole list again,
+// some 140 KB, about four times a turn. It now asks only for what is newer than it holds.
+test('an open History window is sent only what is new, and reads the whole list if the two do not add up', () => {
+  const held = [{ id: 4, undone: false }, { id: 5, undone: false }, { id: 6, undone: false }];
+  // Two new steps; step 4 was cleared away with its round; step 6 has been undone.
+  const joined = joinHistory(held, { stamp: '8:4:1', oldest: 5, undone: [6], steps: [{ id: 7, undone: false }, { id: 8, undone: false }] });
+  assert.deepEqual(joined, [{ id: 5, undone: false }, { id: 6, undone: true }, { id: 7, undone: false }, { id: 8, undone: false }]);
+  assert.equal(joined[0], held[1], 'a step that has not changed is the same object');
+  // A step undone here that the server has standing again is standing.
+  assert.deepEqual(joinHistory([{ id: 5, undone: true }], { stamp: '5:1:0', oldest: 5, undone: [], steps: [] }), [{ id: 5, undone: false }]);
+  // A step sent twice is listed once.
+  assert.deepEqual(joinHistory([{ id: 5, undone: false }], { stamp: '5:1:0', oldest: 5, undone: [], steps: [{ id: 5, undone: false }] }), [{ id: 5, undone: false }]);
+  // Not the server's count (a step this page never had): the whole list is to be read.
+  assert.equal(joinHistory([{ id: 5, undone: false }], { stamp: '9:4:0', oldest: 5, undone: [], steps: [{ id: 9, undone: false }] }), null);
+  const panel = readFileSync(new URL('../history-panel.js', import.meta.url), 'utf8');
+  assert.match(panel, /result = joined \? \{ \.\.\.result, steps: joined \} : await load\('', 0\);/);
+  const store = readFileSync(new URL('../../../../lib/SyncV2Store.php', import.meta.url), 'utf8');
+  assert.match(store, /\$from \? \$this->undoJournal\(\)->after\(\$sceneId, \$from\) : \$this->undoJournal\(\)->history\(\$sceneId\)/);
+  // A player's list depends on what is hidden from them now, so a player is always sent their whole list.
+  assert.match(readFileSync(new URL('../../../../api/v2/undo.php', import.meta.url), 'utf8'), /if \(!\$isGm\) unset\(\$request\['from'\]\);/);
+});
+
+// Stress test, December 3, 2026: a heal and a condition made just before End Turn were listed under "Between turns"
+// (a change is shown at once and saved behind, so the End Turn reached the server first).
+test('a change says whose turn it was made in, and is listed in that turn before the turn ending', () => {
+  assert.deepEqual(currentUndoTurn(), {}, 'no board, no turn');
+  globalThis.vttUndoTurn = () => ({ round: 3, combatantId: 'gob' });
+  try {
+    assert.deepEqual(currentUndoTurn(), { undoTurn: { round: 3, combatantId: 'gob' } });
+    assert.deepEqual(currentUndoTag(), { undoTurn: { round: 3, combatantId: 'gob' } }, 'it goes with every change, in an ability or not');
+    globalThis.vttUndoTurn = () => null;
+    assert.deepEqual(currentUndoTurn(), {}, 'between turns: nothing');
+    globalThis.vttUndoTurn = () => { throw new Error('no'); };
+    assert.deepEqual(currentUndoTurn(), {});
+  } finally { delete globalThis.vttUndoTurn; }
+  const turn = { round: 3, combatantId: 'gob', turnKey: 'e|3|gob|1' };
+  const rounds = layOutHistory([
+    { id: 1, kind: 'combat', ...turn, before: {}, after: { type: 'turn.start', combatantId: 'gob' } },
+    { id: 2, kind: 'combat', ...turn, before: {}, after: { type: 'turn.complete', combatantId: 'gob' } },
+    // Saved after the turn ended, filed in it by the server.
+    { id: 3, kind: 'placement', entityId: 'cal', ...turn, before: { hp: { current: '10', max: '30' } }, after: { hp: { current: '6', max: '30' } } },
+  ], { round: 3, turnKey: '' }, { nameOf: (id) => names[id] || id });
+  assert.equal(rounds[0].turns.length, 1, 'one block for the turn, none between turns');
+  assert.deepEqual(rounds[0].turns[0].actions.map((action) => action.id), [1, 3, 2], 'the turn ending is said last');
+  const board = readFileSync(new URL('../board-interactions.js', import.meta.url), 'utf8');
+  assert.match(board, /globalThis\.vttUndoTurn = \(\) => \(combatActive && activeCombatantId\s+\? \{ round: combatRound, combatantId: getRepresentativeIdFor\(activeCombatantId\) \|\| activeCombatantId \} : null\);/);
+  const runtime = readFileSync(new URL('../../sync-v2/token-movement-runtime.js', import.meta.url), 'utf8');
+  assert.match(runtime, /if \(move && typeof move === 'object' && !turnWhenMade\.has\(move\)\) turnWhenMade\.set\(move, currentUndoTurn\(\)\);/, 'a move too, read when it is made');
+  // End Turn is not made to wait for saves (speed first): the server files a late change in the turn it names.
+  assert.doesNotMatch(runtime, /TURN_CHANGES/);
+  assert.match(readFileSync(new URL('../../../../lib/SyncV2Store.php', import.meta.url), 'utf8'), /turnJustEnded\(\$sceneId, \$moment\['encounter'\], \$round, \$combatant, \$now - UndoJournal::LATE_MS\) \?\? \$moment/);
 });

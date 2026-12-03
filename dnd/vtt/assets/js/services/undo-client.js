@@ -10,9 +10,21 @@ function newGroupId() {
 /** The fields a command carries so the server files its changes under the action in progress. */
 export function currentUndoTag() {
   const group = globalThis.vttUndoGroup;
-  if (!group || typeof group.id !== 'string' || !group.id) return {};
+  if (!group || typeof group.id !== 'string' || !group.id) return currentUndoTurn();
   // History: the roll of the action this change belongs to goes with it.
-  return { undoGroup: group.id, ...(group.label ? { undoLabel: String(group.label).slice(0, 80) } : {}), ...(group.roll ? { undoRoll: String(group.roll).slice(0, 240) } : {}) };
+  return { ...currentUndoTurn(), undoGroup: group.id, ...(group.label ? { undoLabel: String(group.label).slice(0, 80) } : {}), ...(group.roll ? { undoRoll: String(group.roll).slice(0, 240) } : {}) };
+}
+
+// History: whose turn it was when a change was made ({ undoTurn: { round, combatantId } }; nothing between turns or
+// out of a fight). A change is shown at once and saved behind (December 2, 2026), so an End Turn pressed straight after
+// could reach the server first: the server then filed the damage or condition after the turn, and the History showed
+// it under "Between turns" (ten rounds played by script, December 3, 2026). The board says whose turn it is
+// (globalThis.vttUndoTurn); the server files the change in that turn if it has only just ended.
+export function currentUndoTurn() {
+  let turn = null;
+  try { turn = typeof globalThis.vttUndoTurn === 'function' ? globalThis.vttUndoTurn() : null; } catch (error) { turn = null; }
+  const round = Number(turn?.round), combatantId = typeof turn?.combatantId === 'string' ? turn.combatantId : '';
+  return Number.isInteger(round) && round > 0 && combatantId ? { undoTurn: { round, combatantId } } : {};
 }
 
 // History (Brandon, December 2, 2026: "Showing the math and where things come from"): the sum behind a Stamina

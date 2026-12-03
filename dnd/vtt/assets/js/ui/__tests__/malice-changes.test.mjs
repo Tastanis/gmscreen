@@ -82,5 +82,8 @@ test('the board sends Malice as amounts, alone, and clears the pips when combat 
   assert.match(board, /if \(!combatActive\) \{\s*maliceCount = 0;\s*maliceChanges\.reset\(\);/, 'combat over: nothing waits');
   assert.match(board, /if \(!combatActive\) \{\s*\/\/ Out of combat there is no Malice: the pips go, not only the box round them\.\s*malicePips\.innerHTML = '';/, 'and the pips are cleared (the tester: stored 0, both Director pages still showing 5)');
   assert.match(board, /submitCanonicalCombatIntent\('round\.advance', \{ expectedRound: combatRound \}\)/, 'End Round says which round it ends');
-  assert.match(board, /const earlier = pendingCombatStateSave\.promise;\s*return Promise\.resolve\(earlier\)\.catch\(\(\) => \{\}\)\.then\(\(\) => \(pendingCombatStateSave\?\.promise === earlier \? null : submitCanonicalCombatIntent\(type, details\)\)\);/, 'a combat change asked for while another is being saved waits its turn');
+  // The press goes on once the earlier save has ended, whoever began it. It was dropped when that save was one of the
+  // fight's own fields (it clears itself a moment later than the waiting press looks): End Turn straight after a heal
+  // did nothing (ten rounds played by script, December 3, 2026).
+  assert.match(board, /const earlier = pendingCombatStateSave\.promise;\s*return Promise\.resolve\(earlier\)\.catch\(\(\) => \{\}\)\.then\(\(\) => \{\s*if \(pendingCombatStateSave\?\.promise === earlier\) pendingCombatStateSave = null;\s*return submitCanonicalCombatIntent\(type, details\);\s*\}\);/, 'a combat change asked for while another is being saved waits its turn, and is never dropped');
 });

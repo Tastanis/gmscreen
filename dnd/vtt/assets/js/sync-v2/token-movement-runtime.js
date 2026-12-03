@@ -5,7 +5,7 @@ import { createCommandClient } from './command-client.js';
 import { createRecoveryPolling } from './recovery-polling.js';
 import { createSerialQueue } from './serial-queue.js';
 import { copyDesigns } from '../state/shared-designs.js';
-import { currentUndoTag, takeUndoNotes } from '../services/undo-client.js';
+import { currentUndoTag, currentUndoTurn, takeUndoNotes } from '../services/undo-client.js';
 import { rebasePlacementPatch } from './placement-rebase.js';
 
 function clone(value) {
@@ -235,7 +235,11 @@ export function createTokenMovementRuntime({
   // turn comes, so a change sent right after another (damage, then the push that follows it) carries
   // the revision the first one produced instead of the one both started from.
   const enqueueTokenChange = createSerialQueue();
+  // History: which turn a move was made in is read when it is made, like the turn of any other change
+  // (undo-client.js currentUndoTurn), and sent with it when its turn in the queue comes.
+  const turnWhenMade = new WeakMap();
   function submitOne(sceneId, move, retry = true) {
+    if (move && typeof move === 'object' && !turnWhenMade.has(move)) turnWhenMade.set(move, currentUndoTurn());
     return enqueueTokenChange(() => sendOne(sceneId, move, retry));
   }
 
@@ -276,7 +280,7 @@ export function createTokenMovementRuntime({
           ...(move.moveAnyway === true ? {moveAnyway:true} : {}),
           ...(move.climbDown === true ? {climbDown:true} : {}),
           ...(move.undoRevision !== undefined ? { undoRevision: move.undoRevision } : {}),
-          ...(move.undoRevision === undefined ? currentUndoTag() : {}),
+          ...(move.undoRevision === undefined ? { ...currentUndoTag(), ...(turnWhenMade.get(move) || {}) } : {}),
         },
         {
           sceneId,

@@ -131,7 +131,7 @@ export function layOutHistory(steps, now = {}, { nameOf = () => '', hideStamina 
         const gain = whole(step.after?.maliceGain) ?? 0, heroes = whole(step.after?.heroes) ?? 0;
         round.sum = gain ? `Malice +${gain}${heroes ? ` (${heroes} heroes + round ${whole(step.after?.round) ?? ''})` : ''}` : '';
       }
-      turn.actions.push({ id: step.id, title: turnWords(step, nameOf), actor: step.actorId || '', roll: '', at: step.at || 0, lines: [], mark: true });
+      turn.actions.push({ id: step.id, title: turnWords(step, nameOf), actor: step.actorId || '', roll: '', at: step.at || 0, lines: [], mark: true, ends: type === 'turn.complete' || type === 'turn.cancel' });
       continue;
     }
     const group = step.groupId || `${step.kind}:${step.id}`;
@@ -161,6 +161,9 @@ export function layOutHistory(steps, now = {}, { nameOf = () => '', hideStamina 
         }
       }
       turn.actions = turn.actions.filter((action) => !action.silent);
+      // A change made in the turn whose save arrived just after it ended is filed in it (SyncV2Store journalUndoSteps):
+      // the turn's end is still said last.
+      turn.actions = [...turn.actions.filter((action) => !action.ends), ...turn.actions.filter((action) => action.ends)];
       turn.count = turn.actions.filter((action) => !action.mark).length;
     }
     round.turns = round.turns.filter((turn) => turn.actions.length > 0);
@@ -184,6 +187,27 @@ export function countBack(rounds, stepId) {
 // ---------------------------------------------------------------------------------------------------- the window
 
 const PLACE_KEY = 'vttHistoryWindow';
+
+/**
+ * The list a page holds brought up to date with a "part" answer (only the newer steps): what has been cleared away is
+ * dropped, the new steps are added, and each step is undone or not as the server has it. Null when the result is not
+ * the count the server's stamp gives ("newest:count:undone"), and the whole list must be read.
+ */
+export function joinHistory(heldSteps, answer) {
+  const oldest = Number(answer?.oldest) || 0;
+  const undone = new Set((Array.isArray(answer?.undone) ? answer.undone : []).map(Number));
+  const have = new Set();
+  const steps = [];
+  for (const step of [...(heldSteps || []), ...(Array.isArray(answer?.steps) ? answer.steps : [])]) {
+    const id = Number(step?.id);
+    if (!id || id < oldest || have.has(id)) continue;
+    have.add(id);
+    steps.push(Boolean(step.undone) === undone.has(id) ? step : { ...step, undone: undone.has(id) });
+  }
+  const [newest, count, undoneCount] = String(answer?.stamp || '').split(':').map(Number);
+  if (steps.length !== count || undone.size !== undoneCount || (steps.length && Number(steps[steps.length - 1].id) !== newest)) return null;
+  return steps;
+}
 
 /**
  * The History window. `load(have)` reads the record (the answer of undo.php "history"); `goBack(stepId)` undoes
@@ -284,7 +308,14 @@ export function createHistoryPanel({ documentRef = globalThis.document, load, go
     if (loading) { again = true; return; }
     loading = true;
     try {
-      const result = await load(held.stamp);
+      // Asked for from the newest step held: the answer is then only what is newer ("part"), put together here with
+      // what is held. If the two do not come to the count the server gives, the whole list is read instead.
+      const newest = held.stamp && held.steps.length ? Number(held.steps[held.steps.length - 1].id) || 0 : 0;
+      let result = await load(held.stamp, newest);
+      if (result?.part) {
+        const joined = joinHistory(held.steps, result);
+        result = joined ? { ...result, steps: joined } : await load('', 0);
+      }
       if (!node) return;
       const nowChanged = JSON.stringify(result?.now || {}) !== JSON.stringify(held.now || {});
       if (result?.same) { held.now = result.now || held.now; if (nowChanged) draw(); }

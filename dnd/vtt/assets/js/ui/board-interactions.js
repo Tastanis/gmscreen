@@ -533,6 +533,10 @@ export {
 
 export {shouldRenderWallDiagonalConnector, getWallDiagonalConnectorSides} from './wall-diagonal.js';
 
+// The skull over a dead token. Up here, not beside paintDeadMark: the board is first drawn while mountBoardInteractions
+// is still running, and a scene opened with a body on it read this before its line was reached and the map never loaded.
+const DEAD_MARK_SVG = '<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path class="vtt-token__dead-skull" d="M32 5C17.6 5 7 15.4 7 29c0 8.2 3.9 14.4 9.5 18.3V54a4 4 0 0 0 4 4h3.3v-6.5h4.4V58h7.6v-6.5h4.4V58h3.3a4 4 0 0 0 4-4v-6.7C53.1 43.4 57 37.2 57 29 57 15.4 46.4 5 32 5z"/><path class="vtt-token__dead-holes" d="M21.5 22.5a7.2 7.2 0 1 0 0 14.4 7.2 7.2 0 0 0 0-14.4zm21 0a7.2 7.2 0 1 0 0 14.4 7.2 7.2 0 0 0 0-14.4zM32 36.5l-4.6 8.2h9.2z"/></svg>';
+
 export function mountBoardInteractions(store, routes = {}) {
   // 3D board adapter (board3d/integration.mjs): read-only context and coordinate intents.
   const coordinateListeners = new Set();
@@ -2436,11 +2440,14 @@ export function mountBoardInteractions(store, routes = {}) {
   // "a history button for the vtt on the side pannel ... a popup window which shows every single thing that has
   // been done along with its calculation". The window (history-panel.js) shows the same record Ctrl+Z undoes from:
   // read when it is opened and again when the board changes while it is open, never while it is shut.
+  // History: whose turn a change is made in, for the save that carries it (undo-client.js currentUndoTurn).
+  globalThis.vttUndoTurn = () => (combatActive && activeCombatantId
+    ? { round: combatRound, combatantId: getRepresentativeIdFor(activeCombatantId) || activeCombatantId } : null);
   const historyPanel = typeof document === 'undefined' ? null : createHistoryPanel({
-    load: async (have) => {
+    load: async (have, from = 0) => {
       const sceneId = getActiveSceneId();
       if (!sceneId) return { same: false, stamp: '', now: {}, steps: [] };
-      return (await postUndo(turnUndoEndpoint(), { action: 'history', sceneId, have })).result;
+      return (await postUndo(turnUndoEndpoint(), { action: 'history', sceneId, have, ...(from ? { from } : {}) })).result;
     },
     goBack: (stepId, said) => performTurnUndo(true, { fromStep: stepId, said }),
     canGoBack: () => isGmUser(),
@@ -15349,8 +15356,15 @@ export function mountBoardInteractions(store, routes = {}) {
     if (pendingCombatStateSave?.promise) {
       // Asked for while another combat change is still being saved: it waits its turn. It used to be dropped, with
       // the earlier change's answer handed back in its place, so an End Round pressed in that moment did nothing.
+      // The earlier save has ended by the time this goes on, whoever began it, so it is no longer in the way. (It was
+      // still set here when it was a save of the fight's own fields, Malice or the last effect, which clears itself a
+      // moment later than this runs: the press was then dropped, and an End Turn pressed straight after a heal or a
+      // condition did nothing. Found playing ten rounds by script, December 3, 2026.)
       const earlier = pendingCombatStateSave.promise;
-      return Promise.resolve(earlier).catch(() => {}).then(() => (pendingCombatStateSave?.promise === earlier ? null : submitCanonicalCombatIntent(type, details)));
+      return Promise.resolve(earlier).catch(() => {}).then(() => {
+        if (pendingCombatStateSave?.promise === earlier) pendingCombatStateSave = null;
+        return submitCanonicalCombatIntent(type, details);
+      });
     }
     const state = boardApi.getState?.() ?? {};
     const { activeSceneId } = getActiveSceneCombatState(state);
@@ -15366,6 +15380,9 @@ export function mountBoardInteractions(store, routes = {}) {
       })
       .catch((error) => {
         const reason = error?.response?.error || error?.message || 'rejected';
+        // End Round pressed twice (a double click): the second names a round that has already ended. Nothing is
+        // wrong and nothing is said; the page has already been given the fight as the server has it.
+        if (type === 'round.advance' && reason === 'round_mismatch') return null;
         const message = `Combat action rejected by the server (${reason}).`;
         if (status) {
           status.textContent = message;
@@ -23675,7 +23692,7 @@ export function mountBoardInteractions(store, routes = {}) {
 
   // A body (placement.dead, set by the Director in token settings): a skull over the token. The red ring at its base
   // is drawn on the board itself (board3d/layers/token-footprints.mjs).
-  const DEAD_MARK_SVG = '<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path class="vtt-token__dead-skull" d="M32 5C17.6 5 7 15.4 7 29c0 8.2 3.9 14.4 9.5 18.3V54a4 4 0 0 0 4 4h3.3v-6.5h4.4V58h7.6v-6.5h4.4V58h3.3a4 4 0 0 0 4-4v-6.7C53.1 43.4 57 37.2 57 29 57 15.4 46.4 5 32 5z"/><path class="vtt-token__dead-holes" d="M21.5 22.5a7.2 7.2 0 1 0 0 14.4 7.2 7.2 0 0 0 0-14.4zm21 0a7.2 7.2 0 1 0 0 14.4 7.2 7.2 0 0 0 0-14.4zM32 36.5l-4.6 8.2h9.2z"/></svg>';
+  // (DEAD_MARK_SVG is at the top of the file: the first drawing of the board happens before this line is reached.)
   // Dead, or alive again (the Director only; the server refuses anyone else). The tracker is drawn again with it.
   function setPlacementDead(placementId, dead) {
     if (!placementId || !isGmUser()) return;

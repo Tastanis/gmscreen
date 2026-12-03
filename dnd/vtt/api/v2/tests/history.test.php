@@ -58,6 +58,14 @@ try {
     $patch('cal', ['hp' => ['current' => '28', 'max' => '30']], 'GM', ['undoNote' => 'by hand: 2']);
     $combat('turn.start', ['combatantId' => 'gob', 'holderName' => 'GM']);
     $patch('cal', ['hp' => ['current' => '20', 'max' => '30']], 'GM', ['undoGroup' => 'ug-bite', 'undoLabel' => 'Bite']);
+    // A page that says which step it has up to is sent only the newer ones, with the oldest kept and which are undone.
+    $whole = $history();
+    $ids = array_column($whole['steps'], 'id');
+    $part = $store->undoHistory(['sceneId' => 'scene', 'have' => 'an older stamp', 'from' => $ids[2]]);
+    historyCheck(($part['part'] ?? false) === true && array_column($part['steps'], 'id') === array_slice($ids, 3), 'Asked from a step: only the newer steps are sent');
+    historyCheck($part['oldest'] === $ids[0] && $part['stamp'] === $whole['stamp'], 'With the oldest step kept and the same stamp');
+    historyCheck($part['undone'] === array_values(array_column(array_filter($whole['steps'], static fn (array $step): bool => $step['undone']), 'id')) && $part['undone'] !== [], 'And which steps are undone: ' . json_encode($part['undone']));
+    historyCheck(($store->undoHistory(['sceneId' => 'scene', 'have' => $whole['stamp'], 'from' => $ids[2]])['same'] ?? false) === true, 'Nothing new: nothing is sent');
     $combat('turn.complete', ['combatantId' => 'gob']);
     $maliceBeforeRound = (int) $fight()['malice'];
     $combat('round.advance', ['expectedRound' => 1]);
@@ -102,6 +110,15 @@ try {
     $store->undoTurnSteps(['sceneId' => 'scene', 'operationId' => 'hist-undo-' . (++$n)], 'cal', false);
     historyCheck($token('cal')['hp']['current'] === '28', 'Ctrl+Z still undoes the running turn\'s newest action');
     $combat('turn.complete', ['combatantId' => 'gob']);
+    // A change made in a turn, saved just after that turn ended, is filed in that turn (the page shows a change at
+    // once and saves it behind); one naming a turn that never was is filed where the fight stands.
+    $patch('cal', ['hp' => ['current' => '27', 'max' => '30']], 'GM', ['undoLabel' => 'Late bite', 'undoGroup' => 'ug-late', 'undoTurn' => ['round' => 1, 'combatantId' => 'gob']]);
+    $patch('cal', ['hp' => ['current' => '26', 'max' => '30']], 'GM', ['undoLabel' => 'No such turn', 'undoGroup' => 'ug-none', 'undoTurn' => ['round' => 1, 'combatantId' => 'nobody']]);
+    $filed = array_column(array_filter($history()['steps'], static fn (array $step): bool => !$step['undone']), null, 'label');
+    $gobEnd = array_values(array_filter($history()['steps'], static fn (array $step): bool => !$step['undone'] && ($step['after']['type'] ?? '') === 'turn.complete' && $step['combatantId'] === 'gob'));
+    historyCheck(($filed['Late bite']['combatantId'] ?? null) === 'gob' && $filed['Late bite']['turnKey'] === end($gobEnd)['turnKey'], 'A change made in a turn and saved just after it ended is filed in that turn');
+    historyCheck(($filed['No such turn']['combatantId'] ?? null) === '', 'A change naming a turn that never was is filed where the fight stands');
+    $patch('cal', ['hp' => ['current' => '28', 'max' => '30']], 'GM');
 
     // Only this round and the one before it are kept.
     $combat('round.advance', ['expectedRound' => 1]);

@@ -24,6 +24,8 @@ final class UndoJournal
     /** The fields of a move, restored together. */
     /** The most steps one scene may hold, whatever the round: the oldest go first. */
     public const MOST = 3000;
+    /** How long after a turn ends a change made in it may still arrive and be filed in it. */
+    public const LATE_MS = 30000;
 
     /** What a turn or a round changing changes of the fight, put back by an undo that goes back past it. */
     public const COMBAT = ['round', 'activeCombatantId', 'completedCombatantIds', 'roundTurnCount', 'turnPhase', 'turnLock', 'currentTeam', 'lastTeam'];
@@ -195,6 +197,44 @@ final class UndoJournal
         $statement = $this->pdo->prepare('SELECT COALESCE(MAX(id), 0), COUNT(*), COALESCE(SUM(undone_at IS NOT NULL), 0) FROM vtt_undo_steps WHERE world_id = ? AND scene_id = ?');
         $statement->execute([$this->world, $scene]);
         return implode(':', array_map('intval', $statement->fetch(PDO::FETCH_NUM) ?: [0, 0, 0]));
+    }
+
+    /**
+     * History: the turn of this creature in this round, if it ended (or was last changed) no longer ago than `since`
+     * and has not been undone: where a change made in it, whose save arrived just after it ended, is filed.
+     */
+    public function turnJustEnded(string $scene, string $encounter, int $round, string $combatant, int $since): ?array
+    {
+        $statement = $this->pdo->prepare('SELECT turn_key, created_at FROM vtt_undo_steps WHERE world_id = ? AND scene_id = ? AND encounter_id = ? AND round = ? AND combatant_id = ?'
+            . ' AND kind = \'combat\' AND undone_at IS NULL ORDER BY id DESC LIMIT 1');
+        $statement->execute([$this->world, $scene, $encounter, $round, $combatant]);
+        $row = $statement->fetch(PDO::FETCH_ASSOC);
+        if (!$row || (int) $row['created_at'] < $since) return null;
+        return ['key' => (string) $row['turn_key'], 'encounter' => $encounter, 'round' => $round, 'combatant' => $combatant];
+    }
+
+    /** History: only the steps newer than the one a page already holds, oldest first. */
+    public function after(string $scene, int $from): array
+    {
+        $statement = $this->pdo->prepare('SELECT * FROM vtt_undo_steps WHERE world_id = ? AND scene_id = ? AND id > ? ORDER BY id ASC LIMIT ' . self::MOST);
+        $statement->execute([$this->world, $scene, $from]);
+        return array_map([self::class, 'read'], $statement->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /** History: the oldest step still kept (what a page holds from before it has been cleared away). */
+    public function oldest(string $scene): int
+    {
+        $statement = $this->pdo->prepare('SELECT COALESCE(MIN(id), 0) FROM vtt_undo_steps WHERE world_id = ? AND scene_id = ?');
+        $statement->execute([$this->world, $scene]);
+        return (int) $statement->fetchColumn();
+    }
+
+    /** History: the steps that have been undone. */
+    public function undoneIds(string $scene): array
+    {
+        $statement = $this->pdo->prepare('SELECT id FROM vtt_undo_steps WHERE world_id = ? AND scene_id = ? AND undone_at IS NOT NULL ORDER BY id ASC LIMIT ' . self::MOST);
+        $statement->execute([$this->world, $scene]);
+        return array_map('intval', $statement->fetchAll(PDO::FETCH_COLUMN));
     }
 
     /** History: the steps from this one on that still stand, newest first (going back to a point undoes them all). */
