@@ -293,6 +293,11 @@ test('the 3D view: Z and the wheel, the right click, and nothing left to do when
   assert.doesNotMatch(integration + source, /endMeasureHeightNudge|heightOffset|heightNodeDropped/);
   // The key: plain Z only, only while a line is being measured, and never passed on.
   assert.match(source, /if \(\(event\.key === 'z' \|\| event\.key === 'Z'\) && !event\.ctrlKey && !event\.metaKey && !event\.altKey\s+&& state\.measuring && state\.mode === 'pointer'\s+&& !event\.target\?\.closest\?\.\('input,textarea,select,\[contenteditable\],dialog,\[role="dialog"\]'\)\) \{\s+event\.preventDefault\(\);\s+event\.stopPropagation\(\);\s+if \(!event\.repeat\) toggleHeightLeg\(state\);/);
+  // The key reaches the board only when the board has the keyboard. The tool's press goes no further, so it gives the
+  // board the keyboard itself: pressed from the Table's side rail, the keyboard was still with that button
+  // (December 2, 2026: Z, Shift and Escape did nothing to the line).
+  assert.match(source, /function pressMeasure\(state, event, snapPoint\) \{\s+event\.preventDefault\(\);\s+event\.stopPropagation\(\);\s+giveBoardTheKeyboard\(\);/);
+  assert.match(source, /function giveBoardTheKeyboard\(\) \{\s+const board = document\.getElementById\('vtt-board-canvas'\);\s+if \(!board \|\| document\.activeElement === board\) return;\s+try \{\s+board\.focus\(\{ preventScroll: true \}\);/);
   // The upright line is drawn by the same route drawing as any leg: a piece through the corners, each with its height.
   assert.match(source, /pieces: \[\{ points: nodes, color: '#111111' \}\],/);
   assert.match(source, /legs: nodes\.length > 2 \? words\.legs\.map\(\(leg, index\) => \(\{ text: legLabel\(leg\), at: middle\(nodes\[index\], nodes\[index \+ 1\]\) \}\)\) : \[\],/);
