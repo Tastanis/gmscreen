@@ -20744,6 +20744,28 @@ export function mountBoardInteractions(store, routes = {}) {
     }
   }
 
+  // What an ability does to a token (damage, healing, a condition) is shown and gone on from at once: its save is
+  // not waited for. Brandon, December 2, 2026: "specifically on aoe things it like takes a full several seconds to
+  // go around and do the damage to each thing", "Could it like do them at the same time". Each creature's damage
+  // waited for the server to answer before the next creature's was begun. The saves still go to the server one
+  // after another, in order, each on the token as the one before left it (sync-v2/token-movement-runtime.js), and
+  // one that clashes with somebody else's change is put on again once. One the server still does not take: the
+  // board is drawn again as the server has it, and it is said in chat, to be put right by hand. The ability is not
+  // stopped for it.
+  function saveBehindAbility(result, what) {
+    let saving;
+    try { saving = Promise.resolve(awaitSuccessfulPlacementSave(result)); } catch (error) { saving = Promise.reject(error); }
+    saving.catch((error) => {
+      console.warn('[VTT] a change an ability made was not saved', error);
+      try {
+        renderTokens(boardApi.getState?.() ?? {}, tokenLayer, viewState, { skipTracker: true });
+        refreshTokenSettings();
+      } catch (drawing) { console.warn('[VTT] redraw after a refused save', drawing); }
+      announceToChat(`${what} was not saved${error?.message ? ` (${String(error.message).replace(/\.$/, '')})` : ''}. Check the token and put it right by hand.`);
+    });
+    return saving;
+  }
+
   async function handleAutomationDamageRequest(event) {
     const detail = event?.detail ?? {};
     const payload = detail.payload && typeof detail.payload === 'object' ? detail.payload : {};
@@ -20798,14 +20820,7 @@ export function mountBoardInteractions(store, routes = {}) {
       reject?.(new Error('Unable to update stamina for that token.'));
       return;
     }
-    try {
-      await awaitSuccessfulPlacementSave(result);
-    } catch (error) {
-      renderTokens(boardApi.getState?.() ?? {}, tokenLayer, viewState, { skipTracker: true });
-      refreshTokenSettings();
-      reject?.(error);
-      return;
-    }
+    saveBehindAbility(result, `${tokenLabel(getPlacementFromStore(payload.placementId)) || 'A creature'}: ${adjustedAmount} damage`);
     const resultPlacement = getPlacementFromStore(payload.placementId);
     if (!isAutomationPlacementHidden(resultPlacement)) {
       flashAutomationTargetToken(payload.placementId);
@@ -21008,14 +21023,7 @@ export function mountBoardInteractions(store, routes = {}) {
       reject?.(new Error('Unable to update stamina for that token.'));
       return;
     }
-    try {
-      await awaitSuccessfulPlacementSave(result);
-    } catch (error) {
-      renderTokens(boardApi.getState?.() ?? {}, tokenLayer, viewState, { skipTracker: true });
-      refreshTokenSettings();
-      reject?.(error);
-      return;
-    }
+    saveBehindAbility(result, `${tokenLabel(getPlacementFromStore(payload.placementId)) || 'A creature'}: ${amount} ${allowTempHp ? 'temporary Stamina' : 'Stamina regained'}`);
     const placement = getPlacementFromStore(payload.placementId);
     if (!isAutomationPlacementHidden(placement)) {
       flashAutomationTargetToken(payload.placementId);
@@ -21156,14 +21164,7 @@ export function mountBoardInteractions(store, routes = {}) {
     // creature adds its numbers to the first, which keeps its own duration. Any other repeat changes nothing.
     const stacked = conditionPayload.stacks === true && condition.rider ? stackBuffOnPlacement(placementId, condition) : null;
     const result = stacked || applyConditionToPlacement(placementId, condition, { returnSavePromise: true });
-    try {
-      await awaitSuccessfulPlacementSave(result);
-    } catch (error) {
-      renderTokens(boardApi.getState?.() ?? {}, tokenLayer, viewState, { skipTracker: true });
-      refreshTokenSettings();
-      reject?.(error);
-      return;
-    }
+    if (result?.updated) saveBehindAbility(result, `${tokenLabel(getPlacementFromStore(placementId)) || 'A creature'}: ${name}`);
     if (!result?.updated) {
       resolve?.({ applied: false, name });
       return;
@@ -22122,8 +22123,8 @@ export function mountBoardInteractions(store, routes = {}) {
     try {
       const written = updatePlacementById(token.id, (placement) => { placement.abilityLog = withAbilityLogEntry(placement.abilityLog, entry); }, { returnSavePromise: true });
       if (!written?.updated) return false;
-      await awaitSuccessfulPlacementSave(written);
-      abilityLogGuard.took(Date.now() - began);
+      // Not waited for by the ability; how long the save took still tells the guard whether the host is keeping up.
+      Promise.resolve(awaitSuccessfulPlacementSave(written)).then(() => abilityLogGuard.took(Date.now() - began), (error) => { abilityLogGuard.failed(); console.warn('[VTT] ability log', error); });
       return true;
     } catch (error) {
       abilityLogGuard.failed();
@@ -23411,7 +23412,7 @@ export function mountBoardInteractions(store, routes = {}) {
     const result = applyDamageHealToPlacement(placementId, 'damage', adjustedAmount);
     if (!result) throw new Error('Collision damage could not be saved. Check the target and resolve the pending outcome.');
     if (result) {
-      await awaitSuccessfulPlacementSave(result);
+      saveBehindAbility(result, `${tokenLabel(getPlacementFromStore(placementId)) || 'A creature'}: ${adjustedAmount} damage from a collision`);
       floatStaminaDelta(placementId, adjustedAmount, 'damage');
     }
     return result;

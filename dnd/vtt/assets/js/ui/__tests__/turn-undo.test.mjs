@@ -51,7 +51,10 @@ test('one action is one group; commands carry it; an inner action belongs to the
   });
   assert.deepEqual(currentUndoTag(), {}, 'cleared after');
   const runtime = (await readFile(new URL('../../sync-v2/token-movement-runtime.js', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
-  assert.match(runtime, /submit\('placement\.batch', \{ actions, \.\.\.currentUndoTag\(\) \}\)/);
+  // The group is read when the change is made, not when its turn in the queue comes (December 2, 2026: what an
+  // ability does is not waited for one change at a time, so a later change can be sent after the ability is over).
+  assert.match(runtime, /const undoTag = currentUndoTag\(\);\s+return enqueueTokenChange\(\(\) => sendPlacementOps\(ops, retry, undoTag\)\);/);
+  assert.match(runtime, /submit\('placement\.batch', \{ actions, \.\.\.undoTag \}\)/);
   assert.match(runtime, /\.\.\.\(move\.undoRevision === undefined \? currentUndoTag\(\) : \{\}\)/);
 });
 
