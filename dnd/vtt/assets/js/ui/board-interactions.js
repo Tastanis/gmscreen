@@ -22215,6 +22215,8 @@ export function mountBoardInteractions(store, routes = {}) {
   // rule for every question sent to a player), the Director for a monster. Yes takes the Stamina: it is not damage, so
   // no immunity, no protector and no "can't drop below" stops it; temporary Stamina goes first, as with any Stamina a
   // creature loses on this board. No does nothing, and nothing is said.
+  // A monster is not asked: the Stamina comes off by itself and the chat line says so (Brandon, December 2, 2026:
+  // "A bleeding monster should be automatic"). Ctrl+Z takes it back with the ability.
   const bleedingAsked = bleedingOncePerUse();
   async function offerBleedingLoss(done = {}) {
     const actorId = done.actorId ? String(done.actorId) : '';
@@ -22234,8 +22236,8 @@ export function mountBoardInteractions(store, routes = {}) {
     const offer = bleedingOffer({ ...facts, level: hero ? sheet?.hero?.level : token.monster?.level, die: Math.floor(Math.random() * 6) + 1 });
     const title = String(done.actionName || '').trim() || 'Bleeding';
     const route = ownerQuestionRoute({ ownerUserId: getLinkedProfileUserIdForPlacement(token.id) || '', currentUserId: getCurrentUserId() || '', isDirector: isGmUser() });
-    let yes = null;
-    if (route.where !== 'here') {
+    let yes = hero ? null : true;
+    if (hero && route.where !== 'here') {
       const question = newOwnerQuestion({ question: offer.question, yesLabel: 'Yes', noLabel: 'No', title, tokenId: token.id, tokenName: tokenLabel(token) });
       const outcome = question ? await askOwnerOnTheirPage(token, question, route) : { routed: false };
       if (outcome.routed) yes = outcome.answer === true;

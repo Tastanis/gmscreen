@@ -184,16 +184,19 @@ test('nothing is asked of a creature that is not bleeding, or for something blee
   assert.deepEqual(log.sent, []);
 });
 
-test('a monster\'s question is the Director\'s, with its level from its stat block', async () => {
+// Brandon, December 2, 2026: "A bleeding monster should be automatic."
+test('a monster is not asked: the Stamina comes off by itself, with its level from its stat block', async () => {
   const { offerBleedingLoss, log } = boardWith({ tokens: [goblin], me: 'gm', director: true });
-  await offerBleedingLoss({ actorId: 'goblin', actionName: 'Spear Charge', actionKind: 'main' });
-  assert.equal(log.confirms[0].message, 'Goblin is bleeding: lose 3 Stamina (1d6 + level 1: rolled 2)?');
+  assert.deepEqual(await offerBleedingLoss({ actorId: 'goblin', actionName: 'Spear Charge', actionKind: 'main' }), { asked: true, lost: 3 });
+  assert.deepEqual(log.confirms, []);
+  assert.deepEqual(log.sent, []);
   assert.deepEqual(log.damage, [{ id: 'goblin', mode: 'damage', amount: 3, options: { ignoreFloor: true } }]);
+  assert.equal(log.chat[0], 'Goblin is bleeding: loses 3 Stamina after Spear Charge (main action) (1d6 + level 1: rolled 2). Stamina 9 -> 6.');
 
-  // From a player's page (a test a hero's ability asked the goblin for): sent to the Director's page.
+  // From a player's page (a test a hero's ability asked the goblin for): the same, and nobody is asked.
   const player = boardWith({ tokens: [goblin], me: 'sharon', ownerAnswers: [true] });
   await player.offerBleedingLoss({ actorId: 'goblin', actionName: 'Fear the Dark', rolledWith: ['Might'], test: true });
-  assert.deepEqual(player.log.sent.map((sent) => sent.route), [{ where: 'director', userId: 'gm' }]);
+  assert.deepEqual(player.log.sent, []);
   assert.equal(player.log.confirms.length, 0);
   assert.equal(player.log.chat[0], 'Goblin is bleeding: loses 3 Stamina after Fear the Dark (Might test) (1d6 + level 1: rolled 2). Stamina 9 -> 6.');
 });
@@ -239,7 +242,8 @@ test('a test is its own roll each time, even inside one use of somebody\'s abili
     await offerBleedingLoss({ actorId: 'goblin', actionName: 'Agility test', rolledWith: ['Agility'], test: true });
     await offerBleedingLoss({ actorId: 'goblin', actionName: 'Reason test', rolledWith: ['Reason'], test: true });
   } finally { globalThis.vttUndoGroup = null; }
-  assert.equal(log.confirms.length, 2, 'two Agility tests: two losses; a Reason test: none');
+  assert.equal(log.damage.length, 2, 'two Agility tests: two losses; a Reason test: none');
+  assert.deepEqual(log.confirms, [], 'a monster: nobody is asked');
 });
 
 test('the board hears "actionResolved" from the runner, the monster tray, a requested test and its own free strike', async () => {
