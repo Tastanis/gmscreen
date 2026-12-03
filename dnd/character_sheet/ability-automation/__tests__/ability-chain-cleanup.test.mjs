@@ -15,10 +15,13 @@ test('two-target roll completes its follow-up chain and delayed chat cannot dupl
  assert.equal(result.document.getElementById('ability-automation-runner'),null);
  }finally{h.close();}
 });
-test('a rejected roll chat stops the chain and cleans up instead of leaving an unresolved popup',async()=>{
+// Until December 2, 2026 a chat line that could not be sent stopped the ability, because every line was waited for.
+// A line is no longer waited for ("I want these calculations for abilities and damage and stuff to be basically
+// instant"), so the ability goes on: what it does to the board does not depend on the chat.
+test('a roll chat line that cannot be sent does not stop the ability, and no popup is left',async()=>{
  const h=await createAbilityAutomationHarness();try{const messages=[];
  const result=await h.runAutomation({...options,contextOverrides:{postChat:entry=>{messages.push(entry.message);if(entry.message.includes(' rolled '))return Promise.reject(Error('chat unavailable'));return true;}}});
- assert.equal(result.calls.applyDamage?.length||0,0);assert.ok(messages.some(m=>m.includes('automation stopped: chat unavailable')));assert.equal(result.document.getElementById('ability-automation-runner'),null);
+ assert.ok((result.calls.applyDamage?.length||0)>0,'the damage is still dealt');assert.ok(!messages.some(m=>m.includes('automation stopped')));assert.equal(result.document.getElementById('ability-automation-runner'),null);
  }finally{h.close();}
 });
 test('failed board target selection cleans its picker without using an action or applying effects',async()=>{

@@ -2175,6 +2175,17 @@
             }
         }
 
+        // Messages go to the server one at a time, in the order they were written. Whatever writes several lines
+        // (an ability: its roll, its damage, its conditions) can then write them all at once without waiting for
+        // each to be answered, and they still arrive in order (December 2, 2026: on a slow night every line an
+        // ability wrote held the ability up until the server had answered).
+        let sendsInOrder = Promise.resolve();
+        function sentInOrder(send) {
+            const mine = sendsInOrder.then(send);
+            sendsInOrder = mine.then(() => {}, () => {});
+            return mine;
+        }
+
         async function sendChatMessage({ message = '', imageUrl = '', thumbnailUrl = '', type = 'text', payload = null, target = '', speaker = '', onOptimistic = null, onSuccess = null, onError = null }) {
             const text = typeof message === 'string' ? message.trim() : '';
             const displayText = getDisplayText(text);
@@ -2266,13 +2277,13 @@
                     params.append('target', normalizedTarget);
                 }
 
-                const response = await fetch(CHAT_ENDPOINT, {
+                const response = await sentInOrder(() => fetch(CHAT_ENDPOINT, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/x-www-form-urlencoded'
                     },
                     body: params.toString()
-                });
+                }));
 
                 if (!response.ok) {
                     throw new Error('Network response was not ok');

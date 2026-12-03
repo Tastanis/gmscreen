@@ -21384,6 +21384,17 @@ export function mountBoardInteractions(store, routes = {}) {
     if (characterSummaryCache.has(profileId)) {
       return characterSummaryCache.get(profileId);
     }
+    // Asked for by several things at once (after a change to a sheet the triggers, the resource rules and the roll
+    // window all read it again): one request, shared (December 2, 2026: three identical reads went out together).
+    if (characterSummaryReads.has(profileId)) return characterSummaryReads.get(profileId);
+    const read = readAutomationSheet(profileId).finally(() => { if (characterSummaryReads.get(profileId) === read) characterSummaryReads.delete(profileId); });
+    characterSummaryReads.set(profileId, read);
+    return read;
+  }
+  const characterSummaryReads = new Map();
+  async function readAutomationSheet(profileId) {
+    // This page's own changes to the sheet that are still on their way arrive first (character-summary-panel.js).
+    try { await window.vttSheetWritesSettled?.(profileId); } catch (error) { /* read anyway */ }
     const endpoint = typeof routes?.sheet === 'string' && routes.sheet ? routes.sheet : '/dnd/character_sheet/handler.php';
     const url = new URL(endpoint, window.location.href);
     url.searchParams.set('action', 'summary');

@@ -542,9 +542,19 @@
 
   // ---------- chat ----------
 
+  // A line is handed to the chat and the ability goes on. It is not waited for: the chat shows it at once and sends
+  // its lines in the order they were written (js/chat-panel.js). Brandon, December 2, 2026: "the calculations were
+  // taking so long. I want these calculations for abilities and damage and stuff to be basically instant". Every
+  // line used to hold the ability up until the server had answered, several times in one ability.
   async function postChat(context, entry) {
     if (context && typeof context.postChat === "function") {
-      return context.postChat(entry);
+      try {
+        const sent = context.postChat(entry);
+        if (sent && typeof sent.catch === "function") sent.catch((error) => console.warn("[AbilityAutomationRunner] a chat line was not sent", error));
+      } catch (error) {
+        console.warn("[AbilityAutomationRunner] a chat line was not sent", error);
+      }
+      return true;
     }
     if (global.dashboardChat && typeof global.dashboardChat.sendMessage === "function") {
       return global.dashboardChat.sendMessage({
@@ -2181,7 +2191,11 @@
       }
       return;
     }
-    await refreshPowerRollSurges(state);
+    // The surges on the sheet are asked for again and the window does not wait for the answer: it opens with the
+    // count this page has, is drawn again if the sheet says otherwise before the dice are rolled, and the answer is
+    // in before the roll is accepted (December 2, 2026: the window waited for the server every time).
+    const surgesKnown = getAvailableSurges(state);
+    const surgeRefresh = refreshPowerRollSurges(state);
     state.edgeCount = Math.max(0, Math.min(2, asInt(block?.edge, 0)));
     state.baneCount = Math.max(0, Math.min(2, asInt(block?.bane, 0)));
     state.manualBonus = 0;
@@ -2203,7 +2217,13 @@
 
     const host = makeHost("Power Roll", state.action.name || "Ability Automation", "power", state.context?.automationAnchor || null);
     renderPowerRoll(host, state, block);
+    let rollWindowOpen = true;
+    surgeRefresh.then((now) => {
+      if (rollWindowOpen && now !== surgesKnown && !state.roll && !state.aborted) renderPowerRoll(host, state, block);
+    });
     await new Promise((resolve, reject) => wirePowerRoll(host, state, block, resolve, reject));
+    rollWindowOpen = false;
+    await surgeRefresh;
 
     if (state.aborted) return;
     if (!state.selectedTier) return;
