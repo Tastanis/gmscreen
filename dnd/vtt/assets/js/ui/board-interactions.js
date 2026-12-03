@@ -20904,6 +20904,15 @@ export function mountBoardInteractions(store, routes = {}) {
     });
   }
 
+  // How many surges a hero has, as far as this page knows: from the last answer to a gain made here. Forgotten when
+  // the hero's sheet is said to have changed by anything else (a spend, the sheet itself, another page).
+  const knownSurges = new Map(), surgeGainsOnTheirWay = new Map();
+  if (typeof document !== 'undefined') {
+    document.addEventListener('vtt:character-sheet-updated', (event) => {
+      const id = String(event?.detail?.characterId || '');
+      if (id && !(surgeGainsOnTheirWay.get(id) > 0)) knownSurges.delete(id);
+    });
+  }
   async function handleAutomationSurgeGainRequest(event) {
     const detail = event?.detail ?? {};
     const payload = detail.payload && typeof detail.payload === 'object' ? detail.payload : {};
@@ -20921,9 +20930,47 @@ export function mountBoardInteractions(store, routes = {}) {
       return;
     }
     const endpoint = typeof routes?.sheet === 'string' && routes.sheet ? routes.sheet : '/dnd/character_sheet/handler.php';
+    // Not waited for when this page knows how many surges the hero has (Brandon, December 2, 2026: "is there a more
+    // intelligent way to do that", of the wait that was here; "Can you make the surge change"). What keeps a gain
+    // from being given twice is its receipt, which the server will not take a second time (character-write.js), and
+    // that is the same whether or not the ability stands waiting. The ability is answered at once with the count
+    // worked out here; the gain is sent after the hero's other changes that are on their way, whatever reads the
+    // sheet back waits for it, and the server's count is taken when it comes. One the server does not take is said in
+    // chat, to be put right by hand.
+    const known = knownSurges.has(profileId) ? knownSurges.get(profileId) : Number.parseInt(characterSummaryCache.get(profileId)?.hero?.surges, 10);
+    const inOrder = typeof window !== 'undefined' ? window.vttSheetWriteInOrder : null;
+    if (Number.isInteger(known) && typeof inOrder === 'function') {
+      const predicted = Math.max(0, known + amount);
+      knownSurges.set(profileId, predicted);
+      // Filed for Ctrl+Z now, while the ability that caused it is still the one being done.
+      try { globalThis.vttUndo?.recordSheet?.({ characterId: profileId, counter: 'surges', delta: amount }); } catch (error) { /* undo is a help, not a need */ }
+      const sending = inOrder(profileId, () => confirmCharacterWrite(endpoint, 'sync-surges', { character: profileId, delta: String(amount) }, { noUndo: true }));
+      surgeGainsOnTheirWay.set(profileId, (surgeGainsOnTheirWay.get(profileId) || 0) + 1);
+      sending.then((result) => {
+        if (!Number.isInteger(result?.surges)) throw new Error('Saved surge count was not confirmed.');
+        return result.surges;
+      }).then((saved) => {
+        const left = (surgeGainsOnTheirWay.get(profileId) || 1) - 1;
+        surgeGainsOnTheirWay.set(profileId, left);
+        // The server's count, unless a later gain of this page's is still on its way (its answer has it).
+        if (left <= 0) knownSurges.set(profileId, saved);
+      }, (error) => {
+        console.warn('[VTT] Failed to apply surge gain', error);
+        surgeGainsOnTheirWay.set(profileId, (surgeGainsOnTheirWay.get(profileId) || 1) - 1);
+        knownSurges.delete(profileId);
+        try { globalThis.vttUndo?.recordSheet?.({ characterId: profileId, counter: 'surges', delta: -amount }); } catch (ignored) { /* as above */ }
+        announceToChat(`${tokenLabel(placement) || 'A hero'}: ${amount > 0 ? '+' : ''}${amount} surge${Math.abs(amount) === 1 ? '' : 's'} could not be saved. Put it right on the sheet by hand.`);
+      }).then(() => {
+        if (characterSummaryCache instanceof Map) characterSummaryCache.delete(profileId);
+        document.dispatchEvent(new CustomEvent('vtt:character-sheet-updated', { detail: { characterId: profileId, change: 'surges' } }));
+      });
+      resolve?.({ applied: amount, current: predicted, name: tokenLabel(placement) });
+      return;
+    }
     try {
       const result=await confirmCharacterWrite(endpoint,'sync-surges',{character:profileId,delta:String(amount)});
       if (!Number.isInteger(result.surges)) throw new Error('Saved surge count was not confirmed.');
+      knownSurges.set(profileId, result.surges);
       if (characterSummaryCache instanceof Map) characterSummaryCache.delete(profileId);
       document.dispatchEvent(new CustomEvent('vtt:character-sheet-updated', {
         detail: { characterId: profileId, change: 'surges' },

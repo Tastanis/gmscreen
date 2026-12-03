@@ -4135,6 +4135,16 @@ function sheetWritesSettled(characterId) {
   return sheetWritesOnTheirWay.get(String(characterId || '')) || Promise.resolve();
 }
 if (typeof window !== 'undefined') window.vttSheetWritesSettled = sheetWritesSettled;
+// Another change to a hero's sheet that is not waited for (the board's surge gain): sent after the hero's changes
+// already on their way, and waited for by whatever reads the sheet back, as the heroic resource's are.
+function sheetWriteInOrder(characterId, send) {
+  const id = String(characterId || '');
+  const mine = (sheetWritesOnTheirWay.get(id) || Promise.resolve()).then(send);
+  const tracked = mine.then(() => {}, () => {}).then(() => { if (sheetWritesOnTheirWay.get(id) === tracked) sheetWritesOnTheirWay.delete(id); });
+  sheetWritesOnTheirWay.set(id, tracked);
+  return mine;
+}
+if (typeof window !== 'undefined') window.vttSheetWriteInOrder = sheetWriteInOrder;
 
 async function saveCharacterHeroicResource(sheet, options = {}) {
   const characterId = typeof options.characterId === 'string' ? options.characterId : '';
@@ -4368,6 +4378,7 @@ export const __testing = {
   resourceFloor,
   saveCharacterHeroicResource,
   sheetWritesSettled,
+  sheetWriteInOrder,
   saveCharacterSummaryResources,
   spendHeroicResource,
   startAbilityAutomation,

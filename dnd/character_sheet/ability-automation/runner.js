@@ -2192,8 +2192,10 @@
       return;
     }
     // The surges on the sheet are asked for again and the window does not wait for the answer: it opens with the
-    // count this page has, is drawn again if the sheet says otherwise before the dice are rolled, and the answer is
-    // in before the roll is accepted (December 2, 2026: the window waited for the server every time).
+    // count this page has and is drawn again if the sheet says otherwise before the dice are rolled. An accepted
+    // roll gives the answer a quarter of a second more, no longer: the count this page has is right unless the
+    // surges were changed somewhere else in these few seconds (December 2, 2026: the window waited for the server
+    // every time).
     const surgesKnown = getAvailableSurges(state);
     const surgeRefresh = refreshPowerRollSurges(state);
     state.edgeCount = Math.max(0, Math.min(2, asInt(block?.edge, 0)));
@@ -2223,7 +2225,7 @@
     });
     await new Promise((resolve, reject) => wirePowerRoll(host, state, block, resolve, reject));
     rollWindowOpen = false;
-    await surgeRefresh;
+    await Promise.race([surgeRefresh, new Promise((resolve) => setTimeout(resolve, 250))]);
 
     if (state.aborted) return;
     if (!state.selectedTier) return;
