@@ -135,7 +135,9 @@ export function mountCharacterSummaryPanel(routes = {}, userContext = {}) {
     // free: no cost; ensureAuraOn: an aura it makes is switched on (never off); triggerPayload: it resolves a trigger.
     async run({ characterId, sourceToken = null, abilityId = '', name = '', free = false, ensureAuraOn = false, triggerPayload = null } = {}) {
       if (!characterId) return { ran: false, reason: 'no-character' };
-      const sheet = await fetchCharacterSummary(routes, characterId);
+      // The sheet this panel is showing is the one a click in its tray would use: used as it is, with no wait for
+      // the server (December 2, 2026: "Use it" on a trigger waited for the sheet to be read before anything showed).
+      const sheet = activeSheet && activeCharacterId === characterId ? activeSheet : await fetchCharacterSummary(routes, characterId);
       const actions = sheet?.actions && typeof sheet.actions === 'object' ? sheet.actions : {};
       const wantName = String(name || '').trim().toLowerCase();
       for (const [category, list] of Object.entries(actions)) {
@@ -2204,6 +2206,9 @@ function evaluateSimpleArithmetic(expression) {
 }
 
 async function fetchCharacterSummary(routes, characterId) {
+  // This page's own changes to the sheet that are still on their way are let arrive first, so what is read back
+  // already has them (saveCharacterHeroicResource).
+  await sheetWritesSettled(characterId);
   const endpoint = typeof routes?.sheet === 'string' && routes.sheet ? routes.sheet : '/dnd/character_sheet/handler.php';
   const url = new URL(endpoint, window.location.href);
   url.searchParams.set('action', 'summary');
@@ -4119,12 +4124,67 @@ function requestAutomationClearScopedFlag(payload) {
 // held before the change) what is sent is the amount of the change, which the server adds to the number it holds;
 // the answer is put back on this copy. An ability keeps the copy of the sheet it was started with for its whole
 // run, and "the number is now N" from that copy erased whatever the hero had gained in the meantime.
+//
+// A change by an amount is not waited for (Brandon, December 2, 2026: "the calculations were taking so long. I want
+// these calculations for abilities and damage and stuff to be basically instant"). The ability goes on with the
+// number this copy holds while the change travels; a hero's changes are sent one after another, and anything that
+// reads the sheet back waits for them (sheetWritesSettled). One that the server does not take is put back on this
+// copy and said in chat, for the number to be put right by hand: the ability is not stopped for it.
+const sheetWritesOnTheirWay = new Map();
+function sheetWritesSettled(characterId) {
+  return sheetWritesOnTheirWay.get(String(characterId || '')) || Promise.resolve();
+}
+if (typeof window !== 'undefined') window.vttSheetWritesSettled = sheetWritesSettled;
+// Another change to a hero's sheet that is not waited for (the board's surge gain): sent after the hero's changes
+// already on their way, and waited for by whatever reads the sheet back, as the heroic resource's are.
+function sheetWriteInOrder(characterId, send) {
+  const id = String(characterId || '');
+  const mine = (sheetWritesOnTheirWay.get(id) || Promise.resolve()).then(send);
+  const tracked = mine.then(() => {}, () => {}).then(() => { if (sheetWritesOnTheirWay.get(id) === tracked) sheetWritesOnTheirWay.delete(id); });
+  sheetWritesOnTheirWay.set(id, tracked);
+  return mine;
+}
+if (typeof window !== 'undefined') window.vttSheetWriteInOrder = sheetWriteInOrder;
+
 async function saveCharacterHeroicResource(sheet, options = {}) {
   const characterId = typeof options.characterId === 'string' ? options.characterId : '';
   const resource = sheet?.hero?.resource;
   if (!characterId || !resource || typeof resource !== 'object') return false;
+  const change = Number.isFinite(options.before) ? (Number.parseInt(resource.value ?? 0, 10) || 0) - options.before : null;
+  if (change === null || options.waitForIt === true) return sendCharacterHeroicResource(sheet, options);
   // The number before a spend counts toward this turn's most (Discipline Mastery lasts the turn).
   noteResourceLevel(characterId, resource.value, { before: options.before });
+  if (change === 0) return true;
+  // Filed for Ctrl+Z now, while the ability that caused it is still the one being done.
+  recordSheetUndo({ characterId, counter: 'resource', delta: change });
+  const before = sheetWritesOnTheirWay.get(characterId) || Promise.resolve();
+  const mine = before
+    .then(() => sendCharacterHeroicResource(sheet, { ...options, alreadyFiled: true, change, isLast: () => sheetWritesOnTheirWay.get(characterId) === mine }))
+    .catch((error) => { console.warn('[VTT] Heroic resource sync failed', error); return false; })
+    .then((saved) => {
+      if (sheetWritesOnTheirWay.get(characterId) === mine) sheetWritesOnTheirWay.delete(characterId);
+      if (!saved) {
+        resource.value = (Number.parseInt(resource.value ?? 0, 10) || 0) - change;
+        recordSheetUndo({ characterId, counter: 'resource', delta: -change });
+        const title = resource.title || sheet?.sidebar?.resource?.title || 'heroic resource';
+        const who = sheet?.hero?.name || sheet?.name || characterId;
+        postAutomationChat({ message: `${who}: ${change > 0 ? '+' : ''}${change} ${title} could not be saved. Put it right on the sheet by hand.` }).catch(() => {});
+      }
+      // Whatever shows this hero's sheet reads it again now that the server has the number.
+      if (typeof document !== 'undefined') {
+        document.dispatchEvent(new CustomEvent('vtt:character-sheet-updated', { detail: { characterId, change: 'resource' } }));
+      }
+      return saved;
+    });
+  sheetWritesOnTheirWay.set(characterId, mine);
+  return true;
+}
+
+async function sendCharacterHeroicResource(sheet, options = {}) {
+  const characterId = typeof options.characterId === 'string' ? options.characterId : '';
+  const resource = sheet?.hero?.resource;
+  if (!characterId || !resource || typeof resource !== 'object') return false;
+  if (!options.alreadyFiled) noteResourceLevel(characterId, resource.value, { before: options.before });
   const routeConfig = options.routes && typeof options.routes === 'object' ? options.routes : {};
   const endpoint = typeof routeConfig.sheet === 'string' && routeConfig.sheet
     ? routeConfig.sheet
@@ -4134,7 +4194,8 @@ async function saveCharacterHeroicResource(sheet, options = {}) {
   body.set('character', characterId);
   body.set('source', 'vtt');
   const held = Number.parseInt(resource.value ?? 0, 10) || 0;
-  if (Number.isFinite(options.before)) body.set('delta', String(held - options.before));
+  if (options.alreadyFiled) body.set('delta', String(options.change));
+  else if (Number.isFinite(options.before)) body.set('delta', String(held - options.before));
   else body.set('value', String(held));
   const response = await fetch(endpoint, {
     method: 'POST',
@@ -4148,10 +4209,11 @@ async function saveCharacterHeroicResource(sheet, options = {}) {
     console.warn('[VTT] Heroic resource sync failed', payload?.error || response.status);
     return false;
   }
-  if (Number.isFinite(payload?.resource)) {
+  // The server's number is taken, unless a later change of this page's is still on its way (its answer has it).
+  if (Number.isFinite(payload?.resource) && (!options.alreadyFiled || options.isLast?.() !== false)) {
     resource.value = payload.resource;
   }
-  if (Number.isFinite(options.before) && held !== options.before) recordSheetUndo({ characterId, counter: 'resource', delta: held - options.before });
+  if (!options.alreadyFiled && Number.isFinite(options.before) && held !== options.before) recordSheetUndo({ characterId, counter: 'resource', delta: held - options.before });
   if (options.broadcast !== false && typeof BroadcastChannel === 'function') {
     const channel = new BroadcastChannel(CHARACTER_SHEET_SYNC_CHANNEL);
     channel.postMessage({
@@ -4315,6 +4377,8 @@ export const __testing = {
   updateCharacterPanelCounter,
   resourceFloor,
   saveCharacterHeroicResource,
+  sheetWritesSettled,
+  sheetWriteInOrder,
   saveCharacterSummaryResources,
   spendHeroicResource,
   startAbilityAutomation,

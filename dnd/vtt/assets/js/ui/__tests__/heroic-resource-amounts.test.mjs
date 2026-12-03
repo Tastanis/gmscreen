@@ -28,7 +28,8 @@ async function posted(run) {
   const bodies = [];
   globalThis.fetch = async (endpoint, options = {}) => { bodies.push(options.body); return { ok: true, json: async () => ({ success: true, resource: 9 }) }; };
   globalThis.BroadcastChannel = class { postMessage() {} close() {} };
-  try { return { result: await run(), bodies }; } finally { globalThis.fetch = originalFetch; globalThis.BroadcastChannel = originalChannel; }
+  // The change is not waited for by whoever makes it (December 2, 2026); it is waited for here, to see what was sent.
+  try { const result = await run(); await __testing.sheetWritesSettled('sharon'); return { result, bodies }; } finally { globalThis.fetch = originalFetch; globalThis.BroadcastChannel = originalChannel; }
 }
 
 test('an ability\'s cost or gain is sent as the amount of the change, and the sheet\'s answer is taken', async () => {
@@ -37,6 +38,7 @@ test('an ability\'s cost or gain is sent as the amount of the change, and the sh
   const sheet = { hero: { resource: { title: 'Insight', value: 2 } } };
   const { result, bodies } = await posted(() => __testing.saveCharacterHeroicResource(sheet, { characterId: 'sharon', before: 7 }));
   assert.equal(result, true);
+  assert.equal(bodies.length, 1);
   assert.equal(bodies[0].get('action'), 'sync-resource');
   assert.equal(bodies[0].get('delta'), '-5');
   assert.equal(bodies[0].has('value'), false, 'never "the number is now 2"');
@@ -47,6 +49,38 @@ test('an ability\'s cost or gain is sent as the amount of the change, and the sh
   const panel = readFileSync(new URL('../character-summary-panel.js', import.meta.url), 'utf8');
   assert.equal(panel.match(/await saveCharacterHeroicResource\(sheet, \{ \.\.\.options, before: current \}\);/g)?.length, 4, 'the cost, the rider\'s spend, an amount agreed to elsewhere (a teleport\'s price) and the gain all say what the number was');
   assert.doesNotMatch(panel, /await saveCharacterHeroicResource\(sheet, options\);/);
+});
+
+// Brandon, December 2, 2026: "the calculations were taking so long. I want these calculations for abilities and
+// damage and stuff to be basically instant."
+test('a change by an amount is not waited for: it is true at once, sent in order, and read back only after it has arrived', async () => {
+  const originalFetch = globalThis.fetch, originalChannel = globalThis.BroadcastChannel, originalDocument = globalThis.document;
+  const sent = [], answers = [], told = [];
+  globalThis.fetch = (endpoint, options = {}) => new Promise((resolve) => { sent.push(options.body?.get?.('delta') ?? 'read'); answers.push(resolve); });
+  globalThis.BroadcastChannel = class { postMessage() {} close() {} };
+  globalThis.document = { dispatchEvent: (event) => told.push(event.detail?.change) };
+  globalThis.CustomEvent ??= class { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
+  try {
+    const sheet = { hero: { name: 'Sharon', resource: { title: 'Insight', value: 4 } } };
+    assert.equal(await __testing.saveCharacterHeroicResource(sheet, { characterId: 'sharon', before: 7 }), true, 'true before the server has answered');
+    sheet.hero.resource.value = 6;
+    assert.equal(await __testing.saveCharacterHeroicResource(sheet, { characterId: 'sharon', before: 4 }), true);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.deepEqual(sent, ['-3'], 'the second waits for the first');
+    let settled = false;
+    __testing.sheetWritesSettled('sharon').then(() => { settled = true; });
+    answers[0]({ ok: true, json: async () => ({ success: true, resource: 4 }) });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.deepEqual(sent, ['-3', '2']);
+    assert.equal(sheet.hero.resource.value, 6, 'an earlier answer does not put the copy back behind a later change');
+    assert.equal(settled, false, 'a read of the sheet still waits');
+    // The server does not take the second: it is put back on the copy, and the ability is not stopped for it.
+    answers[1]({ ok: false, status: 500, json: async () => ({ success: false, error: 'no' }) });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal(settled, true);
+    assert.equal(sheet.hero.resource.value, 4);
+    assert.deepEqual(told, ['resource', 'resource'], 'whatever shows the sheet reads it again after each answer');
+  } finally { globalThis.fetch = originalFetch; globalThis.BroadcastChannel = originalChannel; globalThis.document = originalDocument; }
 });
 
 test('a rule\'s gain or loss is an amount; only "set to" is a set; nothing is refused for a copy that was behind', () => {

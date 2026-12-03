@@ -584,7 +584,16 @@
       fetchedAt = Date.now();
       loaded = true;
       settle(before);
+      tellBoard();
     }
+  }
+
+  // The map's bleeding rule hears of the rolls (Brandon, December 2, 2026: "while bleeding, a might or agility test
+  // that's sent will cause the bleeding effect"). Only the Director's page says so, and only the map listens
+  // (vtt/assets/js/ui/board-interactions.js, chargeBleedingForAskedTests): one page acts, so a roll is charged once.
+  function tellBoard() {
+    if (!settings || !settings.isGM) return;
+    try { document.dispatchEvent(new CustomEvent('dnd:ask-test-tests', { detail: { tests } })); } catch (error) { /* a page with no board */ }
   }
 
   async function refresh() {
@@ -636,5 +645,6 @@
     window.setTimeout(() => { if (!told) window.setInterval(refresh, 6000); }, 12000);
   }
 
-  window.AskTest = { start, noticed, refresh, openForm, logic };
+  // `directorTests`: what the Director's page holds now, for a board that started listening after the first look.
+  window.AskTest = { start, noticed, refresh, openForm, logic, directorTests: () => (settings && settings.isGM && loaded ? tests : []) };
 })();

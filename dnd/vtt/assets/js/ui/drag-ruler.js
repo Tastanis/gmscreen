@@ -292,9 +292,24 @@ function toggleMeasureMode(state, nextActive) {
 
 // A press with the Measure tool, on the ground or (3D board) on a token. A press while the line follows the pointer
 // ends it there (click, then click); any other starts a measurement, or carries one on from its end square.
+// The Measure tool's press is its own and goes no further, so the board never gives itself the keyboard for it as it
+// does for every other press on it. Done here. Found in the sandbox on December 2, 2026: with the Measure button
+// pressed in the Table's side rail (another page than the board's), the keyboard stayed with that button, and Z,
+// Shift and Escape never reached the line being measured.
+function giveBoardTheKeyboard() {
+  const board = document.getElementById('vtt-board-canvas');
+  if (!board || document.activeElement === board) return;
+  try {
+    board.focus({ preventScroll: true });
+  } catch (error) {
+    try { board.focus(); } catch (ignored) { /* a board that cannot take the keyboard is measured on with the mouse */ }
+  }
+}
+
 function pressMeasure(state, event, snapPoint) {
   event.preventDefault();
   event.stopPropagation();
+  giveBoardTheKeyboard();
   if (state.measuring && state.mode === 'pointer' && state.following) {
     commitHoverPoint(state, snapPoint);
     endMeasurement(state);

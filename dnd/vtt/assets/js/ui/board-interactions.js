@@ -154,6 +154,7 @@ import { wardAgainst, withoutWardsFor, conditionsFromAbility } from './ability-w
 import { speedRulesFor, speedAfterRules, conditionImmunityFor, triggeredActionsStoppedBy, immunityRemovedFor } from './buff-rules.js';
 import { staminaFloorFor, damageAllowed, protectorFor, splitDamage, staminaValueFor, staminaAtMost } from './stamina-rules.js';
 import { bleedingOffer, bleedingChatLine, bleedingOncePerUse } from './bleeding-rules.js';
+import { askedTestsForBleeding, withHandledTest, tokenOfHero } from './ask-test-bleeding.js';
 import { grantPhrase, grantableAbilities, withExtraAction, extraActionsLeft, extraActionsAtTurnEnd } from './granted-ability.js';
 import {
   applyCanonicalPrimaryTokenSelection,
@@ -3685,6 +3686,10 @@ export function mountBoardInteractions(store, routes = {}) {
   document.addEventListener('vtt:automation-end-mark', handleAutomationEndMarkRequest);
   document.addEventListener('vtt:automation-check-mark', handleAutomationCheckMarkRequest);
   document.addEventListener('vtt:automation-fire-trigger-event', handleAutomationFireTriggerEventRequest);
+  // Tests the Director asked heroes for (js/ask-test.js): the rolls are told here, for bleeding. The first look is
+  // taken a moment after the board has started, for rolls the chat had fetched before the board was listening.
+  document.addEventListener('dnd:ask-test-tests', (event) => chargeBleedingForAskedTests(event?.detail?.tests));
+  window.setTimeout(() => chargeBleedingForAskedTests(window.AskTest?.directorTests?.()), 0);
   document.addEventListener('vtt:automation-check-scoped-flag', handleAutomationCheckScopedFlagRequest);
   document.addEventListener('vtt:automation-set-scoped-flag', handleAutomationSetScopedFlagRequest);
   document.addEventListener('vtt:automation-clear-scoped-flag', handleAutomationClearScopedFlagRequest);
@@ -20899,6 +20904,15 @@ export function mountBoardInteractions(store, routes = {}) {
     });
   }
 
+  // How many surges a hero has, as far as this page knows: from the last answer to a gain made here. Forgotten when
+  // the hero's sheet is said to have changed by anything else (a spend, the sheet itself, another page).
+  const knownSurges = new Map(), surgeGainsOnTheirWay = new Map();
+  if (typeof document !== 'undefined') {
+    document.addEventListener('vtt:character-sheet-updated', (event) => {
+      const id = String(event?.detail?.characterId || '');
+      if (id && !(surgeGainsOnTheirWay.get(id) > 0)) knownSurges.delete(id);
+    });
+  }
   async function handleAutomationSurgeGainRequest(event) {
     const detail = event?.detail ?? {};
     const payload = detail.payload && typeof detail.payload === 'object' ? detail.payload : {};
@@ -20916,9 +20930,47 @@ export function mountBoardInteractions(store, routes = {}) {
       return;
     }
     const endpoint = typeof routes?.sheet === 'string' && routes.sheet ? routes.sheet : '/dnd/character_sheet/handler.php';
+    // Not waited for when this page knows how many surges the hero has (Brandon, December 2, 2026: "is there a more
+    // intelligent way to do that", of the wait that was here; "Can you make the surge change"). What keeps a gain
+    // from being given twice is its receipt, which the server will not take a second time (character-write.js), and
+    // that is the same whether or not the ability stands waiting. The ability is answered at once with the count
+    // worked out here; the gain is sent after the hero's other changes that are on their way, whatever reads the
+    // sheet back waits for it, and the server's count is taken when it comes. One the server does not take is said in
+    // chat, to be put right by hand.
+    const known = knownSurges.has(profileId) ? knownSurges.get(profileId) : Number.parseInt(characterSummaryCache.get(profileId)?.hero?.surges, 10);
+    const inOrder = typeof window !== 'undefined' ? window.vttSheetWriteInOrder : null;
+    if (Number.isInteger(known) && typeof inOrder === 'function') {
+      const predicted = Math.max(0, known + amount);
+      knownSurges.set(profileId, predicted);
+      // Filed for Ctrl+Z now, while the ability that caused it is still the one being done.
+      try { globalThis.vttUndo?.recordSheet?.({ characterId: profileId, counter: 'surges', delta: amount }); } catch (error) { /* undo is a help, not a need */ }
+      const sending = inOrder(profileId, () => confirmCharacterWrite(endpoint, 'sync-surges', { character: profileId, delta: String(amount) }, { noUndo: true }));
+      surgeGainsOnTheirWay.set(profileId, (surgeGainsOnTheirWay.get(profileId) || 0) + 1);
+      sending.then((result) => {
+        if (!Number.isInteger(result?.surges)) throw new Error('Saved surge count was not confirmed.');
+        return result.surges;
+      }).then((saved) => {
+        const left = (surgeGainsOnTheirWay.get(profileId) || 1) - 1;
+        surgeGainsOnTheirWay.set(profileId, left);
+        // The server's count, unless a later gain of this page's is still on its way (its answer has it).
+        if (left <= 0) knownSurges.set(profileId, saved);
+      }, (error) => {
+        console.warn('[VTT] Failed to apply surge gain', error);
+        surgeGainsOnTheirWay.set(profileId, (surgeGainsOnTheirWay.get(profileId) || 1) - 1);
+        knownSurges.delete(profileId);
+        try { globalThis.vttUndo?.recordSheet?.({ characterId: profileId, counter: 'surges', delta: -amount }); } catch (ignored) { /* as above */ }
+        announceToChat(`${tokenLabel(placement) || 'A hero'}: ${amount > 0 ? '+' : ''}${amount} surge${Math.abs(amount) === 1 ? '' : 's'} could not be saved. Put it right on the sheet by hand.`);
+      }).then(() => {
+        if (characterSummaryCache instanceof Map) characterSummaryCache.delete(profileId);
+        document.dispatchEvent(new CustomEvent('vtt:character-sheet-updated', { detail: { characterId: profileId, change: 'surges' } }));
+      });
+      resolve?.({ applied: amount, current: predicted, name: tokenLabel(placement) });
+      return;
+    }
     try {
       const result=await confirmCharacterWrite(endpoint,'sync-surges',{character:profileId,delta:String(amount)});
       if (!Number.isInteger(result.surges)) throw new Error('Saved surge count was not confirmed.');
+      knownSurges.set(profileId, result.surges);
       if (characterSummaryCache instanceof Map) characterSummaryCache.delete(profileId);
       document.dispatchEvent(new CustomEvent('vtt:character-sheet-updated', {
         detail: { characterId: profileId, change: 'surges' },
@@ -21384,6 +21436,17 @@ export function mountBoardInteractions(store, routes = {}) {
     if (characterSummaryCache.has(profileId)) {
       return characterSummaryCache.get(profileId);
     }
+    // Asked for by several things at once (after a change to a sheet the triggers, the resource rules and the roll
+    // window all read it again): one request, shared (December 2, 2026: three identical reads went out together).
+    if (characterSummaryReads.has(profileId)) return characterSummaryReads.get(profileId);
+    const read = readAutomationSheet(profileId).finally(() => { if (characterSummaryReads.get(profileId) === read) characterSummaryReads.delete(profileId); });
+    characterSummaryReads.set(profileId, read);
+    return read;
+  }
+  const characterSummaryReads = new Map();
+  async function readAutomationSheet(profileId) {
+    // This page's own changes to the sheet that are still on their way arrive first (character-summary-panel.js).
+    try { await window.vttSheetWritesSettled?.(profileId); } catch (error) { /* read anyway */ }
     const endpoint = typeof routes?.sheet === 'string' && routes.sheet ? routes.sheet : '/dnd/character_sheet/handler.php';
     const url = new URL(endpoint, window.location.href);
     url.searchParams.set('action', 'summary');
@@ -22215,6 +22278,8 @@ export function mountBoardInteractions(store, routes = {}) {
   // rule for every question sent to a player), the Director for a monster. Yes takes the Stamina: it is not damage, so
   // no immunity, no protector and no "can't drop below" stops it; temporary Stamina goes first, as with any Stamina a
   // creature loses on this board. No does nothing, and nothing is said.
+  // A monster is not asked: the Stamina comes off by itself and the chat line says so (Brandon, December 2, 2026:
+  // "A bleeding monster should be automatic"). Ctrl+Z takes it back with the ability.
   const bleedingAsked = bleedingOncePerUse();
   async function offerBleedingLoss(done = {}) {
     const actorId = done.actorId ? String(done.actorId) : '';
@@ -22234,8 +22299,8 @@ export function mountBoardInteractions(store, routes = {}) {
     const offer = bleedingOffer({ ...facts, level: hero ? sheet?.hero?.level : token.monster?.level, die: Math.floor(Math.random() * 6) + 1 });
     const title = String(done.actionName || '').trim() || 'Bleeding';
     const route = ownerQuestionRoute({ ownerUserId: getLinkedProfileUserIdForPlacement(token.id) || '', currentUserId: getCurrentUserId() || '', isDirector: isGmUser() });
-    let yes = null;
-    if (route.where !== 'here') {
+    let yes = hero ? null : true;
+    if (hero && route.where !== 'here') {
       const question = newOwnerQuestion({ question: offer.question, yesLabel: 'Yes', noLabel: 'No', title, tokenId: token.id, tokenName: tokenLabel(token) });
       const outcome = question ? await askOwnerOnTheirPage(token, question, route) : { routed: false };
       if (outcome.routed) yes = outcome.answer === true;
@@ -22255,6 +22320,39 @@ export function mountBoardInteractions(store, routes = {}) {
     }
     announceToChat(bleedingChatLine({ name: tokenLabel(token), loss: offer.loss, cause: offer.cause, actionName: done.actionName, before: result.previous, after: result.current }));
     return { asked: true, lost: offer.loss.amount };
+  }
+  // ---------- bleeding after a test the Director asked for (ask-test-bleeding.js) ----------
+  // Brandon, December 2, 2026: "Go ahead and while bleeding, a might or agility test that's sent will cause the
+  // bleeding effect." The Director's "ask heroes for a test" is rolled on the server and shown on every page, so one
+  // page acts: the Director's map. Each Might or Agility roll is handed to the bleeding rule above once, for the hero's
+  // token on the map being viewed; a hero with no token here is left for the next look, until the roll is too old.
+  // The names of the rolls handed over are kept in the browser, so a reload does not ask again.
+  const ASKED_TESTS_BLED_KEY = 'vttAskedTestsBled';
+  let askedTestsBled = null;
+  function readAskedTestsBled() {
+    let stored = [];
+    try { stored = JSON.parse(window.localStorage.getItem(ASKED_TESTS_BLED_KEY) || '[]'); } catch (error) { stored = []; }
+    // What this page handed over itself counts even in a browser that keeps nothing.
+    return [...(Array.isArray(stored) ? stored : []), ...(askedTestsBled || [])];
+  }
+  function chargeBleedingForAskedTests(tests) {
+    try {
+      if (!isGmUser() || !Array.isArray(tests) || !tests.length) return;
+      const due = askedTestsForBleeding({ tests, handled: readAskedTestsBled() });
+      if (!due.length) return;
+      const placements = getPlacementsForActiveScene();
+      for (const roll of due) {
+        const token = tokenOfHero(placements, roll.heroId, getCharacterSheetProfileIdForPlacement);
+        if (!token) continue;
+        askedTestsBled = withHandledTest(readAskedTestsBled(), roll.key);
+        try { window.localStorage.setItem(ASKED_TESTS_BLED_KEY, JSON.stringify(askedTestsBled)); } catch (error) { /* kept on this page only */ }
+        // No ability's name to give: the line says "after its Might test".
+        offerBleedingLoss({ actorId: token.id, actionName: '', actionKind: '', rolledWith: [roll.characteristic], test: true })
+          .catch((err) => console.warn('[VTT] bleeding question failed', err));
+      }
+    } catch (error) {
+      console.warn('[VTT] bleeding after an asked test failed', error);
+    }
   }
   // A hit on a protected creature: its protector's part is sent to the protector (who takes it as their own hit,
   // with their own immunities), and what is left comes back for the creature itself.
