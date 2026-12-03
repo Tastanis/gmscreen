@@ -1501,6 +1501,13 @@ final class SyncV2Store
         $roll = UndoJournal::cleanNote($command['payload']['undoRoll'] ?? '');
         // One save can carry several tokens' changes: each has its own sum (`undoNotes`, by token).
         $notes = is_array($command['payload']['undoNotes'] ?? null) ? $command['payload']['undoNotes'] : [];
+        // Whose action this is and what set it off (UndoJournal::standing). An action is whoever's began it: a step
+        // another page adds to it (a gain it gave someone) stays that person's. A triggered action names the action
+        // it answers (`undoCause`, carried on the ready trigger); one that cannot say is taken to answer the newest
+        // action of the turn.
+        $saidCause = UndoJournal::cleanId($command['payload']['undoCause'] ?? '');
+        $triggered = ($command['payload']['undoTriggered'] ?? false) === true;
+        $facts = [];
         $now = $this->nowMilliseconds();
         foreach ($changes as $change) {
             [$sceneId, $entityId, $before, $after] = $change;
@@ -1519,18 +1526,22 @@ final class SyncV2Store
                     $moment = $this->undoJournal()->turnJustEnded($sceneId, $moment['encounter'], $round, $combatant, $now - UndoJournal::LATE_MS) ?? $moment;
                 }
             }
+            if (!isset($facts[$sceneId])) {
+                $facts[$sceneId] = $this->undoJournal()->actionFacts($sceneId, $group)
+                    ?? ['owner' => $actorId, 'cause' => $saidCause !== '' ? $saidCause : ($triggered ? $this->undoJournal()->newestOtherAction($sceneId, $moment['key'], $group) : '')];
+            }
             $this->undoJournal()->record($sceneId, $moment['key'], $group, $label, $operationId, $actorId, $revision, $stepKind, $entityId, $before, $after, $now, $moment,
-                UndoJournal::cleanNote($notes[$entityId] ?? '') ?: $note, $roll);
+                UndoJournal::cleanNote($notes[$entityId] ?? '') ?: $note, $roll, $facts[$sceneId]['owner'], $facts[$sceneId]['cause']);
         }
     }
 
     /** Ctrl+Shift+Z asks first: how many actions the running turn has to undo. */
-    public function undoTurnCount(array $command): array
+    public function undoTurnCount(array $command, ?string $actorId = null): array
     {
         $sceneId = trim((string) ($command['sceneId'] ?? ''));
         $snapshot = $this->getSnapshot();
         $turn = UndoJournal::turnKey($snapshot['state']['combat'][$sceneId] ?? null);
-        return ['turn' => $turn !== null, 'actions' => $turn === null ? 0 : $this->undoJournal()->actionCount($sceneId, $turn)];
+        return ['turn' => $turn !== null, 'actions' => $turn === null ? 0 : $this->undoJournal()->actionCount($sceneId, $turn, $actorId)];
     }
 
     /** A hero sheet counter change during a turn (heroic resource, surges, recoveries), reported by the page that made it. */
@@ -1574,8 +1585,10 @@ final class SyncV2Store
             if ($rows === []) throw new InvalidArgumentException('Nothing from there on is left to undo.');
         } else {
             if ($turn === null) throw new InvalidArgumentException('No turn is running, so there is no turn to undo.');
-            $rows = $this->undoJournal()->standing($sceneId, $turn, $whole);
-            if ($rows === []) throw new InvalidArgumentException('Nothing left to undo this turn.');
+            // Undo takes back your own actions, and what they set off: never what someone else did meanwhile.
+            $rows = $this->undoJournal()->standing($sceneId, $turn, $whole, $actorId);
+            if ($rows === []) throw new InvalidArgumentException($this->undoJournal()->actionCount($sceneId, $turn) > 0
+                ? 'Nothing of yours is left to undo this turn. Undo takes back only your own actions.' : 'Nothing left to undo this turn.');
         }
         $fight = null;
 
@@ -1592,11 +1605,31 @@ final class SyncV2Store
                 $id = (string) $row['entity_id'];
                 $current = array_key_exists($id, $working) ? $working[$id] : ($state['placements'][$sceneId][$id] ?? null);
                 if (!is_array($current)) { $skipped[] = [...$row, 'reason' => 'gone']; continue; }
-                $unchanged = true;
+                // What can be given back. A field still as the step left it goes back to what it was. One changed again
+                // since is not overwritten (Brandon, December 3, 2026: "things aren't getting lost when they don't
+                // know they're happening"): Stamina and temporary Stamina give back only what this step took, a list
+                // of conditions loses only what this step added, and anything else (where it stands) is left alone.
+                $give = [];
+                $left = [];
                 foreach ($row['after'] as $key => $value) {
-                    if (json_encode($current[$key] ?? null) !== json_encode($value)) { $unchanged = false; break; }
+                    $has = $current[$key] ?? null;
+                    $was = $row['before'][$key] ?? null;
+                    if (json_encode($has) === json_encode($value)) { $give[$key] = $was; continue; }
+                    $over = self::undoOver((string) $key, $was, $value, $has);
+                    if ($over === null) { $left[$key] = true; continue; }
+                    $give[$key] = $over[0];
+                    // Said as it happened: from what it was just now to what it is given back to.
+                    $row['before'][$key] = $over[0];
+                    $row['after'][$key] = $has;
                 }
-                if (!$unchanged) { $skipped[] = [...$row, 'reason' => 'changed']; continue; }
+                // A move goes back whole or not at all.
+                if (array_intersect(array_keys($left), UndoJournal::POSITION)) {
+                    foreach (UndoJournal::POSITION as $key) if (array_key_exists($key, $give)) { unset($give[$key]); $left[$key] = true; }
+                }
+                if ($left !== []) $skipped[] = [...$row, 'before' => array_intersect_key($row['before'], $left), 'after' => array_intersect_key($row['after'], $left), 'reason' => 'changed'];
+                if ($give === []) continue;
+                $row['before'] = array_intersect_key($row['before'], $give);
+                $row['after'] = array_intersect_key($row['after'], $give);
                 // A push that broke through a wall, undone in the turn: the wall is made whole again too, as the move
                 // undo does (Brandon, October 12, 2026: "I need a way to undo a breakthrough"). The move is found on the
                 // token's own receipt by where it went from and to.
@@ -1610,10 +1643,10 @@ final class SyncV2Store
                         break;
                     }
                 }
-                foreach ($row['before'] as $key => $value) $current[$key] = $value;
+                foreach ($give as $key => $value) $current[$key] = $value;
                 $working[$id] = $current;
                 // Newest first: an older step's "before" replaces a newer one's for the same field.
-                $restores[$sceneId . '::' . $id] = [...($restores[$sceneId . '::' . $id] ?? []), ...$row['before']];
+                $restores[$sceneId . '::' . $id] = [...($restores[$sceneId . '::' . $id] ?? []), ...$give];
                 $undone[] = $row;
             } elseif ($row['kind'] === 'token') {
                 // A token taken off the map is put back whole; one put on the map is taken off. The steps are read
@@ -1652,6 +1685,20 @@ final class SyncV2Store
             }
         }
 
+        // Whose work this undo takes back besides the undoer's own (an action theirs set off): each is told on their
+        // own page. History's going back is the Director's and says so in chat; nobody is told one by one.
+        $touched = [];
+        $what = '';
+        if ($fromStep === null) {
+            $me = strtolower($actorId);
+            foreach (array_reverse($undone) as $row) {
+                $who = UndoJournal::ownerOf($row);
+                if ($who === $me) { if ($what === '' && $row['label'] !== '') $what = (string) $row['label']; continue; }
+                $touched[$who][$row['group_id']] = (string) $row['label'];
+            }
+            $touched = array_map(static fn(array $labels): array => array_slice(array_values(array_unique($labels)), 0, 6), $touched);
+        }
+
         $events = [];
         if ($restores !== [] || $putBack !== [] || $takeOff !== []) {
             $actions = [];
@@ -1670,7 +1717,8 @@ final class SyncV2Store
                     'entityRevision' => (int) ($state['placements'][$restoreScene][$placementId]['_entityRevision'] ?? 0), 'patch' => $patch];
             }
             $result = $this->acceptPlacementBatch(['operationId' => $operationId . ':tokens', 'type' => 'placement.batch',
-                'baseRevision' => $snapshot['revision'], 'payload' => ['actions' => $actions]], $actorId, true, $snapshot['revision'], $restores);
+                'baseRevision' => $snapshot['revision'], 'payload' => ['actions' => $actions, ...($touched !== [] ? ['undoNotice' => ['by' => $actorId, 'what' => $what, 'touched' => $touched]] : [])]],
+                $actorId, true, $snapshot['revision'], $restores);
             if (($result['status'] ?? '') !== 'accepted') return [...$result, 'events' => [], 'undo' => []];
             $events[] = $result['event'];
         }
@@ -1712,9 +1760,53 @@ final class SyncV2Store
                 'sceneId' => $sceneId,
                 'steps' => array_map($describe, $undone),
                 'skipped' => array_map($describe, $skipped),
-                'remaining' => $turn === null ? 0 : $this->undoJournal()->actionCount($sceneId, $turn),
+                'remaining' => $turn === null ? 0 : $this->undoJournal()->actionCount($sceneId, $turn, $fromStep === null ? $actorId : null),
+                'touched' => $touched,
             ],
         ];
+    }
+
+    /**
+     * Undoing a step on a field that has been changed again since: what to give it now, as [value], or null when it
+     * is to be left alone. `$was` and `$became` are the step's; `$has` is what the token has now.
+     */
+    private static function undoOver(string $key, mixed $was, mixed $became, mixed $has): ?array
+    {
+        $whole = static fn(mixed $value): ?int => is_int($value) ? $value : (is_string($value) && preg_match('/^-?\d{1,6}$/', trim($value)) === 1 ? (int) trim($value) : null);
+        if ($key === 'hp' && is_array($was) && is_array($became) && is_array($has)) {
+            $a = $whole($was['current'] ?? null);
+            $b = $whole($became['current'] ?? null);
+            $now = $whole($has['current'] ?? null);
+            if ($a === null || $b === null || $now === null || $a === $b) return null;
+            $next = $now + ($a - $b);
+            $max = $whole($has['max'] ?? null);
+            if ($max !== null && $max > 0 && $a > $b) $next = min($next, max($max, $now));
+            return [[...$has, 'current' => is_string($has['current']) ? (string) $next : $next]];
+        }
+        if ($key === 'tempStamina') {
+            $a = $whole($was ?? 0);
+            $b = $whole($became ?? 0);
+            $now = $whole($has ?? 0);
+            if ($a === null || $b === null || $now === null) return null;
+            $next = max(0, $now + ($a - $b));
+            return [is_string($has) ? (string) $next : $next];
+        }
+        if (in_array($key, ['conditions', 'condition'], true)) {
+            $list = static fn(mixed $value): ?array => $value === null ? [] : (is_array($value) && array_is_list($value) ? $value : null);
+            $a = $list($was);
+            $b = $list($became);
+            $now = $list($has);
+            if ($a === null || $b === null || $now === null) return null;
+            $keyOf = static fn(mixed $item): string => (string) json_encode($item);
+            $before = array_map($keyOf, $a);
+            $after = array_map($keyOf, $b);
+            // What the step put on comes off; what it took off goes back on; the rest stays as it is now.
+            $next = array_values(array_filter($now, static fn(mixed $item): bool => !(in_array($keyOf($item), $after, true) && !in_array($keyOf($item), $before, true))));
+            $have = array_map($keyOf, $next);
+            foreach ($a as $item) if (!in_array($keyOf($item), $after, true) && !in_array($keyOf($item), $have, true)) $next[] = $item;
+            return [$next];
+        }
+        return null;
     }
 
     /**
@@ -2007,6 +2099,7 @@ final class SyncV2Store
                     $patch['_movementUndo'] = [];
                     $next = [...$next, ...$patch];
                 }
+                $plan=null;
                 if($restore===null && $action['forcedDestination']!==null){
                     $plan=ForcedMovement::plan($current,$next,$action['forcedDestination'],$action['movementKind'],$state['placements'][$sceneId],$movementConfig);
                     $next['column']=$plan['column'];$next['row']=$plan['row'];$patch['column']=$plan['column'];$patch['row']=$plan['row'];
@@ -2063,7 +2156,9 @@ final class SyncV2Store
                 $next['_entityRevision'] = $nextRevision;
                 if ($restore !== null) { $next = [...$next, ...$restore]; $patch = [...$patch, ...$restore]; }
                 if ($restore === null && (array_key_exists('column', $patch) || array_key_exists('row', $patch))) {
-                    $next['_movementUndo'] = MovementUndo::broke(MovementUndo::record($current, $next, $actorId, $movementConfig['mapLevels'] ?? [], $normalized['operationId'], $groupMove), $brokeWalls);
+                    $next['_movementUndo'] = MovementUndo::note(MovementUndo::broke(MovementUndo::record($current, $next, $actorId, $movementConfig['mapLevels'] ?? [], $normalized['operationId'], $groupMove), $brokeWalls),
+                        MovementUndo::kindOf($action['forcedDestination'] !== null || $action['teleportChoice'] !== null ? $action['movementKind'] : ($action['saidKind'] ? $action['movementKind'] : 'walk'), $action['forcedDestination'], $action['teleportChoice'] !== null, array_key_exists('lastForcedMove', $patch) ? $patch['lastForcedMove'] : null),
+                        $action['path'], $action['forcedDestination'] !== null && (!empty($brokeWalls) || (is_array($plan ?? null) && (!empty($plan['wall']) || !empty($plan['collidedIds'])))));
                     $patch['_movementUndo'] = $next['_movementUndo'];
                 }
                 if ($restore === null && (array_key_exists('column', $patch) || array_key_exists('row', $patch) || array_key_exists('levelId', $patch))) {
@@ -2174,6 +2269,9 @@ final class SyncV2Store
                 $event['payload']['groupUndoAnchor'] = $groupUndoAnchor;
                 $event['payload']['movementKind'] = 'undo';
             }
+            // A turn undo that took back someone else's action with the undoer's own: said on that person's page.
+            // Only the server's own undo says it ($movementRestores), never a page's command.
+            if ($movementRestores !== null && is_array($command['payload']['undoNotice'] ?? null)) $event['payload']['undoNotice'] = $command['payload']['undoNotice'];
             if ($zoneEntryReceipts !== []) $event['payload']['zoneEntryReceipts'] = $zoneEntryReceipts;
             // A group move of one kind says which (a group walk raises opportunity-attack reminders like a single one).
             if ($groupUndoAnchor === null) {
@@ -2445,7 +2543,9 @@ final class SyncV2Store
                 if($fall){$landing=FallOutcome::landing($next,$state['placements'][$sceneId],$movementConfig);$next=$landing['placement'];unset($landing['placement']);$landing=FallOutcome::withBreaks($fall,$landing);(new CollisionEffects($this->pdo,$this->worldId))->recordFall($normalized['operationId'],$sceneId,$actorId,$placementId,[...$fall,...$landing,'movementKind'=>$normalized['movementKind']]);}
             }
             if($collisionPlan!==null)(new CollisionEffects($this->pdo,$this->worldId))->record($normalized['operationId'],$sceneId,$actorId,$placementId,$collisionPlan,'',$breakDamage);
-            if ($restore === null) $next['_movementUndo'] = MovementUndo::broke(MovementUndo::record($current, $next, $actorId, $mapLevels, $normalized['operationId']), $brokeWalls);
+            if ($restore === null) $next['_movementUndo'] = MovementUndo::note(MovementUndo::broke(MovementUndo::record($current, $next, $actorId, $mapLevels, $normalized['operationId']), $brokeWalls),
+                MovementUndo::kindOf($normalized['movementKind'], $normalized['forcedDestination'] ?? null, $normalized['teleportChoice'] !== null), $normalized['path'],
+                !empty($brokeWalls) || ($collisionPlan !== null && (!empty($collisionPlan['wall']) || !empty($collisionPlan['collidedIds']))));
             $state['placements'][$sceneId][$placementId] = $next;
             $event['payload']['column'] = $next['column'];
             $event['payload']['row'] = $next['row'];
@@ -3778,6 +3878,7 @@ final class SyncV2Store
                 }
                 $entry['patch'] = $action['patch'];
                 $entry['movementKind'] = $this->normalizeMovementKind($action['movementKind'] ?? 'forced');
+                $entry['saidKind'] = isset($action['movementKind']);
                 $entry['path'] = $this->normalizeMovementPath($action['path'] ?? []);
                 $entry['forcedDestination'] = $action['forcedDestination'] ?? null;
                 $entry['teleportChoice']=$action['teleportChoice']??null;

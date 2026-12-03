@@ -1,6 +1,12 @@
 // Turn undo, the page side (Brandon, October 2026). The server keeps every change made during a running turn
 // (vtt/lib/UndoJournal.php); this tags the changes of one action with one group, reports hero sheet changes the
 // server cannot see, and words the chat line for what was undone ("↶ Undid 10 damage to Goblin 1 — Zepha").
+//
+// Whose Undo takes back what (Brandon, December 3, 2026: "a player is taking a turn, and while they're taking a
+// turn, I move a bad guy or I add some hit points ... and the player hits undo, it will undo my move ... I guess if
+// they undo their action, it should undo the triggered action"): Undo takes back your own newest action and what
+// it set off, never what someone else did meanwhile. A triggered action says which action it answers (`cause`,
+// carried on the ready trigger from the page where that action was made), so it goes with it whoever ran it.
 
 function newGroupId() {
   const random = globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${(newGroupId.count = (newGroupId.count || 0) + 1).toString(36)}`;
@@ -12,7 +18,19 @@ export function currentUndoTag() {
   const group = globalThis.vttUndoGroup;
   if (!group || typeof group.id !== 'string' || !group.id) return currentUndoTurn();
   // History: the roll of the action this change belongs to goes with it.
-  return { ...currentUndoTurn(), undoGroup: group.id, ...(group.label ? { undoLabel: String(group.label).slice(0, 80) } : {}), ...(group.roll ? { undoRoll: String(group.roll).slice(0, 240) } : {}) };
+  lastGroup = { id: group.id, at: Date.now() };
+  return { ...currentUndoTurn(), undoGroup: group.id, ...(group.label ? { undoLabel: String(group.label).slice(0, 80) } : {}), ...(group.roll ? { undoRoll: String(group.roll).slice(0, 240) } : {}),
+    ...(typeof group.cause === 'string' && group.cause && group.cause !== group.id ? { undoCause: group.cause } : {}), ...(group.triggered ? { undoTriggered: true } : {}) };
+}
+
+// The action something happening now is part of, or has only just come from: the one running on this page, or the
+// one this page last saved a change for a moment ago (a move's triggers are looked for just after the move is saved).
+let lastGroup = null;
+const CAUSE_KEPT_MS = 4000;
+export function currentUndoCause() {
+  const running = globalThis.vttUndoGroup?.id;
+  if (typeof running === 'string' && running) return running;
+  return lastGroup && Date.now() - lastGroup.at < CAUSE_KEPT_MS ? lastGroup.id : '';
 }
 
 // History: whose turn it was when a change was made ({ undoTurn: { round, combatantId } }; nothing between turns or
@@ -147,7 +165,7 @@ export function describeUndoStep(step, { nameOf = () => '', actorName = '' } = {
 }
 
 /** One chat line per undone action, or one line for a whole turn. */
-export function undoChatLines(steps, { nameOf = () => '', actorNameOf = (id) => id, whole = false, whose = '' } = {}) {
+export function undoChatLines(steps, { nameOf = () => '', actorNameOf = (id) => id, whole = false, whose = '', mine = '' } = {}) {
   const groups = [];
   const byId = new Map();
   for (const step of Array.isArray(steps) ? steps : []) {
@@ -163,6 +181,8 @@ export function undoChatLines(steps, { nameOf = () => '', actorNameOf = (id) => 
   };
   if (whole) {
     const items = groups.map(phrase).map(({ text, actorName }) => `${text}${actorName ? ` (${actorName})` : ''}`);
+    // Ctrl+Shift+Z takes back all of one person's actions in the turn (`mine`), not everybody's.
+    if (mine) return items.length ? [`↶ Undid all of ${mine}'s actions this turn: ${items.join('; ')}`] : [];
     return items.length ? [`↶ Undid ${whose ? `${whose}'s` : 'the'} turn: ${items.join('; ')}`] : [];
   }
   return groups.map(phrase).map(({ text, actorName }) => `↶ Undid ${text}${actorName ? ` — ${actorName}` : ''}`);

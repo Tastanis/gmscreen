@@ -1,0 +1,185 @@
+// Tokens are shown moving (Brandon, December 3, 2026). A walk: "instead of teleporting them instantly to the end
+// location, it would basically shift them or like slide them across the map, following the movement pattern ... for
+// close ones, it should take about a second. For far away ones, it should never take longer than 2 seconds." A push or
+// a pull: "almost like setting up a slingshot, move it the opposite direction that it's about to go, like a tiny bit
+// ... and then it will fling forward ... if it hits a wall, it should hit the wall, shake the token, and then set it
+// down in front of the wall." A teleport: "shake the token for a moment, and then have the token disappear and
+// reappear". And: "it needs to not slow things down ... or be like the massive calculation. It just follows the path."
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { planMotion, createTokenMotion, walkSeconds, pointOnLine } from '../../../../board3d/token-motion.mjs';
+import { SOUNDS, playMoveSound } from '../../../../board3d/move-sounds.mjs';
+
+const at = (x, y, z = 0) => ({ x, y, z });
+const near = (a, b, by = 0.02) => Math.abs(a - b) <= by;
+
+test('a walk takes about a second close by and never more than two', () => {
+  assert.equal(walkSeconds(1), 0.9);
+  assert.ok(walkSeconds(5) > 1.1 && walkSeconds(5) < 1.4);
+  assert.equal(walkSeconds(14), 2);
+  assert.equal(walkSeconds(60), 2);
+});
+
+test('a walk follows its corners, not the straight line between its ends', () => {
+  const plan = planMotion({ kind: 'walk', points: [at(0, 0), at(4, 0), at(4, 4)] });
+  assert.equal(plan.seconds, walkSeconds(8));
+  assert.deepEqual(plan.at(0), at(0, 0));
+  const corner = plan.at(plan.seconds / 2);
+  assert.ok(near(corner.x, 4, 0.05) && near(corner.y, 0, 0.05), 'half way along it is at the corner, not at 2,2');
+  const end = plan.at(plan.seconds);
+  assert.ok(near(end.x, 4) && near(end.y, 4));
+  assert.deepEqual(pointOnLine([at(0, 0, 0), at(2, 0, 2)], 0.5), at(1, 0, 1), 'and climbs with the ground between corners');
+});
+
+test('a push winds up the other way, flings, and shakes where it struck', () => {
+  const plan = planMotion({ kind: 'push', points: [at(0, 0), at(0, 6)], hit: true });
+  assert.ok(plan.at(0.3).y < -0.2, 'first it is drawn back, away from where it is going');
+  assert.ok(plan.at(0.3).y > -0.6, 'by less than half a square');
+  const [, flingMark] = plan.marks[0], landAt = plan.marks[1][0];
+  assert.equal(flingMark, 'fling');
+  assert.ok(landAt - plan.marks[0][0] <= 0.5, 'the fling itself is quick');
+  const struck = plan.at(landAt + 0.01);
+  assert.ok(struck.y > 6 && struck.shake > 0.8, 'it goes a little into what stopped it, and shakes');
+  const settled = plan.at(plan.seconds - 0.001);
+  assert.ok(near(settled.y, 6) && settled.shake < 0.05, 'and is set down on its square');
+  // Nothing in the way: no shake.
+  const clear = planMotion({ kind: 'pull', points: [at(0, 6), at(0, 1)] });
+  assert.ok(clear.at(0.3).y > 6.2, 'a pull winds up away from the puller');
+  assert.equal(clear.at(clear.marks[1][0] + 0.05).shake, 0);
+});
+
+test('a teleport shakes, is gone, and is back on its new square', () => {
+  const plan = planMotion({ kind: 'teleport', points: [at(1, 1), at(9, 9)] });
+  const early = plan.at(0.2);
+  assert.ok(early.x === 1 && early.shake > 0 && !early.gone, 'it shakes where it stands');
+  const [vanish, appear] = plan.marks;
+  assert.deepEqual([vanish[1], appear[1]], ['vanish', 'appear']);
+  assert.equal(plan.at((vanish[0] + appear[0]) / 2).gone, true);
+  const back = plan.at(appear[0] + 0.05);
+  assert.ok(back.x === 9 && !back.gone && back.grow > 0 && back.grow < 1, 'and grows back where it lands');
+  assert.ok(plan.seconds < 1.2);
+});
+
+test('the board is watched for moves: the first sight of a token is not one, a change of square is', () => {
+  const motion = createTokenMotion({ heightAt: () => 0 });
+  const receipt = { a: { key: 'op-1', kind: 'walk', path: [], hit: false } };
+  assert.deepEqual(motion.see([{ id: 'a', x: 0.5, y: 0.5, z: 0 }], (id) => receipt[id], 0), [], 'a board just opened moves nothing');
+  assert.equal(motion.busy, false);
+  // It walked, round a corner.
+  receipt.a = { key: 'op-2', kind: 'walk', path: [{ x: 0.5, y: 0.5 }, { x: 4.5, y: 0.5 }, { x: 4.5, y: 3.5 }], hit: false };
+  const begun = motion.see([{ id: 'a', x: 4.5, y: 3.5, z: 0 }], (id) => receipt[id], 1000);
+  assert.equal(begun.length, 1);
+  assert.equal(begun[0].plan.kind, 'walk');
+  assert.ok(motion.busy);
+  const start = motion.at('a', 1000);
+  assert.ok(near(start.x, 0.5) && near(start.y, 0.5), 'it starts from where it stood');
+  const half = motion.at('a', 1000 + begun[0].plan.seconds * 500);
+  assert.ok(near(half.y, 0.5, 0.35) && half.x > 3.5, 'and goes by the corner');
+  assert.deepEqual(motion.moments(1010).map((m) => m.event), ['step']);
+  assert.equal(motion.at('a', 1000 + begun[0].plan.seconds * 1000 + 1), null, 'when it is there nothing more is said');
+  assert.equal(motion.busy, false);
+  // Height alone (the ground raised under it, a lift) is not a move.
+  assert.deepEqual(motion.see([{ id: 'a', x: 4.5, y: 3.5, z: 3 }], (id) => receipt[id], 9000), []);
+  // A change of square with no new receipt (an undo, going back in the History): it is set down there at once.
+  // Brandon, December 3, 2026: "It should just pop everything to where it is."
+  assert.deepEqual(motion.see([{ id: 'a', x: 0.5, y: 0.5, z: 3 }], (id) => receipt[id], 20000), []);
+  assert.equal(motion.at('a', 20001), null);
+  // The same when the undo leaves an older receipt as the newest one: it has a new key, but says no kind.
+  receipt.a = { key: 'op-3', kind: 'push', path: [], hit: false };
+  assert.equal(motion.see([{ id: 'a', x: 6.5, y: 0.5, z: 3 }], (id) => receipt[id], 21000).length, 1);
+  receipt.a = { key: 'op-1', kind: null, path: [], hit: false };
+  assert.deepEqual(motion.see([{ id: 'a', x: 0.5, y: 0.5, z: 3 }], (id) => receipt[id], 21100), [], 'an undo in the middle of a move stops it');
+  assert.equal(motion.busy, false);
+  // A token that leaves the board is forgotten.
+  motion.see([], () => null, 30000);
+  assert.equal(motion.busy, false);
+});
+
+test('a move this page makes itself is shown at once, and not again when the board catches up', () => {
+  const motion = createTokenMotion();
+  motion.see([{ id: 'a', x: 0.5, y: 0.5, z: 0 }], () => ({ key: 'op-1' }), 0);
+  assert.ok(motion.begin('a', { kind: 'walk', from: { x: 0.5, y: 0.5, z: 0 }, to: { x: 5.5, y: 0.5, z: 0 } }, 100));
+  // The board now has it on the new square, then the server's receipt arrives: neither starts it again.
+  assert.deepEqual(motion.see([{ id: 'a', x: 5.5, y: 0.5, z: 0 }], () => ({ key: 'op-1' }), 300), []);
+  assert.deepEqual(motion.see([{ id: 'a', x: 5.5, y: 0.5, z: 0 }], () => ({ key: 'op-2', kind: 'walk', path: [], hit: false }), 700), []);
+  assert.ok(motion.at('a', 800).x > 1 && motion.at('a', 800).x < 5.5, 'it is still on its way from the first showing');
+  // A drop the server refuses: stopped.
+  motion.stop('a');
+  assert.equal(motion.at('a', 810), null);
+});
+
+test('a push this page made learns from the server that it struck something', () => {
+  const motion = createTokenMotion();
+  const see = (x, known, now) => motion.see([{ id: 'g', x, y: 0.5, z: 0 }], () => known, now);
+  see(0.5, { key: 'op-1' }, 0);
+  // The page's own word for it first (no receipt yet): a push.
+  const begun = see(6.5, { key: 'hint:1', kind: 'push', path: [], hit: false }, 1000);
+  assert.equal(begun[0].plan.kind, 'push');
+  assert.equal(begun[0].plan.hit, false);
+  // The receipt, while it is still winding up: it will shake when it lands.
+  assert.deepEqual(see(6.5, { key: 'op-2', kind: 'push', path: [], hit: true }, 1200), []);
+  assert.equal(begun[0].plan.hit, true);
+  const landAt = 1000 + begun[0].plan.marks[1][0] * 1000;
+  assert.ok(motion.at('g', landAt + 20).shake > 0.5);
+  // Or the receipt comes after it has already landed and settled: it shakes then, and the page is told so.
+  const late = createTokenMotion();
+  late.see([{ id: 'g', x: 0.5, y: 0.5, z: 0 }], () => ({ key: 'op-1' }), 0);
+  late.see([{ id: 'g', x: 6.5, y: 0.5, z: 0 }], () => ({ key: 'hint:1', kind: 'push', path: [], hit: false }), 1000);
+  assert.equal(late.at('g', 4000), null);
+  const told = late.see([{ id: 'g', x: 6.5, y: 0.5, z: 0 }], () => ({ key: 'op-2', kind: 'push', path: [], hit: true }), 4000);
+  assert.equal(told.length, 1);
+  assert.equal(told[0].late, true);
+  assert.ok(late.at('g', 4010).shake > 0.5);
+});
+
+test('it is wired to the board, costs nothing while nothing moves, and has a sound for each kind', () => {
+  const board = readFileSync(new URL('../../../../board3d/integration.mjs', import.meta.url), 'utf8');
+  // Looked for only when the board's tokens change; the drawn tokens are only made over while one is moving.
+  assert.match(board, /if\(motionFor!==recordsCache\)\{motionFor=recordsCache;begun=motion\.see\(recordsCache\.records,moveOf,now\);\}/);
+  assert.match(board, /const records=moving\?recordsCache\.records\.map\(/);
+  assert.match(board, /:recordsCache\.records;/);
+  // A drop is shown from where the token stood, along the way that was measured.
+  assert.match(board, /motion\.begin\(p\.id,\{kind:kind==='forced'\?'slide':kind,from:w,to:\{x:shown\.x,y:shown\.y,z:shown\.z\},path:\(intent\?\.waypoints\|\|\[\]\)\.map\(/);
+  assert.match(board, /if\(result\?\.accepted===false\)\{if\(landing\?\.id===p\.id\)landing=null;motion\.stop\(p\.id\);/);
+  // A new scene starts afresh: nothing slides in from where another scene's token stood.
+  assert.match(board, /moveFx=createMoveFx\(view\.scene\);motion\.forget\(\);motionFor=null;/);
+  assert.match(board, /else if\(m\.event==='vanish'\)\{playMoveSound\('vanish',\{\},now\);moveFx\?\.burst\('vanish',m\.plan\.from,size\);\}/);
+  assert.match(board, /else if\(m\.event==='land'\)\{if\(m\.plan\.hit\)\{playMoveSound\('hit',\{\},now\);moveFx\?\.burst\('puff',m\.plan\.to,size\);\}\}/);
+  // The page that makes a push or a teleport says so at once (the server's receipt comes a moment later).
+  const page = readFileSync(new URL('../board-interactions.js', import.meta.url), 'utf8');
+  assert.match(page, /globalThis\.vttMoveHint = \{ id: placementId, at: globalThis\.performance\?\.now\?\.\(\) \?\? Date\.now\(\),/);
+  const minis = readFileSync(new URL('../../../../board3d/minis.mjs', import.meta.url), 'utf8');
+  assert.match(minis, /show=visible\(r\)&&!r\.gone;/, 'a model is not drawn while its token is gone in a teleport');
+  assert.deepEqual(Object.keys(SOUNDS).sort(), ['appear', 'fling', 'hit', 'step', 'vanish']);
+  // No sound device here: asked for, it is simply not played, and nothing breaks.
+  assert.equal(playMoveSound('step', { seconds: 1, squares: 3 }, 0), false);
+  assert.equal(playMoveSound('nothing', {}, 0), false);
+  // Nothing to download: the sounds are made in the page.
+  assert.doesNotMatch(readFileSync(new URL('../../../../board3d/move-sounds.mjs', import.meta.url), 'utf8'), /\.(mp3|ogg|wav)/);
+});
+
+test('each sound builds and starts its parts on a sound device', () => {
+  // A stand-in device that counts what is started (there is none in a test run).
+  let started = 0;
+  const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime(value) { assert.ok(value > 0, 'a ramp never aims at zero'); } });
+  const part = (extra = {}) => ({ connect(next) { return next; }, start() { started += 1; }, stop() {}, ...extra });
+  globalThis.AudioContext = class {
+    constructor() { this.state = 'running'; this.currentTime = 0; this.sampleRate = 8000; this.destination = part(); }
+    createBuffer(channels, length, rate) { return { sampleRate: rate, getChannelData: () => new Float32Array(length) }; }
+    createBufferSource() { return part({ buffer: null, loop: false }); }
+    createBiquadFilter() { return part({ type: '', Q: param(), frequency: param() }); }
+    createGain() { return part({ gain: param() }); }
+    createOscillator() { return part({ type: '', frequency: param() }); }
+  };
+  try {
+    for (const [i, name] of ['step', 'fling', 'hit', 'vanish', 'appear'].entries()) {
+      const before = started;
+      assert.equal(playMoveSound(name, { seconds: 1.2, squares: 4 }, 1000 * (i + 1)), true, name);
+      assert.ok(started > before, `${name} is heard`);
+    }
+    // Several tokens moving in the same instant are heard as one.
+    assert.equal(playMoveSound('step', { seconds: 1, squares: 2 }, 50000), true);
+    assert.equal(playMoveSound('step', { seconds: 1, squares: 2 }, 50020), false);
+  } finally { delete globalThis.AudioContext; }
+});

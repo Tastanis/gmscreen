@@ -107,7 +107,7 @@ try {
     // The fight goes on from there, and its turn is the same turn for Ctrl+Z.
     $combat('turn.start', ['combatantId' => 'gob', 'holderName' => 'GM']);
     $patch('cal', ['hp' => ['current' => '25', 'max' => '30']], 'GM', ['undoGroup' => 'ug-bite-2', 'undoLabel' => 'Bite']);
-    $store->undoTurnSteps(['sceneId' => 'scene', 'operationId' => 'hist-undo-' . (++$n)], 'cal', false);
+    $store->undoTurnSteps(['sceneId' => 'scene', 'operationId' => 'hist-undo-' . (++$n)], 'GM', false);
     historyCheck($token('cal')['hp']['current'] === '28', 'Ctrl+Z still undoes the running turn\'s newest action');
     $combat('turn.complete', ['combatantId' => 'gob']);
     // A change made in a turn, saved just after that turn ended, is filed in that turn (the page shows a change at

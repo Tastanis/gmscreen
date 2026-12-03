@@ -625,6 +625,12 @@ function vttSyncV2ProjectEventForUser(array $event, array $auth): array
     if (($auth['isGM'] ?? false) === true) {
         return $event;
     }
+    // An undo that took back someone else's action tells that person: a player is sent only their own part of it.
+    if (is_array($event['payload']['undoNotice']['touched'] ?? null)) {
+        $mine = strtolower(trim((string) ($auth['user'] ?? '')));
+        $event['payload']['undoNotice']['touched'] = array_intersect_key($event['payload']['undoNotice']['touched'], [$mine => true]);
+        if ($event['payload']['undoNotice']['touched'] === []) unset($event['payload']['undoNotice']);
+    }
     // Full movement evidence stays server-side; a batch may include hidden tokens.
     unset($event['payload']['zoneEntryReceipt'], $event['payload']['zoneEntryReceipts'], $event['payload']['groupUndoAnchor']);
     $type = (string) ($event['type'] ?? '');

@@ -18,6 +18,9 @@ import {chooseSurface} from './surface-choice.mjs';
 import {withBrokenHoles} from '../assets/js/ui/floor-support.js';
 import {hasArtPiece} from './breakable-art.mjs';
 import {tokenLookSettings,tokenScreenMetrics} from './token-looks.mjs';
+import {createTokenMotion} from './token-motion.mjs';
+import {createMoveFx} from './move-fx.mjs';
+import {playMoveSound} from './move-sounds.mjs';
 
 // The 3D board. It draws the scene and the tokens; every rule, command and
 // panel stays the VTT's own. The input surface routes each tool's pointer to
@@ -47,6 +50,28 @@ async function mount(){
 
  let sceneArtParts=[],sceneArtPieces=null,piecesAt='';
  let minis=null,miniIds='',profiles=new Map(),profilesFor=null;
+ // Tokens are shown moving, not set down at once (token-motion.mjs; Brandon, December 3, 2026). `motion` says where a
+ // moving token is drawn; `moveFx` draws the void of a teleport and the puff of a push that struck something.
+ let moveFx=null,motionFor=null;
+ const motion=createTokenMotion({heightAt:(id,x,y)=>{const p=find(id);if(!p||['fly','hover'].includes(p.movementMode))return null;
+  const z=window.terrainPrototype?.groundFor?.({...p,column:x-(p.width||1)/2,row:y-(p.height||1)/2,_supportSurfaceId:null,_floorTraversal:null});return Number.isFinite(z)?z:null;}});
+ // What is known of a token's newest move: the server's note on its receipt (MovementUndo::note), or, for a push or a
+ // teleport this page has only just made, the page's own word for it (globalThis.vttMoveHint).
+ function moveOf(id){const p=find(id);if(!p)return null;const hint=globalThis.vttMoveHint,list=p._movementUndo?.history,entry=Array.isArray(list)&&list.length?list[list.length-1]:null;
+  const landed=entry&&Number(entry.to?.column)===Number(p.column)&&Number(entry.to?.row)===Number(p.row);
+  if(!landed&&hint&&hint.id===id&&performance.now()-hint.at<1500){const verb=String(p.lastForcedMove?.verb||'').toLowerCase();
+   return {key:'hint:'+hint.at,kind:hint.kind==='slide'?(verb.includes('pull')?'pull':verb.includes('push')?'push':'slide'):hint.kind,path:[],hit:false};}
+  if(!entry)return null;
+  return {key:String(entry.operationId||JSON.stringify([entry.from?.column,entry.from?.row,entry.to?.column,entry.to?.row])),kind:landed&&entry.kind?entry.kind:null,hit:landed&&entry.hit===true,
+   path:landed&&Array.isArray(entry.path)?entry.path.map(c=>({x:Number(c.column)+(p.width||1)/2,y:Number(c.row)+(p.height||1)/2})):[]};}
+ function sayMoments(now,begun){
+  for(const m of motion.moments(now)){const size=Math.max(find(m.id)?.width||1,find(m.id)?.height||1);
+   if(m.event==='step')playMoveSound('step',{seconds:m.plan.seconds,squares:m.plan.length},now);
+   else if(m.event==='fling')playMoveSound('fling',{seconds:m.plan.seconds-.87},now);
+   else if(m.event==='land'){if(m.plan.hit){playMoveSound('hit',{},now);moveFx?.burst('puff',m.plan.to,size);}}
+   else if(m.event==='vanish'){playMoveSound('vanish',{},now);moveFx?.burst('vanish',m.plan.from,size);}
+   else if(m.event==='appear'){playMoveSound('appear',{},now);moveFx?.burst('appear',m.plan.to,size);}}
+  for(const b of begun||[])if(b.late){playMoveSound('hit',{},now);moveFx?.burst('puff',b.plan.to,Math.max(find(b.id)?.width||1,find(b.id)?.height||1));}}
  let context=bridge.getContext(),view=null,data=null,effects=null,canvas=null,builtKey='',building=null;
  let guideHeld=null,guideRoute=null;
  let landing=null,clickMoveTokenId=null,hoverPointer=null,held=null,drag=null,lastTime=performance.now(),lastTokenSignature='',hoverSignature='',reachSignature='',shownLevel=null,tokenLevel=null;
@@ -162,7 +187,7 @@ async function mount(){
    host.append(nextCanvas);canvas=nextCanvas;view=nextView;data=nextData;builtKey=key;builtSceneId=sceneId;shownLevel=null;tokenLevel=null;lastTokenSignature='';fieldShown=-1;fieldAt=0;
    view.setTokenBodiesVisible(false);view.setLevel(-1);view.setVision([],false);view.resize();
    effects=createEffectOverlays({scene:view.scene,heightFor:id=>bridge.heightFor(id)});startLayers();
-   minis?.dispose();minis=createMinis(view.scene);miniIds='';
+   minis?.dispose();minis=createMinis(view.scene);miniIds='';moveFx?.dispose();moveFx=createMoveFx(view.scene);motion.forget();motionFor=null;
    // A map with its own 3D art (scene-art.mjs) draws that art in place of its picture.
    sceneArtPieces=null;
    if(!useArt){const entry=await sceneArtFor(context);if(entry&&view===nextView){const art=await loadSceneArt(entry).catch(error=>{console.warn('[3D board] map art not loaded',error);return null;});
@@ -310,10 +335,12 @@ async function mount(){
   const shown=held&&held.id===p.id?{...held}:{id:p.id,x:to.column+(p.width||1)/2,y:to.row+(p.height||1)/2,z:Number.isFinite(hit.air)?hit.air:hit.z};
   cancelDrag();view?.collapseMovementRoute?.(trail?JSON.parse(JSON.stringify(trail)):null);
   landing={...shown,column:to.column,row:to.row,answered:false,until:performance.now()+8000};
+  // It is shown going there from where it stood, along the way that was measured, as every other page will show it.
+  {const kind=movementKind(e),w=world(p);motion.begin(p.id,{kind:kind==='forced'?'slide':kind,from:w,to:{x:shown.x,y:shown.y,z:shown.z},path:(intent?.waypoints||[]).map(c=>({x:c.column+(p.width||1)/2,y:c.row+(p.height||1)/2}))},performance.now());}
   // A drop that is refused says why where it can be seen (the board's own status line is read out, not shown).
   const status=document.querySelector('#active-scene-status'),said=status?.textContent;
   try{const result=await bridge.move({...intent,placementId:p.id,...to,surfaceElevation:hit.z,levelId:hit.levelId??null,surfaceId:hit.surfaceId??null,rampId:hit.rampId??null,movementKind:movementKind(e)});
-   if(result?.accepted===false){if(landing?.id===p.id)landing=null;view?.collapseMovementRoute?.(null);}
+   if(result?.accepted===false){if(landing?.id===p.id)landing=null;motion.stop(p.id);view?.collapseMovementRoute?.(null);}
    if(result?.accepted===false&&!['unchanged','said'].includes(result.reason)){const words=REFUSED[result.reason]||(typeof result.reason==='string'&&/\s/.test(result.reason)?result.reason:status&&status.textContent!==said?status.textContent:'The token was not moved there.');window.UIKit?.toast?.(words,'warning');}}
   catch(error){console.error('[VTT 3D] move',error);window.UIKit?.toast?.(error?.message||'The token was not moved there.','warning');if(landing?.id===p.id)landing=null;}
   finally{if(landing?.id===p.id){landing.answered=true;landing.until=performance.now()+1500;}}
@@ -610,7 +637,14 @@ async function mount(){
    // Token heights are worked out again only when the board, the ground or the walls change.
    const recordKey=[context.placements,window.terrainPrototype?.fieldVersion,window.wallPrototype?.revision,context.isGM,data];
    if(!recordsCache||recordKey.some((v,i)=>v!==recordsCache.key[i]))recordsCache={key:recordKey,records:(context.placements||[]).filter(p=>context.isGM||!p.hidden).map(world)};
-   const records=recordsCache.records,signature=JSON.stringify([records,context.selectedIds]);if(signature!==lastTokenSignature){lastTokenSignature=signature;view.setTokens(records,context.selectedIds?.[0]);}
+   // A token that has moved is drawn on its way there (token-motion.mjs). Looked for only when the board's tokens
+   // change; while none is moving this costs nothing.
+   // A page that was asleep (its tab hidden, the game paused) shows where things are now, not a replay of what it missed.
+   if(dt>2){motion.forget();motionFor=null;}
+   let begun=null;if(motionFor!==recordsCache){motionFor=recordsCache;begun=motion.see(recordsCache.records,moveOf,now);}
+   const moving=motion.busy;if(moving||begun?.length)sayMoments(now,begun);moveFx?.update(dt);
+   const records=moving?recordsCache.records.map(r=>{const m=motion.at(r.id,now);return m?{...r,x:m.x,y:m.y,z:m.z,...(m.shake?{shake:m.shake}:null),...(m.gone?{gone:true}:null),...(Number.isFinite(m.grow)?{grow:m.grow}:null)}:r;}):recordsCache.records;
+   const signature=JSON.stringify([records,context.selectedIds]);if(signature!==lastTokenSignature){lastTokenSignature=signature;view.setTokens(moving?records.filter(r=>!r.gone):records,context.selectedIds?.[0]);}
    // The ruler on the board, whether it measures a held token or the Measure tool.
    // The line, dots and leg lengths are drawn in the 3D picture; the total is put on the page (placeRouteLabel).
    const route=getCurrentMeasurementPresentation()||guideRoute,routeTotal=route?.total?.text?route.total:null;
@@ -621,7 +655,7 @@ async function mount(){
    // in between, the board has it on the new square at ground height (its floor not yet known), which looked like a
    // dip under the ground and a pop back up (Brandon, October 2026).
    if(landing){const p=find(landing.id);if(!p||performance.now()>landing.until||(landing.answered&&p.column===landing.column&&p.row===landing.row))landing=null;}
-   if(landing&&!held&&recordById.has(landing.id))recordById.set(landing.id,{...recordById.get(landing.id),x:landing.x,y:landing.y,z:landing.z});view.setTethers(tethers([...recordById.values()]));
+   if(landing&&!held&&recordById.has(landing.id)&&!(moving&&motion.at(landing.id,now)))recordById.set(landing.id,{...recordById.get(landing.id),x:landing.x,y:landing.y,z:landing.z});view.setTethers(tethers([...recordById.values()]));
    placeTurnGhost(recordById,canvasRect,hostRect);
    // Hero minis on their tokens' bases (minis.mjs); a token with a mini hides its portrait (class vtt3d-mini).
    if(minis){if(profilesFor!==context.placements){profilesFor=context.placements;profiles=new Map((context.placements||[]).map(p=>[p.id,{hero:p.characterProfileId,monster:p.monsterId,mini:p.mini,name:p.name}]));}
@@ -634,7 +668,7 @@ async function mount(){
     // (mini-fade.mjs; Brandon, December 1, 2026: "can hiden tokens have a lower opacity so i can tell they are
     // hidden?"). Players are given no record of a token hidden from them, so there is no model of it to fade.
     const fadedIds=new Set();for(const node of tokenLayer.querySelectorAll('.vtt-token--hidden[data-placement-id]'))fadedIds.add(node.dataset.placementId);
-    const result=minis.update([...recordById.values()].map(r=>{const shaking=fallShakes.has(r.id),faded=fadedIds.has(r.id);return shaking||faded?{...r,faded,...(shaking?{shake:Math.max(0,1-(now-fallShakes.get(r.id))/1100)}:null)}:r;}),profiles,p=>tokenLevel===null||tokenLevel<0||p.level<=tokenLevel,view.camera,dt);if(result.redraw)view.renderer.shadowMap.needsUpdate=true;view.setTokensWithoutBase?.(result.noBase);
+    const result=minis.update([...recordById.values()].map(r=>{const shaking=fallShakes.has(r.id),faded=fadedIds.has(r.id);return shaking||faded?{...r,faded,...(shaking?{shake:Math.max(Number(r.shake)||0,1-(now-fallShakes.get(r.id))/1100)}:null)}:r;}),profiles,p=>tokenLevel===null||tokenLevel<0||p.level<=tokenLevel,view.camera,dt);if(result.redraw)view.renderer.shadowMap.needsUpdate=true;view.setTokensWithoutBase?.(result.noBase);
     miniStanding=result.ids;miniTops=result.tops||new Map();
     const key=[...result.ids].sort().join(',')+'|'+tokenLayer.childElementCount;if(key!==miniIds){miniIds=key;for(const node of tokenLayer.querySelectorAll('[data-placement-id]'))node.classList.toggle('vtt3d-mini',result.ids.has(node.dataset.placementId));}}
    const {width,height}=view.viewport();
@@ -647,7 +681,7 @@ async function mount(){
    // can be seen and picked; the one in front is the one 'Bring to front' chose.
    const stacks=new Map();for(const p of recordById.values()){const key=[Math.round(p.x*2),Math.round(p.y*2),Math.round(p.z)].join(',');if(!stacks.has(key))stacks.set(key,[]);stacks.get(key).push(p);}
    const spread=new Map();for(const list of stacks.values()){if(list.length<2)continue;list.sort((a,b)=>(stackOrderOf(a.id)-stackOrderOf(b.id))||String(a.id).localeCompare(String(b.id)));list.forEach((p,i)=>spread.set(p.id,{offset:i-(list.length-1)/2,order:i}));}
-   for(const node of tokenNodes){placedElements.add(node);const p=recordById.get(node.dataset.placementId);if(!p){node.style.setProperty('--vtt3d-visible','hidden');continue;}
+   for(const node of tokenNodes){placedElements.add(node);const p=recordById.get(node.dataset.placementId);if(!p||p.gone){node.style.setProperty('--vtt3d-visible','hidden');continue;}
     const foot=view.project(p),top=view.project({...p,z:p.z+Math.max(p.width,p.height)*1.1}),across=view.project({...p,x:p.x+Math.max(p.width,p.height)*.5});
     // Box and --tok-unit per square on screen (token-looks.mjs), so a huge creature's bars and conditions read like a
     // size-1 creature's and grow with the zoom (Brandon, November 10, 2026: the Thorn Briar's were "shrunken down so
@@ -699,7 +733,7 @@ async function mount(){
  function focus(point){if(!view)return;const goal=point&&typeof point==='object'?point:find(point)&&world(find(point));if(!goal)return;view.focus(goal);view.camera.position.copy(view.controls.target).add({x:13,y:17,z:16});view.controls.update();}
  const api={get ready(){return !!view;},
   // The held token as drawn on its landing square ({id,x,y,z}), or null.
-  get held(){return held?{...held}:null;},get brokenArt(){return sceneArtPieces?[...sceneArtPieces.broken]:null;},get view(){return view;},get scene(){return view?.scene;},get camera(){return view?.camera;},get canvas(){return canvas;},bridge,pickAtClient,clientToMap,pick:event=>view?.pick(event),project:point=>view?.project(point),getContext:()=>bridge.getContext(),
+  get held(){return held?{...held}:null;},get brokenArt(){return sceneArtPieces?[...sceneArtPieces.broken]:null;},get view(){return view;},get moveFx(){return moveFx;},get motion(){return motion;},get scene(){return view?.scene;},get camera(){return view?.camera;},get canvas(){return canvas;},bridge,pickAtClient,clientToMap,pick:event=>view?.pick(event),project:point=>view?.project(point),getContext:()=>bridge.getContext(),
   getTokenPoint:id=>{const p=find(id);return p&&view?view.project(world(p)):null;},focus,
   // The camera as {position, target} in board units (the Director's, sent with his focus ping), and putting it there.
   cameraState:()=>view?{position:view.camera.position.toArray().map(n=>Math.round(n*1000)/1000),target:view.controls.target.toArray().map(n=>Math.round(n*1000)/1000)}:null,
