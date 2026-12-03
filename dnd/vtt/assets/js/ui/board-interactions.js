@@ -154,6 +154,7 @@ import { wardAgainst, withoutWardsFor, conditionsFromAbility } from './ability-w
 import { speedRulesFor, speedAfterRules, conditionImmunityFor, triggeredActionsStoppedBy, immunityRemovedFor } from './buff-rules.js';
 import { staminaFloorFor, damageAllowed, protectorFor, splitDamage, staminaValueFor, staminaAtMost } from './stamina-rules.js';
 import { bleedingOffer, bleedingChatLine, bleedingOncePerUse } from './bleeding-rules.js';
+import { askedTestsForBleeding, withHandledTest, tokenOfHero } from './ask-test-bleeding.js';
 import { grantPhrase, grantableAbilities, withExtraAction, extraActionsLeft, extraActionsAtTurnEnd } from './granted-ability.js';
 import {
   applyCanonicalPrimaryTokenSelection,
@@ -3685,6 +3686,10 @@ export function mountBoardInteractions(store, routes = {}) {
   document.addEventListener('vtt:automation-end-mark', handleAutomationEndMarkRequest);
   document.addEventListener('vtt:automation-check-mark', handleAutomationCheckMarkRequest);
   document.addEventListener('vtt:automation-fire-trigger-event', handleAutomationFireTriggerEventRequest);
+  // Tests the Director asked heroes for (js/ask-test.js): the rolls are told here, for bleeding. The first look is
+  // taken a moment after the board has started, for rolls the chat had fetched before the board was listening.
+  document.addEventListener('dnd:ask-test-tests', (event) => chargeBleedingForAskedTests(event?.detail?.tests));
+  window.setTimeout(() => chargeBleedingForAskedTests(window.AskTest?.directorTests?.()), 0);
   document.addEventListener('vtt:automation-check-scoped-flag', handleAutomationCheckScopedFlagRequest);
   document.addEventListener('vtt:automation-set-scoped-flag', handleAutomationSetScopedFlagRequest);
   document.addEventListener('vtt:automation-clear-scoped-flag', handleAutomationClearScopedFlagRequest);
@@ -22268,6 +22273,39 @@ export function mountBoardInteractions(store, routes = {}) {
     }
     announceToChat(bleedingChatLine({ name: tokenLabel(token), loss: offer.loss, cause: offer.cause, actionName: done.actionName, before: result.previous, after: result.current }));
     return { asked: true, lost: offer.loss.amount };
+  }
+  // ---------- bleeding after a test the Director asked for (ask-test-bleeding.js) ----------
+  // Brandon, December 2, 2026: "Go ahead and while bleeding, a might or agility test that's sent will cause the
+  // bleeding effect." The Director's "ask heroes for a test" is rolled on the server and shown on every page, so one
+  // page acts: the Director's map. Each Might or Agility roll is handed to the bleeding rule above once, for the hero's
+  // token on the map being viewed; a hero with no token here is left for the next look, until the roll is too old.
+  // The names of the rolls handed over are kept in the browser, so a reload does not ask again.
+  const ASKED_TESTS_BLED_KEY = 'vttAskedTestsBled';
+  let askedTestsBled = null;
+  function readAskedTestsBled() {
+    let stored = [];
+    try { stored = JSON.parse(window.localStorage.getItem(ASKED_TESTS_BLED_KEY) || '[]'); } catch (error) { stored = []; }
+    // What this page handed over itself counts even in a browser that keeps nothing.
+    return [...(Array.isArray(stored) ? stored : []), ...(askedTestsBled || [])];
+  }
+  function chargeBleedingForAskedTests(tests) {
+    try {
+      if (!isGmUser() || !Array.isArray(tests) || !tests.length) return;
+      const due = askedTestsForBleeding({ tests, handled: readAskedTestsBled() });
+      if (!due.length) return;
+      const placements = getPlacementsForActiveScene();
+      for (const roll of due) {
+        const token = tokenOfHero(placements, roll.heroId, getCharacterSheetProfileIdForPlacement);
+        if (!token) continue;
+        askedTestsBled = withHandledTest(readAskedTestsBled(), roll.key);
+        try { window.localStorage.setItem(ASKED_TESTS_BLED_KEY, JSON.stringify(askedTestsBled)); } catch (error) { /* kept on this page only */ }
+        // No ability's name to give: the line says "after its Might test".
+        offerBleedingLoss({ actorId: token.id, actionName: '', actionKind: '', rolledWith: [roll.characteristic], test: true })
+          .catch((err) => console.warn('[VTT] bleeding question failed', err));
+      }
+    } catch (error) {
+      console.warn('[VTT] bleeding after an asked test failed', error);
+    }
   }
   // A hit on a protected creature: its protector's part is sent to the protector (who takes it as their own hit,
   // with their own immunities), and what is left comes back for the creature itself.
