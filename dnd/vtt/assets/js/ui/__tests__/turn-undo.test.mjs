@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { describeUndoStep, undoChatLines, inUndoGroup, currentUndoTag } from '../../services/undo-client.js';
+import { describeUndoStep, undoChatLines, inUndoGroup, currentUndoTag, currentUndoCause } from '../../services/undo-client.js';
 import { createAbilityAutomationHarness } from '../../../../../character_sheet/ability-automation/__tests__/support/automation-harness.mjs';
 
-// Turn undo (Brandon, October 2026): Ctrl+Z takes back the running turn's newest action (anyone), Ctrl+Shift+Z the
-// whole turn; each undo says so in chat named for who did it; "Start <name>'s turn?" once a round when acting in the
+// Turn undo (Brandon, October 2026): Ctrl+Z takes back your own newest action of the running turn, Ctrl+Shift+Z all
+// of your own (December 3, 2026; before that, anyone's); each undo says so in chat named for who did it; "Start <name>'s turn?" once a round when acting in the
 // picking phase.
 
 const board = (await readFile(new URL('../board-interactions.js', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
@@ -79,7 +79,51 @@ test('keys: Ctrl+Z / Ctrl+Shift+Z during a turn go to the turn undo; without a t
   assert.match(keys, /if \(!turnIsRunning\(\)\) \{/);
   assert.match(keys, /event\.stopImmediatePropagation\(\);\s*performTurnUndo\(event\.shiftKey\);/);
   assert.match(keys, /target\.closest\('input, textarea, select/);
-  assert.match(section('  async function performTurnUndo(whole, { fromStep = null, said = null } = {}) {', "  window.addEventListener('keydown'"), /confirmBoardAction\(`Undo all of /);
+  assert.match(section('  async function performTurnUndo(whole, { fromStep = null, said = null } = {}) {', "  window.addEventListener('keydown'"), /confirmBoardAction\(`Undo everything you have done in /);
+});
+
+// Brandon, December 3, 2026: "a player is taking a turn, and while they're taking a turn, I move a bad guy or I add
+// some hit points ... and the player hits undo, it will undo my move ... I guess if they undo their action, it should
+// undo the triggered action. So maybe automations should be undoable by players, but non-automations should be
+// skipped by players." Undo takes back your own newest action and what it set off; the server decides whose an
+// action is (undo-journal.test.php). Here: a triggered action says which action it answers.
+test('a triggered action carries the action it answers, from the ready trigger to its own changes', async () => {
+  globalThis.vttUndoGroup = null;
+  let hit = '';
+  await inUndoGroup('Strike', async () => {
+    hit = currentUndoTag().undoGroup;
+    assert.equal(currentUndoCause(), hit, 'the action running on this page');
+  });
+  assert.equal(currentUndoCause(), hit, 'and for a moment after its change was saved (a move sets its triggers off after it)');
+  // The trigger's own action: its changes name the cause and say they are a triggered action's.
+  globalThis.vttUndoGroup = { id: 'ug-answer', label: 'Retaliate', cause: hit, triggered: true };
+  assert.deepEqual(currentUndoTag(), { undoGroup: 'ug-answer', undoLabel: 'Retaliate', undoCause: hit, undoTriggered: true });
+  globalThis.vttUndoGroup = { id: 'ug-own', label: 'Strike', cause: 'ug-own' };
+  assert.equal('undoCause' in currentUndoTag(), false, 'an action is never its own cause');
+  globalThis.vttUndoGroup = null;
+
+  const runner = (await readFile(new URL('../../../../../character_sheet/ability-automation/runner.js', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
+  const open = runner.slice(runner.indexOf('  async function open(options) {'), runner.indexOf('  async function openRun(options) {'));
+  assert.match(open, /const cause = String\(trigger\?\.undoGroup \|\| trigger\?\.payload\?\.undoGroup \|\| ""\);/, 'a hero trigger has the whole snapshot, a monster trigger what happened');
+  assert.match(open, /\.\.\.\(cause \? \{ cause \} : \{\}\), \.\.\.\(triggered \? \{ triggered: true \} : \{\}\)/);
+  const ready = section('  function markTriggerReady(placementId, abilityId, sourceId = null, eventSnapshot = null) {', '    const state = boardApi.getState?.() ?? {};');
+  assert.match(ready, /const cause = eventSnapshot && typeof eventSnapshot === 'object' \? currentUndoCause\(\) : '';/);
+  assert.match(ready, /undoGroup: cause,[\s\S]*payload: \{ \.\.\.eventSnapshot\.payload, undoGroup: cause \}/);
+});
+
+test('whose undo: all of your own actions in one line, a notice for someone whose action went with it', () => {
+  const steps = [
+    { kind: 'placement', entityId: 'gob', actorId: 'cal', groupId: 'g1', label: 'Strike', before: { hp: { current: '10', max: '10' } }, after: { hp: { current: '4', max: '10' } } },
+  ];
+  assert.deepEqual(undoChatLines(steps, { nameOf, whole: true, whose: 'Goblin 1', mine: 'Cal' }), ["↶ Undid all of Cal's actions this turn: Strike: 6 damage to Goblin 1 (cal)"]);
+  const undo = section('  async function performTurnUndo(whole, { fromStep = null, said = null } = {}) {', "  window.addEventListener('keydown'");
+  assert.match(undo, /mine: fromStep === null \? undoActorName\(getCurrentUserId\(\)\) : ''/, 'going back in the History is for everybody, and says so its own way');
+  assert.match(undo, /step\.kind !== 'combat' && !isBookkeepingStep\(step\)/, 'turn bookkeeping left as it is says nothing');
+  const notice = section('  function sayUndoNotice(event) {', '  function turnUndoEndpoint() {');
+  assert.match(notice, /String\(notice\.by \|\| ''\)\.trim\(\)\.toLowerCase\(\) === me\) return;/, 'never to the one who undid');
+  assert.match(notice, /Array\.isArray\(notice\.touched\[me\]\)/, 'only to the person whose action it was');
+  assert.match(notice, /setTimeout\(\(\) => dismissConditionBanner\(id\), 9000\)/, 'it goes away by itself');
+  assert.match(board, /try \{ sayUndoNotice\(context\?\.event\); \} catch/);
 });
 
 test('"Start <name>\'s turn?": combat on, nobody\'s turn, own creature, once a round', async () => {

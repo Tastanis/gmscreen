@@ -11,7 +11,7 @@ import {newForcedMoveRecord,isForcedMoveRecord,forcedMoveRecordFresh,amendForced
 import { intersectsFloor, resolveSupportSurfaces } from './floor-support.js';
 import { isTestDummy, dummyOf, dummyHeroOf, dummyIdFor, isDummyId, dummyPlacementId, dummyName, newDummyRecord } from './test-dummy.mjs';
 import { footprintGap, followSquare } from './grab-geometry.mjs';
-import { postUndo, undoChatLines, inUndoGroup, currentUndoTag, noteUndo } from '../services/undo-client.js';
+import { postUndo, undoChatLines, inUndoGroup, currentUndoTag, noteUndo, currentUndoCause, isBookkeepingStep } from '../services/undo-client.js';
 import { createHistoryPanel } from './history-panel.js';
 import { coverFor } from './cover-check.mjs';
 import { objectRules, entryGaps, creaturesAlong } from './object-tokens.mjs';
@@ -1188,6 +1188,7 @@ export function mountBoardInteractions(store, routes = {}) {
   const heroConditionTracker = createConditionTracker();
   function applyConfirmedPlacementBatch(snapshot, mutations, context = {}) {
     notifyCoordinateView();
+    try { sayUndoNotice(context?.event); } catch (error) { /* a notice is a help, never a stop */ }
     for (const mutation of mutations) {
       mirrorHeroConditions(mutation, context);
       tellOwnerOfEndedConditions(mutation, context);
@@ -2311,8 +2312,29 @@ export function mountBoardInteractions(store, routes = {}) {
 
   // ---------- turn undo (Brandon, October 2026) ----------
   // During a running turn every change by anyone is kept on the server (vtt/lib/UndoJournal.php). Ctrl+Z takes back
-  // the newest action (an ability use, a move, a damage entry), Ctrl+Shift+Z the whole turn after asking; anyone in
-  // the game may. Each undo says so in chat, named for who did it. With no turn running, Ctrl+Z is the move undo.
+  // your own newest action (an ability use, a move, a damage entry) and what it set off, Ctrl+Shift+Z all of your own
+  // after asking; never what someone else did meanwhile (December 3, 2026; services/undo-client.js). Everything by
+  // everyone is the History window's going back, the Director's. Each undo says so in chat, named for who did it.
+  // With no turn running, Ctrl+Z is the move undo.
+  // Someone else's undo took back an action of this page's user (one theirs set off): said here, and it goes away
+  // by itself. The change that undid it carries the notice (SyncV2Store::undoTurnSteps).
+  const undoNoticesSaid = new Set();
+  function sayUndoNotice(event) {
+    const notice = event?.payload?.undoNotice;
+    if (!notice || typeof notice !== 'object' || !notice.touched || typeof notice.touched !== 'object') return;
+    const key = String(event.operationId || event.revision || '');
+    if (!key || undoNoticesSaid.has(key)) return;
+    undoNoticesSaid.add(key);
+    if (undoNoticesSaid.size > 40) undoNoticesSaid.clear();
+    const me = String(getCurrentUserId() || '').trim().toLowerCase();
+    if (!me || String(notice.by || '').trim().toLowerCase() === me) return;
+    const labels = (Array.isArray(notice.touched[me]) ? notice.touched[me] : null);
+    if (!labels) return;
+    const named = labels.map((label) => String(label || '').trim()).filter(Boolean);
+    const mine = named.length ? `your ${named.join(', ')} ${named.length === 1 ? 'was' : 'were'}` : 'an action of yours was';
+    const id = showConditionBanner(`${undoActorName(notice.by) || 'Someone'} undid ${String(notice.what || '').trim() || 'an action'}: ${mine} taken back with it.`, { tone: 'reminder' });
+    if (id) setTimeout(() => dismissConditionBanner(id), 9000);
+  }
   function turnUndoEndpoint() {
     const commands = typeof routes?.syncV2Commands === 'string' ? routes.syncV2Commands : '';
     return commands ? commands.replace(/commands\.php(\?.*)?$/, 'undo.php') : '/dnd/vtt/api/v2/undo.php';
@@ -2380,8 +2402,8 @@ export function mountBoardInteractions(store, routes = {}) {
       if (whole && fromStep === null) {
         const count = await postUndo(turnUndoEndpoint(), { action: 'count', sceneId });
         const actions = Number(count?.result?.actions) || 0;
-        if (!actions) { updateStatus('Nothing to undo this turn.'); return; }
-        const yes = await confirmBoardAction(`Undo all of ${whose ? `${whose}'s` : 'this'} turn so far (${actions} action${actions === 1 ? '' : 's'})?`, { title: 'Undo turn', confirmText: 'Undo turn', cancelText: 'Keep', danger: true });
+        if (!actions) { updateStatus('Nothing of yours to undo this turn.'); return; }
+        const yes = await confirmBoardAction(`Undo everything you have done in ${whose ? `${whose}'s` : 'this'} turn so far (${actions} action${actions === 1 ? '' : 's'})? What others did stays.`, { title: 'Undo my actions', confirmText: 'Undo them', cancelText: 'Keep', danger: true });
         if (!yes) return;
       }
       const result = await postUndo(turnUndoEndpoint(), {
@@ -2414,19 +2436,23 @@ export function mountBoardInteractions(store, routes = {}) {
         if (Number(before.column) === Number(after.column) && Number(before.row) === Number(after.row)) continue;
         try { tokenMovementController?.refundMove?.({ tokenId: step.entityId, from: { column: Number(before.column), row: Number(before.row) }, to: { column: Number(after.column), row: Number(after.row) } }); } catch (error) { /* the counter is a help, never a stop */ }
       }
-      let lines = undoChatLines(steps, { nameOf: undoTokenName, actorNameOf: undoActorName, whole, whose });
+      let lines = undoChatLines(steps, { nameOf: undoTokenName, actorNameOf: undoActorName, whole, whose, mine: fromStep === null ? undoActorName(getCurrentUserId()) : '' });
       if (fromStep !== null) {
         // One short line, however far back it went: what was undone is in the History window, not in chat.
         const count = Number(said?.actions) || 0;
         lines = [`↶ Went back to before ${said?.what || 'a point in the history'}: ${count} action${count === 1 ? '' : 's'} undone${turnsBack ? ', and whose turn it is' : ''}.`];
       }
       lines.forEach((line) => announceToChat(line));
-      const skipped = (Array.isArray(undo.skipped) ? undo.skipped : []).filter((step) => step.kind !== 'combat');
+      // What was left alone because it changed again since (where a token stands, mostly: Stamina and conditions
+      // give back only what the undone step did). Turn bookkeeping left as it is says nothing.
+      const skipped = (Array.isArray(undo.skipped) ? undo.skipped : []).filter((step) => step.kind !== 'combat' && !isBookkeepingStep(step));
       if (skipped.length) {
         const names = [...new Set(skipped.map((step) => (step.hidden ? 'a hidden creature' : undoTokenName(step.entityId) || 'a token')))];
         showConditionBanner(`Not undone: ${names.join(', ')} changed again after that.`, { tone: 'reminder' });
       }
-      updateStatus(lines[0] || (skipped.length ? 'Nothing could be undone: it changed again since.' : 'Undone.'));
+      // Someone else's action went with it (a triggered action that answered it): said to the undoer too.
+      const others = Object.keys(undo.touched && typeof undo.touched === 'object' ? undo.touched : {}).map((id) => undoActorName(id)).filter(Boolean);
+      updateStatus((lines[0] || (skipped.length ? 'Nothing could be undone: it changed again since.' : 'Undone.')) + (others.length ? ` (${others.join(', ')} was told.)` : ''));
       historyPanel?.changed?.();
     } catch (error) {
       updateStatus(error?.message || 'Undo failed.');
@@ -5847,6 +5873,13 @@ export function mountBoardInteractions(store, routes = {}) {
 
   function markTriggerReady(placementId, abilityId, sourceId = null, eventSnapshot = null) {
     if (!placementId || typeof boardApi.updateState !== 'function') return false;
+    // The action that set this trigger off: used, it is undone with that action (services/undo-client.js). A hero's
+    // trigger is run with the whole snapshot, a monster's with what happened (`payload`), so both carry it.
+    const cause = eventSnapshot && typeof eventSnapshot === 'object' ? currentUndoCause() : '';
+    if (cause) {
+      eventSnapshot = { ...eventSnapshot, undoGroup: cause,
+        ...(eventSnapshot.payload && typeof eventSnapshot.payload === 'object' ? { payload: { ...eventSnapshot.payload, undoGroup: cause } } : {}) };
+    }
     const state = boardApi.getState?.() ?? {};
     const activeSceneId = state.boardState?.activeSceneId ?? null;
     if (!activeSceneId) return false;

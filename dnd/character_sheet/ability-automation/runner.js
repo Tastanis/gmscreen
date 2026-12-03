@@ -7385,7 +7385,13 @@
     // Not from Math.random: that would use up a die meant for the roll.
     undoGroupCount += 1;
     const id = globalThis.crypto?.randomUUID ? `ug-${globalThis.crypto.randomUUID()}` : `ug-${Date.now().toString(36)}-${undoGroupCount.toString(36)}`;
-    globalThis.vttUndoGroup = { id, label: options?.action?.name || "" };
+    // A triggered action goes with the action it answers when that one is undone (services/undo-client.js): the
+    // ready trigger carries that action's group. One that cannot say is taken to answer the turn's newest action.
+    const trigger = options?.triggerPayload && typeof options.triggerPayload === "object" ? options.triggerPayload : null;
+    const cause = String(trigger?.undoGroup || trigger?.payload?.undoGroup || "");
+    const kind = String(options?.actionType || options?.action?.actionType || options?.action?.kind || options?.action?.type || "").toLowerCase();
+    const triggered = Boolean(trigger || options?.manualTriggerResolution || kind.includes("trigger"));
+    globalThis.vttUndoGroup = { id, label: options?.action?.name || "", ...(cause ? { cause } : {}), ...(triggered ? { triggered: true } : {}) };
     try {
       return await openRun(options);
     } finally {

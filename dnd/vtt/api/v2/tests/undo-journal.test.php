@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
 // Turn undo (Brandon, October 2026): during a running turn every change by anyone is kept with what it was before;
-// Ctrl+Z (anyone, even a player for an enemy token) takes back the newest action, Ctrl+Shift+Z the whole turn. A
-// step whose token changed again since is left alone. Outside a turn nothing is kept.
+// Ctrl+Z takes back your own newest action and what it set off, Ctrl+Shift+Z all of your own (December 3, 2026;
+// before that, anyone's). What changed again since is not overwritten. Outside a turn nothing is kept.
 require_once __DIR__ . '/../../../lib/SyncV2Store.php';
 function undoCheck(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 
@@ -45,39 +45,82 @@ try {
     undoCheck($token('cal')['column'] === 3 && $token('gob')['hp']['current'] === '4', 'The turn so far');
     undoCheck($store->undoTurnCount(['sceneId' => 'scene'])['actions'] === 2, 'Two actions to undo');
 
-    // A different player undoes the newest action: the walk.
-    $first = $undo('zepha');
-    undoCheck($first['status'] === 'accepted' && $token('cal')['column'] === 1, 'Ctrl+Z by anyone takes back the walk: ' . json_encode($token('cal')['column']));
-    undoCheck(count($first['undo']['steps']) === 1 && $first['undo']['steps'][0]['actorId'] === 'cal', 'The chat line is named for who did it');
+    // Undo takes back your own actions (Brandon, December 3, 2026: "a player is taking a turn, and while they're
+    // taking a turn, I move a bad guy or I add some hit points ... and the player hits undo, it will undo my move").
+    undoCheck(str_contains((string) $refused(fn () => $undo('zepha')), 'Nothing of yours'), 'Another player has nothing of their own to undo');
+    undoCheck($store->undoTurnCount(['sceneId' => 'scene'], 'zepha')['actions'] === 0 && $store->undoTurnCount(['sceneId' => 'scene'], 'cal')['actions'] === 2, 'Each counts their own');
+    // Meanwhile the Director changes the goblin by hand: a point of Stamina back, and Slowed.
+    $patch('gob', ['hp' => ['current' => '5', 'max' => '10']]);
+    $patch('gob', ['conditions' => [['name' => 'Prone'], ['name' => 'Slowed']]]);
 
-    // Next: the whole Strike at once, on an enemy token, by a player.
-    $second = $undo('zepha');
-    undoCheck($token('gob')['hp']['current'] === '9' && $token('gob')['conditions'] === [], 'The Strike is undone as one: ' . json_encode($token('gob')));
-    undoCheck($second['undo']['steps'][0]['label'] === 'Strike' && count($second['undo']['steps']) === 2, 'One step per change, one label');
+    // Cal's Undo takes back Cal's newest action, the walk: not what the Director did after it.
+    $first = $undo('cal');
+    undoCheck($first['status'] === 'accepted' && $token('cal')['column'] === 1, 'Undo takes back the walk: ' . json_encode($token('cal')['column']));
+    undoCheck(count($first['undo']['steps']) === 1 && $first['undo']['steps'][0]['actorId'] === 'cal' && $first['undo']['touched'] === [], 'Only the walk, and nobody else is touched');
+    undoCheck($token('gob')['hp']['current'] === '5' && count($token('gob')['conditions']) === 2, 'The Director\'s changes stand');
+
+    // Next the whole Strike. The goblin was changed again since, so nothing of that is overwritten: the 5 Stamina
+    // the Strike took are given back on top of what it has now, and only the Prone it put on comes off.
+    $second = $undo('cal');
+    undoCheck($token('gob')['hp']['current'] === '10' && $token('gob')['conditions'] === [['name' => 'Slowed']], 'The Strike is undone under the Director\'s changes: ' . json_encode($token('gob')));
+    undoCheck($second['undo']['steps'][0]['label'] === 'Strike' && count($second['undo']['steps']) === 2 && $second['undo']['skipped'] === [], 'One step per change, one label');
+    $hp = array_values(array_filter($second['undo']['steps'], static fn (array $step): bool => isset($step['before']['hp'])))[0];
+    undoCheck($hp['before']['hp']['current'] === '10' && $hp['after']['hp']['current'] === '5', 'Said as it happened: 5 given back');
+    undoCheck(str_contains((string) $refused(fn () => $undo('cal')), 'Nothing of yours'), 'Cal has nothing left');
+    // The Director's Undo is the same rule: his own newest (Slowed), then the point of Stamina.
+    $undo('GM');
+    undoCheck($token('gob')['conditions'] === [] && $token('gob')['hp']['current'] === '10', 'The Director takes Slowed back off');
+    $undo('GM');
+    undoCheck($token('gob')['hp']['current'] === '9', 'and his point of Stamina: ' . json_encode($token('gob')['hp']));
     undoCheck(str_contains((string) $refused(fn () => $undo('GM')), 'Nothing left'), 'Nothing left to undo');
 
-    // Changed again since (a change not kept, as an undo's own changes are not): left alone.
-    $patch('gob', ['hp' => ['current' => '6', 'max' => '10']], 'cal', ['undoGroup' => 'ug-hit']);
-    $patch('gob', ['hp' => ['current' => '2', 'max' => '10']], 'GM', ['undoReplay' => true]);
-    $third = $undo('GM');
-    undoCheck(count($third['undo']['skipped']) === 1 && $token('gob')['hp']['current'] === '2', 'A token changed again since is not put back');
+    // An action takes with it what it set off: "if they undo their action, it should undo the triggered action".
+    $patch('gob', ['hp' => ['current' => '6', 'max' => '10']], 'cal', ['undoGroup' => 'ug-hit', 'undoLabel' => 'Hit']);
+    $patch('cal', ['hp' => ['current' => '25', 'max' => '30']], 'GM', ['undoGroup' => 'ug-back', 'undoLabel' => 'Retaliate', 'undoCause' => 'ug-hit']);
+    $patch('gob', ['tempStamina' => 4]);
+    $third = $undo('cal');
+    undoCheck($token('gob')['hp']['current'] === '9' && $token('cal')['hp']['current'] === '30' && (int) $token('gob')['tempStamina'] === 4, 'The hit and the answer to it go; the Director\'s own change stays');
+    undoCheck($third['undo']['touched'] === ['gm' => ['Retaliate']], 'The Director is named as touched: ' . json_encode($third['undo']['touched']));
+    $notice = array_values(array_filter(array_map(static fn (array $event) => $event['payload']['undoNotice'] ?? null, $third['events'])))[0] ?? null;
+    undoCheck(($notice['by'] ?? '') === 'cal' && ($notice['what'] ?? '') === 'Hit' && ($notice['touched']['gm'] ?? null) === ['Retaliate'], 'and the change says so for his page: ' . json_encode($notice));
+    $undo('GM');
+    undoCheck(!isset($token('gob')['tempStamina']) || (int) $token('gob')['tempStamina'] === 0, 'The Director undoes his own');
+    // The Director can take back the triggered action alone: the hit stands.
+    $patch('gob', ['hp' => ['current' => '6', 'max' => '10']], 'cal', ['undoGroup' => 'ug-hit2', 'undoLabel' => 'Hit']);
+    // A triggered action that cannot say what it answers is taken to answer the newest action of the turn.
+    $patch('cal', ['hp' => ['current' => '25', 'max' => '30']], 'GM', ['undoGroup' => 'ug-back2', 'undoLabel' => 'Retaliate', 'undoTriggered' => true]);
+    $alone = $undo('GM');
+    undoCheck($token('cal')['hp']['current'] === '30' && $token('gob')['hp']['current'] === '6' && $alone['undo']['touched'] === [], 'Only the answer is taken back');
+    $patch('cal', ['hp' => ['current' => '25', 'max' => '30']], 'GM', ['undoGroup' => 'ug-back3', 'undoLabel' => 'Retaliate', 'undoTriggered' => true]);
+    $undo('cal');
+    undoCheck($token('cal')['hp']['current'] === '30' && $token('gob')['hp']['current'] === '9', 'It went with the hit it answered');
 
-    // Malice and a hero sheet change belong to the turn too; Ctrl+Shift+Z takes everything.
+    // A move is not given back by halves: where the token was moved again since, it is left alone and said so.
+    $move('cal', 3, 'cal');
+    $patch('cal', ['column' => 7], 'GM', ['undoReplay' => true]);
+    $at = $token('cal')['column'];
+    $moved = $undo('cal');
+    undoCheck($at !== 3 && $token('cal')['column'] === $at && count($moved['undo']['skipped']) === 1 && $moved['undo']['steps'] === [], 'A token moved again since is not put back');
+    $patch('cal', ['column' => 1], 'GM', ['undoReplay' => true]);
+
+    // Malice and a hero sheet change belong to the turn too; Ctrl+Shift+Z takes every action of your own.
     $combat('combat.patch', ['patch' => ['maliceDelta' => 3], 'undoGroup' => 'ug-malice']);
     $store->recordSheetUndoStep(['sceneId' => 'scene', 'operationId' => 'sheet-op-1', 'payload' => ['characterId' => 'cal', 'counter' => 'resource', 'delta' => -2, 'characterName' => 'Cal', 'undoGroup' => 'ug-spend', 'undoLabel' => 'Burst']], 'cal');
     $move('cal', 4, 'cal');
     $malice = (int) $store->getSnapshot()['state']['combat']['scene']['malice'];
-    $whole = $undo('GM', true);
+    $whole = $undo('cal', true);
     $kinds = array_column($whole['undo']['steps'], 'kind');
-    undoCheck(in_array('malice', $kinds, true) && in_array('sheet', $kinds, true) && in_array('placement', $kinds, true), 'The whole turn: ' . json_encode($kinds));
-    undoCheck((int) $store->getSnapshot()['state']['combat']['scene']['malice'] === $malice - 3 && $token('cal')['column'] === 1, 'Malice and the walk put back');
+    undoCheck(!in_array('malice', $kinds, true) && in_array('sheet', $kinds, true) && in_array('placement', $kinds, true), 'All of Cal\'s turn: ' . json_encode($kinds));
+    undoCheck((int) $store->getSnapshot()['state']['combat']['scene']['malice'] === $malice && $token('cal')['column'] === 1, 'The walk is put back; the Director\'s Malice stands');
+    $undo('GM', true);
+    undoCheck((int) $store->getSnapshot()['state']['combat']['scene']['malice'] === $malice - 3, 'The Director\'s whole turn: his Malice');
     undoCheck($store->undoTurnCount(['sceneId' => 'scene'])['actions'] === 0, 'Nothing left in the turn');
 
     // The turn ends: what follows is not kept.
     $combat('turn.complete', ['combatantId' => 'cal'], 'GM');
     $patch('gob', ['hp' => ['current' => '1', 'max' => '10']]);
     undoCheck(str_contains((string) $refused(fn () => $undo('GM')), 'No turn'), 'After the turn: nothing kept');
-    echo "Turn undo journal: step, whole turn, anyone, changed-since, Malice, sheet, outside a turn passed.\n";
+    echo "Turn undo journal: your own step and whole turn, what it set off, changed-since, Malice, sheet, outside a turn passed.\n";
 } finally {
     unset($store);
     gc_collect_cycles();

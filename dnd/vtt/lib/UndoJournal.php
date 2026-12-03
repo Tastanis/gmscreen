@@ -56,7 +56,9 @@ final class UndoJournal
         // History: columns a table made before December 2026 does not have.
         $have = array_column($pdo->query('PRAGMA table_info(vtt_undo_steps)')->fetchAll(PDO::FETCH_ASSOC), 'name');
         foreach (['encounter_id' => "TEXT NOT NULL DEFAULT ''", 'round' => 'INTEGER NOT NULL DEFAULT 0', 'combatant_id' => "TEXT NOT NULL DEFAULT ''",
-            'note' => "TEXT NOT NULL DEFAULT ''", 'roll' => "TEXT NOT NULL DEFAULT ''"] as $column => $type) {
+            'note' => "TEXT NOT NULL DEFAULT ''", 'roll' => "TEXT NOT NULL DEFAULT ''",
+            // Whose action a step belongs to, and the action that set it off (a triggered action): see standing().
+            'owner_id' => "TEXT NOT NULL DEFAULT ''", 'cause_group' => "TEXT NOT NULL DEFAULT ''"] as $column => $type) {
             if (!in_array($column, $have, true)) $pdo->exec("ALTER TABLE vtt_undo_steps ADD COLUMN $column $type");
         }
         $pdo->exec('CREATE INDEX IF NOT EXISTS idx_vtt_undo_scene ON vtt_undo_steps (world_id, scene_id, id)');
@@ -145,15 +147,17 @@ final class UndoJournal
     }
 
     public function record(string $scene, string $turn, string $group, string $label, string $operation, string $actor,
-        int $revision, string $kind, string $entity, array $before, array $after, int $now, array $moment = [], string $note = '', string $roll = ''): void
+        int $revision, string $kind, string $entity, array $before, array $after, int $now, array $moment = [], string $note = '', string $roll = '',
+        string $owner = '', string $cause = ''): void
     {
         $statement = $this->pdo->prepare('INSERT INTO vtt_undo_steps
             (world_id, scene_id, turn_key, group_id, label, operation_id, actor_id, revision, kind, entity_id, before_json, after_json, created_at,
-             encounter_id, round, combatant_id, note, roll)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+             encounter_id, round, combatant_id, note, roll, owner_id, cause_group)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
         $statement->execute([$this->world, $scene, $turn, $group, $label, $operation, $actor, $revision, $kind, $entity,
             json_encode($before, JSON_THROW_ON_ERROR), json_encode($after, JSON_THROW_ON_ERROR), $now,
-            (string) ($moment['encounter'] ?? ''), (int) ($moment['round'] ?? 0), (string) ($moment['combatant'] ?? ''), $note, $roll]);
+            (string) ($moment['encounter'] ?? ''), (int) ($moment['round'] ?? 0), (string) ($moment['combatant'] ?? ''), $note, $roll,
+            $owner !== '' ? $owner : $actor, $cause === $group ? '' : $cause]);
         if (random_int(1, 50) === 1) $this->prune($now);
         if (random_int(1, 25) === 1) $this->cap($scene);
     }
@@ -245,26 +249,84 @@ final class UndoJournal
         return array_map([self::class, 'read'], $statement->fetchAll(PDO::FETCH_ASSOC));
     }
 
+    /** Whose action a step belongs to: who began it (a table made before December 2026 says only who made the step). */
+    public static function ownerOf(array $row): string
+    {
+        return strtolower(trim((string) (($row['owner_id'] ?? '') !== '' ? $row['owner_id'] : ($row['actor_id'] ?? ''))));
+    }
+
+    /** What is already kept of an action: who began it and what set it off. Null for one not seen before. */
+    public function actionFacts(string $scene, string $group): ?array
+    {
+        $statement = $this->pdo->prepare('SELECT actor_id, owner_id, cause_group FROM vtt_undo_steps WHERE world_id = ? AND scene_id = ? AND group_id = ? ORDER BY id ASC LIMIT 1');
+        $statement->execute([$this->world, $scene, $group]);
+        $row = $statement->fetch(PDO::FETCH_ASSOC);
+        return $row ? ['owner' => (string) ($row['owner_id'] !== '' ? $row['owner_id'] : $row['actor_id']), 'cause' => (string) $row['cause_group']] : null;
+    }
+
+    /** The newest action of a turn still standing that is not this one: what a triggered action is taken to answer. */
+    public function newestOtherAction(string $scene, string $turn, string $group): string
+    {
+        $statement = $this->pdo->prepare('SELECT group_id FROM vtt_undo_steps WHERE world_id = ? AND scene_id = ? AND turn_key = ? AND undone_at IS NULL AND kind != \'combat\' AND group_id != ? ORDER BY id DESC LIMIT 1');
+        $statement->execute([$this->world, $scene, $turn, $group]);
+        return (string) ($statement->fetchColumn() ?: '');
+    }
+
     /**
-     * The turn's steps not yet undone, newest first: the newest action's only, or all of them. The turn beginning is
-     * not one of them (Ctrl+Z takes back what was done in a turn, never the turn itself).
+     * The turn's steps not yet undone, newest first. The turn beginning is not one of them (Ctrl+Z takes back what
+     * was done in a turn, never the turn itself).
+     *
+     * With `$owner` (Brandon, December 3, 2026: "a player is taking a turn, and while they're taking a turn, I move a
+     * bad guy or I add some hit points ... and the player hits undo, it will undo my move ... if they undo their
+     * action, it should undo the triggered action"): only that person's own actions, the newest or all of them, each
+     * with every action it set off (a triggered action that answered it, and what answered that), whoever ran those.
+     * Without, as it was: the newest action of anyone's, or everything.
      */
-    public function standing(string $scene, string $turn, bool $whole): array
+    public function standing(string $scene, string $turn, bool $whole, ?string $owner = null): array
     {
         $statement = $this->pdo->prepare('SELECT * FROM vtt_undo_steps WHERE world_id = ? AND scene_id = ? AND turn_key = ? AND undone_at IS NULL AND kind != \'combat\' ORDER BY id DESC LIMIT 500');
         $statement->execute([$this->world, $scene, $turn]);
         $rows = array_map([self::class, 'read'], $statement->fetchAll(PDO::FETCH_ASSOC));
-        if ($whole || $rows === []) return $rows;
-        $group = $rows[0]['group_id'];
-        return array_values(array_filter($rows, static fn(array $row): bool => $row['group_id'] === $group));
+        if ($rows === []) return $rows;
+        if ($owner === null) {
+            if ($whole) return $rows;
+            $group = $rows[0]['group_id'];
+            return array_values(array_filter($rows, static fn(array $row): bool => $row['group_id'] === $group));
+        }
+        $owner = strtolower(trim($owner));
+        // An action is its owner's by its oldest step (the rows are newest first, so the last one read decides).
+        $owners = [];
+        $causes = [];
+        foreach ($rows as $row) {
+            $owners[$row['group_id']] = self::ownerOf($row);
+            if (($row['cause_group'] ?? '') !== '') $causes[$row['group_id']] = (string) $row['cause_group'];
+        }
+        $taken = [];
+        foreach ($rows as $row) {
+            if ($owners[$row['group_id']] !== $owner) continue;
+            $taken[$row['group_id']] = true;
+            if (!$whole) break;
+        }
+        if ($taken === []) return [];
+        do {
+            $grew = false;
+            foreach ($causes as $group => $cause) {
+                if (isset($taken[$cause]) && !isset($taken[$group])) { $taken[$group] = true; $grew = true; }
+            }
+        } while ($grew);
+        return array_values(array_filter($rows, static fn(array $row): bool => isset($taken[$row['group_id']])));
     }
 
-    /** How many actions the running turn still has to undo. */
-    public function actionCount(string $scene, string $turn): int
+    /** How many actions the running turn still has to undo: anyone's, or this person's own. */
+    public function actionCount(string $scene, string $turn, ?string $owner = null): int
     {
-        $statement = $this->pdo->prepare('SELECT COUNT(DISTINCT group_id) FROM vtt_undo_steps WHERE world_id = ? AND scene_id = ? AND turn_key = ? AND undone_at IS NULL AND kind != \'combat\'');
+        $statement = $this->pdo->prepare('SELECT group_id, actor_id, owner_id FROM vtt_undo_steps WHERE world_id = ? AND scene_id = ? AND turn_key = ? AND undone_at IS NULL AND kind != \'combat\' ORDER BY id DESC LIMIT 500');
         $statement->execute([$this->world, $scene, $turn]);
-        return (int) $statement->fetchColumn();
+        $owners = [];
+        foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) $owners[(string) $row['group_id']] = self::ownerOf($row);
+        if ($owner === null) return count($owners);
+        $owner = strtolower(trim($owner));
+        return count(array_filter($owners, static fn(string $who): bool => $who === $owner));
     }
 
     public function markUndone(array $ids, string $actor, int $now): void

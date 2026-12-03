@@ -2,9 +2,9 @@
 declare(strict_types=1);
 
 // Turn undo (Brandon, October 2026). POST { action, sceneId, operationId, payload }:
-//   "step"   — undo the running turn's newest action (Ctrl+Z), anyone in the game;
-//   "turn"   — undo every action of the running turn (Ctrl+Shift+Z);
-//   "count"  — how many actions the running turn has to undo;
+//   "step"   — undo your own newest action of the running turn (Ctrl+Z), with what it set off; anyone in the game;
+//   "turn"   — undo every action of your own in the running turn (Ctrl+Shift+Z);
+//   "count"  — how many actions of your own the running turn has to undo;
 //   "record" — a hero sheet counter change made during the turn (the sheet is not part of the board's log);
 //   "history" — every step kept for the scene (this round and the one before it), for the History window;
 //   "back"   — undo a step of the history and everything after it, whatever turn it was in (the Director).
@@ -23,7 +23,7 @@ try {
     $store = vttSyncV2Store();
 
     if ($action === 'count') {
-        vttSyncV2Respond(200, ['success' => true, 'result' => $store->undoTurnCount($request)]);
+        vttSyncV2Respond(200, ['success' => true, 'result' => $store->undoTurnCount($request, $actor)]);
     }
     if ($action === 'record') {
         vttSyncV2Respond(200, ['success' => true, 'result' => $store->recordSheetUndoStep($request, $actor)]);
