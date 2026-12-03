@@ -36,7 +36,7 @@ try {
     // The next move: only the newest entry keeps corners.
     $move('cal', ['column' => 4, 'row' => 2, 'movementKind' => 'shift', 'path' => []]);
     $history = $token('cal')['_movementUndo']['history'];
-    checkNote(($last('cal')['kind'] ?? null) === 'shift' && !isset($history[0]['path']) && ($history[0]['kind'] ?? null) === 'walk', 'Only the newest move keeps its corners: ' . json_encode($history));
+    checkNote(($last('cal')['kind'] ?? null) === 'shift' && !isset($history[0]['path']) && !isset($history[0]['kind']), 'Only the newest move keeps its kind and corners, so an undone move is not shown again: ' . json_encode($history));
 
     // An ability's push (the verb is in the record it writes with the move) that runs into a creature.
     $patch('gob', ['movementKind' => 'forced', 'forcedDestination' => ['column' => 16, 'row' => 0], 'patch' => ['column' => 16, 'row' => 0, 'lastForcedMove' => ['verb' => 'push']]]);

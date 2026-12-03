@@ -90,7 +90,8 @@ export function planMotion({ kind = 'walk', points = [], hit = false } = {}) {
 /**
  * Follows the tokens on a board and says where each is drawn while it moves.
  *   see(records, moveOf, now): the tokens as the board has them ({ id, x, y, z }); `moveOf(id)` gives what is known
- *     of a token's newest move ({ key, kind, path: [{x, y}], hit }) or null. Returns the moves begun, for sounds.
+ *     of a token's newest move ({ key, kind, path: [{x, y}], hit }) or null; a `kind` of null is a token put
+ *     somewhere without moving there (an undo), which is not shown moving. Returns the moves begun, for sounds.
  *   begin(id, { kind, points, hit }, now): a move this page is making itself, shown before the board has it.
  *   at(id, now): where to draw it ({ x, y, z, shake, gone, grow }) or null when it is not moving.
  * `heightAt(id, x, y)` gives the ground under a token at a point (null when unknown); `sampled` corners get a height
@@ -203,10 +204,13 @@ export function createTokenMotion({ heightAt = () => null } = {}) {
         continue;
       }
       if (shownAlready) { if (known?.hit) struck(record.id, late, now, begun); continue; }
-      // Only a move the board has a receipt for is shown as that kind; anything else (an undo, a correction, a token
-      // set down by hand) slides straight there.
-      const fresh = known && known.key !== before.key;
-      const plan = begin(record.id, { kind: fresh ? known.kind : 'walk', from: before, to: { x: record.x, y: record.y, z: record.z }, path: fresh ? known.path : [], hit: fresh && known.hit }, now);
+      // Only a move the board has a fresh receipt for is shown moving. Anything else (an undo, going back in the
+      // History, a correction) is set down where it now stands, at once and without a sound. Brandon, December 3,
+      // 2026: "It should just pop everything to where it is. It doesn't need to like slide all the tokens or show
+      // that they were force moved or anything."
+      const fresh = known && known.kind && known.key !== before.key;
+      if (!fresh) { moving.delete(record.id); lately.delete(record.id); continue; }
+      const plan = begin(record.id, { kind: known.kind, from: before, to: { x: record.x, y: record.y, z: record.z }, path: known.path, hit: known.hit }, now);
       if (plan) begun.push({ id: record.id, plan });
     }
     for (const id of [...seen.keys()]) if (!here.has(id)) { seen.delete(id); moving.delete(id); lately.delete(id); }

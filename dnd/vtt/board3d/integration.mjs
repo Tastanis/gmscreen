@@ -62,7 +62,7 @@ async function mount(){
   if(!landed&&hint&&hint.id===id&&performance.now()-hint.at<1500){const verb=String(p.lastForcedMove?.verb||'').toLowerCase();
    return {key:'hint:'+hint.at,kind:hint.kind==='slide'?(verb.includes('pull')?'pull':verb.includes('push')?'push':'slide'):hint.kind,path:[],hit:false};}
   if(!entry)return null;
-  return {key:String(entry.operationId||JSON.stringify([entry.from?.column,entry.from?.row,entry.to?.column,entry.to?.row])),kind:landed?entry.kind||'walk':'walk',hit:landed&&entry.hit===true,
+  return {key:String(entry.operationId||JSON.stringify([entry.from?.column,entry.from?.row,entry.to?.column,entry.to?.row])),kind:landed&&entry.kind?entry.kind:null,hit:landed&&entry.hit===true,
    path:landed&&Array.isArray(entry.path)?entry.path.map(c=>({x:Number(c.column)+(p.width||1)/2,y:Number(c.row)+(p.height||1)/2})):[]};}
  function sayMoments(now,begun){
   for(const m of motion.moments(now)){const size=Math.max(find(m.id)?.width||1,find(m.id)?.height||1);

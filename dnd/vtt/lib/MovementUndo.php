@@ -51,12 +51,13 @@ final class MovementUndo
     /**
      * Notes on the newest entry how the token moved, for every page to show it move (board3d/token-motion.mjs): the
      * kind ('walk', 'shift', 'slide', 'push', 'pull', 'teleport'), the corners of the way it went, and whether a
-     * forced move was stopped by a wall or a creature. Only the newest entry keeps its corners.
+     * forced move was stopped by a wall or a creature. Only the newest entry keeps any of it: an older entry that
+     * becomes the newest again (the move after it was undone) says nothing, and the token is set down without moving.
      */
     public static function note(array $receipt, string $kind, array $path = [], bool $hit = false): array
     {
         if (empty($receipt['history'])) return $receipt;
-        foreach ($receipt['history'] as $i => $entry) unset($receipt['history'][$i]['path'], $receipt['history'][$i]['hit']);
+        foreach ($receipt['history'] as $i => $entry) unset($receipt['history'][$i]['kind'], $receipt['history'][$i]['path'], $receipt['history'][$i]['hit']);
         $last = array_key_last($receipt['history']);
         $receipt['history'][$last]['kind'] = in_array($kind, ['walk', 'shift', 'slide', 'push', 'pull', 'teleport'], true) ? $kind : 'walk';
         $corners = [];

@@ -81,9 +81,16 @@ test('the board is watched for moves: the first sight of a token is not one, a c
   assert.equal(motion.busy, false);
   // Height alone (the ground raised under it, a lift) is not a move.
   assert.deepEqual(motion.see([{ id: 'a', x: 4.5, y: 3.5, z: 3 }], (id) => receipt[id], 9000), []);
-  // A change of square with no new receipt (an undo, a correction): it slides straight there.
-  const undone = motion.see([{ id: 'a', x: 0.5, y: 0.5, z: 3 }], (id) => receipt[id], 20000);
-  assert.equal(undone[0].plan.kind, 'walk');
+  // A change of square with no new receipt (an undo, going back in the History): it is set down there at once.
+  // Brandon, December 3, 2026: "It should just pop everything to where it is."
+  assert.deepEqual(motion.see([{ id: 'a', x: 0.5, y: 0.5, z: 3 }], (id) => receipt[id], 20000), []);
+  assert.equal(motion.at('a', 20001), null);
+  // The same when the undo leaves an older receipt as the newest one: it has a new key, but says no kind.
+  receipt.a = { key: 'op-3', kind: 'push', path: [], hit: false };
+  assert.equal(motion.see([{ id: 'a', x: 6.5, y: 0.5, z: 3 }], (id) => receipt[id], 21000).length, 1);
+  receipt.a = { key: 'op-1', kind: null, path: [], hit: false };
+  assert.deepEqual(motion.see([{ id: 'a', x: 0.5, y: 0.5, z: 3 }], (id) => receipt[id], 21100), [], 'an undo in the middle of a move stops it');
+  assert.equal(motion.busy, false);
   // A token that leaves the board is forgotten.
   motion.see([], () => null, 30000);
   assert.equal(motion.busy, false);
