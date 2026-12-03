@@ -9648,7 +9648,14 @@ export function mountBoardInteractions(store, routes = {}) {
     if (!template) {
       return;
     }
+    placeTokenTemplate(template, event);
+  };
 
+  // A token from the library put on the map at a point of this page (`at`: clientX, clientY). The drop above is one
+  // way in; the Table's Creatures window is the other (Brandon, December 2, 2026: "Dragging from it puts them on the
+  // map"): its tiles are dragged in the Table's own page, so it hands the token over with where it was let go.
+  // Answers true when the token was placed.
+  const placeTokenTemplate = (template, event) => {
     const state = boardApi.getState?.() ?? {};
     const activeSceneId = state.boardState?.activeSceneId ?? null;
     if (!activeSceneId) {
@@ -9760,7 +9767,12 @@ export function mountBoardInteractions(store, routes = {}) {
       const label = template.name ? `"${template.name}"` : 'Token';
       status.textContent = `Placed ${label} on the scene.`;
     }
+    return true;
   };
+  if (typeof window !== 'undefined') {
+    window.vttPlaceTokenTemplate = (template, clientX, clientY) => (template && typeof template === 'object'
+      ? placeTokenTemplate(template, { clientX, clientY }) === true : false);
+  }
 
   const tokenDragListenerOptions = { capture: true };
 

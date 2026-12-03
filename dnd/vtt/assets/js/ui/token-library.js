@@ -57,8 +57,8 @@ export function renderTokenLibrary(routes, store, options = {}) {
     });
   }
   /** The drag of a hero from the PC's folder as a test dummy of that hero; null for anything else. */
-  function asTestDummy(dragData) {
-    if (!testDummyMode || !dragData) return null;
+  function asTestDummy(dragData, always = false) {
+    if ((!testDummyMode && !always) || !dragData) return null;
     const folderKey = normalizePlayerTokenFolderName(PLAYER_VISIBLE_TOKEN_FOLDER);
     if (!folderKey || normalizePlayerTokenFolderName(dragData.sourceFolderName || '') !== folderKey) return null;
     const hero = pcIdForTokenName(dragData.name);
@@ -260,6 +260,9 @@ export function renderTokenLibrary(routes, store, options = {}) {
 
   const collapseState = new Map();
   const tokenIndex = new Map();
+  // The library as last drawn, and who else wants to hear it changed (the Table's Creatures window, below).
+  let shownLibrary = { folders: [], items: [] };
+  const libraryWatchers = new Set();
   const contextMenu = isGM ? createTokenContextMenu(moduleRoot) : null;
   let contextTokenId = null;
   let contextTokenElement = null;
@@ -534,6 +537,8 @@ export function renderTokenLibrary(routes, store, options = {}) {
         tokenIndex.set(token.id, token);
       }
     });
+    shownLibrary = tokensState;
+    libraryWatchers.forEach((watcher) => { try { watcher(); } catch (error) { console.warn('[VTT] token library watcher', error); } });
 
     if (!tokensState.items.length) {
       listContainer.innerHTML = '<li class="token-template-list__empty">No tokens saved yet.</li>';
@@ -745,6 +750,44 @@ export function renderTokenLibrary(routes, store, options = {}) {
       }
     }
   });
+
+  // The Table's Creatures window (table-apps.js; Brandon, December 2, 2026: "let's fold those into one. Use sort of
+  // the [look] of the creatures but make sure it has the functionality of tokens"). The window shows this library:
+  // every Monster Creator monster, the heroes and the Director's own tokens. What it places and what it edits go
+  // through here, so a token from it is the same token one dragged from this panel would be.
+  if (isGM && typeof window !== 'undefined') {
+    const folderNameOf = (token) => String(shownLibrary.folders.find((folder) => folder?.id === token?.folderId)?.name || token?.folder?.name || '');
+    window.vttTokenLibrary = {
+      /** { folders, items }: each item with its folder's name. */
+      tokens: () => ({ folders: shownLibrary.folders.slice(), items: shownLibrary.items.map((token) => ({ ...token, folderName: folderNameOf(token) })) }),
+      /** What the board places for this token (as a drag from the panel gives it); a hero as a test dummy on request. */
+      templateFor(tokenId, { testDummy = false } = {}) {
+        const token = tokenIndex.get(String(tokenId || ''));
+        if (!token) return null;
+        // The panel reads a token off its row; a token that is filtered out or folded away has no row, so one is stood in.
+        const folderName = folderNameOf(token);
+        const row = {
+          getAttribute: (name) => (name === 'data-token-id' ? token.id : null),
+          querySelector: () => null,
+          closest: () => ({ getAttribute: (name) => (name === 'data-folder-id' ? token.folderId || '' : null), querySelector: () => ({ textContent: folderName }) }),
+        };
+        const built = buildTokenDragData(row, tokenIndex, { getState: stateApi.getState, routes: endpoints });
+        if (!built) return null;
+        if (testDummy) return asTestDummy(built, true);
+        preferences.recordUsed(token.id);
+        return built;
+      },
+      /** Opens the token's details (picture, size, side, max HP, delete) at a point of this page. */
+      edit(tokenId, clientX, clientY) {
+        const token = tokenIndex.get(String(tokenId || ''));
+        if (!token || !endpoints.tokens || !contextMenu) return false;
+        openContextMenu(token, clientX, clientY, null);
+        return true;
+      },
+      /** Tells `watcher` whenever the library is drawn again. Returns how to stop. */
+      onChange(watcher) { libraryWatchers.add(watcher); return () => libraryWatchers.delete(watcher); },
+    };
+  }
 
   moduleRoot.addEventListener('contextmenu', (event) => {
     if (!isGM) {
@@ -2025,7 +2068,8 @@ function createTokenContextMenu(root) {
     </form>
   `;
 
-  root.appendChild(element);
+  // On the page itself, not inside the token panel: the Table's Creatures window opens it while the panel is shut.
+  (root.ownerDocument?.body || root).appendChild(element);
 
   return {
     element,

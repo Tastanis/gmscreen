@@ -11,7 +11,7 @@
   const gm = !!$('[data-viewer-role="gm"]');
 
   const I = {
-    tokens: '<circle cx="12" cy="12" r="9.5"/><path d="M8.2 9c-.900-1.1-1.2-2.3-.800-3.600M15.8 9c.900-1.1 1.2-2.3.800-3.6"/><circle cx="9.4" cy="11.6" r="1.3" fill="currentColor" stroke="none"/><circle cx="14.6" cy="11.6" r="1.3" fill="currentColor" stroke="none"/><path d="M8 15.300l1.3 1.4 1.4-1.4 1.3 1.4 1.3-1.4 1.4 1.4 1.3-1.4"/>',
+    tokens: '<path d="M12 3c-4.4 0-8 3.2-8 7.3 0 2.4 1.2 4.4 3 5.7V20h10v-4c1.8-1.3 3-3.3 3-5.7C20 6.2 16.4 3 12 3z"/><circle cx="9" cy="11" r="1.6"/><circle cx="15" cy="11" r="1.6"/><path d="M10 20v-2M14 20v-2"/>',
     measure: '<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>',
     mark: '<path d="M4 20l4-1 9-9-3-3-9 9z"/><circle cx="17" cy="17" r="4" stroke-dasharray="2 2"/>',
     templates: '<circle cx="8" cy="8" r="5"/><rect x="11" y="11" width="10" height="10" rx="1"/>',
@@ -40,7 +40,9 @@
   const TOOLS = [
     { id: 'measure', t: 'Measure', key: 'Hold M', d: 'Ruler. Click again to stop, or hold M to measure and let go to stop.', sel: '[data-action="measure-distance"]', toggle: true },
     { id: 'mark', t: 'Mark the board', d: 'Templates (circle, rectangle, wall) and the pen.', menu: 'mark', on: () => pressed('[data-action="toggle-draw"]') },
-    { id: 'tokens', t: 'Tokens', d: 'The token library: every Monster Creator monster, the heroes and your own pictures. Drag one onto the map; right-click one to change its size, side or picture.', sel: '[data-settings-launch="tokens"]', gm: true },
+    // Creatures and Tokens are one (Brandon, December 2, 2026: "let's fold those into one ... and it opens in the vtt
+    // too"): on the Table this opens its Creatures window; on a map by itself, the map's own token panel.
+    { id: 'tokens', t: 'Creatures', d: 'Every monster, the heroes and your own tokens. Drag one onto the map; right-click one to change its size, side, Stamina or picture.', sel: '[data-settings-launch="tokens"]', gm: true },
     { id: 'damage', t: 'Damage / heal', d: 'Set the amount, press Damage or Heal, then click a token.', sel: '#vtt-damage-heal-btn' },
     // The History window (history-panel.js; Brandon, December 2, 2026: "a history button for the vtt on the side pannel").
     { id: 'history', t: 'History', d: 'Everything done this round and the last, by turn, with the sums behind it. The Director can go back to any point.', on: () => !!window.vttHistory?.isOpen?.() },
@@ -131,6 +133,8 @@
     if (t?.menu === 'view') { viewMenu(anchor); menuTool = id; return true; }
     if (t?.menu === 'mark') { markMenu(anchor); menuTool = id; return true; }
     if (t?.menu === 'edits') { editsMenu(anchor); menuTool = id; return true; }
+    if (id === 'tokens') { let opened = false; try { opened = !!window.parent?.TableApps?.creatures?.(); } catch (_) { opened = false; } if (opened) return true; }
+    if (id === 'tokenMaker') return press('[data-settings-launch="tokens"]');
     if (id === 'history') { window.vttHistory?.toggle?.(); setTimeout(refresh, 60); return !!window.vttHistory; }
     if (id === 'undo') { key('z'); return true; }
     if (id === 'undoTurn') { key('z', true); return true; }

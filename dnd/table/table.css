@@ -499,3 +499,6 @@ body.no-map .rail-btn[data-needs-map] { display: none; }
   body.map-docked #rail .rail-label { display: none; }
   body.map-docked #rail .rail-btn { height: 34px; }
 }
+
+/* The Creatures window: what follows the gap sits at the right of its row (Test dummy, New token). */
+.chip-gap { flex: 1 1 auto; }

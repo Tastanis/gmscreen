@@ -411,7 +411,8 @@
     const dock = $('#map-tools'); if (!dock) return;
     if (!docked) { dock.innerHTML = ''; return; }
     const tools = f.contentWindow.vttEmbed.tools();
-    dock.innerHTML = '<div class="rail-sep"></div><div class="rail-label">Map</div>' + tools.filter((t) => !t.sep).map((t) => `<button class="rail-btn" data-rtool="${t.id}">${svg(t.id)}</button>`).join('');
+    // Creatures is already on the rail (Table group): its map button is not repeated under Map.
+    dock.innerHTML = '<div class="rail-sep"></div><div class="rail-label">Map</div>' + tools.filter((t) => !t.sep && t.id !== 'tokens').map((t) => `<button class="rail-btn" data-rtool="${t.id}">${svg(t.id)}</button>`).join('');
     dock.querySelectorAll('[data-rtool]').forEach((b) => {
       const t = tools.find((x) => x.id === b.dataset.rtool);
       b.addEventListener('mouseenter', () => T.showTip(b, `<b>${t.t}</b><span class="how">${t.d}</span>`)); b.addEventListener('mouseleave', T.hideTip);
@@ -438,74 +439,163 @@
   const ORGS = ['Minion', 'Horde', 'Platoon', 'Elite', 'Leader', 'Solo'];
   const orgOf = (m) => ORGS.find((o) => new RegExp('\\b' + o + '\\b', 'i').test(m.role || '')) || '';
   const folderOf = (m) => (m.sourceFolderParts && m.sourceFolderParts[0]) || m.sourceFolder || 'Other';
+  // Creatures and the map's Tokens are one window (Brandon, December 2, 2026: "let's fold those into one. Use sort
+  // of the [look] of the creatures but make sure it has the functionality of tokens and it opens in the vtt too.
+  // Dragging from it puts them on the map and it shows all monsters ... If I've imported a monster, it should just
+  // have a token show up in the creatures"). It shows the board's own token library (token-library.js,
+  // window.vttTokenLibrary): every Monster Creator monster (each is a token the moment it is made or imported, with
+  // no token to make by hand), the heroes, and the Director's own tokens. A drag places the library's token, so the
+  // size, side, max Stamina and picture set on it are kept; a right-click opens the library's own token details.
+  // With no map open it shows the monsters alone, placed as before.
+  const libraryOf = () => { try { return vttFrame()?.contentWindow?.vttTokenLibrary || null; } catch (_) { return null; } };
+  const isPcFolder = (name) => /^pc'?s$/i.test(String(name || '').trim());
+  async function loadCreatures() {
+    const all = await loadMonsters();
+    const byId = new Map(all.map((m) => [String(m.id), m]));
+    const lib = libraryOf();
+    if (!lib) return all.map((m) => ({ id: 'mon_' + m.id, monster: m, kind: 'monster', name: m.name, imageUrl: m.imageUrl || '', level: m.level, role: m.role || '', stamina: m.stamina, folder: folderOf(m) }));
+    // A monster the Director once made a token for by hand has two tokens in the library: that one and the one every
+    // monster now has of itself. It is shown once, as the hand-made token (its picture was framed on purpose).
+    const items = lib.tokens().items;
+    const handMade = new Set(items.filter((t) => t.source !== 'monster-creator' && t.monsterId && byId.has(String(t.monsterId))).map((t) => String(t.monsterId)));
+    return items.filter((t) => !(t.source === 'monster-creator' && handMade.has(String(t.monsterId)))).map((t) => {
+      const m = t.monsterId ? byId.get(String(t.monsterId)) : null;
+      const kind = t.source === 'monster-creator' || m ? 'monster' : isPcFolder(t.folderName) ? 'hero' : 'own';
+      const plain = /^data:image\/svg/.test(t.imageUrl || '');   // the library's stand-in for a monster with no picture: initials are drawn here instead
+      return { id: t.id, token: t, monster: m, kind, name: t.name || m?.name || 'Token', imageUrl: plain ? '' : t.imageUrl || '', level: m?.level, role: m?.role || '', stamina: t.hp ?? m?.stamina,
+        folder: m ? folderOf(m) : kind === 'hero' ? 'Heroes' : t.folderName || 'My tokens', size: t.size || '', ally: (t.combatTeam || t.team) === 'ally' };
+    });
+  }
   apps.creatures = () => {
     const b = $('#table').getBoundingClientRect();
     const fresh = !T.windows.has('creatures');
-    const w = T.openWindow({ id: 'creatures', app: 'creatures', title: 'Creatures', sub: 'drag onto the map', icon: I.creatures, size: [Math.min(560, b.width * .4), b.height - 32],
+    const w = T.openWindow({ id: 'creatures', app: 'creatures', title: 'Creatures', sub: 'drag onto the map · right-click to change', icon: I.creatures, size: [Math.min(560, b.width * .4), b.height - 32],
       build(c) {
         const favs = new Set(store.get('favs', [])), recent = store.get('recent', []);
+        // Favourites and recents kept before the windows were joined name the monster, not its token.
+        const same = (e, id) => e.id === id || (e.monster && String(e.monster.id) === String(id));
+        const isFav = (e) => favs.has(e.id) || Boolean(e.monster && favs.has(e.monster.id));
         const onMapNow = () => new Set((live?.onMap || []).map((n) => String(n).toLowerCase()));
-        const st = { tab: 'all', q: '', folder: '', org: '', list: store.get('gallery-list', false) };
-        c.innerHTML = '<div class="gallery-top"><input placeholder="Search creatures…" title="Name, role, folder or level (e.g. L3)"><div class="tabs" data-row="tabs"></div><div class="tools"><button class="chip-btn" data-view="grid" title="Pictures"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="7" height="7"/><rect x="13" y="4" width="7" height="7"/><rect x="4" y="13" width="7" height="7"/><rect x="13" y="13" width="7" height="7"/></svg></button><button class="chip-btn" data-view="list" title="List"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg></button></div><div class="chips"><span class="chip-label">Group</span><span data-row="org"></span></div><div class="chips"><span class="chip-label">Folder</span><span data-row="folder"></span></div></div><div class="grid"><p class="pad muted">Loading the monster list…</p></div>';
+        // Placed hidden from the players until shown, as the map's token panel always did; the Creatures window used to
+        // place monsters in plain sight. The Director's choice now, kept for next time. A hero is never placed hidden.
+        const st = { tab: 'all', q: '', folder: '', org: '', kind: '', dummy: false, hidden: store.get('place-hidden', true), list: store.get('gallery-list', false) };
+        c.innerHTML = '<div class="gallery-top"><input placeholder="Search creatures…" title="Name, role, folder or level (e.g. L3)"><div class="tabs" data-row="tabs"></div><div class="tools"><button class="chip-btn" data-view="grid" title="Pictures"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="7" height="7"/><rect x="13" y="4" width="7" height="7"/><rect x="4" y="13" width="7" height="7"/><rect x="13" y="13" width="7" height="7"/></svg></button><button class="chip-btn" data-view="list" title="List"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg></button></div>'
+          + '<div class="chips"><span class="chip-label">Show</span><span data-row="kind"></span><span class="chip-gap"></span><button class="chip-btn" data-hidden title="Whether a monster or a token of your own is hidden from the players when you place it. Heroes are always placed in sight.">Place hidden: on</button><button class="chip-btn" data-dummy title="A hero dragged out while this is on is a test copy: hidden from the players, never touching the hero">Test dummy: off</button><button class="chip-btn" data-make title="Make a token from a picture of your own, or a folder for your tokens">New token…</button></div>'
+          + '<div class="chips"><span class="chip-label">Group</span><span data-row="org"></span></div><div class="chips"><span class="chip-label">Folder</span><span data-row="folder"></span></div></div><div class="grid"><p class="pad muted">Loading the creatures…</p></div>';
         const grid = $('.grid', c), input = $('input', c);
-        loadMonsters().then((all) => {
-          const folders = [...new Set(all.map(folderOf))].sort();
-          const onNames = onMapNow();
-          st.tab = all.some((m) => onNames.has(String(m.name).toLowerCase())) ? 'map' : recent.some((id) => all.find((m) => m.id === id)) ? 'recent' : 'all';
-          $('[data-row="tabs"]', c).innerHTML = [['all', 'All'], ['map', 'On this map'], ['fav', '★ Favourites'], ['recent', 'Recent']].map(([k, t]) => `<button class="chip-btn" data-tab="${k}">${t}</button>`).join('');
-          $('[data-row="org"]', c).innerHTML = ORGS.map((o) => `<button class="chip-btn" data-org="${o}">${o}</button>`).join('');
-          $('[data-row="folder"]', c).innerHTML = folders.map((f) => `<button class="chip-btn" data-folder="${esc(f)}">${esc(f)}</button>`).join('');
-          const list = () => {
-            let l = all;
-            if (st.tab === 'map') { const on = onMapNow(); l = l.filter((m) => on.has(String(m.name).toLowerCase())); }
-            if (st.tab === 'fav') l = l.filter((m) => favs.has(m.id));
-            if (st.tab === 'recent') l = recent.map((id) => all.find((m) => m.id === id)).filter(Boolean);
-            if (st.folder) l = l.filter((m) => folderOf(m) === st.folder);
-            if (st.org) l = l.filter((m) => orgOf(m) === st.org);
-            if (st.q) l = l.filter((m) => `${m.name} ${m.role} ${folderOf(m)} L${m.level}`.toLowerCase().includes(st.q));
-            return l;
-          };
-          const art = (m) => `${m.imageUrl ? `url('${esc(m.imageUrl)}') center 20% / cover no-repeat, ` : ''}${tint(m.name)}`;
-          const paint = () => {
-            c.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('on', x.dataset.tab === st.tab));
-            c.querySelectorAll('[data-org]').forEach((x) => x.classList.toggle('on', x.dataset.org === st.org));
-            c.querySelectorAll('[data-folder]').forEach((x) => x.classList.toggle('on', x.dataset.folder === st.folder));
-            c.querySelectorAll('[data-view]').forEach((x) => x.classList.toggle('on', (x.dataset.view === 'list') === st.list));
-            grid.classList.toggle('list', st.list);
-            const l = list(), on = onMapNow();
-            grid.innerHTML = l.length ? l.slice(0, 300).map((m) => `<div class="tile${on.has(String(m.name).toLowerCase()) ? ' onmap' : ''}" data-id="${esc(m.id)}"><div class="art" style="background:${art(m)}">${m.imageUrl ? '' : initials(m.name)}<span class="lv">L${m.level ?? '?'}</span>${Number(m.stamina) > 0 ? `<span class="st">♥ ${m.stamina}</span>` : '<span class="st none" title="No stamina in its stat block">♥ ?</span>'}<span class="fav${favs.has(m.id) ? ' on' : ''}" title="Favourite">★</span></div><b>${esc(m.name)}</b><i>${esc(m.role || '')}${m.role ? ' · ' : ''}${esc(folderOf(m))}</i></div>`).join('')
-              : `<div class="empty"><p>${st.tab === 'map' ? 'No monsters on this map yet.' : st.tab === 'fav' ? 'No favourites yet: click ★ on a picture.' : st.tab === 'recent' ? 'Nothing placed yet.' : 'Nothing matches these filters.'}</p><button class="chip-btn on" data-all>Show all monsters</button></div>`;
-            grid.querySelector('[data-all]')?.addEventListener('click', () => { st.tab = 'all'; st.folder = ''; st.org = ''; st.q = ''; input.value = ''; paint(); });
-            grid.querySelectorAll('.tile').forEach((tile) => {
-              const m = l.find((x) => String(x.id) === tile.dataset.id);
-              tile.querySelector('.fav').addEventListener('pointerdown', (e) => { e.stopPropagation(); favs.has(m.id) ? favs.delete(m.id) : favs.add(m.id); store.set('favs', [...favs]); paint(); });
-              tile.addEventListener('pointerdown', (e) => {
-                if (e.target.closest('.fav')) return;
-                T.dragOut(e, {
-                  closeFlyout: false,
-                  click: () => T.toast(`${m.name}: drag the picture onto the map`),
-                  onDropTarget(target, ev) {
-                    if (target.dataset.drop !== 'map') return false;
-                    placeMonster(m, ev.clientX, ev.clientY, target).then((ok) => { if (ok) { const r = store.get('recent', []).filter((id) => id !== m.id); r.unshift(m.id); store.set('recent', r.slice(0, 24)); setTimeout(paint, 1600); } });
-                    return true;
-                  },
-                  onTable() { T.toast('Drop monsters on the map'); },
-                }, `<div class="tile" style="width:100px"><div class="art" style="background:${art(m)}"></div><b>${esc(m.name)}</b></div>`);
-              });
+        let all = [], stopWatching = null, tries = 0;
+        const list = () => {
+          let l = all;
+          if (st.tab === 'map') { const on = onMapNow(); l = l.filter((e) => on.has(String(e.name).toLowerCase())); }
+          if (st.tab === 'fav') l = l.filter(isFav);
+          if (st.tab === 'recent') l = recent.map((id) => all.find((e) => same(e, id))).filter(Boolean);
+          if (st.kind) l = l.filter((e) => e.kind === st.kind);
+          if (st.folder) l = l.filter((e) => e.folder === st.folder);
+          if (st.org) l = l.filter((e) => e.monster && orgOf(e.monster) === st.org);
+          if (st.q) l = l.filter((e) => `${e.name} ${e.role} ${e.folder} ${e.level != null ? 'L' + e.level : ''}`.toLowerCase().includes(st.q));
+          return l;
+        };
+        const art = (e) => `${e.imageUrl ? `url('${esc(e.imageUrl)}') center 20% / cover no-repeat, ` : ''}${tint(e.name)}`;
+        const paint = () => {
+          c.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('on', x.dataset.tab === st.tab));
+          c.querySelectorAll('[data-kind]').forEach((x) => x.classList.toggle('on', x.dataset.kind === st.kind));
+          c.querySelectorAll('[data-org]').forEach((x) => x.classList.toggle('on', x.dataset.org === st.org));
+          c.querySelectorAll('[data-folder]').forEach((x) => x.classList.toggle('on', x.dataset.folder === st.folder));
+          c.querySelectorAll('[data-view]').forEach((x) => x.classList.toggle('on', (x.dataset.view === 'list') === st.list));
+          const dummy = $('[data-dummy]', c); dummy.classList.toggle('on', st.dummy); dummy.textContent = st.dummy ? 'Test dummy: on' : 'Test dummy: off';
+          const hid = $('[data-hidden]', c); hid.classList.toggle('on', st.hidden); hid.textContent = st.hidden ? 'Place hidden: on' : 'Place hidden: off';
+          grid.classList.toggle('list', st.list);
+          const l = list(), on = onMapNow();
+          const sub = (e) => [e.role, e.kind === 'own' && e.ally ? 'ally' : '', e.size && e.size !== '1x1' ? e.size : '', e.folder].filter(Boolean).map(esc).join(' · ');
+          grid.innerHTML = l.length ? l.slice(0, 300).map((e) => `<div class="tile${on.has(String(e.name).toLowerCase()) ? ' onmap' : ''}" data-id="${esc(e.id)}"><div class="art" style="background:${art(e)}">${e.imageUrl ? '' : initials(e.name)}${e.level != null ? `<span class="lv">L${esc(e.level)}</span>` : ''}${Number(e.stamina) > 0 ? `<span class="st">♥ ${Number(e.stamina)}</span>` : e.kind === 'monster' ? '<span class="st none" title="No stamina in its stat block">♥ ?</span>' : ''}<span class="fav${isFav(e) ? ' on' : ''}" title="Favourite">★</span></div><b>${esc(e.name)}</b><i>${sub(e)}</i></div>`).join('')
+            : `<div class="empty"><p>${st.tab === 'map' ? 'Nothing from here is on this map yet.' : st.tab === 'fav' ? 'No favourites yet: click ★ on a picture.' : st.tab === 'recent' ? 'Nothing placed yet.' : 'Nothing matches these filters.'}</p><button class="chip-btn on" data-all>Show everything</button></div>`;
+          grid.querySelector('[data-all]')?.addEventListener('click', () => { st.tab = 'all'; st.folder = ''; st.org = ''; st.kind = ''; st.q = ''; input.value = ''; paint(); });
+          grid.querySelectorAll('.tile').forEach((tile) => {
+            const e = l.find((x) => String(x.id) === tile.dataset.id);
+            tile.querySelector('.fav').addEventListener('pointerdown', (ev) => { ev.stopPropagation(); if (isFav(e)) { favs.delete(e.id); if (e.monster) favs.delete(e.monster.id); } else favs.add(e.id); store.set('favs', [...favs]); paint(); });
+            // Right-click: the token's details (picture, size, side, max Stamina, delete), the library's own, shown
+            // on the map beside this window.
+            tile.addEventListener('contextmenu', (ev) => {
+              ev.preventDefault();
+              const f = vttFrame(), lib = libraryOf();
+              if (!f || !lib || !e.token) { T.toast('Open the map to change a token'); return; }
+              const fr = f.getBoundingClientRect(), wr = w.node.getBoundingClientRect();
+              // Beside this window where that is over the map, else at the map's near edge.
+              const x = Math.max(8, Math.min(fr.width - 300, (wr.right > fr.left && wr.right < fr.right - 300 ? wr.right : wr.left - 300) - fr.left + 8));
+              const y = Math.max(8, Math.min(fr.height - 420, ev.clientY - fr.top - 60));
+              if (!lib.edit(e.id, x, y)) T.toast('That token cannot be changed right now');
             });
-          };
-          input.addEventListener('input', () => { st.q = input.value.trim().toLowerCase(); paint(); });
-          c.querySelectorAll('[data-tab]').forEach((x) => x.onclick = () => { st.tab = x.dataset.tab; paint(); });
-          c.querySelectorAll('[data-view]').forEach((x) => x.onclick = () => { st.list = x.dataset.view === 'list'; store.set('gallery-list', st.list); paint(); });
-          c.querySelectorAll('[data-org]').forEach((x) => x.onclick = () => { st.org = st.org === x.dataset.org ? '' : x.dataset.org; paint(); });
+            tile.addEventListener('pointerdown', (ev) => {
+              if (ev.button !== 0 || ev.target.closest('.fav')) return;
+              T.dragOut(ev, {
+                closeFlyout: false,
+                click: () => T.toast(`${e.name}: drag the picture onto the map, or right-click to change it`),
+                onDropTarget(target, up) {
+                  if (target.dataset.drop !== 'map') return false;
+                  placeCreature(e, up.clientX, up.clientY, target, st.dummy && e.kind === 'hero', st.hidden).then((ok) => { if (ok) { const r = store.get('recent', []).filter((id) => !same(e, id)); r.unshift(e.id); store.set('recent', r.slice(0, 24)); recent.splice(0, recent.length, ...r.slice(0, 24)); setTimeout(paint, 1600); } });
+                  return true;
+                },
+                onTable() { T.toast('Drop it on the map'); },
+              }, `<div class="tile" style="width:100px"><div class="art" style="background:${art(e)}"></div><b>${esc(e.name)}</b></div>`);
+            });
+          });
+        };
+        const chips = () => {
+          const kinds = [['monster', 'Monsters'], ['hero', 'Heroes'], ['own', 'My tokens']].filter(([k]) => all.some((e) => e.kind === k));
+          $('[data-row="kind"]', c).innerHTML = kinds.map(([k, t]) => `<button class="chip-btn" data-kind="${k}">${t}</button>`).join('');
+          const folders = [...new Set(all.map((e) => e.folder))].sort();
+          if (st.folder && !folders.includes(st.folder)) st.folder = '';
+          $('[data-row="folder"]', c).innerHTML = folders.map((f) => `<button class="chip-btn" data-folder="${esc(f)}">${esc(f)}</button>`).join('');
+          c.querySelectorAll('[data-kind]').forEach((x) => x.onclick = () => { st.kind = st.kind === x.dataset.kind ? '' : x.dataset.kind; paint(); });
           c.querySelectorAll('[data-folder]').forEach((x) => x.onclick = () => { st.folder = st.folder === x.dataset.folder ? '' : x.dataset.folder; paint(); });
-          paint();
-        });
+        };
+        const fill = async (first) => {
+          all = await loadCreatures();
+          if (!c.isConnected) { stopWatching?.(); return; }
+          if (first) {
+            const onNames = onMapNow();
+            st.tab = all.some((e) => onNames.has(String(e.name).toLowerCase())) ? 'map' : recent.some((id) => all.find((e) => same(e, id))) ? 'recent' : 'all';
+          }
+          chips(); paint();
+          // The library changing (a token edited here, a monster made or imported) is drawn at once. While the map is
+          // still opening there is no library yet: looked for again a few times, then left as the monsters alone.
+          const lib = libraryOf();
+          if (lib && !stopWatching) stopWatching = lib.onChange(() => { if (!c.isConnected) { stopWatching?.(); stopWatching = null; return; } monsters = null; fill(false); });
+          else if (!lib && SERVED && tries < 20) { tries += 1; setTimeout(() => { if (c.isConnected && !stopWatching) fill(false); }, 1500); }
+        };
+        $('[data-row="tabs"]', c).innerHTML = [['all', 'All'], ['map', 'On this map'], ['fav', '★ Favourites'], ['recent', 'Recent']].map(([k, t]) => `<button class="chip-btn" data-tab="${k}">${t}</button>`).join('');
+        $('[data-row="org"]', c).innerHTML = ORGS.map((o) => `<button class="chip-btn" data-org="${o}">${o}</button>`).join('');
+        input.addEventListener('input', () => { st.q = input.value.trim().toLowerCase(); paint(); });
+        c.querySelectorAll('[data-tab]').forEach((x) => x.onclick = () => { st.tab = x.dataset.tab; paint(); });
+        c.querySelectorAll('[data-view]').forEach((x) => x.onclick = () => { st.list = x.dataset.view === 'list'; store.set('gallery-list', st.list); paint(); });
+        c.querySelectorAll('[data-org]').forEach((x) => x.onclick = () => { st.org = st.org === x.dataset.org ? '' : x.dataset.org; paint(); });
+        $('[data-hidden]', c).onclick = () => { st.hidden = !st.hidden; store.set('place-hidden', st.hidden); paint(); };
+        $('[data-dummy]', c).onclick = () => { st.dummy = !st.dummy; if (st.dummy) { st.kind = 'hero'; T.toast('Drag a hero onto the map: you get a test copy that never touches the hero'); } paint(); };
+        // Making a token from a picture, and folders, are the map's own token panel (token-maker.js).
+        $('[data-make]', c).onclick = () => withVtt((v) => v.run('tokenMaker'));
+        fill(true);
       } });
     // It opens beside the map (on the left), not on top of where you will drop.
     if (fresh) place(w, 16, 16, Math.min(560, b.width * .4), b.height - 32);
     return w;
   };
+  // What the map's own Creatures button opens (vtt-embed.js), and what the map tells of a monster made or imported.
+  window.TableApps = { creatures: () => apps.creatures() };
+  // A creature dropped on the map: the library's own token, placed by the board as a drag from its token panel
+  // would be (the hero's sheet Stamina, the monster's stat block, a test dummy). With no library (the file version,
+  // a map still opening) a monster is placed as before.
+  async function placeCreature(e, cx, cy, target, asDummy, hidden = true) {
+    const f = vttFrame(), lib = libraryOf();
+    if (!SERVED || !f || !lib || !e.token) return e.monster ? placeMonster(e.monster, cx, cy, target) : (T.toast('The map is still opening'), false);
+    try {
+      const fr = f.getBoundingClientRect(), v = f.contentWindow;
+      const template = lib.templateFor(e.id, { testDummy: asDummy });
+      if (!template) { T.toast(asDummy ? `${e.name} is not one of the heroes` : `${e.name} has no picture to place`); return false; }
+      if (!asDummy && e.kind !== 'hero') template.hidden = hidden;
+      if (!v.vttPlaceTokenTemplate?.(template, cx - fr.left, cy - fr.top)) { T.toast('Drop it onto the ground of the map'); return false; }
+      T.toast(asDummy ? `✓ A test copy of ${e.name} placed (hidden from the players)` : `✓ ${e.name} placed on the map${e.kind !== 'hero' && hidden ? ', hidden from the players' : ''}`); return true;
+    } catch (error) { console.warn('[Table] place creature', error); T.toast('Could not place it: ' + error.message); return false; }
+  }
   // Put a monster on the board where it was dropped, through the board's own command (everyone sees it at once).
   async function placeMonster(m, cx, cy, target) {
     if (!SERVED) {
@@ -626,7 +716,7 @@
     { k: 'heroes', t: 'Heroes', key: 'H', d: 'Stamina at a glance. Click a hero for the sheet; drag one onto the table for a card.', now: () => HEROES.map((h) => { const [a, m] = heroHp(h); return `${h.name} ${m ? a + '/' + m : '—'}`; }).join(' · '), open: flyHeroes },
     { k: 'scenes', t: 'Scenes', gm: true, d: 'Open a scene for yourself or show it to the players.', now: () => live?.scene ? `You: ${esc(live.scene)}${live.level ? ' · ' + live.level : ''}${live.playerSceneName && live.playerSceneId !== live.sceneId ? `<br><span class="warn">Players see: ${esc(live.playerSceneName)}</span>` : live.playerSceneName ? '<br>Players see the same scene' : ''}` : '', open: flyScenes,
       player: { k: 'scenes', t: 'Map', d: 'The map your table is playing on.', open: () => apps.map() } },
-    { k: 'creatures', t: 'Creatures', gm: true, needsMap: true, d: 'Every monster as a picture. Drag one onto the map to place it.', now: () => live?.foes ? `${live.foes} foe${live.foes > 1 ? 's' : ''} on this map` : '', open: () => apps.creatures() },
+    { k: 'creatures', t: 'Creatures', gm: true, needsMap: true, d: 'Every monster, the heroes and your own tokens as pictures. Drag one onto the map; right-click one to change its size, side, Stamina or picture.', now: () => live?.foes ? `${live.foes} foe${live.foes > 1 ? 's' : ''} on this map` : '', open: () => apps.creatures() },
     { k: 'dice', t: 'Dice', key: 'D', d: 'The dice roller; results go to chat.', open: () => apps.dice() },
     { k: 'chat', t: 'Chat', d: 'Table chat, whispers, shared pictures.', now: () => { const u = live?.chatCount > lastChatSeen ? live.chatCount - lastChatSeen : 0; return u ? `${u} new` : ''; }, open: () => { const w = apps.chat(); if (w.state.dock && !w.state.open) T.setOpen(w, true); } },
     { k: 'test', t: 'Ask for a test', gm: true, d: 'Pick heroes; they roll from their sheets.', open: () => apps.test() },
