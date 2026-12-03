@@ -1502,7 +1502,10 @@ final class SyncV2Store
         // One save can carry several tokens' changes: each has its own sum (`undoNotes`, by token).
         $notes = is_array($command['payload']['undoNotes'] ?? null) ? $command['payload']['undoNotes'] : [];
         $now = $this->nowMilliseconds();
-        foreach ($changes as [$sceneId, $entityId, $before, $after]) {
+        foreach ($changes as $change) {
+            [$sceneId, $entityId, $before, $after] = $change;
+            // A change may say its own kind (a token put on or taken off the map: 'token').
+            $stepKind = is_string($change[4] ?? null) ? $change[4] : $kind;
             // Through a fight, between turns as well (history); Ctrl+Z still reads only the running turn's.
             $moment = UndoJournal::moment($state['combat'][$sceneId] ?? null);
             if ($moment === null) continue;
@@ -1516,7 +1519,7 @@ final class SyncV2Store
                     $moment = $this->undoJournal()->turnJustEnded($sceneId, $moment['encounter'], $round, $combatant, $now - UndoJournal::LATE_MS) ?? $moment;
                 }
             }
-            $this->undoJournal()->record($sceneId, $moment['key'], $group, $label, $operationId, $actorId, $revision, $kind, $entityId, $before, $after, $now, $moment,
+            $this->undoJournal()->record($sceneId, $moment['key'], $group, $label, $operationId, $actorId, $revision, $stepKind, $entityId, $before, $after, $now, $moment,
                 UndoJournal::cleanNote($notes[$entityId] ?? '') ?: $note, $roll);
         }
     }
@@ -1578,6 +1581,8 @@ final class SyncV2Store
 
         $working = [];
         $restores = [];
+        $putBack = [];
+        $takeOff = [];
         $mend = [];
         $malice = 0;
         $undone = [];
@@ -1585,7 +1590,7 @@ final class SyncV2Store
         foreach ($rows as $row) {
             if ($row['kind'] === 'placement') {
                 $id = (string) $row['entity_id'];
-                $current = $working[$id] ?? ($state['placements'][$sceneId][$id] ?? null);
+                $current = array_key_exists($id, $working) ? $working[$id] : ($state['placements'][$sceneId][$id] ?? null);
                 if (!is_array($current)) { $skipped[] = [...$row, 'reason' => 'gone']; continue; }
                 $unchanged = true;
                 foreach ($row['after'] as $key => $value) {
@@ -1610,6 +1615,26 @@ final class SyncV2Store
                 // Newest first: an older step's "before" replaces a newer one's for the same field.
                 $restores[$sceneId . '::' . $id] = [...($restores[$sceneId . '::' . $id] ?? []), ...$row['before']];
                 $undone[] = $row;
+            } elseif ($row['kind'] === 'token') {
+                // A token taken off the map is put back whole; one put on the map is taken off. The steps are read
+                // newest first, so what was done to a token before it was taken off is then undone on the token as it
+                // is put back, and what was done to one after it was put on goes with it.
+                $id = (string) $row['entity_id'];
+                $there = array_key_exists($id, $working) ? is_array($working[$id]) : is_array($state['placements'][$sceneId][$id] ?? null);
+                if (($row['after']['change'] ?? '') === 'removed') {
+                    $kept = $row['before']['placement'] ?? null;
+                    if ($there || !is_array($kept)) { $skipped[] = [...$row, 'reason' => 'changed']; continue; }
+                    $working[$id] = $kept;
+                    $putBack[$id] = true;
+                    unset($takeOff[$id]);
+                } else {
+                    if (!$there) { $skipped[] = [...$row, 'reason' => 'gone']; continue; }
+                    $wasPutBack = isset($putBack[$id]);
+                    $working[$id] = null;
+                    unset($restores[$sceneId . '::' . $id], $putBack[$id]);
+                    if (!$wasPutBack) $takeOff[$id] = true;
+                }
+                $undone[] = $row;
             } elseif ($row['kind'] === 'malice') {
                 $malice += (int) ($row['before']['malice'] ?? 0) - (int) ($row['after']['malice'] ?? 0);
                 $undone[] = $row;
@@ -1628,8 +1653,17 @@ final class SyncV2Store
         }
 
         $events = [];
-        if ($restores !== []) {
+        if ($restores !== [] || $putBack !== [] || $takeOff !== []) {
             $actions = [];
+            foreach ($putBack as $id => $yes) {
+                // Put back as it was before everything undone here: the older steps were undone on $working.
+                unset($restores[$sceneId . '::' . $id]);
+                $actions[] = ['kind' => 'add', 'sceneId' => $sceneId, 'placementId' => (string) $id, 'placement' => $working[$id]];
+            }
+            foreach ($takeOff as $id => $yes) {
+                $actions[] = ['kind' => 'remove', 'sceneId' => $sceneId, 'placementId' => (string) $id,
+                    'entityRevision' => (int) ($state['placements'][$sceneId][$id]['_entityRevision'] ?? 0)];
+            }
             foreach ($restores as $key => $patch) {
                 [$restoreScene, $placementId] = explode('::', $key, 2);
                 $actions[] = ['kind' => 'patch', 'sceneId' => $restoreScene, 'placementId' => $placementId,
@@ -1667,7 +1701,8 @@ final class SyncV2Store
         $turn = UndoJournal::turnKey($this->getSnapshot()['state']['combat'][$sceneId] ?? null);
         $describe = static fn(array $row): array => [
             'id' => $row['id'], 'kind' => $row['kind'], 'entityId' => $row['entity_id'], 'actorId' => $row['actor_id'], 'groupId' => $row['group_id'],
-            'label' => $row['label'], 'before' => $row['before'], 'after' => $row['after'], 'reason' => $row['reason'] ?? null,
+            'label' => $row['label'], 'before' => $row['kind'] === 'token' ? array_diff_key($row['before'], ['placement' => true]) : $row['before'], 'after' => $row['after'],
+            'reason' => $row['reason'] ?? null,
         ];
         return [
             'status' => 'accepted',
@@ -1698,7 +1733,7 @@ final class SyncV2Store
         if (is_string($command['have'] ?? null) && $command['have'] === $stamp) return ['same' => true, 'stamp' => $stamp, 'now' => $now];
         $from = filter_var($command['from'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 0;
         // What is shown of a token's change; any other field is named and its value left out.
-        $shown = ['hp', 'tempStamina', 'column', 'row', 'levelId', 'flightHeight', 'dead', 'hidden', 'malice', 'counter', 'character', 'name', 'delta',
+        $shown = ['hp', 'tempStamina', 'column', 'row', 'levelId', 'flightHeight', 'dead', 'hidden', 'malice', 'counter', 'character', 'name', 'delta', 'change',
             'round', 'activeCombatantId', 'type', 'combatantId', 'maliceGain', 'heroes', 'triggeredActionUsedThisRound', 'mainActionUsedThisTurn', 'maneuverUsedThisTurn'];
         $names = static fn(mixed $list): array => array_values(array_filter(array_map(
             static fn(mixed $item): string => is_string($item) ? $item : (is_array($item) ? (string) ($item['label'] ?? $item['name'] ?? '') : ''),
@@ -1717,6 +1752,8 @@ final class SyncV2Store
             'round' => (int) ($row['round'] ?? 0), 'combatantId' => (string) ($row['combatant_id'] ?? ''), 'turnKey' => $row['turn_key'],
             'at' => (int) $row['created_at'], 'undone' => $row['undone_at'] !== null,
             'before' => $slim($row['before']), 'after' => $slim($row['after']),
+            // A token put on or taken off the map while hidden from the players: not for a player's list.
+            ...($row['kind'] === 'token' && !empty($row['after']['hidden']) ? ['unseen' => true] : []),
         ], $from ? $this->undoJournal()->after($sceneId, $from) : $this->undoJournal()->history($sceneId));
         // A page that says which step it has up to ("from") is sent only the newer ones, with what it needs to bring
         // its own list up to date: the oldest step still kept and which steps are undone. Sending the whole list
@@ -1870,14 +1907,21 @@ final class SyncV2Store
                         throw new InvalidArgumentException('Players cannot add hidden placements.');
                     }
                     $placement['id'] = $placementId;
-                    $placement['_entityRevision'] = 1;
+                    // A token an undo puts back comes back newer than it left, so no page takes it for an old copy.
+                    $addedRevision = $movementRestores !== null ? max(1, (int) ($action['placement']['_entityRevision'] ?? 0) + 2) : 1;
+                    $placement['_entityRevision'] = $addedRevision;
                     $state['placements'][$sceneId][$placementId] = $placement;
+                    // History: a token put on the map during a fight is a step (going back past it takes it off).
+                    if ($movementRestores === null) {
+                        $undoChanges[] = [$sceneId, $placementId, ['name' => (string) ($placement['name'] ?? '')],
+                            ['name' => (string) ($placement['name'] ?? ''), 'change' => 'added', 'hidden' => $this->placementIsHidden($placement)], 'token'];
+                    }
                     $mutations[] = [
                         'kind' => 'upsert',
                         'sceneId' => $sceneId,
                         'placementId' => $placementId,
                         'placement' => $placement,
-                        'entityRevision' => 1,
+                        'entityRevision' => $addedRevision,
                         'changedFields' => ['*'],
                         'wasPlayerVisible' => false,
                     ];
@@ -1901,6 +1945,14 @@ final class SyncV2Store
 
                 if ($action['kind'] === 'remove') {
                     unset($state['placements'][$sceneId][$placementId]);
+                    // History: a token taken off the map during a fight (a dropped minion, a body cleared away) is a
+                    // step that keeps the token whole, so going back past it puts it back as it was.
+                    if ($movementRestores === null) {
+                        $kept = $current;
+                        unset($kept['_movementUndo']);
+                        $undoChanges[] = [$sceneId, $placementId, ['name' => (string) ($current['name'] ?? ''), 'placement' => $kept],
+                            ['name' => (string) ($current['name'] ?? ''), 'change' => 'removed', 'hidden' => $this->placementIsHidden($current)], 'token'];
+                    }
                     $mutations[] = [
                         'kind' => 'remove',
                         'sceneId' => $sceneId,

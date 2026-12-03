@@ -110,7 +110,7 @@ test('the window asks the server only when open, and the Table has the button', 
   const embed = readFileSync(new URL('../../../../../table/vtt-embed.js', import.meta.url), 'utf8');
   // No feed of its own: read on opening and when the board changes while open (host-load rule: no new polling).
   assert.doesNotMatch(panel, /setInterval/);
-  assert.match(panel, /function changed\(\) \{\s+if \(!node \|\| timer\) return;/);
+  assert.match(panel, /function changed\(\) \{\s+if \(!node\) return;\s+if \(later\) clearTimeout\(later\);\s+later = setTimeout\(\(\) => \{ later = null; refresh\(\); \}, 3000\);\s+if \(timer\) return;/, 'read shortly after a change, and once more when things are still');
   assert.match(board, /boardApi\.subscribe\?\.\(\(\) => historyPanel\.changed\(\)\);/);
   assert.match(board, /action: fromStep !== null \? 'back' : whole \? 'turn' : 'step'/);
   assert.match(embed, /\{ id: 'history', t: 'History'/);
@@ -168,4 +168,28 @@ test('a change says whose turn it was made in, and is listed in that turn before
   // End Turn is not made to wait for saves (speed first): the server files a late change in the turn it names.
   assert.doesNotMatch(runtime, /TURN_CHANGES/);
   assert.match(readFileSync(new URL('../../../../lib/SyncV2Store.php', import.meta.url), 'utf8'), /turnJustEnded\(\$sceneId, \$moment\['encounter'\], \$round, \$combatant, \$now - UndoJournal::LATE_MS\) \?\? \$moment/);
+});
+
+// Brandon, December 3, 2026: "did you test groups of like minions and stuff like that to make sure they all pop back
+// correctly when you go back in the history?" A dropped minion the Director took off the map did not come back: taking
+// a token off, or putting one on, was not a step at all.
+test('a token taken off or put on the map is a step, and a squad hit is said once', () => {
+  const turn = { round: 1, combatantId: 'cal', turnKey: 'e|1|cal|1' };
+  const pool = (id, stepId, note = '') => ({ id: stepId, kind: 'placement', entityId: id, groupId: 'blast', label: '', ...turn, note,
+    before: { hp: { current: '14', max: '56' } }, after: { hp: { current: '7', max: '56' } } });
+  const rounds = layOutHistory([
+    pool('m1', 1), pool('m2', 2, '7 fire'), pool('m3', 3),
+    { id: 4, kind: 'token', entityId: 'm1', groupId: 'off', ...turn, before: { name: 'Rootgnawer' }, after: { name: 'Rootgnawer', change: 'removed' } },
+    { id: 5, kind: 'token', entityId: 'imp', groupId: 'on', ...turn, before: { name: 'Imp' }, after: { name: 'Imp', change: 'added' } },
+  ], { round: 1 }, { nameOf: (id) => ({ m2: 'Rootgnawer', m3: 'Rootgnawer', imp: 'Imp' }[id] || '') });
+  const actions = rounds[0].turns[0].actions;
+  // m1 is off the board and has no name there: the step that took it off kept it, so the hit still names it.
+  assert.deepEqual(actions.map((action) => [action.title, action.sum || '', action.note || '']), [
+    ['Rootgnawer ×3 −7', '14→7', '7 fire'], ['Rootgnawer taken off the map', '', ''], ['Imp put on the map', '', '']]);
+  assert.deepEqual(historyLines({ kind: 'token', entityId: 'x', before: {}, after: { change: 'removed' } }).map((line) => line.text), ['A token taken off the map']);
+  const store = readFileSync(new URL('../../../../lib/SyncV2Store.php', import.meta.url), 'utf8');
+  assert.match(store, /\['name' => \(string\) \(\$current\['name'\] \?\? ''\), 'change' => 'removed', 'hidden' => \$this->placementIsHidden\(\$current\)\], 'token'\];/, 'kept whole when taken off');
+  assert.match(store, /\$actions\[\] = \['kind' => 'add', 'sceneId' => \$sceneId, 'placementId' => \(string\) \$id, 'placement' => \$working\[\$id\]\];/, 'and put back by going back');
+  // A player's list has nothing of a token that was hidden when it came or went.
+  assert.match(readFileSync(new URL('../../../../api/v2/undo.php', import.meta.url), 'utf8'), /if \(\$step\['kind'\] === 'token'\) return empty\(\$step\['unseen'\]\);/);
 });

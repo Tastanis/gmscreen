@@ -16,7 +16,7 @@
   // Redrawn to Brandon's list, December 2, 2026: heroes "Just PC, like the letters"; the map "should be the grid";
   // scenes "that like layers symbol"; dice "a d6 with some of the dots"; "the test just say test on the paper";
   // projects "the progress bar filling up with maybe a percentage sign"; relationships "2 hands shaking"; people
-  // "the letters NPC over a person"; campus "a map but with the dotted line to the x"; rules "a scroll with like
+  // "the letters NPC over a person"; campus "a globe" (December 3); rules "a scroll with like
   // itemized lines"; Arcane Construction "a hammer forge"; tokens "a circle around like a monster"; map edits "just
   // show the broken wall".
   const I = {
@@ -32,7 +32,7 @@
     relations: '<path d="M11 17l2 2a1 1 0 103-3"/><path d="M14 14l2.5 2.5a1 1 0 103-3l-3.88-3.88a3 3 0 00-4.24 0l-.88.88a1 1 0 11-3-3l2.81-2.81a5.79 5.79 0 017.06-.87l.47.28a2 2 0 001.42.25L21 4"/><path d="M21 3l1 11h-2"/><path d="M3 3L2 14l6.5 6.500a1 1 0 103-3"/><path d="M3 4h8"/>',
     malice: '<path d="M12 21c4 0 7-2.8 7-6.6 0-3-2-5-3.5-6.9-.4 1.9-1.4 3-2.6 3.4.4-3.4-1-6.4-3.9-7.9.3 3.3-1.5 5.4-3 7.3C4.8 12 5 13 5 14.4 5 18.2 8 21 12 21z"/>',
     people: '<circle cx="12" cy="4.6" r="2.7"/><path d="M5.5 12c.8-2.3 3.3-3.5 6.5-3.500s5.7 1.2 6.5 3.5"/><text x="12" y="22.4" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="800" font-size="9.8" fill="currentColor" stroke="none">NPC</text>',
-    campus: '<path d="M3 5.500l6-2 6 2 6-2v15l-6 2-6-2-6 2z"/><path d="M6.5 16c3 0 2.5-4.5 5.5-4.5 1.5 0 2 .8 2.5 1.5" stroke-dasharray="2 2.2" stroke-width="1.9"/><path d="M15.5 6.500l3.4 3.400M18.9 6.500l-3.4 3.4" stroke-width="2.1"/>',
+    campus: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c-3.200 2.600-4.800 5.600-4.800 9s1.600 6.400 4.800 9c3.200-2.600 4.800-5.600 4.800-9s-1.600-6.400-4.800-9z"/><path d="M5 7.200c2 1 4.400 1.500 7 1.500s5-.5 7-1.500M5 16.800c2-1 4.400-1.500 7-1.500s5 .5 7 1.500" stroke-width="1.5"/>',
     notes: '<path d="M6 3h10l3 3v15H6z"/><path d="M9 9h7M9 13h7M9 17h4"/>',
     rules: '<path d="M15 12h-5M15 8h-5"/><path d="M19 17V5a2 2 0 00-2-2H4"/><path d="M8 21h12a2 2 0 002-2v-1a1 1 0 00-1-1H11a1 1 0 00-1 1v1a2 2 0 11-4 0V5a2 2 0 10-4 0v2a1 1 0 001 1h3"/>',
     workshop: '<path d="M14 4l6 6-3 3-6-6z"/><path d="M12.5 8.5L4 17l3 3 8.5-8.5"/>',

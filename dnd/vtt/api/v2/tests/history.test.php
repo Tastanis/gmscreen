@@ -133,6 +133,40 @@ try {
     $combat('combat.start', ['startingTeam' => 'ally', 'encounterId' => 'enc-next', 'combat' => ['active' => true, 'malice' => 0, 'groups' => [], 'lastEffects' => []]]);
     historyCheck($history()['steps'] === [], 'A new fight starts with an empty history');
 
+    // A token taken off the map during a fight (a dropped minion, a body cleared away) comes back whole when the
+    // fight goes back past it, and one put on the map goes (Brandon, December 3, 2026: "did you test groups of like
+    // minions ... to make sure they all pop back correctly when you go back in the history?").
+    $batch = static function (array $actions) use ($store, &$n) {
+        $s = $store->getSnapshot();
+        return $store->acceptPlacementBatch(['type' => 'placement.batch', 'operationId' => 'hist-token-' . (++$n), 'baseRevision' => $s['revision'], 'payload' => ['actions' => $actions]], 'GM', true);
+    };
+    $combat('turn.start', ['combatantId' => 'cal', 'holderName' => 'Cal']);
+    $gobWas = $token('gob');
+    $patch('gob', ['hp' => ['current' => '0', 'max' => '10']], 'cal', ['undoGroup' => 'ug-kill', 'undoLabel' => 'Killing blow']);
+    $batch([['kind' => 'remove', 'sceneId' => 'scene', 'placementId' => 'gob', 'entityRevision' => $token('gob')['_entityRevision']]]);
+    historyCheck(!isset($store->getSnapshot()['state']['placements']['scene']['gob']), 'The goblin is off the map');
+    $batch([['kind' => 'add', 'sceneId' => 'scene', 'placementId' => 'imp', 'placement' => [...$goblin, 'id' => 'imp', 'name' => 'Imp', 'hidden' => true]]]);
+    $patch('imp', ['hp' => ['current' => '4', 'max' => '10']], 'GM');
+    $tokenSteps = array_values(array_filter($history()['steps'], static fn (array $step): bool => $step['kind'] === 'token'));
+    historyCheck(array_map(static fn (array $step): array => [$step['after']['name'], $step['after']['change'], $step['unseen'] ?? false], $tokenSteps) === [['Goblin', 'removed', false], ['Imp', 'added', true]],
+        'Taking a token off and putting one on are steps, by name, and a hidden one is marked: ' . json_encode($tokenSteps));
+    historyCheck(!array_key_exists('placement', $tokenSteps[0]['before']) || $tokenSteps[0]['before']['placement'] === null, 'The whole token is not sent with the list');
+    // Ctrl+Z takes the newest action back (the Imp's hit), then the Imp itself.
+    $store->undoTurnSteps(['sceneId' => 'scene', 'operationId' => 'hist-undo-' . (++$n)], 'GM', false);
+    $store->undoTurnSteps(['sceneId' => 'scene', 'operationId' => 'hist-undo-' . (++$n)], 'GM', false);
+    historyCheck(!isset($store->getSnapshot()['state']['placements']['scene']['imp']), 'Ctrl+Z on a token put on the map takes it off');
+    $batch([['kind' => 'add', 'sceneId' => 'scene', 'placementId' => 'imp', 'placement' => [...$goblin, 'id' => 'imp', 'name' => 'Imp']]]);
+    $patch('imp', ['hp' => ['current' => '4', 'max' => '10']], 'GM');
+    // Back to before the killing blow: the goblin is back as it was, the Imp and what was done to it are gone.
+    $blow = array_values(array_filter($history()['steps'], static fn (array $step): bool => $step['label'] === 'Killing blow'))[0];
+    $back = $store->undoTurnSteps(['sceneId' => 'scene', 'operationId' => 'hist-back-' . (++$n)], 'GM', true, $blow['id']);
+    historyCheck($back['status'] === 'accepted' && $back['undo']['skipped'] === [], 'Going back past both is accepted, nothing skipped: ' . json_encode(array_column($back['undo']['skipped'], 'reason')));
+    $gobNow = $store->getSnapshot()['state']['placements']['scene']['gob'] ?? null;
+    historyCheck(is_array($gobNow) && $gobNow['hp'] === $gobWas['hp'] && $gobNow['column'] === $gobWas['column'] && $gobNow['name'] === 'Goblin', 'The goblin is back, with the Stamina it had before the blow: ' . json_encode($gobNow['hp'] ?? null));
+    historyCheck($gobNow['_entityRevision'] > $gobWas['_entityRevision'] + 1, 'and newer than it left, so no page takes it for an old copy');
+    historyCheck(!isset($store->getSnapshot()['state']['placements']['scene']['imp']), 'The Imp is gone');
+    historyCheck(!array_key_exists('placement', $back['undo']['steps'][0]['before'] ?? []) && !array_filter($back['undo']['steps'], static fn (array $step): bool => isset($step['before']['placement'])), 'The answer to an undo does not carry a whole token');
+
     // However long a round is made to run, a scene never holds more than MOST steps.
     $pdo = new PDO('sqlite:' . $database);
     $journal = new UndoJournal($pdo, 'cap-world');

@@ -116,6 +116,10 @@ export function describeUndoStep(step, { nameOf = () => '', actorName = '' } = {
     const who = step.after?.name || nameOf(step.entityId) || '';
     return `${Math.abs(delta)} ${what} ${delta > 0 ? 'gained' : 'spent'}${who ? ` by ${who}` : ''}`;
   }
+  if (step.kind === 'token') {
+    const who = step.after?.hidden ? 'a hidden creature' : (step.after?.name || step.before?.name || nameOf(step.entityId) || 'a token');
+    return step.after?.change === 'removed' ? `${who} taken off the map` : `${who} put on the map`;
+  }
   if (step.hidden) return 'a change to a hidden creature';
   const name = nameOf(step.entityId) || 'a token';
   const before = step.before || {};

@@ -45,6 +45,12 @@ export function historyLines(step, { nameOf = () => '', hideStamina = () => fals
     const who = after.name || nameOf(step.entityId) || '';
     return [{ text: `${who ? `${who} ` : ''}${signed(delta)} ${COUNTERS[after.counter] || 'resource'}`, tone: 'resource', note }];
   }
+  // A token taken off the map (a dropped minion, a body cleared away) or put on it. Its name is kept with the step:
+  // a token that is gone has none to look up.
+  if (step.kind === 'token') {
+    const who = after.name || before.name || nameOf(step.entityId) || 'A token';
+    return [{ text: after.change === 'removed' ? `${who} taken off the map` : `${who} put on the map`, tone: after.change === 'removed' ? 'damage' : 'move', note }];
+  }
   if (step.kind !== 'placement') return [];
   const name = nameOf(step.entityId) || 'A token';
   const lines = [];
@@ -102,7 +108,13 @@ function turnWords(step, nameOf) {
  * rounds: [{ round, current, backTo, sum, turns: [{ key, combatantId, title, current, backTo, actions: [...] }] }]
  * action: { id, title, actor, roll, at, lines, mark }; `id` is the step going back to it starts from.
  */
-export function layOutHistory(steps, now = {}, { nameOf = () => '', hideStamina = () => false } = {}) {
+export function layOutHistory(steps, now = {}, { nameOf: nameOnBoard = () => '', hideStamina = () => false } = {}) {
+  // A token taken off the map has no name on the board: the step that took it off kept it.
+  const keptNames = new Map();
+  for (const step of Array.isArray(steps) ? steps : []) {
+    if (step?.kind === 'token' && (step.after?.name || step.before?.name)) keptNames.set(String(step.entityId), step.after?.name || step.before?.name);
+  }
+  const nameOf = (id) => nameOnBoard(id) || keptNames.get(String(id)) || '';
   const rounds = [];
   const roundOf = (number) => {
     let round = rounds.find((item) => item.round === number);
@@ -152,7 +164,14 @@ export function layOutHistory(steps, now = {}, { nameOf = () => '', hideStamina 
         // them are not listed at all (they are still undone by going back past them).
         const said = action.lines.filter((line) => !line.marks);
         if (!said.length && !action.title) { action.silent = true; action.lines = []; continue; }
-        action.lines = said;
+        // A minion squad shares one Stamina pool, so a hit on it is the same change on every member: said once,
+        // with how many ("Sluice Rootgnawer ×5 −7 · 56→49"), not five times.
+        const merged = [];
+        for (const line of said) {
+          const twin = merged.find((item) => item.text === line.text && (item.sum || '') === (line.sum || '') && item.tone === line.tone);
+          if (twin) { twin.times += 1; if (!twin.note && line.note) twin.note = line.note; } else merged.push({ ...line, times: 1 });
+        }
+        action.lines = merged.map(({ times, ...line }) => (times > 1 ? { ...line, text: line.text.replace(/^(.*?)( [−+]\d| moved | temporary |$)/, (all, who, rest) => `${who} ×${times}${rest}`) } : line));
         // An action with no name of its own is named by its first line.
         if (!action.title && action.lines.length) {
           const [first, ...rest] = action.lines;
@@ -218,7 +237,7 @@ export function createHistoryPanel({ documentRef = globalThis.document, load, go
   let node = null, body = null, statusLine = null;
   let held = { stamp: '', steps: [], now: {} };
   let rounds = [];
-  let loading = false, again = false, timer = null;
+  let loading = false, again = false, timer = null, later = null;
   const openState = new Map();   // what the reader opened or shut by hand, kept while the window lives
 
   const make = (tag, className, text) => { const element = doc.createElement(tag); if (className) element.className = className; if (text !== undefined) element.textContent = text; return element; };
@@ -329,9 +348,17 @@ export function createHistoryPanel({ documentRef = globalThis.document, load, go
     }
   }
 
-  /** The board changed: read again shortly, once, and only while the window is open. */
+  /**
+   * The board changed: read again shortly, once, and only while the window is open. Then once more when things have
+   * been still for three seconds: a move is drawn before the server has kept it, so the first reading can come too
+   * soon and the last move of a turn stayed off the list until something else happened (found December 3, 2026).
+   * That second reading is answered "nothing new" in a few bytes when there is nothing new.
+   */
   function changed() {
-    if (!node || timer) return;
+    if (!node) return;
+    if (later) clearTimeout(later);
+    later = setTimeout(() => { later = null; refresh(); }, 3000);
+    if (timer) return;
     timer = setTimeout(() => { timer = null; refresh(); }, 700);
   }
 
@@ -389,6 +416,7 @@ export function createHistoryPanel({ documentRef = globalThis.document, load, go
     keepPlace();
     node.remove(); node = null; body = null; statusLine = null;
     if (timer) { clearTimeout(timer); timer = null; }
+    if (later) { clearTimeout(later); later = null; }
     held = { stamp: '', steps: [], now: {} };
   }
 

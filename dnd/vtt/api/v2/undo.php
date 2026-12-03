@@ -40,6 +40,7 @@ try {
             $placements = $state['placements'][$sceneId] ?? [];
             $config = is_array($state['sceneConfig'][$sceneId] ?? null) ? $state['sceneConfig'][$sceneId] : [];
             $history['steps'] = array_values(array_filter($history['steps'], static function (array $step) use ($placements, $config): bool {
+                if ($step['kind'] === 'token') return empty($step['unseen']);
                 if ($step['kind'] !== 'placement') return true;
                 $placement = $placements[$step['entityId']] ?? null;
                 return is_array($placement) && !vttSyncV2PlacementHiddenForPlayer($placement, $config);
