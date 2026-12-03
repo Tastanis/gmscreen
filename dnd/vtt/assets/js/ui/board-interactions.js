@@ -366,8 +366,13 @@ const TURN_FLASH_TONE_CLASSES = {
   red: 'is-turn-flash-red',
 };
 const SHEET_SYNC_DEBOUNCE_MS = 400;
-const STAMINA_FLOAT_ANIMATION_MS = 1500;
-const STAMINA_FLOAT_QUEUE_GAP_MS = STAMINA_FLOAT_ANIMATION_MS;
+// How long a damage or healing number floats over a token (board.css, vtt-token-float-number). Twice what it was:
+// Brandon, December 2, 2026: "id like the animation of the damage/heal numbers to last for about twice as long as
+// they do because often i miss them and then dont know that damage was done".
+const STAMINA_FLOAT_ANIMATION_MS = 3000;
+// Two numbers on the same token still start a second and a half apart, as before: the second does not wait for the
+// first to have gone.
+const STAMINA_FLOAT_QUEUE_GAP_MS = 1500;
 const STAMINA_FLOAT_RENDER_RETRY_DELAY_MS = 80;
 const STAMINA_FLOAT_RENDER_RETRY_ATTEMPTS = 4;
 const STAMINA_FLOAT_EVENT_HISTORY_LIMIT = 128;
