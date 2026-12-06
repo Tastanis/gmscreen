@@ -1,4 +1,4 @@
-import {portalAnchorVisible,parsePortalSpan,directorSeesPortal} from '../assets/js/ui/portal-visibility.mjs';
+import {portalAnchorVisible,parsePortalSpan,directorSeesPortal,portalFloorDrawn} from '../assets/js/ui/portal-visibility.mjs';
 import {createCameraCover} from './camera-cover.mjs';
 import {teleportCostBands,teleportCost,teleportCostLabel} from '../assets/js/ui/teleport-cost.js';
 import {createSceneView} from './scene-view.mjs';
@@ -727,7 +727,10 @@ async function mount(){
     const now=performance.now(),lens=view.camera,size=view.viewport(),key=[lens.matrixWorld.elements.join(','),lens.projectionMatrix.elements[0],size.width+'x'+size.height,shownLevel,window.wallPrototype?.revision,portalButtons.length,sceneArtParts.length,context.sceneId,Math.floor(now/COVER_AGAIN_MS)].join('|');
     let fresh=false;for(const el of portalButtons)if(!portalSeen.has(el)){fresh=true;break;}   // buttons made again (a door opened, the walls panel closed) are judged before they are first shown
     if(fresh||key!==coverKey&&now-coverAt>=COVER_EVERY_MS){coverKey=key;coverAt=now;cover.take();let changed=!coverOn;coverOn=true;
-     for(const el of portalButtons){const [x,y,z]=el.dataset.vtt3dAnchor.split(',').map(Number),sees=directorSeesPortal(parsePortalSpan(el.dataset.portalSpan),{x,y,z},cover.seen);if(portalSeen.get(el)!==sees){portalSeen.set(el,sees);changed=true;}}
+     // A door on a floor the Height control has cut away is not shown either: its wall is not drawn, so nothing
+     // covered it and it floated in the air (Brandon, December 6, 2026: "look how many floating doors i see").
+     const floorOf=base=>{let level=0;(data?.levels||[]).forEach((l,i)=>{if(l.height<=base+.5)level=i;});return level;};
+     for(const el of portalButtons){const [x,y,z]=el.dataset.vtt3dAnchor.split(',').map(Number),span=parsePortalSpan(el.dataset.portalSpan),sees=portalFloorDrawn(floorOf(span?span.base:z),shownLevel)&&directorSeesPortal(span,{x,y,z},cover.seen);if(portalSeen.get(el)!==sees){portalSeen.set(el,sees);changed=true;}}
      if(changed)lastAnchorKey='';}
    }else if(coverOn){coverOn=false;coverKey='';lastAnchorKey='';}
    const anchored=overlayHost.querySelectorAll('[data-vtt3d-anchor]');let anchorKey=lastPlaceKey+'|'+anchored.length+'|'+(sightHides?(window.vttSightVersion||0)+':'+JSON.stringify(window.vttSightTest||null):'');for(const el of anchored)anchorKey+='|'+el.dataset.vtt3dAnchor+(el.dataset.vtt3dLevel||'');

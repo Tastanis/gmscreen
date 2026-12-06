@@ -73,3 +73,11 @@ export function directorSeesPortal(span, anchor, seen) {
   }
   return !judged;
 }
+
+/**
+ * Whether a door's own floor is drawn: `floor` is the index of the floor its wall stands on, `shown` the highest floor
+ * the Height control leaves drawn (-1: all of them). A door above the cut has no wall on the picture to cover it.
+ */
+export function portalFloorDrawn(floor, shown) {
+  return !(Number.isFinite(shown) && shown >= 0) || floor <= shown;
+}

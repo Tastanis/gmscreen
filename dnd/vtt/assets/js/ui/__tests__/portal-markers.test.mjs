@@ -144,3 +144,18 @@ test('each door button carries its wall, and the 3D board asks the camera for th
   const sight = await readFile(new URL('../../../../board3d/sight-test.mjs', import.meta.url), 'utf8');
   assert.match(sight, /if \(!on \|\| state\.capturing \|\| window\.vtt3dPlainPass \|\| scene !== view\.scene/);
 });
+
+// Brandon, December 6, 2026, on Ashgrave Manor with the Height control low: "look how many floating doors i see";
+// and "when I mouse over the door icons, the mouse doesn't change".
+test('a door on a floor the Height control has cut away is not shown, and a door button shows it can be clicked', async () => {
+  const { portalFloorDrawn } = await import('../portal-visibility.mjs');
+  assert.equal(portalFloorDrawn(3, -1), true, 'every floor drawn');
+  assert.equal(portalFloorDrawn(0, 0), true);
+  assert.equal(portalFloorDrawn(1, 0), false, 'the ground floor\'s doors, with only the cellars drawn');
+  assert.equal(portalFloorDrawn(2, 2), true);
+  assert.equal(portalFloorDrawn(1, null), true, 'no cut known: not hidden');
+  const board = await readFile(new URL('../../../../board3d/integration.mjs', import.meta.url), 'utf8');
+  assert.match(board, /sees=portalFloorDrawn\(floorOf\(span\?span\.base:z\),shownLevel\)&&directorSeesPortal\(span,\{x,y,z\},cover\.seen\)/);
+  const editor = await readFile(new URL('../wall-editor.mjs', import.meta.url), 'utf8');
+  assert.match(editor, /\.wall-portal\{[^}]*cursor:pointer\}\.wall-portal:hover:not\(:disabled\)\{[^}]*\}\.wall-portal:disabled\{cursor:default\}/);
+});
