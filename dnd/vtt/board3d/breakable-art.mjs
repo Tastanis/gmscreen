@@ -11,6 +11,15 @@
 // picked, and put back from a kept copy. Which things are broken is read from the walls the map plays with, so a
 // push, a fall, the Director's Broken box, Repair and Undo all show without anything here knowing about them.
 // No three.js here: only index arrays, so the rules below are tested without a page.
+//
+// Doors that open (Brandon, December 6, 2026: "Each door needs to be drawn in an open, closed, and broken position ...
+// all maps I make will be made with closed doors and then when we make the breakable stuff we will add in the open
+// doors"). A door's piece may give two more sets of ranges:
+//   closed  its leaf where it hangs shut, drawn while the door is shut and whole;
+//   open    the same leaf swung open, drawn while the door is open and whole.
+// `hide` is then what stays either way until the door breaks (its frame), and `rubble` what shows once it has. A door
+// is open when the map's wall for it says so (its button, Undo), so every screen shows it alike. A piece with no
+// `closed` or `open` is drawn as before, whatever its door does.
 
 import { isBreakablePlate, plateSquares, plateSquareId } from '../assets/js/ui/break-tool.mjs';
 import { resolveSupportSurfaces } from '../assets/js/ui/floor-support.js';
@@ -49,6 +58,25 @@ export function brokenPieces(model, pieces) {
   return out;
 }
 
+/** The pieces of this art whose door stands open on the map (a broken door is broken, not open). */
+export function openPieces(model, pieces) {
+  const out = new Set();
+  for (const edge of model?.segments ?? []) {
+    if (edge?.open !== true || edge?.broken === true) continue;
+    const key = pieceKeysOf(edge).find((name) => Object.hasOwn(pieces ?? {}, name));
+    if (key) out.add(key);
+  }
+  return out;
+}
+
+/** Whether a part of a piece is drawn, for a thing that is broken or not, open or not. */
+export function partDrawn(part, broken, open) {
+  if (part === 'rubble') return broken;
+  if (part === 'closed') return !broken && !open;
+  if (part === 'open') return !broken && open;
+  return !broken;   // hide
+}
+
 /** Breakable things on the map with no piece in the art, and pieces no breakable thing uses: for the load check. */
 export function pieceMismatch(model, pieces) {
   const used = new Set(), missing = new Set();
@@ -72,7 +100,7 @@ export function pieceMismatch(model, pieces) {
  */
 export function attachPieces(meshes, file) {
   const pieces = file?.pieces ?? {}, problems = [], byMesh = new Map();
-  for (const [key, piece] of Object.entries(pieces)) for (const part of ['hide', 'rubble']) for (const [name, ranges] of Object.entries(piece?.[part] ?? {})) {
+  for (const [key, piece] of Object.entries(pieces)) for (const part of ['hide', 'rubble', 'closed', 'open']) for (const [name, ranges] of Object.entries(piece?.[part] ?? {})) {
     const index = meshes.get(name)?.index;
     if (!index?.array) { problems.push(`${key}: the art has no mesh "${name}"`); continue; }
     for (const range of ranges ?? []) {
@@ -83,22 +111,24 @@ export function attachPieces(meshes, file) {
       entry.ranges.push({ key, part, start, count });
     }
   }
-  let shown = null;
+  let shown = null, opened = null;
   const api = {
     pieces, problems,
     get broken() { return new Set(shown === null ? [] : shown.split('\n').filter(Boolean)); },
-    apply(broken = new Set()) {
+    get open() { return new Set(opened === null ? [] : opened.split('\n').filter(Boolean)); },
+    apply(broken = new Set(), open = new Set()) {
       const signature = [...broken].filter((key) => Object.hasOwn(pieces, key)).sort().join('\n');
-      if (signature === shown) return false;
-      shown = signature;
+      const openSignature = [...open].filter((key) => Object.hasOwn(pieces, key) && !broken.has(key)).sort().join('\n');
+      if (signature === shown && openSignature === opened) return false;
+      shown = signature; opened = openSignature;
       for (const { index, original, ranges } of byMesh.values()) {
         index.array.set(original);
-        for (const { key, part, start, count } of ranges) if ((part === 'hide') === broken.has(key)) index.array.fill(0, start, start + count);
+        for (const { key, part, start, count } of ranges) if (!partDrawn(part, broken.has(key), open.has(key))) index.array.fill(0, start, start + count);
         index.needsUpdate = true;
       }
       return true;
     },
-    sync(model) { return api.apply(brokenPieces(model, pieces)); },
+    sync(model) { return api.apply(brokenPieces(model, pieces), openPieces(model, pieces)); },
   };
   api.apply(new Set());
   return api;

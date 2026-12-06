@@ -33,6 +33,36 @@ What makes a thing breakable, and what breaks it, is unchanged: `docs/breakable-
 - So the art script puts each piece's triangles together in the index list of each mesh it is in, and adds
   the rubble's triangles after them. No mesh per piece, no extra textures.
 
+## Doors that open (Build 666, December 6, 2026)
+
+A map is made with every door shut. When its breakable pieces are made, each door that should open gets two more
+sets of ranges in its piece, beside `hide` and `rubble`:
+
+```json
+"ash-door-G-front": {
+  "hide":   { "wood": [[1200, 300]] },
+  "closed": { "wood": [[1500, 240]] },
+  "open":   { "wood": [[1740, 240]] },
+  "rubble": { "wood": [[1980, 180]] }
+}
+```
+
+| Part | What it holds | Drawn while the door is |
+|---|---|---|
+| `hide` | What stays put whether the door is open or shut: its frame | whole (shut or open) |
+| `closed` | The leaf where it hangs shut | whole and shut |
+| `open` | The same leaf swung open, modelled a second time in the open place | whole and open |
+| `rubble` | The broken door | broken |
+
+- The piece is named as any other: the door wall's **object**, else its **group**, else the **wall's own id**
+  (Ashgrave's doors have no group, so their pieces are named by id, for example `ash-door-B-sump-north`).
+- In the delivered model the shut leaf is in its place and the open leaf is in the model too (the board draws
+  nothing for a range it has blanked, so the open leaves cost nothing until a door opens).
+- The door opens and shuts as it already did (its button on the map, Undo); the art follows the map's wall on every
+  screen. A broken door shows its rubble whether it stood open or shut.
+- A door with no `closed` and `open` keeps its one look, as before: it still opens for movement and sight.
+- `board3d/breakable-art.mjs` (`openPieces`, `partDrawn`); tests in `breakable-art.test.mjs`.
+
 ## Checking a map before delivery
 
 ```

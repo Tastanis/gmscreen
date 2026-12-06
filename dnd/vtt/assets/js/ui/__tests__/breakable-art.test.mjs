@@ -118,3 +118,31 @@ test('an object\'s walls are not drawn faintly through the deck over them (Dead 
   assert.match(overlay, /if\(!through\)return \[mat\];const ghost=mat\.clone\(\);ghost\.depthFunc=THREE\.GreaterDepth;/, 'no faint copy for those');
   assert.match(overlay, /through=item\.through!==false;/, 'any other wall keeps it');
 });
+
+// Brandon, December 6, 2026: "Each door needs to be drawn in an open, closed, and broken position so it can do all of
+// those things ... all maps I make will be made with closed doors and then when we make the breakable stuff we will
+// add in the open doors."
+test('a door\'s piece is drawn shut, open or broken as the map\'s door is', async () => {
+  const { openPieces, partDrawn } = await import('../../../../board3d/breakable-art.mjs');
+  const doors = { pieces: {
+    'hall-door': { hide: { Wood: [[0, 3]] }, closed: { Wood: [[3, 3]] }, open: { Wood: [[6, 3]] }, rubble: { Wood: [[9, 3]] } },
+    'old-crate': { hide: { Wood: [[12, 3]] }, rubble: { Wood: [[15, 3]] } },
+  } };
+  const mesh = { index: index(18) };
+  const art = attachPieces(new Map([['Wood', mesh]]), doors);
+  assert.deepEqual(art.problems, []);
+  const look = () => ['frame', 'shut leaf', 'open leaf', 'rubble', 'crate', 'crate rubble'].filter((_, i) => drawn(mesh, i * 3, 3));
+  assert.deepEqual(look(), ['frame', 'shut leaf', 'crate'], 'as delivered: every door shut');
+  const wall = (extra) => ({ segments: [{ id: 'd1', group: 'hall-door', interaction: 'door', ...extra }, { id: 'c1', group: 'old-crate', open: true }] });
+  assert.deepEqual([...openPieces(wall({ open: true }), doors.pieces)], ['hall-door', 'old-crate']);
+  assert.equal(art.sync(wall({ open: true })), true);
+  assert.deepEqual(look(), ['frame', 'open leaf', 'crate'], 'opened: the leaf swung, the frame stays; a piece with no open art is unchanged');
+  assert.equal(art.sync(wall({ open: true })), false, 'nothing redrawn while nothing changes');
+  assert.equal(art.sync(wall({ open: true, broken: true })), true);
+  assert.deepEqual(look(), ['rubble', 'crate'], 'broken: its rubble, whether it stood open or shut');
+  assert.deepEqual([...art.open], ['old-crate'], 'a broken door is not open');
+  art.sync(wall({ open: false }));
+  assert.deepEqual(look(), ['frame', 'shut leaf', 'crate'], 'repaired and shut: as delivered');
+  assert.deepEqual(['hide', 'closed', 'open', 'rubble'].map((part) => [partDrawn(part, false, false), partDrawn(part, false, true), partDrawn(part, true, true)].join()),
+    ['true,true,false', 'true,false,false', 'false,true,false', 'false,false,true']);
+});
