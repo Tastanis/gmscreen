@@ -13,3 +13,63 @@ export function portalAnchorVisible(isGM, sees, sightEnabled, x, y) {
   const visible = sees(x, y);
   return visible === true || (visible == null && !sightEnabled);
 }
+
+// ---- The Director's doors and windows: only the ones the camera sees (Brandon, December 4, 2026: "ones that I can
+// see without a wall between me and the thing. So if im like high on the map, i shouldnt see a door thats inside the
+// building"). The 3D board takes a small picture of how far the nearest solid thing is in every direction from the
+// camera (board3d/camera-cover.mjs); these are the parts of that with no drawing in them.
+export const COVER_FAR = 4096;        // squares: farther than any board; a distance is stored as a share of this
+export const COVER_STEPS = 16777215;  // ...spread over three bytes
+export const COVER_MARGIN = .35;      // squares nearer than the spot something must be to cover it (a door's own frame is not)
+const FACE_OFFSET = .4;               // squares out from the wall line, each side: clear of the wall, the leaf and its frame
+
+/** The distance three bytes of the picture stand for, in squares. */
+export function coverDistance(r, g, b, far = COVER_FAR) {
+  return (r * 65536 + g * 256 + b) / COVER_STEPS * far;
+}
+
+/**
+ * Whether a spot `distance` squares from the camera is seen, given the nearest solid thing at and around its pixel
+ * (nine samples: the pixel and its neighbours). Seen when four or more reach the spot: a spot half behind a corner is
+ * seen, one that shows only through a sliver beside a wall's edge is not (Ashgrave Manor, December 6, 2026: with "any
+ * one sample" a door or two behind a wall still showed from most camera places).
+ */
+export function coverSeen(distance, samples, margin = COVER_MARGIN) {
+  let reach = 0;
+  for (const sample of samples) if (sample >= distance - margin) reach++;
+  return reach >= Math.min(4, samples.length) && reach > 0;
+}
+
+/** A door button's wall, as the wall editor writes it on the button ("ax,ay,bx,by,base,top"), or null. */
+export function parsePortalSpan(text) {
+  const n = String(text ?? '').split(',').map(Number);
+  return n.length === 6 && n.every(Number.isFinite) ? { a: { x: n[0], y: n[1] }, b: { x: n[2], y: n[3] }, base: n[4], top: n[5] } : null;
+}
+
+/**
+ * The spots that stand for a doorway: just out from each face of the wall, low and high. Looked at from straight
+ * above, the wall over the doorway does not hide them; under a roof, or behind another wall, all of them are hidden.
+ */
+export function portalFacePoints({ a, b, base, top }, offset = FACE_OFFSET) {
+  const length = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = -(b.y - a.y) / length, ny = (b.x - a.x) / length;
+  const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, tall = Math.max(.2, top - base);
+  const heights = [base + Math.min(.5, tall * .25), base + Math.min(1.5, tall * .75)];
+  const points = [];
+  for (const side of [1, -1]) for (const z of heights) points.push({ x: mid.x + nx * offset * side, y: mid.y + ny * offset * side, z });
+  return points;
+}
+
+/**
+ * The Director sees a door or window when the camera sees any of its spots (its button's own spot when its wall is
+ * not known). `seen` answers true, false, or null for a spot that is not on the picture: such a spot says nothing,
+ * and a door with no spot on the picture is not hidden on a guess.
+ */
+export function directorSeesPortal(span, anchor, seen) {
+  let judged = false;
+  for (const point of span ? portalFacePoints(span) : [anchor]) {
+    const answer = seen(point);
+    if (answer === true) return true;
+    if (answer === false) judged = true;
+  }
+  return !judged;
+}

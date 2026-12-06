@@ -1,4 +1,5 @@
-import {portalAnchorVisible} from '../assets/js/ui/portal-visibility.mjs';
+import {portalAnchorVisible,parsePortalSpan,directorSeesPortal} from '../assets/js/ui/portal-visibility.mjs';
+import {createCameraCover} from './camera-cover.mjs';
 import {teleportCostBands,teleportCost,teleportCostLabel} from '../assets/js/ui/teleport-cost.js';
 import {createSceneView} from './scene-view.mjs';
 import {bindCameraInput} from './camera-controls.mjs';
@@ -715,12 +716,26 @@ async function mount(){
    // data-vtt3d-anchor="x,y,height" in squares; data-vtt3d-level hides them with their floor.
    // Players: a button in the parts vision leaves black is not shown (Brandon, October 27, 2026), so the key follows vision too.
    const sightHides=!context.isGM&&typeof window.vttSightSees==='function';
+   // The Director: a door or window button shows only where the camera sees its doorway (Brandon, December 4, 2026:
+   // "ones that I can see without a wall between me and the thing"). camera-cover.mjs takes a small picture of how far
+   // the nearest solid thing is from the camera; it is taken again when the camera, the floor shown, the walls or the
+   // map's art have changed (a few times a second at most while the camera moves), and every few seconds besides.
+   // With the walls panel open every door shows: they are being edited there.
+   const portalButtons=context.isGM&&document.querySelector('#wall-panel')?.hidden!==false?overlayHost.querySelectorAll('[data-portal-id][data-vtt3d-anchor]'):[];
+   if(portalButtons.length){
+    if(coverView!==view){cover?.dispose();cover=createCameraCover(view);coverView=view;coverKey='';}
+    const now=performance.now(),lens=view.camera,size=view.viewport(),key=[lens.matrixWorld.elements.join(','),lens.projectionMatrix.elements[0],size.width+'x'+size.height,shownLevel,window.wallPrototype?.revision,portalButtons.length,sceneArtParts.length,context.sceneId,Math.floor(now/COVER_AGAIN_MS)].join('|');
+    let fresh=false;for(const el of portalButtons)if(!portalSeen.has(el)){fresh=true;break;}   // buttons made again (a door opened, the walls panel closed) are judged before they are first shown
+    if(fresh||key!==coverKey&&now-coverAt>=COVER_EVERY_MS){coverKey=key;coverAt=now;cover.take();let changed=!coverOn;coverOn=true;
+     for(const el of portalButtons){const [x,y,z]=el.dataset.vtt3dAnchor.split(',').map(Number),sees=directorSeesPortal(parsePortalSpan(el.dataset.portalSpan),{x,y,z},cover.seen);if(portalSeen.get(el)!==sees){portalSeen.set(el,sees);changed=true;}}
+     if(changed)lastAnchorKey='';}
+   }else if(coverOn){coverOn=false;coverKey='';lastAnchorKey='';}
    const anchored=overlayHost.querySelectorAll('[data-vtt3d-anchor]');let anchorKey=lastPlaceKey+'|'+anchored.length+'|'+(sightHides?(window.vttSightVersion||0)+':'+JSON.stringify(window.vttSightTest||null):'');for(const el of anchored)anchorKey+='|'+el.dataset.vtt3dAnchor+(el.dataset.vtt3dLevel||'');
    let freshAnchor=false;for(const el of anchored)if(!placedElements.has(el)){freshAnchor=true;break;}
    if(anchorKey!==lastAnchorKey||freshAnchor){lastAnchorKey=anchorKey;
    const rect=canvasRect;
    for(const el of anchored){placedElements.add(el);const [x,y,z]=el.dataset.vtt3dAnchor.split(',').map(Number);if(![x,y,z].every(Number.isFinite)){el.style.visibility='hidden';continue;}
-    const q=view.project({x,y,z}),level=el.dataset.vtt3dLevel?levelIndex(el.dataset.vtt3dLevel):0,shown=q.visible&&(tokenLevel===null||tokenLevel<0||level<=tokenLevel)&&(el.hasAttribute('data-portal-id') ? portalAnchorVisible(context.isGM, window.vttSightSees, window.vttSightTest?.on, x, y) : el.classList.contains('vtt-board__ping')||!(sightHides&&window.vttSightSees(x,y)===false));   // a ping's ring shows in the dark too, with its beam
+    const q=view.project({x,y,z}),level=el.dataset.vtt3dLevel?levelIndex(el.dataset.vtt3dLevel):0,shown=q.visible&&(tokenLevel===null||tokenLevel<0||level<=tokenLevel)&&(el.hasAttribute('data-portal-id') ? (context.isGM ? !coverOn||portalSeen.get(el)!==false : portalAnchorVisible(false, window.vttSightSees, window.vttSightTest?.on, x, y)) : el.classList.contains('vtt-board__ping')||!(sightHides&&window.vttSightSees(x,y)===false));   // a ping's ring shows in the dark too, with its beam
     el.style.left=`${rect.left-hostRect.left+q.x}px`;el.style.top=`${rect.top-hostRect.top+q.y}px`;el.style.visibility=shown?'':'hidden';}
    }
    // A broken object or wall shows its rubble in place of its piece of the map's art, on every screen at once.
@@ -729,11 +744,13 @@ async function mount(){
    const portalKey=[window.wallPrototype?.revision,document.querySelector('#wall-panel')?.hidden,context.isGM,window.terrainPrototype?.revision,context.sceneId].join('|');if(portalKey!==portalsAt){portalsAt=portalKey;window.wallPrototype?.refreshPortals?.();}
   }
   requestAnimationFrame(frame);}
+ // The Director's doors: the camera's small picture, when it was last taken and of what, and what it said of each button.
+ const COVER_EVERY_MS=200,COVER_AGAIN_MS=3000;let cover=null,coverView=null,coverKey='',coverAt=0,coverOn=false;const portalSeen=new WeakMap();
  let portalsAt='',recordsCache=null,lastPlaceKey='',lastAnchorKey='',miniStanding=new Set(),miniTops=new Map();const fallShakes=new Map();const placedElements=new WeakSet();
  function focus(point){if(!view)return;const goal=point&&typeof point==='object'?point:find(point)&&world(find(point));if(!goal)return;view.focus(goal);view.camera.position.copy(view.controls.target).add({x:13,y:17,z:16});view.controls.update();}
  const api={get ready(){return !!view;},
   // The held token as drawn on its landing square ({id,x,y,z}), or null.
-  get held(){return held?{...held}:null;},get brokenArt(){return sceneArtPieces?[...sceneArtPieces.broken]:null;},get view(){return view;},get moveFx(){return moveFx;},get motion(){return motion;},get scene(){return view?.scene;},get camera(){return view?.camera;},get canvas(){return canvas;},bridge,pickAtClient,clientToMap,pick:event=>view?.pick(event),project:point=>view?.project(point),getContext:()=>bridge.getContext(),
+  get held(){return held?{...held}:null;},get brokenArt(){return sceneArtPieces?[...sceneArtPieces.broken]:null;},get view(){return view;},get cameraCover(){return coverView===view?cover:null;},get moveFx(){return moveFx;},get motion(){return motion;},get scene(){return view?.scene;},get camera(){return view?.camera;},get canvas(){return canvas;},bridge,pickAtClient,clientToMap,pick:event=>view?.pick(event),project:point=>view?.project(point),getContext:()=>bridge.getContext(),
   getTokenPoint:id=>{const p=find(id);return p&&view?view.project(world(p)):null;},focus,
   // The camera as {position, target} in board units (the Director's, sent with his focus ping), and putting it there.
   cameraState:()=>view?{position:view.camera.position.toArray().map(n=>Math.round(n*1000)/1000),target:view.controls.target.toArray().map(n=>Math.round(n*1000)/1000)}:null,

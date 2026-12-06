@@ -333,7 +333,8 @@ export async function startSight({ readOnly = false } = {}) {
         state.guides = scene;
         return original(scene, camera);
       }
-      if (!on || state.capturing || scene !== view.scene || !state.eyes.length) return original(scene, camera);
+      // (window.vtt3dPlainPass: camera-cover.mjs is taking its own small picture of the board.)
+      if (!on || state.capturing || window.vtt3dPlainPass || scene !== view.scene || !state.eyes.length) return original(scene, camera);
       renderer.getDrawingBufferSize(size);
       if (target.width !== size.x || target.height !== size.y) target.setSize(size.x, size.y);
       const previous = renderer.getRenderTarget();
