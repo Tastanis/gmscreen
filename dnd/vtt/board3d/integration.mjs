@@ -607,7 +607,18 @@ async function mount(){
  // The Height control (gm-vision.js) cuts the 3D board as it does the 2D one:
  // floors above the height drawn are hidden, with the tokens on them.
  function viewHeight(){const vision=window.gmVision;if(!vision)return null;if(context.isGM)return vision.height;const own=vision.playerStanding;return own?(vision.raised??own.height):null;}
- function syncLevels(){if(!view)return;const height=viewHeight();let level=-1;if(Number.isFinite(height)&&data?.levels?.length>1){level=0;data.levels.forEach((l,i)=>{if(l.height<=height+.5)level=i;});if(level===data.levels.length-1)level=-1;}
+ // Under open sky nothing is cut away (Brandon, December 6, 2026: "when a character is standing outside the manor on
+ // the ground, It shows the underground area thorugh the ground ... it should show the ground they are on"; the ground
+ // outside Ashgrave stands 3 below the manor's floor, so the cut took the manor, the slab over its cellars and the
+ // sewer grate). The cut is for a viewer with a storey over them: the player's own hero, or the one token the
+ // Director's height follows. A height set by hand (the Director's, or a player's raised view) is always a cut.
+ let openSkyKey='',openSky=false;
+ function viewerUnderOpenSky(){const vision=window.gmVision;if(!vision||!view?.coveredAbove||!(data?.levels?.length>1))return false;
+  let id=null;if(context.isGM){if(vision.manual)return false;id=context.selectedIds?.[0];}else{const own=vision.playerStanding;if(!own||vision.raised!=null)return false;id=own.id;}
+  const p=id&&find(id);if(!p)return false;const w=world(p),key=[p.id,Math.round(w.x*2),Math.round(w.y*2),Math.round(w.z*4),sceneArtParts.length,context.sceneId,window.wallPrototype?.revision].join('|');
+  if(key!==openSkyKey){openSkyKey=key;openSky=!view.coveredAbove(w.x,w.y,w.z);}
+  return openSky;}
+ function syncLevels(){if(!view)return;const height=viewHeight();let level=-1;if(Number.isFinite(height)&&data?.levels?.length>1&&!viewerUnderOpenSky()){level=0;data.levels.forEach((l,i)=>{if(l.height<=height+.5)level=i;});if(level===data.levels.length-1)level=-1;}
   if(level!==shownLevel){shownLevel=level;view.setLevel(level);lastTokenSignature='';}
   // Tokens: while the Director's height only follows the token selected (he has not set it himself), no token is hidden
   // (Brandon, November 17, 2026: "for some reason they dissapear. when i click off they come back ... height is set at 4").

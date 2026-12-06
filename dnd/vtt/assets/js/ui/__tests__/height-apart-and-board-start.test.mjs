@@ -41,3 +41,20 @@ test('the board tells the ability runner whose turn it is, and words a joined ta
   assert.match(board, /isTurnOf: function \(placementId\) \{\s*return Boolean\(combatActive && placementId && activeCombatantId === placementId\);/);
   assert.match(board, /const creature = window\.AbilityAutomationPrimitives\?\.targetPredicateWords\?\.\(rawCreature, countVal\) \?\? rawCreature;/);
 });
+
+// Brandon, December 6, 2026: "when a character is standing outside the manor on the ground, It shows the underground
+// area thorugh the ground ... it should show the ground they are on. And just the sewer grate in the ground." The cut
+// that hides the storeys above a viewer took Ashgrave's manor, the slab over its cellars and the grate with it,
+// because the ground outside stands lower than the manor's floor. His call: no cut under open sky.
+test('under open sky nothing is cut away; a height set by hand is always a cut', () => {
+  const integration = read('../../../../board3d/integration.mjs');
+  const rule = between(integration, ' function viewerUnderOpenSky(){', ' function syncLevels(){');
+  assert.match(rule, /if\(context\.isGM\)\{if\(vision\.manual\)return false;id=context\.selectedIds\?\.\[0\];\}/, 'the Director: the one token his height follows, never a height he set himself');
+  assert.match(rule, /else\{const own=vision\.playerStanding;if\(!own\|\|vision\.raised!=null\)return false;id=own\.id;\}/, 'a player: their own hero, unless they raised their view');
+  assert.match(rule, /openSky=!view\.coveredAbove\(w\.x,w\.y,w\.z\);/, 'asked once for each place the token stands');
+  assert.match(integration, /if\(Number\.isFinite\(height\)&&data\?\.levels\?\.length>1&&!viewerUnderOpenSky\(\)\)\{level=0;/, 'no storey is cut for a viewer in the open');
+  const view = read('../../../../board3d/scene-view.mjs');
+  assert.match(view, /coveredAbove\(x,y,z\)\{const over=\[\.\.\.floors,\.\.\.props\]\.filter\(o=>!o\.userData\.always\);/, 'floors, roofs and the map\'s art, drawn or cut away; the scenery is not a roof');
+  assert.match(view, /coverRay\.near=0;coverRay\.far=1000-\(z\+1\);/, 'from the sky down to a square above the viewer\'s feet: the ground they stand on does not count');
+  assert.match(view, /object\.userData\.always=!!always;/);
+});

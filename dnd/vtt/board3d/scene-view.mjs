@@ -812,7 +812,7 @@ export async function createSceneView({canvas,sceneData:d,groundPicture=null,isC
   });
   for(const mesh of tetherMeshes){mesh.count=items.length;mesh.instanceMatrix.needsUpdate=true;}
  }
- const raycaster=new THREE.Raycaster(),mouse=new THREE.Vector2();
+ const raycaster=new THREE.Raycaster(),mouse=new THREE.Vector2();const coverRay=new THREE.Raycaster(),coverFrom=new THREE.Vector3(),coverDown=new THREE.Vector3(0,-1,0);
  // The terrain is a height field, so a pointer ray is walked along it rather
  // than tested against its 400,000 triangles (about 15 ms per test before).
  let terrainTop=h.reduce((a,b)=>Math.max(a,b),-Infinity)+.01;const terrainPoint=new THREE.Vector3();
@@ -905,7 +905,7 @@ export async function createSceneView({canvas,sceneData:d,groundPicture=null,isC
   useArtModel(){if(disposed)return false;const keep=new Set([...pickSurfaces,...grids]),hidden=new THREE.MeshBasicMaterial({visible:false});
    for(const o of [...root.children])if(!keep.has(o))root.remove(o);props.length=0;
    for(const o of pickSurfaces){o.material=hidden;o.castShadow=false;}renderer.shadowMap.needsUpdate=true;},
-  addLevelArt(object,level,{always=false}={}){if(disposed)return false;if(object.userData.sceneLight)setArtLight(object.userData.sceneLight);object.userData.level=always?0:level;object.userData.category='art';root.add(object);props.push(object);updateLevels();},
+  addLevelArt(object,level,{always=false}={}){if(disposed)return false;if(object.userData.sceneLight)setArtLight(object.userData.sceneLight);object.userData.level=always?0:level;object.userData.always=!!always;object.userData.category='art';root.add(object);props.push(object);updateLevels();},
   removeLevelArt(object){root.remove(object);const i=props.indexOf(object);if(i>=0)props.splice(i,1);},
   setTokensWithoutBase(ids){const key=[...(ids||[])].sort().join(',');if(key===noBaseKey)return;noBaseKey=key;noBaseIds=new Set(ids||[]);if(tokenRecords.length)updateTokenMatrices();},
   setLevel(level){activeLevel=Number(level);updateLevels();},setTokenLevel(level){tokenLevel=Number.isFinite(Number(level))?Number(level):null;if(tokenRecords.length)updateTokenMatrices();},setGrid(value){gridOn=value;updateLevels();},setRoofs(value){roofsOn=value;updateLevels();},setDoors(value){doorsOpen=value;updateLevels();},
@@ -922,6 +922,12 @@ export async function createSceneView({canvas,sceneData:d,groundPicture=null,isC
   },resize,
   metrics(){return {drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,tokens:visibleTokens.length,movementRoute:movementRoute.summary(),propReport,materials:{photographic,loadedTextures:surfaceTextures.loaded,expectedTextures:12,errors:surfaceTextures.errors,projection:'world-space triplanar',terrainDisplacement:false}};},
   // Canvas size is read on resize, not per call: a read between style writes would force a layout each time.
+  // Whether anything built stands over this spot (x, y in squares, z its height), more than a square above it: a
+  // floor, a roof, a ceiling, of the board's own floors or the map's art, drawn or cut away alike. The map's scenery
+  // (trees, the land around: art that belongs to no storey) is not a roof. Looked for from the sky down, so a roof
+  // modelled with only its upper side still counts.
+  coveredAbove(x,y,z){const over=[...floors,...props].filter(o=>!o.userData.always);if(!over.length)return false;
+   coverRay.set(coverFrom.set(x,1000,y),coverDown);coverRay.near=0;coverRay.far=1000-(z+1);return coverRay.intersectObjects(over,true).length>0;},
   project(point){projected.set(point.x,point.z||0,point.y).project(camera);return {x:(projected.x+1)*viewSize.width/2,y:(1-projected.y)*viewSize.height/2,visible:projected.z<1&&projected.z>-1};},
   // A map's own art (addLevelArt) is loaded once and moved from board to board: it is taken off, never freed, here.
   dispose(){if(disposed)return;disposed=true;for(const o of [...props])if(o.userData.category==='art')root.remove(o);controls.dispose();movementRoute.dispose();if(pathLine)pathLine.geometry.dispose();pathMat.dispose();pathGhostMat.dispose();const gs=new Set(),ms=new Set();scene.traverse(o=>{if(o.geometry)gs.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:o.material?[o.material]:[])ms.add(m);});for(const g of gs)g.dispose();for(const m of ms)m.dispose();stoneTex.dispose();woodTex.dispose();kit?.dispose();scene.environment?.dispose();pictureTexture?.dispose();surfaceTextures.dispose();renderer.dispose();renderer.forceContextLoss();}
