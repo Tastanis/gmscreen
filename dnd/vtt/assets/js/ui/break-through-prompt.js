@@ -1,7 +1,10 @@
-// The pop-up asked when a push drives a creature into a wall it could break (the book's Hurling
-// Through Objects). Nothing breaks unless the answer is yes. What would break, what it costs and
-// where the creature would end up all come from the server (ForcedMovement::through), so the
-// pop-up shows exactly what the move will do.
+// The pop-up shown when a push drives a creature into a wall it can break (the book's Hurling
+// Through Objects). What breaks, what it costs and where the creature ends up all come from the
+// server (ForcedMovement::through), so the pop-up shows exactly what the move will do.
+// A wall that can be broken is broken: there is no stopping at it. The only other answer is
+// Cancel, which calls off the whole push (Brandon, December 7, 2026: "instead of 'stop' that isnt
+// an option. It should be cancel which cancels the whole move. but they dont have the option to
+// not break through if the thing is breakable").
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const list = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
@@ -18,12 +21,12 @@ export function breakThroughText({ name = 'Token', offer, others = [] } = {}) {
   if (offer?.damage > 0) lines.push(offer.collidedIds?.length ? `Then hits ${list(others.length ? others : ['another creature'])}: ${offer.damage} more` : `Then hits a wall: ${offer.damage} more`);
   const on = offer ? distance(offer.destination, offer.stopped) : 0;
   return {
-    title: `${name}: break through?`,
+    title: `${name} breaks through`,
     lines,
     // The whole of it on the button: breaking, and what the rest of the push then hits (the tester, November 9, 2026:
     // "Break: 5 damage" beside a slam for 3 more was 8). Said too when the creature stays where it is.
     yes: `Break: ${(offer?.breakDamage ?? 0) + (offer?.damage ?? 0)} damage${on ? `, ${plural(on, 'more square')}` : ', stays here'}`,
-    no: `Stop: ${offer?.stopped?.damage ?? 0} damage`,
+    no: 'Cancel push',
   };
 }
 
@@ -44,9 +47,9 @@ export async function forcedBreakOffer(sceneId, placementId, destination, { fetc
 let open = null;
 
 /**
- * Ask once. Resolves true to break through, false to stop at the wall. Escape stops at the wall.
+ * Ask once. Resolves true to break through, false to cancel the push. Escape cancels.
  * Enter does nothing: a wall is never broken by a stray key. A second request while one is open
- * is answered "no" rather than stacking pop-ups.
+ * is cancelled rather than stacking pop-ups.
  */
 export function askBreakThrough(info, { documentRef = typeof document === 'undefined' ? null : document, anchor = null } = {}) {
   if (!documentRef || open) return Promise.resolve(false);
@@ -109,14 +112,17 @@ export function askBreakThrough(info, { documentRef = typeof document === 'undef
   });
 }
 
+/** What offerBreakThrough resolves when the person cancels: the push is not made at all. */
+export const PUSH_CANCELLED = Object.freeze({ cancelled: true });
+
 /**
  * The whole question for one push that the browser has found ends at a wall: ask the server, then
- * the person. Resolves the server's offer when the answer is "break through", otherwise null (the
- * push is then made as the ordinary slam it already was).
+ * show the person. Resolves the server's offer when they go on, PUSH_CANCELLED when they cancel,
+ * and null when nothing there can be broken (the push is then the ordinary slam it already was).
  */
 export async function offerBreakThrough({ sceneId, placement, intent, nameOf = () => '', anchor = null, ask = askBreakThrough, offerRef = forcedBreakOffer } = {}) {
   const offer = await offerRef(sceneId, placement?.id, intent);
   if (!offer) return null;
   const others = (offer.collidedIds || []).map((id) => nameOf(id)).filter(Boolean);
-  return (await ask({ name: placement.name || 'Token', offer, others }, { anchor })) ? offer : null;
+  return (await ask({ name: placement.name || 'Token', offer, others }, { anchor })) ? offer : PUSH_CANCELLED;
 }

@@ -776,6 +776,7 @@
     T.openFlyout(btn, (f) => {
       f.innerHTML = header(title, hint) + `<div class="body">${shown.map((r, i) => r.html ? r.html : `<div class="menu-row${r.cls ? ' ' + r.cls : ''}" data-i="${i}" role="menuitem${r.icon === 'radio' || r.icon === 'radioOn' ? 'radio' : ''}"${r.icon === 'radioOn' ? ' aria-checked="true"' : r.icon === 'radio' ? ' aria-checked="false"' : ''}>${svg(r.icon || 'notes')}<span>${r.t}</span><i>${r.note || ''}</i></div>`).join('')}</div>`;
       f.querySelectorAll('.menu-row[data-i]').forEach((n) => n.onclick = () => { shown[+n.dataset.i].go(); T.closeFlyout(); });
+      shown.forEach((r) => r.wire?.(f));   // a row with its own control (a dropdown, a slider)
     });
   }
   function flyHeroes(btn) {
@@ -938,15 +939,13 @@
     ]);
   }
   function flyTable(btn) {
-    const tb = () => $('#table').getBoundingClientRect();
     menuFly(btn, 'The table', [
       { t: 'Character builder', icon: 'heroes', go: () => apps.page('Character builder') },
       { t: 'My Characters', icon: 'heroes', go: () => apps.page('My Characters') },
       { html: '<div class="menu-label">Arrange</div>' },
-      { t: 'Prep', gm: true, icon: 'workshop', note: 'creatures beside the map', go: () => { const b = tb(); place(apps.creatures(), 0, 0, b.width * .36, b.height); place(apps.map(), b.width * .36, 0, b.width * .64, b.height); } },
       { t: 'Clear the table', icon: 'layouts', go: () => T.clearLayout() },
-      ...(SERVED ? qualityRows() : []),
       ...(SERVED ? auraRows() : []),
+      ...(SERVED ? soundRows() : []),
       { html: '<div class="menu-label">The table</div>' },
       { t: 'Background…', icon: 'picture', note: 'picture · GIF · MP4', go: () => { const i = Object.assign(el('input'), { type: 'file', accept: 'image/*,video/*' }); i.onchange = () => i.files[0] && T.useBackgroundFile(i.files[0]); i.click(); } },
       { t: 'Default background', icon: 'settings', note: 'leather', go: () => { T.setBackground(null); T.saveBg(null); } },
@@ -956,36 +955,32 @@
       { t: 'Log out', icon: 'logout', note: me.user ? 'signed in as ' + esc(me.user) : '', go: () => { location.href = '/dnd/logout.php'; } },
     ], 'or drop a file on the table');
   }
-  function qualityRows() {
-    if (!MQ) return [];
-    const choice = MQ.qualityChoice(), auto = MQ.autoLevel(), level = MQ.qualityLevel();
-    const row = (k, label, note) => ({ t: label, icon: choice === k ? 'radioOn' : 'radio', note, cls: choice === k ? 'on' : '', go: () => setQuality(k) });
-    return [
-      { html: `<div class="menu-label">Map quality · now ${MQ.LEVELS[level].label}</div>` },
-      row('auto', 'Auto', `${MQ.LEVELS[auto].label} here · recommended`),
-      row('high', 'High', 'sharpest, most memory'),
-      row('balanced', 'Balanced', 'half the pixels, smaller pictures'),
-      row('low', 'Low', 'lightest; unloads a tucked map'),
-    ];
-  }
-  // Auras on this screen only (Brandon, November 6, 2026: "make the animated auras toggleable in the settings ... anyone
-  // can fade the auras on their own screen"). Read by the map through this browser's storage (board3d/quality.mjs).
+  // This screen's own choices, read by the map through this browser's storage (board3d/quality.mjs). Brandon, December 8,
+  // 2026: "Get rid of the prep button. Get rid of the map quality ... Put the aura boxes into a dropdown so it doesn't
+  // take up so much space. And add a sound slider for the extra sounds." (Map quality stays on what it was; Auto unless
+  // someone had picked a level. Auras, November 6, 2026: "anyone can fade the auras on their own screen".)
   function auraRows() {
     if (!MQ?.auraSettings) return [];
-    const now = MQ.auraSettings(), pick = (key, value, text) => () => { try { localStorage.setItem(key, value); } catch (_) { /* no storage */ } T.toast(text); };
+    const now = MQ.auraSettings(), keep = (key, value) => { try { localStorage.setItem(key, value); } catch (_) { /* no storage */ } };
     return [
       { html: '<div class="menu-label">Auras · on your screen</div>' },
-      { t: now.animated ? 'Animated auras: on' : 'Animated auras: off', icon: now.animated ? 'radioOn' : 'radio', cls: now.animated ? 'on' : '', note: now.animated ? 'vines, fire, spores; click for plain boxes' : 'plain boxes; click for the effects', go: pick(MQ.AURA_ANIMATED_KEY, now.animated ? 'off' : 'on', now.animated ? 'Auras: plain boxes on your screen' : 'Auras: animated on your screen') },
-      ...MQ.AURA_BOX_LEVELS.map((level) => ({ t: 'Aura boxes: ' + level.label, icon: Math.abs(now.box - level.value) < .01 ? 'radioOn' : 'radio', cls: Math.abs(now.box - level.value) < .01 ? 'on' : '', go: pick(MQ.AURA_BOX_KEY, String(level.value), 'Aura boxes: ' + level.label.toLowerCase() + ' on your screen') })),
+      { t: now.animated ? 'Animated auras: on' : 'Animated auras: off', icon: now.animated ? 'radioOn' : 'radio', cls: now.animated ? 'on' : '', note: now.animated ? 'vines, fire, spores; click for plain boxes' : 'plain boxes; click for the effects', go: () => { keep(MQ.AURA_ANIMATED_KEY, now.animated ? 'off' : 'on'); T.toast(now.animated ? 'Auras: plain boxes on your screen' : 'Auras: animated on your screen'); } },
+      { html: `<label class="menu-control">${svg('settings')}<span>Aura boxes</span><select data-aura-box aria-label="How strongly aura boxes are drawn on your screen">${MQ.AURA_BOX_LEVELS.map((level) => `<option value="${level.value}"${Math.abs(now.box - level.value) < .01 ? ' selected' : ''}>${level.label}</option>`).join('')}</select></label>`,
+        wire: (f) => { const pick = f.querySelector('[data-aura-box]'); if (pick) pick.onchange = () => { keep(MQ.AURA_BOX_KEY, pick.value); T.toast('Aura boxes: ' + pick.selectedOptions[0].textContent.toLowerCase() + ' on your screen'); }; } },
     ];
   }
-  function setQuality(k) {
-    try { localStorage.setItem(MQ.QUALITY_KEY, k); } catch (_) { /* no storage */ }
-    T.refreshWork();
-    const m = T.windows.get('map'), f = m?.node.querySelector('iframe');
-    T.toast(`Map quality: ${k === 'auto' ? 'Auto (' + MQ.LEVELS[MQ.autoLevel()].label + ')' : MQ.LEVELS[k].label}. Pictures change when the map reloads.`, f ? { label: 'Reload map now', run: () => { f.style.opacity = 0; f.src = '/dnd/vtt/index.php'; } } : null);
+  // How loud the map's sounds are on this screen: the moves (walk, push, teleport, a wall breaking) and the turns.
+  function soundRows() {
+    if (!MQ?.soundVolume) return [];
+    const percent = Math.round(MQ.soundVolume() * 100);
+    return [
+      { html: '<div class="menu-label">Sounds · on your screen</div>' },
+      { html: `<label class="menu-control">${svg('settings')}<span>Volume</span><input type="range" min="0" max="100" step="5" value="${percent}" data-sound-volume aria-label="How loud the map's move and turn sounds are on your screen"><i data-sound-volume-note>${percent ? percent + '%' : 'off'}</i></label>`,
+        wire: (f) => { const slide = f.querySelector('[data-sound-volume]'), note = f.querySelector('[data-sound-volume-note]'); if (!slide) return;
+          slide.oninput = () => { const value = Number(slide.value) || 0; try { localStorage.setItem(MQ.SOUND_VOLUME_KEY, String(value / 100)); } catch (_) { /* no storage */ } note.textContent = value ? value + '%' : 'off'; }; } },
+    ];
   }
-  function place(w, x, y, wd, ht) { if (!w) return; if (w.state.dock) T.undock(w); if (w.state.max) T.maximize(w, false); Object.assign(w.state, { x, y, w: wd, h: ht }); Object.assign(w.node.style, { left: x + 'px', top: y + 'px', width: wd + 'px', height: ht + 'px' }); T.refreshWork(); T.saveLayout?.(); }   // a layout (Prep, Combat) is kept for the next reload
+  function place(w, x, y, wd, ht) { if (!w) return; if (w.state.dock) T.undock(w); if (w.state.max) T.maximize(w, false); Object.assign(w.state, { x, y, w: wd, h: ht }); Object.assign(w.node.style, { left: x + 'px', top: y + 'px', width: wd + 'px', height: ht + 'px' }); T.refreshWork(); T.saveLayout?.(); }   // where a window is put is kept for the next reload
   function togglePlayerView() { playerView = !playerView; T.closeFlyout(); buildRail(); T.toast(playerView ? 'Player view: only what a player has' : 'Director view'); }
 
   // Drawers slide out OVER the table (Brandon: chat opens on top of the map without changing it). Kept off on purpose.

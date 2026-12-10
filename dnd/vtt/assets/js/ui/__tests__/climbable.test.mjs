@@ -111,7 +111,7 @@ test('the cost is a cliff\'s: under a square and a half is a step, from there it
   assert.equal(stepCost({ horizontal: 1, rise: 2, climb: true }), 2 + climbSurcharge(2));
   // The ruler charges it when the step goes up onto a climbable thing's top.
   const terrain = readFileSync(new URL('../terrain-prototype.js', import.meta.url), 'utf8');
-  assert.match(terrain, /return resolveSupportSurfaces\(importedDesign\(\)\|\|\{\}\)\.some\(s=>s\.boxTop&&s\.climbable&&Math\.abs\(s\.height-b\.rawHeight\)<\.01&&intersectsFloor\(to,s,\[\]\)\);/);
+  assert.match(terrain, /return designSurfaces\(importedDesign\(\)\|\|\{\}\)\.some\(s=>s\.boxTop&&s\.climbable&&Math\.abs\(s\.height-b\.rawHeight\)<\.01&&intersectsFloor\(to,s,\[\]\)\);/);
 });
 
 test('one question for the whole drag, and the words', () => {

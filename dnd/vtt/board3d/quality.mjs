@@ -61,6 +61,20 @@ export async function shrinkBitmap(bitmap, max = quality().maxTexture) {
   return small;
 }
 
+// How loud the map's own sounds are on this screen (Brandon, December 8, 2026: "add a sound slider for the extra
+// sounds"): 'vtt-sound-volume' = 0..1, set from the Table menu. Read each time a sound is played, by the moves
+// (move-sounds.mjs) and the turns (assets/js/ui/turn-sounds.mjs). `soundGain` is what a sound is multiplied by:
+// the slider squared, so each step of the slider is heard as about the same change.
+export const SOUND_VOLUME_KEY = 'vtt-sound-volume';
+export const SOUND_VOLUME_DEFAULT = 1; // the sounds are levelled to sit under talk at full; the slider only turns them down
+export function soundVolume(storage = globalThis.localStorage) {
+  try {
+    const raw = storage?.getItem(SOUND_VOLUME_KEY), v = raw === null || raw === undefined || raw === '' ? NaN : Number(raw);
+    return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : SOUND_VOLUME_DEFAULT;
+  } catch { return SOUND_VOLUME_DEFAULT; }
+}
+export function soundGain(storage) { return soundVolume(storage) ** 2; }
+
 // Auras on this screen (Brandon, November 6, 2026: "make the animated auras toggleable in the settings ... anyone can fade
 // the auras on their own screen"). 'vtt-aura-animated' = on | off: off draws every aura as a plain faint box, with no
 // vines, flames, smoke or spores (lighter). 'vtt-aura-box' = how strong the boxes are drawn, 0..1.

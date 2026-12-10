@@ -74,7 +74,16 @@ test('C: conditions change the speed shown and the ring, and say why; nothing is
   assert.match(board, /if \(names\.has\('slowed'\)\) \{ rule\.limit = Math\.min\(rule\.limit \?\? Infinity, 2\);/);
   assert.match(board, /size\(placement\) <= size\(p\)/, 'halved only when grabbing a creature its size or larger');
   const zones = readFileSync(new URL('../../ui/terrain-zones-overlay.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  assert.match(zones, /window\.vttIsProne\?\.\(actor\)\) crawl = 1;/, 'prone crawls at one more a square');
+  assert.match(zones, /window\.vttIsProne\?\.\(actor\) === true/, 'a prone creature on the ground crawls');
+  assert.match(zones, /const crawl = crawls\(actor\) \? 1 : 0;/, 'prone crawls at one more a square');
+  // A crawl is not difficult terrain (Brandon, December 6, 2026): the shift warning needs a square that costs more
+  // than the crawl does, and the ruler says "Prone: crawling" for the crawl itself.
+  assert.match(zones, /summary\.crawling = !ignoreZones && crawls\(mover\);\s*const plain = summary\.crawling \? 2 : 1;/);
+  assert.match(zones, /summary\.shiftInDifficult = kind === 'shift' && \(summary\.difficult\.some\(\(step\) => !\(step\.multiplier <= plain\)\) \|\| summary\.startsInDifficult\);/);
+  const rulerSource = readFileSync(new URL('../../ui/drag-ruler.js', import.meta.url), 'utf8');
+  assert.match(rulerSource, /if \(proneWarning\) readout\.push\('Prone: crawling'\);/);
+  assert.match(rulerSource, /<strong>Prone: crawling<\/strong><span>Every square costs 1 more while prone\. The move is not blocked\.<\/span>/);
+  assert.match(rulerSource, /showShiftWarning\(\{ shift: shiftWarning, prone: proneWarning \}\)/);
   assert.match(zones, /return Math\.max\(cost, enemy\) \+ crawl;/, 'on top of difficult terrain or an enemy\'s square, by the book (November 10, 2026)');
   const board3 = readFileSync(new URL('../../ui/board-interactions.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   assert.match(board3, /if \(movedId && dealt\.targetId === movedId\) \{ const cut = await forcedMovementDamageReduction\(dealt\.targetId\);/, 'R3: undo gives back only what the pushed creature took after its cut');

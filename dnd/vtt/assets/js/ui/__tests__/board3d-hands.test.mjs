@@ -17,7 +17,7 @@ const minis = readFileSync(new URL('../../../../board3d/minis.mjs', import.meta.
 const board = readFileSync(new URL('../board-interactions.js', import.meta.url), 'utf8');
 
 test('hold Z and drag: up and down a square at a time, never below what is under it, saved on letting go', () => {
-  assert.match(board3d, /if\(\(e\.key==='z'\|\|e\.key==='Z'\)&&!e\.ctrlKey&&!e\.metaKey&&!e\.altKey&&!typing\(e\.target\)\)\{zHeld=true;/, 'Z is held, but not while typing, and not Ctrl+Z');
+  assert.match(board3d, /if\(\(e\.key==='z'\|\|e\.key==='Z'\)&&!e\.ctrlKey&&!e\.metaKey&&!e\.altKey&&!typing\(e\.target\)\)\{if\(e\.repeat&&zHeld\)return;zHeld=true;/, 'Z is held, but not while typing, and not Ctrl+Z');
   assert.match(board3d, /if\(zHeld&&p&&p\.canMove!==false&&!context\.busy\)\{cancelDrag\(\);if\(!context\.selectedIds\?\.includes\(id\)\)bridge\.select\(id\);board\.focus\(\{preventScroll:true\}\);startLift\(p,e\);return;\}/, 'a token this user may move, players included; first, even over a held token');
   // November 25, 2026: the wheel with Z held adds whole squares to what the hand's movement gives.
   assert.match(board3d, /steps=Math\.round\(\(lift\.y-\(lift\.lastY\?\?lift\.y\)\)\/perSquare\)\+\(lift\.wheel\|\|0\);\s*lift\.z=steps\?Math\.max\(Math\.ceil\(lift\.floor-\.01\),Math\.round\(lift\.start\)\+steps\):lift\.start;/, 'up the screen is up; it stops at the floor below');
@@ -32,9 +32,12 @@ test('hold Z and drag: up and down a square at a time, never below what is under
 });
 
 test('Z pressed while a token is already held switches it to up and down, as Shift and Space switch how it moves (Build 521)', () => {
-  assert.match(board3d, /zHeld=true;if\(!lift&&\(drag\|\|clickMoveTokenId\)\)liftHeld\(\);/, 'dragged or click-held');
+  // Since December 8, 2026 a quick tap of Z aims at the next surface up instead (surface-choice.test.mjs), so the
+  // switch to up and down comes once Z has been held a moment.
+  assert.match(board3d, /zHeld=true;if\(!lift&&!zTap&&\(drag\|\|clickMoveTokenId\)\)zTap=setTimeout\(beginHeldLift,Z_TAP\);/, 'dragged or click-held');
+  assert.match(board3d, /const beginHeldLift=\(\)=>\{if\(zTap\)\{clearTimeout\(zTap\);zTap=null;\}if\(zHeld&&!lift&&\(drag\|\|clickMoveTokenId\)\)liftHeld\(\);\};/);
   // (The Measure tool's line stays on the Z axis when Z is let go, until a right click: measure-height.test.mjs.)
-  assert.match(board3d, /if\(e\.key==='z'\|\|e\.key==='Z'\)\{zHeld=false;if\(lift\?\.from\)endLift\(true,true\);\}/, 'Z let go: sideways again');
+  assert.match(board3d, /if\(e\.key==='z'\|\|e\.key==='Z'\)\{zHeld=false;if\(zTap\)\{clearTimeout\(zTap\);zTap=null;aimHigher\(\);\}else if\(lift\?\.from\)endLift\(true,true\);\}/, 'Z let go: sideways again');
   // Brandon: lift it, right-click for a waypoint, let go of Z, and it is locked at that height and moves on from there.
   assert.match(board3d, /onRightClick:\(\)=>\{if\(lift\?\.from\)\{lockLift\(\);return true;\}/, 'a right-click while it goes up and down is a waypoint at that height');
   assert.match(board3d, /async function lockLift\(\)\{const done=lift;if\(!done\?\.from\)return false;done\.locked=done\.z;[\s\S]{0,120}await bridge\.setHeight\?\.\(done\.id,done\.z,\{landed:done\.z<=done\.floor\+\.01\}\);/, 'kept at once');
@@ -55,7 +58,7 @@ test('a flying token is dragged on a sheet at its own height, keeping where it w
   assert.match(board3d, /const q=view\?\.pointOnPlane\(e\.clientX,e\.clientY,air\.z\);if\(!q\)return null;\s*const x=q\.x\+air\.dx,y=q\.y\+air\.dy;return \{x,y,z:helpers\.groundAt\(x,y\)/);
   // Every place a held token reads the pointer goes through it: the hover, the route's last search and the drop, and
   // the two clicks that put a click-held token down (Medpilis, October 25, 2026: the surface its walk reaches).
-  assert.equal((board3d.match(/dragHit\(/g) || []).length, 6, 'defined once, used five times');
+  assert.equal((board3d.match(/dragHit\(/g) || []).length, 7, 'defined once, used five times, and once by the tap of Z that aims higher');
   assert.match(board3d, /function dragHit\(e,p,air=[^\n]*\n  if\(!air\)return walkerHit\(e,p\);/, 'a walker is put down on the surface its walk reaches');
   assert.match(board3d, /const landing=airZ\?\?/, 'and while it is held it stays at its height');
   assert.match(board3d, /const airborne=p=>!!p&&\['fly','hover'\]\.includes\(p\.movementMode\);/, 'a token on the ground follows the surface under the pointer, as before');
@@ -88,7 +91,7 @@ test('a held token is always put down by the next click (Build 520)', () => {
   // The held token's box goes with the pointer: while held it lets the pointer through, so the click that puts it
   // down lands on the square, not on the token (which used to count as "put it back": "it won't place it").
   // A click selects only; a drag moves (October 16, 2026): letting go without moving never picks the token up.
-  assert.match(board3d, /if\(released\.moved\)\{const hit=dragHit\(e,find\(released\.id\),released\.air\|\|null\);if\(hit\)commit\(hit,find\(released\.id\),e,intent\);\}\s*else if\(released\.addOnClick\)bridge\.select\(released\.id,\{additive:true\}\);\}/);
+  assert.match(board3d, /if\(released\.moved\)\{aim=aimed;const hit=dragHit\(e,find\(released\.id\),released\.air\|\|null\);aim=null;if\(hit\)commit\(hit,find\(released\.id\),e,intent\);\}\s*else if\(released\.addOnClick\)bridge\.select\(released\.id,\{additive:true\}\);\}/);
   assert.doesNotMatch(board3d, /clickMoveTokenId=released\.id/);
   // Shift-click changes the selection only: it never picks a token up, nor puts a carried one down on the clicked one.
   assert.match(board3d, /if\(clickMoveTokenId&&e\.shiftKey\)\{cancelDrag\(\);bridge\.select\(id,\{additive:true\}\);board\.focus\(\{preventScroll:true\}\);return;\}/);
@@ -98,7 +101,7 @@ test('a held token is always put down by the next click (Build 520)', () => {
   // a Shift-click with no drag still adds to or takes from the selection, on release.
   assert.match(board3d, /if\(!e\.shiftKey&&!context\.selectedIds\?\.includes\(id\)\)bridge\.select\(id\);/);
   assert.match(board3d, /shift:!!e\.shiftKey,addOnClick:!!e\.shiftKey\};/);
-  assert.match(board3d, /function cancelDrag\(\)\{sayHeld\(null\);markHeld\(null\);clickMoveTokenId=null;/);
+  assert.match(board3d, /function cancelDrag\(\)\{aim=null;sayHeld\(null\);markHeld\(null\);clickMoveTokenId=null;/);
   assert.match(css, /\.vtt-token\.vtt3d-held, \.vtt3d-on #vtt-token-layer>\.vtt-token\.vtt3d-held \* \{ pointer-events: none !important; \}/);
   // A drop that is refused says why, where it can be seen.
   assert.match(board3d, /if\(result\?\.accepted===false&&!\['unchanged','said'\]\.includes\(result\.reason\)\)\{const words=REFUSED\[result\.reason\]\|\|/);

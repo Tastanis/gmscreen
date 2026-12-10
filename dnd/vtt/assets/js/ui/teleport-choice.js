@@ -27,6 +27,9 @@ export function chooseTeleportHeight({from,to,range=null,context,ground,startHei
  const picked=preferredSurface&&unique.find(c=>Math.abs(c.height-preferredSurface.surfaceElevation)<.55&&(!preferredSurface.levelId||c.levelId===preferredSurface.levelId)&&(!preferredSurface.surfaceId||c.surfaceId===preferredSurface.surfaceId));
  // A picked surface that is not a landing here is not refused (Brandon, November 8, 2026): the choices are shown instead.
  if(preferredSurface&&Number.isFinite(preferredSurface.surfaceElevation)&&!picked)preferredSurface=null;
+ // A surface aimed at with Z has been chosen already, so it is not asked again (Brandon, December 9, 2026: "im aiming
+ // at the balcony but it just walks me inside ... isnt bringing me up at all"). Only when it is a landing here.
+ if(picked&&preferredSurface?.direct)return Promise.resolve({height:picked.height,range,...(range===null?{}:{allowOutOfRange:true})});
  const display=z=>Math.round(z)+1,air=['fly','hover'].includes(from.movementMode);
  // One place to land, at the height it starts at, within range: nothing to ask (Brandon, November 6, 2026). Past its
  // range it still asks, as a warning that can be gone past (out-of-range choices stay clickable).

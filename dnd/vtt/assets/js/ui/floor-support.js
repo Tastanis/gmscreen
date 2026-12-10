@@ -4,6 +4,59 @@ const surfaceBounds=s=>({left:Math.min(...s.points.map(p=>p.x)),right:Math.max(.
 const touchingSurfaces=(first,second)=>{const a=surfaceBounds(first),b=surfaceBounds(second);return !(b.left>a.right+1e-7||a.left>b.right+1e-7||b.top>a.bottom+1e-7||a.top>b.bottom+1e-7);};
 // Same positive-area polygon support contract as FloorSupport.php.
 const bands=(ring,x)=>{const ys=[];for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a.x>x)!==(b.x>x))ys.push(a.y+(x-a.x)*(b.y-a.y)/(b.x-a.x));}ys.sort((a,b)=>a-b);const result=[];for(let i=0;i+1<ys.length;i+=2)result.push([ys[i],ys[i+1]]);return result;};
+// A plate as rectangles [left,top,right,bottom] side by side, its holes left out, when every side of its outline and
+// of its holes runs along x or y; null when one does not. Kept with the plate, and worked out again when a corner of
+// its outline has moved or its holes are another list.
+const boxLists=new WeakMap();
+const alongGrid=ring=>ring.length>2&&ring.every((q,i)=>{const n=ring[(i+1)%ring.length];return Number.isFinite(q.x)&&Number.isFinite(q.y)&&(q.x===n.x||q.y===n.y);});
+function plateBoxes(surface,outer){
+ const holes=surface.holes||[],kept=boxLists.get(surface);
+ if(kept&&kept.holes===surface.holes&&kept.count===holes.length&&kept.at.length===outer.length*2&&outer.every((q,i)=>q.x===kept.at[i*2]&&q.y===kept.at[i*2+1]))return kept;
+ const at=[];for(const q of outer)at.push(q.x,q.y);
+ let boxes=null;
+ if(alongGrid(outer)&&holes.every(alongGrid)){
+  boxes=[];const xs=[...new Set([outer,...holes].flatMap(ring=>ring.map(q=>q.x)))].sort((m,n)=>m-n);
+  for(let i=1;i<xs.length;i++){
+   const x=(xs[i-1]+xs[i])/2,blocked=holes.flatMap(h=>bands(h,x)).sort((m,n)=>m[0]-n[0]);
+   for(const [top,bottom] of bands(outer,x)){let cursor=top;
+    for(const [c,d] of blocked){if(d<=cursor)continue;if(c>=bottom)break;if(c>cursor)boxes.push([xs[i-1],cursor,xs[i],c]);cursor=Math.max(cursor,d);}
+    if(bottom>cursor)boxes.push([xs[i-1],cursor,xs[i],bottom]);
+   }
+  }
+ }
+ const made={at,holes:surface.holes,count:holes.length,boxes,last:0};boxLists.set(surface,made);return made;
+}
+// A floor's cut-outs, laid out once for a list seen a second time: which are near a square, and the sides of all of
+// them in order. A floor of 140 cut-outs had every one read twice for every square asked about.
+const CUT_BLOCK=4,CUT_SPREAD=400,cutLists=new WeakMap();
+function cutIndex(cuts){
+ const kept=cutLists.get(cuts);
+ if(kept===undefined){cutLists.set(cuts,null);return null;}
+ if(kept&&kept.length===cuts.length)return kept.usable?kept:null;
+ const blocks=new Map(),wide=[],edges=[];let usable=true;
+ cuts.forEach((c,i)=>{
+  const a=Math.floor(c.column/CUT_BLOCK),b=Math.floor((c.column+c.width)/CUT_BLOCK),d=Math.floor(c.row/CUT_BLOCK),e=Math.floor((c.row+c.height)/CUT_BLOCK);
+  if(!Number.isFinite(a+b+d+e)){usable=false;return;}
+  edges.push(c.column,c.column+c.width);
+  if((b-a+1)*(e-d+1)>CUT_SPREAD){wide.push(i);return;}
+  for(let x=a;x<=b;x++)for(let y=d;y<=e;y++){const key=x+','+y;let list=blocks.get(key);if(!list)blocks.set(key,list=[]);list.push(i);}
+ });
+ edges.sort((m,n)=>m-n);
+ const index={length:cuts.length,usable,
+  near(left,right,top,bottom){
+   const a=Math.floor(left/CUT_BLOCK),b=Math.floor(right/CUT_BLOCK),d=Math.floor(top/CUT_BLOCK),e=Math.floor(bottom/CUT_BLOCK);
+   const hit=c=>c.column<right&&c.column+c.width>left&&c.row<bottom&&c.row+c.height>top;
+   if(!Number.isFinite(a+b+d+e)||(b-a+1)*(e-d+1)>CUT_SPREAD)return cuts.filter(hit);
+   let picked;
+   if(a===b&&d===e&&!wide.length)picked=blocks.get(a+','+d)||[];
+   else{const all=new Set(wide);for(let x=a;x<=b;x++)for(let y=d;y<=e;y++)for(const i of blocks.get(x+','+y)||[])all.add(i);picked=[...all].sort((m,n)=>m-n);}
+   const out=[];for(const i of picked)if(hit(cuts[i]))out.push(cuts[i]);return out;
+  },
+  // Every side of a cut-out that falls strictly between the square's sides, as the plain loop gives them.
+  sides(left,right,into){let lo=0,hi=edges.length;while(lo<hi){const mid=(lo+hi)>>1;if(edges[mid]>left)hi=mid;else lo=mid+1;}for(let i=lo;i<edges.length&&edges[i]<right;i++)into.push(edges[i]);},
+ };
+ cutLists.set(cuts,index);return index.usable?index:null;
+}
 export function intersectsFloor(p,surface,cuts=[]){
  const left=p.column,right=left+(p.width||1),top=p.row,bottom=top+(p.height||1),outer=surface.points||[];
  if(outer.length<3)return false;
@@ -16,10 +69,21 @@ export function intersectsFloor(p,surface,cuts=[]){
  // as holes. A cut-out elsewhere used to do one thing here: its two sides, where they fall between the square's
  // sides, split the square into the strips it is judged in. They still do (FloorSupport::nearbyCuts keeps the same
  // two things apart). A floor with a hundred cut-outs was laying every one of them over every square asked about.
- const near=cuts.filter(c=>c.column<right&&c.column+c.width>left&&c.row<bottom&&c.row+c.height>top);
+ const index=cuts.length>7?cutIndex(cuts):null;
+ const near=index?index.near(left,right,top,bottom):cuts.filter(c=>c.column<right&&c.column+c.width>left&&c.row<bottom&&c.row+c.height>top);
+ // A plate whose sides, and its holes' sides, all run along the grid's directions, with no cut-out at the square, is a
+ // few rectangles side by side (plateBoxes): the square is on it when it overlaps one of them by a positive area,
+ // which is what the strips below would find. Most plates of a built map are these, and a push asks this of the
+ // plate under it at every eighth of a square (December 6, 2026).
+ // The rectangle that answered last is tried first: a walk asks about one place after the next.
+ if(!near.length){const kept=plateBoxes(surface,outer),boxes=kept.boxes;if(boxes){
+  const on=box=>Math.min(right,box[2])-Math.max(left,box[0])>1e-7&&Math.min(bottom,box[3])-Math.max(top,box[1])>1e-7;
+  if(kept.last<boxes.length&&on(boxes[kept.last]))return true;
+  for(let i=0;i<boxes.length;i++)if(on(boxes[i])){kept.last=i;return true;}
+  return false;}}
  const holes=[...(surface.holes||[]),...near.map(c=>[{x:c.column,y:c.row},{x:c.column+c.width,y:c.row},{x:c.column+c.width,y:c.row+c.height},{x:c.column,y:c.row+c.height}])];
  const xs=[left,right],edges=[];
- if(near.length<cuts.length)for(const c of cuts){const a=c.column,b=c.column+c.width;if(a>left&&a<right)xs.push(a);if(b>left&&b<right)xs.push(b);}
+ if(near.length<cuts.length){if(index)index.sides(left,right,xs);else for(const c of cuts){const a=c.column,b=c.column+c.width;if(a>left&&a<right)xs.push(a);if(b>left&&b<right)xs.push(b);}}
  for(const ring of [outer,...holes])for(let i=0,j=ring.length-1;i<ring.length;j=i++){
   const a=ring[i],b=ring[j];if(Math.max(a.x,b.x)>left&&Math.min(a.x,b.x)<right&&Math.max(a.y,b.y)>top&&Math.min(a.y,b.y)<bottom)edges.push([a,b]);if(a.x>left&&a.x<right)xs.push(a.x);
   for(const y of [top,bottom])if((a.y>y)!==(b.y>y)){const x=a.x+(y-a.y)*(b.x-a.x)/(b.y-a.y);if(x>left&&x<right)xs.push(x);}
@@ -38,7 +102,49 @@ export function intersectsFloor(p,surface,cuts=[]){
  }
  return false;
 }
+// The plates that could lie under a square: those whose outline's bounds reach the block of squares it is in, in the
+// order the list has them. A plate left out cannot overlap the square (intersectsFloor would say no at its bounds), so
+// asking only these gives the answers asking all of them did. A manor of 489 floor plates was having every plate
+// looked at for every eighth of a square of every push tried (Brandon, December 6, 2026: a push of ten squares "takes
+// several seconds ... it basically freezes"). Kept for a list the second time it is seen, so a list made for one
+// question costs nothing more; a list is a new one whenever the walls change (wall-prototype's activeModel).
+const NEAR_BLOCK=4,NEAR_SPREAD=400,nearLists=new WeakMap();
+function nearIndex(surfaces){
+ const kept=nearLists.get(surfaces);
+ if(kept===undefined){nearLists.set(surfaces,null);return null;}
+ if(kept&&kept.length===surfaces.length)return kept;
+ const blocks=new Map(),wide=[];
+ surfaces.forEach((s,i)=>{
+  const points=s?.points;if(!Array.isArray(points)||points.length<3)return;
+  let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+  for(const q of points){if(q.x<minX)minX=q.x;if(q.x>maxX)maxX=q.x;if(q.y<minY)minY=q.y;if(q.y>maxY)maxY=q.y;}
+  const a=Math.floor(minX/NEAR_BLOCK),b=Math.floor(maxX/NEAR_BLOCK),c=Math.floor(minY/NEAR_BLOCK),d=Math.floor(maxY/NEAR_BLOCK);
+  if(!Number.isFinite(a+b+c+d)||(b-a+1)*(d-c+1)>NEAR_SPREAD){wide.push(i);return;}
+  for(let x=a;x<=b;x++)for(let y=c;y<=d;y++){const key=x+','+y;let list=blocks.get(key);if(!list)blocks.set(key,list=[]);list.push(i);}
+ });
+ const index={length:surfaces.length,blocks,wide,asked:new Map(),kinds:new Map()};nearLists.set(surfaces,index);return index;
+}
+/** The plates of `surfaces` that could overlap this token's square, in the list's own order. */
+export function platesNear(surfaces,p){
+ const index=nearIndex(surfaces);if(!index)return surfaces;
+ const a=Math.floor(p.column/NEAR_BLOCK),b=Math.floor((p.column+(p.width||1))/NEAR_BLOCK),c=Math.floor(p.row/NEAR_BLOCK),d=Math.floor((p.row+(p.height||1))/NEAR_BLOCK);
+ if(!Number.isFinite(a+b+c+d)||(b-a+1)*(d-c+1)>NEAR_SPREAD)return surfaces;
+ const key=a+','+b+','+c+','+d;let near=index.asked.get(key);if(near)return near;
+ const picked=new Set(index.wide);
+ for(let x=a;x<=b;x++)for(let y=c;y<=d;y++)for(const i of index.blocks.get(x+','+y)||[])picked.add(i);
+ near=[...picked].sort((m,n)=>m-n).map(i=>surfaces[i]);
+ if(index.asked.size>4096)index.asked.clear();
+ index.asked.set(key,near);return near;
+}
 export function floorSupported(p,surfaces,cuts=[]){
+ // Which kind holds this floor up is asked of every plate; which plate is under the square, of the near ones.
+ const level=p.levelId||'level-0',index=nearIndex(surfaces);
+ if(index){
+  let kind=index.kinds.get(level);
+  if(kind===undefined){const own=surfaces.filter(s=>!s.templateCube&&!s.boxTop&&(s.levelId||'level-0')===level);kind=own.some(s=>s.kind==='floor')?'floor':own.some(s=>(s.kind||'roof')==='roof')?'roof':null;index.kinds.set(level,kind);}
+  if(kind===null)return null;
+  return platesNear(surfaces,p).some(s=>!s.templateCube&&!s.boxTop&&(s.levelId||'level-0')===level&&(kind==='floor'?s.kind==='floor':(s.kind||'roof')==='roof')&&intersectsFloor(p,s,cuts));
+ }
  const matching=surfaces.filter(s=>!s.templateCube&&!s.boxTop&&(s.levelId||'level-0')===(p.levelId||'level-0'));
  let floors=matching.filter(s=>s.kind==='floor');
  if(!floors.length)floors=matching.filter(s=>(s.kind||'roof')==='roof');
@@ -51,7 +157,7 @@ export function floorSupported(p,surfaces,cuts=[]){
 // square, so a walker standing level with a deck it overlaps is on it (paired with FloorSupport.php).
 export function terrainFloorContact(p,surfaces,mapLevels,ground,below=0){
  const levels=supportLevels(mapLevels);let best=null;
- for(const surface of surfaces){const level=levels.get(surface.levelId),height=surface.height;
+ for(const surface of platesNear(surfaces,p)){const level=levels.get(surface.levelId),height=surface.height;
   if(surface.kind!=='floor'||!level||level.hidden||height<ground-below-1e-6||height>ground+FLOOR_GROUND_CLEARANCE+1e-6)continue;
   if(intersectsFloor(p,surface,level.cutouts||[])&&(!best||height>best.height))best=surface;
  }
@@ -106,12 +212,21 @@ export const CLIMB_FOOT=1;
 export function createFloorContactWalker(from,surfaces,mapLevels,terrain,enter=true){
  if(['fly','hover'].includes(from.movementMode)||from._floorTraversal)return null;
  const levels=supportLevels(mapLevels);
- const floors=surfaces.filter(s=>(s.kind==='floor'||s.templateCube)&&levels.has(s.levelId)&&!levels.get(s.levelId).hidden);
+ // Which plates are floors of a level in play is the same for every walk over the same list while the same levels
+ // are hidden: read once for a list seen before (a push starts a walk for every place it asks about).
+ const shown=[...levels.values()].map(l=>l.id+(l.hidden?'!':'')).join('|'),known=nearIndex(surfaces);
+ let picked=known?.walk;
+ if(!picked||picked.shown!==shown){const all=surfaces.filter(s=>(s.kind==='floor'||s.templateCube)&&levels.has(s.levelId)&&!levels.get(s.levelId).hidden);picked={shown,floors:all,boxes:all.filter(s=>s.boxTop)};if(known)known.walk=picked;}
+ const floors=picked.floors;
  if(!floors.length)return null;
- const overlap=(p,s)=>intersectsFloor(p,s,levels.get(s.levelId).cutouts||[]),boxes=floors.filter(s=>s.boxTop);
- let support=floors.find(s=>from._supportSurfaceId&&from._supportSurfaceId===s.id&&overlap(from,s))
-  ||floors.find(s=>!s.templateCube&&!s.boxTop&&(from.levelId||'level-0')!=='level-0'&&from.levelId===s.levelId&&overlap(from,s))
-  ||terrainFloorContact(from,floors,mapLevels,terrain(from),.1),previous=from;
+ const overlap=(p,s)=>intersectsFloor(p,s,levels.get(s.levelId).cutouts||[]),boxes=picked.boxes;
+ // The floors that could be under a square (platesNear): the same plates, in the same order, as `floors` has there.
+ const isFloor=s=>(s.kind==='floor'||s.templateCube)&&levels.has(s.levelId)&&!levels.get(s.levelId).hidden;
+ const floorsNear=p=>{const near=platesNear(surfaces,p);return near===surfaces?floors:near.filter(isFloor);};
+ const under=floorsNear(from);
+ let support=under.find(s=>from._supportSurfaceId&&from._supportSurfaceId===s.id&&overlap(from,s))
+  ||under.find(s=>!s.templateCube&&!s.boxTop&&(from.levelId||'level-0')!=='level-0'&&from.levelId===s.levelId&&overlap(from,s))
+  ||terrainFloorContact(from,under,mapLevels,terrain(from),.1),previous=from;
  return {
   step(p){
    const height=support?.height??terrain(previous);
@@ -124,7 +239,7 @@ export function createFloorContactWalker(from,surfaces,mapLevels,terrain,enter=t
     // The same test as ever, cheapest part first: a plate at another height is ruled out by its
     // number before its outline is laid over the token's square. Paired with FloorSupport::walkContact.
     let ground=null;
-    for(const s of floors){
+    for(const s of floorsNear(p)){
      const cube=Boolean(s.templateCube||prior?.templateCube);
      const down=BOX_REACH;
      if((s.boxTop?(s.height>height?(s.climbable?s.base-height>CLIMB_FOOT+1e-6:s.height-height>BOX_REACH+1e-6):height-s.height>down+1e-6):prior?.boxTop?s.height-height>PLATE_REACH+1e-6||height-s.height>down+1e-6:Math.abs(s.height-height)>(cube?.1:PLATE_REACH)+1e-6)||(support&&s.height<=support.height)||(!enter&&s.boxTop&&s.height>height+1e-6))continue;
@@ -135,6 +250,30 @@ export function createFloorContactWalker(from,surfaces,mapLevels,terrain,enter=t
    previous=p;return support;
   },
   get support(){return support;},
+  // Where a walk stands, to go on from there another time (createLineWalk).
+  get state(){return [support,previous];},
+  restore(state){support=state[0];previous=state[1];},
+ };
+}
+// One straight line out from `from`, walked once however many places along it are asked about. A push asks what the
+// mover stands on at dozens of places along its line for every square it tries, and each asking used to walk the
+// line again from its start (walkFloorContact): a size 3 creature on a manor's upper floor took 3.6 seconds to be
+// offered the squares of a push of ten (Brandon, December 6, 2026: "isn't there a smarter way"). The line is walked
+// in eighths of a square from the start and what the walker stood on at each is kept; a place asked about is the
+// last kept eighth before it and one step more. `supportAt(at)` answers as walkFloorContact(from,at,[],...) does.
+export function createLineWalk(from,surfaces,mapLevels,terrain,enter=true){
+ let ray=null,walker=null,kept=null;
+ return function supportAt(at){
+  const dx=at.column-from.column,dy=at.row-from.row,run=Math.max(Math.abs(dx),Math.abs(dy));
+  if(!(run>1e-9)||!Number.isFinite(run))return walkFloorContact(from,at,[],surfaces,mapLevels,terrain,enter);
+  const ux=dx/run,uy=dy/run;
+  if(!ray||Math.abs(ux-ray[0])>1e-9||Math.abs(uy-ray[1])>1e-9){ray=[ux,uy];walker=createFloorContactWalker(from,surfaces,mapLevels,terrain,enter);kept=walker?[walker.state]:null;}
+  if(!walker)return null;
+  const last=Math.min(8192,Math.floor(run*8+1e-9));
+  if(kept.length<=last){walker.restore(kept[kept.length-1]);for(let i=kept.length;i<=last;i++){walker.step({...from,column:from.column+ux*i/8,row:from.row+uy*i/8});kept[i]=walker.state;}}
+  walker.restore(kept[last]);
+  if(run-last/8>1e-9)walker.step({...from,column:at.column,row:at.row});
+  return walker.support;
  };
 }
 export function walkFloorContact(from,to,path,surfaces,mapLevels,terrain,enter=true){

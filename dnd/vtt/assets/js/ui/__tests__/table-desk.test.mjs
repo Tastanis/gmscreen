@@ -61,18 +61,24 @@ test('slow party and test reads coalesce, back off after failure, and resume fro
   } finally { dom.window.close(); }
 });
 
-test('a layout from the S menu (Prep) is saved at once, so a reload brings it back', async () => {
+// Brandon, December 8, 2026: "Get rid of the prep button. Get rid of the map quality (don't need that in there). Put
+// the aura boxes into a dropdown so it doesn't take up so much space. And add a sound slider for the extra sounds."
+test('the S menu: no Prep, no map quality, the aura boxes in a dropdown, and a sound slider', async () => {
   const dom = openTable(); const w = dom.window;
   try {
     await settle();
     w.document.querySelector('#rail .logo').click();
-    const prep = [...w.document.querySelectorAll('.flyout .menu-row')].find((n) => n.querySelector('span')?.textContent === 'Prep');
-    prep.click();
-    const byApp = Object.fromEntries(savedLayout(w).windows.map((s) => [s.app, s]));
-    assert.equal(Math.round(byApp.creatures.x), 0);
-    assert.equal(Math.round(byApp.map.x), Math.round(1546 * 0.36), 'the map beside the creatures, as placed');
-    assert.equal(Math.round(byApp.map.w), Math.round(1546 * 0.64));
+    const names = [...w.document.querySelectorAll('.flyout .menu-row span')].map((n) => n.textContent);
+    assert.ok(names.includes('Clear the table'));
+    assert.ok(!names.includes('Prep'));
+    assert.doesNotMatch(w.document.querySelector('.flyout').textContent, /Map quality/);
   } finally { dom.window.close(); }
+  const apps = read('table-apps.js');
+  assert.doesNotMatch(apps, /qualityRows|setQuality|t: 'Prep'/);
+  assert.match(apps, /<select data-aura-box /, 'one dropdown, not a row for each strength');
+  assert.match(apps, /<input type="range" min="0" max="100" step="5" value="\$\{percent\}" data-sound-volume /);
+  assert.match(apps, /localStorage\.setItem\(MQ\.SOUND_VOLUME_KEY, String\(value \/ 100\)\)/);
+  assert.match(apps, /shown\.forEach\(\(r\) => r\.wire\?\.\(f\)\);/);
 });
 
 test('a window grip resizes by how far the pointer moved (not by where the window is)', async () => {

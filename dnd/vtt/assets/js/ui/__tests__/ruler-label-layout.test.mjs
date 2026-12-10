@@ -123,7 +123,10 @@ test('the ruler counts a forced move flat and asks the board for the fall', () =
   // A push that runs into a wall stops there: the ruler says so and shows no fall beyond it (October 16, 2026).
   assert.match(ruler, /const stops = Boolean\(forcedLegs && zones\?\.forcedStops\?\.\(forcedLegs\)\);/);
   assert.match(ruler, /const fall = forcedLegs && !stops && zones\?\.forcedFall \? zones\.forcedFall\(forcedLegs\) : 0;/);
-  assert.match(ruler, /if \(stops\) readout\.push\('Stops at a wall'\);/);
+  assert.match(ruler, /const slam = through\.length \? through : \[\.\.\.\(stops \? \['Stops at a wall'\] : \[\]\), \.\.\.forcedOutcomeWording\(outcome\)\];/);
+  // A straight push into a wall it can break says so while it is aimed (December 7, 2026); the server is asked.
+  assert.match(ruler, /breakThroughWording\(breakPreviewFor\(state, pushed, forcedLegs\[1\]\), pushed\)/);
+  assert.match(ruler, /const offer = await forcedBreakOffer\(sceneId, actor\.id, \{ column: end\.column, row: end\.row \}\);/);
   assert.match(ruler, /if \(wording\.fall\) readout\.push\(wording\.fall\);/);
   const zones = readFileSync(new URL('../terrain-zones-overlay.js', import.meta.url), 'utf8');
   assert.match(zones, /const travelling = walls\.moverHeight\(from, at\(end\), 'forced'\);/);
@@ -175,4 +178,15 @@ test('with no free place the corner control waits out of sight rather than sit o
   // It never ends up outside the window.
   const place = placeCornerControl({ frame, viewport, size, blockerAt: blockers(panel(0, 18, 1400, 870)) });
   assert.ok(place === null || (place.left + size.width <= viewport.width && viewport.height - place.bottom - size.height >= 0));
+});
+
+test('a push that will break a wall says so, with where it ends and all the damage', async () => {
+  const { breakThroughWording } = await import('../ruler-label-layout.mjs');
+  const from = { column: 5, row: 5 };
+  assert.deepEqual(breakThroughWording({ destination: { column: 9, row: 5 }, steps: [{}], breakDamage: 5, damage: 0, collidedIds: [] }, from), ['Breaks through wall', 'Moves 4', '5 damage']);
+  // The picture Brandon sent: wood, then stone twice, then a wall it cannot break. 21 for the breaks and 6 more.
+  assert.deepEqual(breakThroughWording({ destination: { column: 5, row: 12 }, steps: [{}, {}, {}], breakDamage: 21, damage: 6, collidedIds: [] }, from), ['Breaks through 3 walls', 'Moves 7', '27 damage', 'Then stops at a wall']);
+  assert.deepEqual(breakThroughWording({ destination: { column: 7, row: 5 }, steps: [{}], breakDamage: 5, damage: 1, collidedIds: ['x'] }, from), ['Breaks through wall', 'Moves 2', '6 damage', 'Then hits a creature']);
+  assert.deepEqual(breakThroughWording(null, from), []);
+  assert.deepEqual(breakThroughWording({ destination: { column: 9, row: 5 }, steps: [] }, from), []);
 });

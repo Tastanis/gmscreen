@@ -9,7 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { planMotion, createTokenMotion, walkSeconds, pointOnLine } from '../../../../board3d/token-motion.mjs';
-import { SOUNDS, playMoveSound } from '../../../../board3d/move-sounds.mjs';
+import { RECORDED, SOUNDS, playMoveSound } from '../../../../board3d/move-sounds.mjs';
 
 const at = (x, y, z = 0) => ({ x, y, z });
 const near = (a, b, by = 0.02) => Math.abs(a - b) <= by;
@@ -117,6 +117,7 @@ test('a push this page made learns from the server that it struck something', ()
   const begun = see(6.5, { key: 'hint:1', kind: 'push', path: [], hit: false }, 1000);
   assert.equal(begun[0].plan.kind, 'push');
   assert.equal(begun[0].plan.hit, false);
+  motion.settle(1000);
   // The receipt, while it is still winding up: it will shake when it lands.
   assert.deepEqual(see(6.5, { key: 'op-2', kind: 'push', path: [], hit: true }, 1200), []);
   assert.equal(begun[0].plan.hit, true);
@@ -126,11 +127,46 @@ test('a push this page made learns from the server that it struck something', ()
   const late = createTokenMotion();
   late.see([{ id: 'g', x: 0.5, y: 0.5, z: 0 }], () => ({ key: 'op-1' }), 0);
   late.see([{ id: 'g', x: 6.5, y: 0.5, z: 0 }], () => ({ key: 'hint:1', kind: 'push', path: [], hit: false }), 1000);
+  late.settle(1000);
   assert.equal(late.at('g', 4000), null);
   const told = late.see([{ id: 'g', x: 6.5, y: 0.5, z: 0 }], () => ({ key: 'op-2', kind: 'push', path: [], hit: true }), 4000);
   assert.equal(told.length, 1);
   assert.equal(told[0].late, true);
   assert.ok(late.at('g', 4010).shake > 0.5);
+});
+
+// Brandon, December 8, 2026: "With the pushing the sound doesn't match the movement. Let's hold the movement till the
+// calculations are done then do the pull and slide thing. so that everything lines up."
+test('a push stands still until the page is drawing smoothly, then its pull back, fling and sound start together', () => {
+  const motion = createTokenMotion();
+  const see = (x, known, now) => motion.see([{ id: 'g', x, y: 0.5, z: 0 }], () => known, now);
+  see(0.5, { key: 'op-1' }, 0);
+  see(6.5, { key: 'op-2', kind: 'push', path: [], hit: false }, 1000);
+  // The page is still busy with the move (slow frames): the token has not stirred and nothing is heard.
+  assert.equal(motion.settle(1100, false), 0);
+  assert.deepEqual(motion.moments(1400), []);
+  assert.equal(motion.at('g', 1400).x, 0.5, 'it stands where it was');
+  assert.equal(motion.busy, true);
+  // A quick frame: it goes, from its very beginning, whatever time has passed.
+  assert.equal(motion.settle(1400, true), 1);
+  assert.deepEqual(motion.moments(1400).map((m) => m.event), ['draw'], 'the stretch is heard as the pull back begins');
+  assert.ok(motion.at('g', 1650).x < 0.5, 'drawing back');
+  assert.deepEqual(motion.moments(1400 + 510).map((m) => m.event), ['fling']);
+  assert.ok(motion.at('g', 1400 + 820).x > 2, 'flung');
+  // A page that never has a quick frame lets it go anyway after a second and a half.
+  const slow = createTokenMotion();
+  slow.see([{ id: 'g', x: 0.5, y: 0.5, z: 0 }], () => ({ key: 'op-1' }), 0);
+  slow.see([{ id: 'g', x: 6.5, y: 0.5, z: 0 }], () => ({ key: 'op-2', kind: 'push', path: [], hit: false }), 1000);
+  assert.equal(slow.settle(2000, false), 0);
+  assert.equal(slow.settle(2600, false), 1);
+  // A walk does not wait.
+  const walk = createTokenMotion();
+  walk.see([{ id: 'g', x: 0.5, y: 0.5, z: 0 }], () => ({ key: 'op-1' }), 0);
+  walk.see([{ id: 'g', x: 6.5, y: 0.5, z: 0 }], () => ({ key: 'op-2', kind: 'walk', path: [] }), 1000);
+  assert.ok(walk.at('g', 1500).x > 0.5);
+  const page = readFileSync(new URL('../../../../board3d/integration.mjs', import.meta.url), 'utf8');
+  assert.match(page, /if\(motion\.busy\)motion\.settle\(now,dt<\.08&&!begun\?\.length\);/);
+  assert.match(page, /const waits=movementKind\(e\)==='forced';/, 'a push by hand always waits for the answer');
 });
 
 test('it is wired to the board, costs nothing while nothing moves, and has a sound for each kind', () => {
@@ -151,12 +187,18 @@ test('it is wired to the board, costs nothing while nothing moves, and has a sou
   assert.match(page, /globalThis\.vttMoveHint = \{ id: placementId, at: globalThis\.performance\?\.now\?\.\(\) \?\? Date\.now\(\),/);
   const minis = readFileSync(new URL('../../../../board3d/minis.mjs', import.meta.url), 'utf8');
   assert.match(minis, /show=visible\(r\)&&!r\.gone;/, 'a model is not drawn while its token is gone in a teleport');
-  assert.deepEqual(Object.keys(SOUNDS).sort(), ['appear', 'fling', 'hit', 'step', 'vanish']);
+  assert.deepEqual(Object.keys(SOUNDS).sort(), ['appear', 'break', 'draw', 'fling', 'hit', 'step', 'vanish']);
   // No sound device here: asked for, it is simply not played, and nothing breaks.
   assert.equal(playMoveSound('step', { seconds: 1, squares: 3 }, 0), false);
   assert.equal(playMoveSound('nothing', {}, 0), false);
-  // Nothing to download: the sounds are made in the page.
-  assert.doesNotMatch(readFileSync(new URL('../../../../board3d/move-sounds.mjs', import.meta.url), 'utf8'), /\.(mp3|ogg|wav)/);
+  // Brandon, December 8, 2026: the breaks, the teleport and the hit are recordings he picked by ear. Each one named
+  // is a real sound file in the site, and the walk and the fling are still made in the page.
+  assert.deepEqual(Object.keys(RECORDED).sort(), ['fling', 'glass', 'hit', 'metal', 'stone', 'teleport', 'wood']);
+  for (const file of Object.values(RECORDED)) {
+    const bytes = readFileSync(new URL(`../../../../board3d/assets/sounds/${file}`, import.meta.url));
+    assert.equal(bytes.subarray(0, 4).toString('latin1'), 'RIFF', `${file} is a sound file`);
+    assert.ok(bytes.length > 20000 && bytes.length < 200000, `${file} is a small file`);
+  }
 });
 
 test('each sound builds and starts its parts on a sound device', () => {
@@ -173,7 +215,7 @@ test('each sound builds and starts its parts on a sound device', () => {
     createOscillator() { return part({ type: '', frequency: param() }); }
   };
   try {
-    for (const [i, name] of ['step', 'fling', 'hit', 'vanish', 'appear'].entries()) {
+    for (const [i, name] of ['step', 'fling', 'hit', 'vanish', 'appear', 'break'].entries()) {
       const before = started;
       assert.equal(playMoveSound(name, { seconds: 1.2, squares: 4 }, 1000 * (i + 1)), true, name);
       assert.ok(started > before, `${name} is heard`);
@@ -182,4 +224,25 @@ test('each sound builds and starts its parts on a sound device', () => {
     assert.equal(playMoveSound('step', { seconds: 1, squares: 2 }, 50000), true);
     assert.equal(playMoveSound('step', { seconds: 1, squares: 2 }, 50020), false);
   } finally { delete globalThis.AudioContext; }
+});
+
+// Brandon, December 7, 2026: "the animation for being pushed, looks exactly the same as walk. it should do like a .5
+// second pullback wind up for about half a square and then move it forward"; and a sound for each stuff a wall is of.
+test('a forced move draws back half a second and half a square, and a broken wall is heard on the way', async () => {
+  const { BREAKS } = await import('../../../../board3d/move-sounds.mjs');
+  const points = [{ x: 2.5, y: 2.5, z: 0 }, { x: 7.5, y: 2.5, z: 0 }];
+  for (const kind of ['push', 'pull', 'slide']) {
+    const plan = planMotion({ kind, points });
+    assert.equal(plan.marks[0][0], 0.5, `${kind}: the wind-up lasts half a second`);
+    const back = plan.at(0.499);
+    assert.ok(Math.abs((2.5 - back.x) - 0.5) < 0.02, `${kind}: it draws back about half a square`);
+    assert.ok(plan.at(plan.marks[0][0] + plan.fling * 0.9).x > 5, `${kind}: then it is flung forward`);
+  }
+  // A push of one square still draws back, a little less.
+  assert.ok(Math.abs(2.5 - planMotion({ kind: 'push', points: [points[0], { x: 3.5, y: 2.5, z: 0 }] }).at(0.499).x - 0.5) < 0.02);
+  const through = planMotion({ kind: 'slide', points, broke: ['wall-a', 'wall-b'] });
+  assert.deepEqual(through.marks.map(([, event]) => event), ['fling', 'break', 'land']);
+  assert.ok(through.marks[1][0] > through.marks[0][0] && through.marks[1][0] < through.marks[2][0], 'the break is heard as it passes through');
+  assert.deepEqual(planMotion({ kind: 'push', points }).marks.map(([, event]) => event), ['fling', 'land']);
+  assert.deepEqual(Object.keys(BREAKS).sort(), ['glass', 'metal', 'stone', 'wood']);
 });

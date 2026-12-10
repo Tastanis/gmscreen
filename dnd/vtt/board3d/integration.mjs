@@ -15,7 +15,7 @@ import {rampHeight} from '../assets/js/ui/imported-ramps.mjs';
 import {createWallOverlayLayer} from './wall-overlay.mjs';
 import {createTerrainBrushLayer} from './terrain-brush.mjs';
 import {buildAreaVolume} from './area-volume.mjs';
-import {chooseSurface} from './surface-choice.mjs';
+import {chooseSurface,aimedSurface,nextSurfaceUp} from './surface-choice.mjs';
 import {withBrokenHoles} from '../assets/js/ui/floor-support.js';
 import {hasArtPiece} from './breakable-art.mjs';
 import {tokenLookSettings,tokenScreenMetrics} from './token-looks.mjs';
@@ -63,12 +63,20 @@ async function mount(){
   if(!landed&&hint&&hint.id===id&&performance.now()-hint.at<1500){const verb=String(p.lastForcedMove?.verb||'').toLowerCase();
    return {key:'hint:'+hint.at,kind:hint.kind==='slide'?(verb.includes('pull')?'pull':verb.includes('push')?'push':'slide'):hint.kind,path:[],hit:false};}
   if(!entry)return null;
-  return {key:String(entry.operationId||JSON.stringify([entry.from?.column,entry.from?.row,entry.to?.column,entry.to?.row])),kind:landed&&entry.kind?entry.kind:null,hit:landed&&entry.hit===true,
+  return {key:String(entry.operationId||JSON.stringify([entry.from?.column,entry.from?.row,entry.to?.column,entry.to?.row])),kind:landed&&entry.kind?entry.kind:null,hit:landed&&entry.hit===true,broke:landed&&Array.isArray(entry.broke)?entry.broke:[],
    path:landed&&Array.isArray(entry.path)?entry.path.map(c=>({x:Number(c.column)+(p.width||1)/2,y:Number(c.row)+(p.height||1)/2})):[]};}
+ // What the walls a push broke were made of, for the sound of each. A page that is not told (a player's copy of a
+ // plate keeps no material) hears stone.
+ function brokenMaterials(ids){const design=context.environment?.walls?.value,wanted=new Set(ids||[]),found=new Set();
+  for(const edge of design?.segments||[])if(wanted.has(edge.id))found.add(['glass','wood','stone','metal'].includes(edge.material)?edge.material:'stone');
+  return found.size?[...found]:['stone'];}
  function sayMoments(now,begun){
   for(const m of motion.moments(now)){const size=Math.max(find(m.id)?.width||1,find(m.id)?.height||1);
    if(m.event==='step')playMoveSound('step',{seconds:m.plan.seconds,squares:m.plan.length},now);
-   else if(m.event==='fling')playMoveSound('fling',{seconds:m.plan.seconds-.87},now);
+   else if(m.event==='draw')playMoveSound('draw',{},now);
+   else if(m.event==='fling')playMoveSound('fling',{seconds:m.plan.fling},now);
+   // Through a wall: what it was made of is heard breaking, and its dust is seen (Brandon, December 7, 2026).
+   else if(m.event==='break'){playMoveSound('break',{materials:brokenMaterials(m.plan.broke)},now);moveFx?.burst('puff',m.point,size);}
    else if(m.event==='land'){if(m.plan.hit){playMoveSound('hit',{},now);moveFx?.burst('puff',m.plan.to,size);}}
    else if(m.event==='vanish'){playMoveSound('vanish',{},now);moveFx?.burst('vanish',m.plan.from,size);}
    else if(m.event==='appear'){playMoveSound('appear',{},now);moveFx?.burst('appear',m.plan.to,size);}}
@@ -297,8 +305,18 @@ async function mount(){
  // pointer that its walk reaches, not on the first one the pointer meets (surface-choice.mjs). Each answer is kept
  // for the token's square, so moving the pointer asks only about squares not yet asked.
  let reachMemo=new Map(),reachKey='';
+ // Z tapped while a token is held aims it at the next surface up under the pointer, and from the top round to the
+ // lowest (surface-choice.mjs; Brandon, December 8, 2026). The aim is a height, kept until the token is put down:
+ // over a square with a surface near that height the token is aimed there, anywhere else the board picks as usual.
+ let aim=null;
+ function reachesFor(p,kind){
+  if(!['walk','shift'].includes(kind))return null;
+  const key=[p.id,p.column,p.row,p.levelId||'',window.terrainPrototype?.revision,window.wallPrototype?.revision].join('|');if(key!==reachKey){reachKey=key;reachMemo=new Map();}
+  return hit=>{const to=destination(hit,p),target={...to,surfaceElevation:hit.z,levelId:hit.levelId??null,surfaceId:hit.surfaceId??null,rampId:hit.rampId??null};
+   const k=[to.column,to.row,hit.z.toFixed(2),target.levelId,target.surfaceId,target.rampId].join('|');if(!reachMemo.has(k)){if(reachMemo.size>256)reachMemo.clear();reachMemo.set(k,window.terrainPrototype?.walkReaches?.(p.id,target)??null);}return reachMemo.get(k);};}
  function walkerHit(e,p){
   const kind=movementKind(e);
+  if(p&&!airborne(p)&&aim?.id===p.id&&view?.pickAll){const meant=aimedSurface(view.pickAll({clientX:e.clientX,clientY:e.clientY}),{reaches:reachesFor(p,kind),z:aim.z,level:bridge.heightFor?.(p.id)});if(meant)return {...meant,aimed:true};}
   if(!p||airborne(p)||!['walk','shift'].includes(kind)||!view?.pickAll)return pickAtClient(e.clientX,e.clientY,{tokens:false});
   const key=[p.id,p.column,p.row,p.levelId||'',window.terrainPrototype?.revision,window.wallPrototype?.revision].join('|');if(key!==reachKey){reachKey=key;reachMemo=new Map();}
   const reaches=hit=>{const to=destination(hit,p),target={...to,surfaceElevation:hit.z,levelId:hit.levelId??null,surfaceId:hit.surfaceId??null,rampId:hit.rampId??null};
@@ -322,7 +340,15 @@ async function mount(){
  // (integration.css .vtt3d-held), so the click that puts it down lands on the board, not on the token itself.
  function markHeld(id){for(const node of tokenLayer.querySelectorAll('.vtt3d-held'))if(node.dataset.placementId!==id)node.classList.remove('vtt3d-held');
   if(id)bridge.getTokenElement?.(id)?.classList.add('vtt3d-held');}
- function cancelDrag(){sayHeld(null);markHeld(null);clickMoveTokenId=null;hoverPointer=null;held=null;const previous=drag;drag=null;if(previous&&tokenLayer.hasPointerCapture(previous.pointerId))tokenLayer.releasePointerCapture(previous.pointerId);bridge.endMovementPreview?.();clearGuides();hoverSignature='';}
+ // The tap itself: the next surface up from the one the held token is over, shown at once with its ruler.
+ function aimHigher(){
+  const id=drag?.id??clickMoveTokenId,p=find(id),e=hoverPointer;
+  if(!p||!e||!view?.pickAll||context.busy||context.targetMode||(drag&&!drag.moved&&clickMoveTokenId!==id))return false;
+  if(airborne(p)){sayHeld('A flier keeps its own height. Hold Z and drag to raise or lower it.',e);return false;}
+  const current=dragHit(e,p),next=nextSurfaceUp(view.pickAll({clientX:e.clientX,clientY:e.clientY}),{reaches:reachesFor(p,movementKind(e)),current,level:bridge.heightFor?.(p.id)});
+  if(!next){sayHeld('Nothing else above or below here.',e);return false;}
+  aim={id,z:next.z};hoverSignature='';showHover(e,p);return true;}
+ function cancelDrag(){aim=null;sayHeld(null);markHeld(null);clickMoveTokenId=null;hoverPointer=null;held=null;const previous=drag;drag=null;if(previous&&tokenLayer.hasPointerCapture(previous.pointerId))tokenLayer.releasePointerCapture(previous.pointerId);bridge.endMovementPreview?.();clearGuides();hoverSignature='';}
  // A creature that is not the player's own is not moved, but it may be pushed (Ctrl held: a forced move).
  const mayMove=(p,e)=>p.canMove!==false||(movementKind(e)==='forced'&&p.canPush!==false);
  async function commit(hit,p,e,intent=null){if(!p||!mayMove(p,e)||context.busy){cancelDrag();return;}const to=destination(hit,p);intent=intent||bridge.captureMovementPreview?.();
@@ -335,12 +361,19 @@ async function mount(){
   const trail=getCurrentMeasurementPresentation();
   const shown=held&&held.id===p.id?{...held}:{id:p.id,x:to.column+(p.width||1)/2,y:to.row+(p.height||1)/2,z:Number.isFinite(hit.air)?hit.air:hit.z};
   cancelDrag();view?.collapseMovementRoute?.(trail?JSON.parse(JSON.stringify(trail)):null);
-  landing={...shown,column:to.column,row:to.row,answered:false,until:performance.now()+8000};
-  // It is shown going there from where it stood, along the way that was measured, as every other page will show it.
-  {const kind=movementKind(e),w=world(p);motion.begin(p.id,{kind:kind==='forced'?'slide':kind,from:w,to:{x:shown.x,y:shown.y,z:shown.z},path:(intent?.waypoints||[]).map(c=>({x:c.column+(p.width||1)/2,y:c.row+(p.height||1)/2}))},performance.now());}
+  // A push with a wall or a creature in its way is not shown going anywhere yet: where it really ends is the server's
+  // to say (it may stop short, or break through), so the token waits where it stood and is moved once, at the end
+  // (Brandon, December 7, 2026: "I'd rather it not walk past where its going to go or through the wall and then come
+  // back, and instead if there s a wall in the way only move the token at the end").
+  // Since December 8, 2026 every push by hand waits for the answer, wall or none ("hold the movement till the
+  // calculations are done"): the working out would otherwise run under the pull back and put it out of step.
+  const waits=movementKind(e)==='forced';
+  landing=waits?null:{...shown,column:to.column,row:to.row,answered:false,until:performance.now()+8000};
+  // Otherwise it is shown going there from where it stood, along the way that was measured, as every other page will show it.
+  if(!waits){const kind=movementKind(e),w=world(p);motion.begin(p.id,{kind:kind==='forced'?'slide':kind,from:w,to:{x:shown.x,y:shown.y,z:shown.z},path:(intent?.waypoints||[]).map(c=>({x:c.column+(p.width||1)/2,y:c.row+(p.height||1)/2}))},performance.now());}
   // A drop that is refused says why where it can be seen (the board's own status line is read out, not shown).
   const status=document.querySelector('#active-scene-status'),said=status?.textContent;
-  try{const result=await bridge.move({...intent,placementId:p.id,...to,surfaceElevation:hit.z,levelId:hit.levelId??null,surfaceId:hit.surfaceId??null,rampId:hit.rampId??null,movementKind:movementKind(e)});
+  try{const result=await bridge.move({...intent,placementId:p.id,...to,surfaceElevation:hit.z,levelId:hit.levelId??null,surfaceId:hit.surfaceId??null,rampId:hit.rampId??null,movementKind:movementKind(e),aimed:hit.aimed===true});
    if(result?.accepted===false){if(landing?.id===p.id)landing=null;motion.stop(p.id);view?.collapseMovementRoute?.(null);}
    if(result?.accepted===false&&!['unchanged','said'].includes(result.reason)){const words=REFUSED[result.reason]||(typeof result.reason==='string'&&/\s/.test(result.reason)?result.reason:status&&status.textContent!==said?status.textContent:'The token was not moved there.');window.UIKit?.toast?.(words,'warning');}}
   catch(error){console.error('[VTT 3D] move',error);window.UIKit?.toast?.(error?.message||'The token was not moved there.','warning');if(landing?.id===p.id)landing=null;}
@@ -359,12 +392,18 @@ async function mount(){
   const hit=dragHit(e,p);if(!hit){bridge.endMovementPreview?.();clearGuides();hoverSignature='';held=null;sayHeld('No ground here: let go to put it back.',e);return;}
   const dest=destination(hit,p),key=[p.id,dest.column,dest.row,hit.rampId?'ramp':hit.z.toFixed(2),hit.levelId,hit.surfaceId,hit.rampId,movementKind(e),Boolean(drag?.moved)].join(':');if(key===hoverSignature)return;hoverSignature=key;
   const preview=bridge.previewMovement?.({placementId:p.id,...dest,surfaceElevation:hit.z,levelId:hit.levelId??null,surfaceId:hit.surfaceId??null,rampId:hit.rampId??null,movementKind:movementKind(e)});
-  sayHeld(preview?.blocked||(!mayMove(p,e)&&p.canPush!==false?'Not yours to move. Hold Ctrl to push it.':null),e);
+  // An aimed token says where it is aimed (how far above or below where it stands), unless there is a reason it cannot go.
+  const aimedNote=hit.aimed?(()=>{const by=Math.round(hit.z-(bridge.heightFor?.(p.id)??hit.z));return `Aimed ${by?`${Math.abs(by)} ${Math.abs(by)===1?'square':'squares'} ${by>0?'up':'down'}`:'at your own level'}. Tap Z for the next.`;})():null;
+  {const why=preview?.blocked||(!mayMove(p,e)&&p.canPush!==false?'Not yours to move. Hold Ctrl to push it.':null);sayHeld(why&&aimedNote?why+' '+aimedNote:why||aimedNote,e);}
   const displayHeight=Number.isFinite(preview?.surfaceElevation)?preview.surfaceElevation:hit.z;
   const cells=[];for(let x=0;x<(p.width||1);x++)for(let y=0;y<(p.height||1);y++)cells.push({x:dest.column+x+.5,y:dest.row+y+.5,z:displayHeight,level:hit.level});reachSignature='';view.setReachable(cells);
   const source=world(p),airZ=Number.isFinite(hit.air)?hit.air:null;view.setMovementRoute(preview?.route??null);view.setPath(preview?.route?[]:[source,{x:dest.column+(p.width||1)/2,y:dest.row+(p.height||1)/2,z:airZ??displayHeight}]);
   // The held token stands where the move would leave it, so it follows the pointer square by square; a raised one keeps its height.
-  const landing=airZ??(Number.isFinite(preview?.predictedLanding?.height)?preview.predictedLanding.height:displayHeight);held={id:p.id,x:dest.column+(p.width||1)/2,y:dest.row+(p.height||1)/2,z:landing};
+  // Aimed with Z at a surface the walk does not reach: it will be put there, so that is where it is shown, on a
+  // straight line, and not at the end of a walk underneath (Brandon, December 9, 2026).
+  const putThere=hit.aimed&&preview?.validSurface===false&&airZ===null;
+  if(putThere){view.setMovementRoute(null);view.setPath([source,{x:dest.column+(p.width||1)/2,y:dest.row+(p.height||1)/2,z:hit.z}]);}
+  const landing=airZ??(!putThere&&Number.isFinite(preview?.predictedLanding?.height)?preview.predictedLanding.height:putThere?hit.z:displayHeight);held={id:p.id,x:dest.column+(p.width||1)/2,y:dest.row+(p.height||1)/2,z:landing};
  }
 
  // Board pointer routing. Hover and click-to-move run before the VTT's own
@@ -420,9 +459,14 @@ async function mount(){
  const typing=t=>!!t?.closest?.('input,textarea,select,[contenteditable]');
  // Z pressed while a token is already held switches it to up and down, as Shift and Space switch how it moves;
  // Z let go turns it back to sideways, from its new height (Brandon, October 2026).
- document.addEventListener('keydown',e=>{if((e.key==='z'||e.key==='Z')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!typing(e.target)){zHeld=true;if(!lift&&(drag||clickMoveTokenId))liftHeld();}},true);
- document.addEventListener('keyup',e=>{if(e.key==='z'||e.key==='Z'){zHeld=false;if(lift?.from)endLift(true,true);}},true);
- window.addEventListener('blur',()=>{zHeld=false;const from=lift?.from;endLift(false);if(from)cancelDrag();});
+ // A tap of Z (down and up again within Z_TAP, the hand not yet lifting) is not a lift: it aims the held token at the
+ // next surface up (aimHigher; Brandon, December 8, 2026). So the lift begins only once Z has been held that long, or
+ // the wheel is turned.
+ const Z_TAP=220;let zTap=null;
+ const beginHeldLift=()=>{if(zTap){clearTimeout(zTap);zTap=null;}if(zHeld&&!lift&&(drag||clickMoveTokenId))liftHeld();};
+ document.addEventListener('keydown',e=>{if((e.key==='z'||e.key==='Z')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!typing(e.target)){if(e.repeat&&zHeld)return;zHeld=true;if(!lift&&!zTap&&(drag||clickMoveTokenId))zTap=setTimeout(beginHeldLift,Z_TAP);}},true);
+ document.addEventListener('keyup',e=>{if(e.key==='z'||e.key==='Z'){zHeld=false;if(zTap){clearTimeout(zTap);zTap=null;aimHigher();}else if(lift?.from)endLift(true,true);}},true);
+ window.addEventListener('blur',()=>{if(zTap){clearTimeout(zTap);zTap=null;}zHeld=false;const from=lift?.from;endLift(false);if(from)cancelDrag();});
  // What a token would stand on below the height it is at: a floor, a ramp or the ground (the tether's own rule).
  function supportUnder(w){const below=tethers([{...w,level:-1}])[0];return Number.isFinite(below?.bottom)?below.bottom:w.z;}
  function startLift(p,e){const w=world(p);lift={id:p.id,pointerId:e.pointerId,from:null,y:e.clientY,start:w.z,z:w.z,floor:supportUnder(w),x:w.x,yy:w.y};tokenLayer.setPointerCapture(e.pointerId);
@@ -443,6 +487,7 @@ async function mount(){
  // pressing Z has dropped a corner and put the line on the Z axis (drag-ruler.js, December 1, 2026: it stays there
  // after Z is let go, until a right click), and each notch raises the line's end a square.
  function wheelHeight(e){
+  if(zHeld&&zTap)beginHeldLift();
   if(!zHeld||!(lift||isMeasureToolMeasuring()))return false;
   // Then the wheel is not a zoom: a turn too small to be a step yet (a touchpad) is taken and waited on.
   const notches=wheelNotches(e);if(!notches)return true;
@@ -480,11 +525,12 @@ async function mount(){
  // left button's release must still drop the token where it is held.
  window.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.pointerId||lift)return;e.stopPropagation();drag.pointer={clientX:e.clientX,clientY:e.clientY,shiftKey:e.shiftKey,ctrlKey:e.ctrlKey,altKey:e.altKey,metaKey:e.metaKey};if(!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>5){drag.moved=true;if(drag.addOnClick){drag.addOnClick=false;bridge.select(drag.id);}markHeld(drag.id);}if(drag.moved)showHover(e,find(drag.id));if(!(e.buttons&1))finishDrag(e);},true);
  window.addEventListener('pointerup',e=>{if(!drag||e.pointerId!==drag.pointerId||(e.buttons&1))return;e.preventDefault();e.stopPropagation();finishDrag(e);},true);
- function finishDrag(e){const released=drag;if(!released)return;if(released.moved)settleRoute(e,find(released.id));const intent=bridge.captureMovementPreview?.();cancelDrag();
+ function finishDrag(e){const released=drag;if(!released)return;if(released.moved)settleRoute(e,find(released.id));const intent=bridge.captureMovementPreview?.();const aimed=aim;cancelDrag();
   // A click (no drag) only selects the token, which the press already did; only a drag moves it, and letting go puts
   // it down. It used to pick the token up, and the next click on the map moved it (Brandon, October 16, 2026: "clicking
   // should select it. But you have to begin to drag it to move it").
-  if(released.moved){const hit=dragHit(e,find(released.id),released.air||null);if(hit)commit(hit,find(released.id),e,intent);}
+  // The aim outlives the drag by this one look, so the drop lands on the surface that was aimed at.
+  if(released.moved){aim=aimed;const hit=dragHit(e,find(released.id),released.air||null);aim=null;if(hit)commit(hit,find(released.id),e,intent);}
   else if(released.addOnClick)bridge.select(released.id,{additive:true});}
  window.addEventListener('pointercancel',e=>{if(drag&&e.pointerId===drag.pointerId)cancelDrag();},true);
  tokenLayer.addEventListener('contextmenu',e=>{const node=e.target.closest('[data-placement-id]');if(!node)return;e.preventDefault();e.stopImmediatePropagation();bridge.openSettings(node.dataset.placementId,{clientX:e.clientX,clientY:e.clientY});},true);
@@ -654,6 +700,9 @@ async function mount(){
    // A page that was asleep (its tab hidden, the game paused) shows where things are now, not a replay of what it missed.
    if(dt>2){motion.forget();motionFor=null;}
    let begun=null;if(motionFor!==recordsCache){motionFor=recordsCache;begun=motion.see(recordsCache.records,moveOf,now);}
+   // A push waits for the page to be drawing smoothly again (the work of the move itself is done), then goes: its
+   // pull back, its fling and its sound start together on the same frame (Brandon, December 8, 2026).
+   if(motion.busy)motion.settle(now,dt<.08&&!begun?.length);
    const moving=motion.busy;if(moving||begun?.length)sayMoments(now,begun);moveFx?.update(dt);
    const records=moving?recordsCache.records.map(r=>{const m=motion.at(r.id,now);return m?{...r,x:m.x,y:m.y,z:m.z,...(m.shake?{shake:m.shake}:null),...(m.gone?{gone:true}:null),...(Number.isFinite(m.grow)?{grow:m.grow}:null)}:r;}):recordsCache.records;
    const signature=JSON.stringify([records,context.selectedIds]);if(signature!==lastTokenSignature){lastTokenSignature=signature;view.setTokens(moving?records.filter(r=>!r.gone):records,context.selectedIds?.[0]);}

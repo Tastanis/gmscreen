@@ -289,7 +289,7 @@ test('the 3D view: Z and the wheel, the right click, and nothing left to do when
   const source = readFileSync(new URL('../drag-ruler.js', import.meta.url), 'utf8');
   assert.match(integration, /if\(!zHeld\|\|!\(lift\|\|isMeasureToolMeasuring\(\)\)\)return false;[\s\S]{0,400}return nudgeMeasureHeight\(notches\);/, 'Z held and the wheel is the height');
   assert.match(integration, /if\(!drag\?\.moved&&!clickMoveTokenId\)return addMeasureToolNode\(\);/, 'the right click is the tool\'s corner');
-  assert.match(integration, /if\(e\.key==='z'\|\|e\.key==='Z'\)\{zHeld=false;if\(lift\?\.from\)endLift\(true,true\);\}/, 'letting Z go leaves the line on the Z axis');
+  assert.match(integration, /if\(e\.key==='z'\|\|e\.key==='Z'\)\{zHeld=false;if\(zTap\)\{clearTimeout\(zTap\);zTap=null;aimHigher\(\);\}else if\(lift\?\.from\)endLift\(true,true\);\}/, 'letting Z go leaves the line on the Z axis');
   assert.doesNotMatch(integration + source, /endMeasureHeightNudge|heightOffset|heightNodeDropped/);
   // The key: plain Z only, only while a line is being measured, and never passed on.
   assert.match(source, /if \(\(event\.key === 'z' \|\| event\.key === 'Z'\) && !event\.ctrlKey && !event\.metaKey && !event\.altKey\s+&& state\.measuring && state\.mode === 'pointer'\s+&& !event\.target\?\.closest\?\.\('input,textarea,select,\[contenteditable\],dialog,\[role="dialog"\]'\)\) \{\s+event\.preventDefault\(\);\s+event\.stopPropagation\(\);\s+if \(!event\.repeat\) toggleHeightLeg\(state\);/);

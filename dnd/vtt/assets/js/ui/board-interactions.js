@@ -19,6 +19,7 @@ import {groundSquare} from './terrain-math.mjs';
 import {createKeyboardMovementQueue} from './keyboard-movement-queue.js';
 import {openQuestion,callAttention,heldMessage} from './open-question.mjs';
 import {dragMovementKind} from './drag-ruler.js';
+import {createTurnSounds} from './turn-sounds.mjs';
 import {floorElevations as teleportFloorElevations} from '../state/normalize/floor-elevation.js';
 import {mountFallReview, fallDamage} from './fall-review.js';
 import {createRoutingIntent, deriveRoutingCommands, createSerialQueue} from './scene-routing-commands.mjs';
@@ -1960,12 +1961,14 @@ export function mountBoardInteractions(store, routes = {}) {
       }
       return made;
     }
-    // A push that ends at a wall it could break: ask before anything is sent. Nothing breaks on "no".
+    // A push that ends at a wall it can break: shown before anything is sent. It breaks, or the push is cancelled.
     let breakThrough = null;
     if (movementKind === 'forced' && canonical[moves[0].placementId]) {
       const origin = canonical[moves[0].placementId];
       breakThrough = await askForcedBreakThrough(sceneId, origin, moves[0], Object.values(canonical), null, slideBeyond);
       if (sceneId !== getActiveSceneId()) return;
+      // Cancel on the break-through box calls off the whole push: nothing is sent and nothing moves.
+      if (breakThrough?.cancelled) { renderTokens(boardApi.getState?.() ?? {}, tokenLayer, viewState); updateStatus('Push cancelled.'); return; }
     }
     const intendedMoves = moves.map((move) => {
       const origin = canonical[move.placementId];
@@ -3415,6 +3418,10 @@ export function mountBoardInteractions(store, routes = {}) {
   let staminaHydrationSceneId = null;
   let staminaHydrationPromise = Promise.resolve();
   let preparingCombatStart = false;
+  // Combat starting, the allies' turn to choose, a turn taken and a turn ended are heard by everyone (Brandon,
+  // December 8, 2026). Worked out on each page from the fight's state: see turn-sounds.mjs.
+  const turnSounds = createTurnSounds();
+  if (typeof window !== 'undefined') window.vttTurnSounds = turnSounds;
   // Sand timer artwork is resolved via CSS data-stage attributes using
   // assets/images/turn-timer/sand-timer-{stage}.png.
   const SOUND_PROFILES = {
@@ -15039,6 +15046,8 @@ export function mountBoardInteractions(store, routes = {}) {
   }
 
   function applyCombatStateFromBoardState(state = {}) {
+    // A page that opens on a fight already under way does not announce it: sounds start once the first state is in.
+    if (!turnSounds.armed && typeof setTimeout === 'function') setTimeout(() => turnSounds.arm(), 0);
     const {
       activeSceneId: activeSceneKey,
       combatState,
@@ -15859,6 +15868,7 @@ export function mountBoardInteractions(store, routes = {}) {
   }
 
   function updateCombatModeIndicators() {
+    turnSounds.note({ active: combatActive, combatant: activeCombatantId, team: normalizeCombatTeam(currentTurnTeam), hero: activeCombatantId ? getCombatantTeam(activeCombatantId) === 'ally' : null });
     if (combatTrackerRoot) {
       combatTrackerRoot.dataset.combatActive = combatActive ? 'true' : 'false';
       combatTrackerRoot.dataset.completedCount = String(completedCombatants.size);
@@ -23394,7 +23404,7 @@ export function mountBoardInteractions(store, routes = {}) {
       clamped=forcedCollision.destination;
       // The push ends at a wall it could break: ask before anything is sent.
       const through=await askForcedBreakThrough(request.sceneId,origin,forcedIntent,Object.values(canonical),forcedCollision);
-      if(request.sceneId!==getActiveSceneId()){clearAutomationMoveOverlay();request.resolve?.({skipped:true,reason:'user-cancel'});return true;}
+      if(request.sceneId!==getActiveSceneId()||through?.cancelled){clearAutomationMoveOverlay();request.resolve?.({skipped:true,reason:'user-cancel'});return true;}
       if(through){
         clamped={...clamped,...through.destination};forcedIntent={...forcedIntent,breakThrough:true};
         forcedCollision={...forcedCollision,destination:clamped,damage:through.damage+through.breakDamage,collidedIds:through.collidedIds||[],wall:through.wall,brokeThrough:true};
@@ -30646,7 +30656,7 @@ function createTemplateTool() {
     return { route: getCurrentMeasurementPresentation(),...intent,predictedLanding,validSurface,blocked };
   }
 
-  async function moveFromCoordinates({ placementId, column, row, movementKind = 'walk', waypoints, surfaceElevation, levelId=null, surfaceId=null, rampId=null } = {}) {
+  async function moveFromCoordinates({ placementId, column, row, movementKind = 'walk', waypoints, surfaceElevation, levelId=null, surfaceId=null, rampId=null, aimed=false } = {}) {
     if(rampId){const original=coordinatePlacement(placementId);if(original){const z=window.terrainPrototype?.rampTargetHeight?.(rampId,{...original,column,row});if(Number.isFinite(z))surfaceElevation=z;}}
     const captured=captureCoordinateMovementPreview();
     if(captured?.placementId===placementId&&captured.column===column&&captured.row===row
@@ -30725,7 +30735,7 @@ function createTemplateTool() {
       movementKind='teleport';waypoints=[];ruler.splice(1,ruler.length-2);
       updateStatus(`${tokenLabel(original)} passes through solid matter.`);
     }
-    if(movementKind==='teleport'&&Number.isFinite(surfaceElevation))moves.find(p=>p.placementId===placementId).pickedSurface={surfaceElevation,levelId:typeof levelId==='string'?levelId:null,surfaceId:typeof surfaceId==='string'?surfaceId:null};
+    if(movementKind==='teleport'&&Number.isFinite(surfaceElevation))moves.find(p=>p.placementId===placementId).pickedSurface={surfaceElevation,levelId:typeof levelId==='string'?levelId:null,surfaceId:typeof surfaceId==='string'?surfaceId:null,direct:aimed===true};
     coordinateMovePending = true; coordinateMovementRuler = ruler;
     if (!selectedTokenIds.has(placementId)) selectCoordinatePlacement(placementId);
     notifyCoordinateView();

@@ -73,11 +73,20 @@ export const onGridLine=(a,b)=>(Math.abs(a.x-b.x)<1e-6&&Math.abs(a.x-Math.round(
 // Each wall met also says what it is to the mover (`kind`, paired with WallMovement::entry): 'step' (no higher than a
 // plain step above his feet), 'climb' (climbable from his side and higher), 'door' (shut) or 'wall'. A mover is
 // `body` tall to walls (BODY, or its size when smaller); `tall` asks with another height (head room).
+// A design's nodes by id, kept with the list they were read from (a new list, or a longer or shorter one, is read again).
+const nodeMaps=new WeakMap(),NEAR=1e-3;
+function nodesById(list){const kept=nodeMaps.get(list);if(kept&&kept.length===list.length)return kept.map;const map=new Map(list.map(n=>[n.id,n]));nodeMaps.set(list,{length:list.length,map});return map;}
 function wallsMet(model,from,to,groundFor,groundAt,{first=false,lifts=null,skip=null,tall=null}={}){
  const met=[],w=from.width||1,h=from.height||1,origin={x:from.column+w/2,y:from.row+h/2},dx=to.column-from.column,dy=to.row-from.row;if(!dx&&!dy)return met;
  const body=tall??Math.min(Math.max(w,h),BODY);
- const nodes=new Map(model.nodes.map(n=>[n.id,n]));
- for(const edge of model.segments){if(skip?.has(edge))continue;const e=restrictions(edge),a=nodes.get(e.a),b=nodes.get(e.b);if(e.movement==='pass'||!applies(e.movementDirection,a,b,origin))continue;
+ const nodes=nodesById(model.nodes);
+ // The box the mover's body sweeps through, and a little more. A wall wholly outside it cannot be met (the test below
+ // would say so too, axis by axis), so it is passed over before anything is worked out for it: a push asks this some
+ // forty times for one place, and a manor has nine hundred walls.
+ const sweepLeft=origin.x+Math.min(0,dx)-w/2-NEAR,sweepRight=origin.x+Math.max(0,dx)+w/2+NEAR,sweepTop=origin.y+Math.min(0,dy)-h/2-NEAR,sweepBottom=origin.y+Math.max(0,dy)+h/2+NEAR;
+ for(const edge of model.segments){if(skip?.has(edge))continue;
+  {const a=nodes.get(edge.a),b=nodes.get(edge.b);if(a&&b&&((a.x<sweepLeft&&b.x<sweepLeft)||(a.x>sweepRight&&b.x>sweepRight)||(a.y<sweepTop&&b.y<sweepTop)||(a.y>sweepBottom&&b.y>sweepBottom)))continue;}
+  const e=restrictions(edge),a=nodes.get(e.a),b=nodes.get(e.b);if(e.movement==='pass'||!applies(e.movementDirection,a,b,origin))continue;
   let lo=0,hi=1;const vx=b.x-a.x,vy=b.y-a.y;
   for(const [ax,ay] of [[1,0],[0,1],[-vy,vx]]){const length=Math.hypot(ax,ay);if(!length)continue;const nx=ax/length,ny=ay/length,r=Math.abs(nx)*w/2+Math.abs(ny)*h/2,c=origin.x*nx+origin.y*ny,d=dx*nx+dy*ny,min=Math.min(a.x*nx+a.y*ny,b.x*nx+b.y*ny)-r+1e-7,max=Math.max(a.x*nx+a.y*ny,b.x*nx+b.y*ny)+r-1e-7;
    if(Math.abs(d)<1e-9){if(c<=min||c>=max){hi=-1;break;}}else{const q=(min-c)/d,s=(max-c)/d;lo=Math.max(lo,Math.min(q,s));hi=Math.min(hi,Math.max(q,s));}

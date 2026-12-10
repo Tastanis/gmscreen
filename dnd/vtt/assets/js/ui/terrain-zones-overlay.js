@@ -58,6 +58,10 @@ function paysForClimb(actor, kind = 'walk') {
 }
 
 /** Movement multiplier for a mover entering this square (1 on ordinary ground, or when it is above the zone). */
+// A prone creature on the ground crawls (a flier does not).
+function crawls(actor) {
+  try { return !['fly', 'hover'].includes(actor?.movementMode) && window.vttIsProne?.(actor) === true; } catch (error) { return false; }
+}
 function stepMultiplier(actor, column, row, rawHeight) {
   const c = context(), index = current(c).index;
   // An enemy's square costs one more, like difficult terrain, and does not stack with it (Brandon, November 8, 2026).
@@ -65,8 +69,7 @@ function stepMultiplier(actor, column, row, rawHeight) {
   try { const squares = window.vttEnemySquares?.(actor); if (squares?.size) for (let dx = 0; dx < Math.max(1, Math.round(actor?.width || 1)) && enemy === 1; dx++) for (let dy = 0; dy < Math.max(1, Math.round(actor?.height || 1)); dy++) if (squares.has(`${Math.floor(column) + dx},${Math.floor(row) + dy}`)) { enemy = 1 + MOVEMENT_RULES.cost.enemy; break; } } catch (error) { enemy = 1; }
   // A prone creature crawls: one more for every square crawled (book, chapters 5 and 10), on top of what the square
   // itself costs (Brandon, November 10, 2026: follow the book; crawling into difficult terrain costs 3).
-  let crawl = 0;
-  try { if (!['fly', 'hover'].includes(actor?.movementMode) && window.vttIsProne?.(actor)) crawl = 1; } catch (error) { /* no board */ }
+  const crawl = crawls(actor) ? 1 : 0;
   if (!index.size) return enemy + crawl;
   const floors = elevations(c), levelId = actor?.levelId || c?.levelId || BASE_LEVEL_ID;
   const mover = {column, row, width: actor?.width || 1, height: actor?.height || 1, levelId, movementMode: actor?.movementMode, flightHeight: actor?.flightHeight};
@@ -98,9 +101,14 @@ function routeCost(points, {kind = 'walk', actor = undefined} = {}) {
     : routeSteps(a, b, () => 0, ignoreZones ? null : (column, row) => stepMultiplier(mover, column, row, undefined));
   const summary = summarizeRoute(points, stepsBetween);
   const start = points?.[0];
-  summary.startsInDifficult = !ignoreZones && !!start && stepMultiplier(mover, start.column, start.row, active ? active.heightAt((c.view.gridOffsets?.left || 0) + (start.column + .5) * (c.view.gridSize || 64), (c.view.gridOffsets?.top || 0) + (start.row + .5) * (c.view.gridSize || 64)) : undefined) > 1;
+  // Crawling makes every square cost one more, and is not difficult terrain (Brandon, December 6, 2026: a prone
+  // creature on plain ground was told "No shifting in difficult terrain" on every square of the map). The ruler says
+  // "prone" for it instead (drag-ruler.js).
+  summary.crawling = !ignoreZones && crawls(mover);
+  const plain = summary.crawling ? 2 : 1;
+  summary.startsInDifficult = !ignoreZones && !!start && stepMultiplier(mover, start.column, start.row, active ? active.heightAt((c.view.gridOffsets?.left || 0) + (start.column + .5) * (c.view.gridSize || 64), (c.view.gridOffsets?.top || 0) + (start.row + .5) * (c.view.gridSize || 64)) : undefined) > plain;
   // The rules do not allow shifting into or within difficult terrain.
-  summary.shiftInDifficult = kind === 'shift' && (summary.difficult.length > 0 || summary.startsInDifficult);
+  summary.shiftInDifficult = kind === 'shift' && (summary.difficult.some((step) => !(step.multiplier <= plain)) || summary.startsInDifficult);
   return summary;
 }
 // True when the last leg of a forced move runs into a wall, a rail or rising ground: the push stops there, so the ruler

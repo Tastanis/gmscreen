@@ -303,6 +303,14 @@ body.map-docked #rail .rail-btn { height: 38px; }
 .flyout .notice { margin: 4px 10px 6px; padding: 7px 9px; border-radius: 7px; background: #3a2a10; border: 1px solid #8a6a20; color: #f3dca0; font-size: 12px; }
 .flyout .menu-label { padding: 8px 8px 2px; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: #a8977a; }
 .flyout .menu-row span { flex: 1; }
+/* A row with its own control in it (the S menu's aura dropdown and sound slider). */
+.flyout .menu-control { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 7px; }
+.flyout .menu-control svg { width: 18px; height: 18px; stroke: var(--ink-dim); fill: none; stroke-width: 1.7; flex: none; }
+.flyout .menu-control span { flex: 1; }
+.flyout .menu-control select { background: #1d1510; color: var(--ink); border: 1px solid #4a3826; border-radius: 6px; padding: 4px 6px; font: inherit; font-size: 12.5px; }
+.flyout .menu-control input[type='range'] { width: 120px; accent-color: #d9b26a; }
+.flyout .menu-control i { font-style: normal; color: var(--ink-faint); font-size: 11px; min-width: 30px; text-align: right; }
+.flyout .menu-control :is(select, input):focus-visible { outline: 2px solid #d9b26a; outline-offset: 2px; }
 .flyout .state-line { margin: 2px 4px 6px; padding: 7px 9px; border-radius: 7px; background: #2a1f16; font-size: 12.5px; }
 .flyout .state-line .mal { color: #c7a3f0; }
 .tag { display: inline-block; font-style: normal; font-size: 10px; padding: 0 6px; border-radius: 8px; margin-right: 4px; font-weight: 600; }

@@ -1,5 +1,6 @@
 // Terrain sandbox ruler integration
-import { placeLegLabels, rulerWording, forcedOutcomeWording, WORDING_SEPARATOR } from './ruler-label-layout.mjs';
+import { placeLegLabels, rulerWording, forcedOutcomeWording, breakThroughWording, WORDING_SEPARATOR } from './ruler-label-layout.mjs';
+import { forcedBreakOffer } from './break-through-prompt.js';
 import { claimActiveTool, publishActiveTool } from './active-tool.js';
 import { forcedLabel } from './forced-line.mjs';
 import { teleportDistance } from './teleport-choice.js';
@@ -645,6 +646,29 @@ function updateOverlay(state) {
   return terrain?.active && typeof terrain.rulerPass === 'function' ? terrain.rulerPass(() => drawOverlay(state)) : drawOverlay(state);
 }
 
+// What a push being aimed at a wall would break, asked of the server (the same read-only question the break-through
+// box asks) so the ruler can say "Breaks through wall" before the token is let go. Asked once for each square aimed at,
+// a moment after the pointer settles there; the ruler is drawn again when the answer comes. Kept only while the walls
+// are as they were (the wall design's revision is part of the key).
+const breakPreviews = new Map();
+let breakPreviewTimer = null;
+function breakPreviewFor(state, actor, end) {
+  const sceneId = window.terrainContext?.()?.state?.boardState?.activeSceneId;
+  if (!sceneId || !actor?.id || !end) return null;
+  const key = [sceneId, actor.id, actor.column, actor.row, end.column, end.row, window.wallPrototype?.revision ?? ''].join('|');
+  if (breakPreviews.has(key)) return breakPreviews.get(key);
+  clearTimeout(breakPreviewTimer);
+  breakPreviewTimer = setTimeout(async () => {
+    if (breakPreviews.has(key)) return;
+    breakPreviews.set(key, null);
+    const offer = await forcedBreakOffer(sceneId, actor.id, { column: end.column, row: end.row });
+    if (breakPreviews.size > 80) breakPreviews.delete(breakPreviews.keys().next().value);
+    breakPreviews.set(key, offer);
+    if (offer && state.points?.length && state.measurementActor?.id === actor.id) { try { drawOverlay(state); } catch { /* the drag ended meanwhile */ } }
+  }, 90);
+  return null;
+}
+
 function drawOverlay(state) {
   // The Measure tool on the 3D board measures in straight lines through the air, Draw Steel's way (measure-straight.mjs);
   // Space held shows the walking route over the ground instead, as below (Brandon, October 2026).
@@ -677,7 +701,7 @@ function drawOverlay(state) {
       priorMeasured=full;
     }
     const squares = forced ? segment.squares : measured ? measured.distance : terrain ? terrain.route(segment.start, segment.end).cost : segment.squares;
-    return { ...segment, squares, cost: forced ? squares : measured ? measured.cost : squares, difficult: measured?.difficult ?? [], climbs: measured?.climbs ?? [], shiftInDifficult: Boolean(measured?.shiftInDifficult), rawStart: segment.start };
+    return { ...segment, squares, cost: forced ? squares : measured ? measured.cost : squares, difficult: measured?.difficult ?? [], climbs: measured?.climbs ?? [], shiftInDifficult: Boolean(measured?.shiftInDifficult), crawling: Boolean(measured?.crawling), rawStart: segment.start };
   });
   const forcedLegs = forced && segments.length ? rawPoints.map((point) => ({ column: point.column, row: point.row })) : null;
   const stops = Boolean(forcedLegs && zones?.forcedStops?.(forcedLegs));
@@ -685,6 +709,7 @@ function drawOverlay(state) {
   const totalSquares = segments.reduce((sum, segment) => sum + segment.squares, 0);
   const totalCost = segments.reduce((sum, segment) => sum + segment.cost, 0);
   const shiftWarning = segments.some((segment) => segment.shiftInDifficult);
+  const proneWarning = segments.some((segment) => segment.crawling);
   state.lastMeasure = segments.length ? { distance: totalSquares, cost: totalCost, kind, shiftInDifficult: shiftWarning } : null;
   state.lastPresentation = null;
   if (segments.length) {
@@ -726,11 +751,15 @@ function drawOverlay(state) {
   // The true movement cost follows the distance only when they differ.
   const readout = [wording.distance];
   if (wording.fall) readout.push(wording.fall);
-  if (stops) readout.push('Stops at a wall');
   // Stopped short by a wall or a creature: the squares it really moves, and what it takes for it.
-  const slam = forcedOutcomeWording(forcedLegs && zones?.forcedOutcome ? zones.forcedOutcome(forcedLegs, state.measurementActor ? { actor: state.measurementActor } : {}) : null);
+  const outcome = forcedLegs && zones?.forcedOutcome ? zones.forcedOutcome(forcedLegs, state.measurementActor ? { actor: state.measurementActor } : {}) : null;
+  // A straight push into a wall it can break says that instead, with where it then ends and all it takes.
+  const pushed = state.measurementActor, through = (stops || outcome?.wall) && pushed && forcedLegs.length === 2
+    ? breakThroughWording(breakPreviewFor(state, pushed, forcedLegs[1]), pushed) : [];
+  const slam = through.length ? through : [...(stops ? ['Stops at a wall'] : []), ...forcedOutcomeWording(outcome)];
   readout.push(...slam);
   if (shiftWarning) readout.push('No shift in difficult terrain');
+  if (proneWarning) readout.push('Prone: crawling');
   if (wording.cost) readout.push(wording.cost);
   state.rulerValue.textContent = readout.join(WORDING_SEPARATOR);
 
@@ -746,13 +775,13 @@ function drawOverlay(state) {
     };
     const gridForLabels = getGridMetrics()?.size || 64;
     state.lastPresentation.nodes = rawPoints.map(at);
-    state.lastPresentation.total = { text: wording.distance + (wording.fall ? WORDING_SEPARATOR + wording.fall : '') + (stops ? WORDING_SEPARATOR + 'Stops at a wall' : '') + slam.map((words) => WORDING_SEPARATOR + words).join('') + (wording.cost ? WORDING_SEPARATOR + wording.cost : ''), at: at(rawPoints[rawPoints.length - 1]) };
+    state.lastPresentation.total = { text: wording.distance + (wording.fall ? WORDING_SEPARATOR + wording.fall : '') + slam.map((words) => WORDING_SEPARATOR + words).join('') + (wording.cost ? WORDING_SEPARATOR + wording.cost : ''), at: at(rawPoints[rawPoints.length - 1]) };
     state.lastPresentation.legs = placeLegLabels(segments, null, gridForLabels).map((label, index) => {
       const a = at(rawPoints[index]), b = at(rawPoints[index + 1] ?? rawPoints[index]);
       return { text: label.text, at: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 } };
     });
   }
-  if (shiftWarning) showShiftWarning(); else hideShiftWarning();
+  if (shiftWarning || proneWarning) showShiftWarning({ shift: shiftWarning, prone: proneWarning }); else hideShiftWarning();
 }
 
 /** The Measure tool's straight line on the 3D board. False when there is nothing to measure yet. */
@@ -902,12 +931,19 @@ function ensureShiftWarning() {
   shiftWarningElement.className = 'vtt-shift-warning';
   shiftWarningElement.setAttribute('role', 'alert');
   shiftWarningElement.hidden = true;
-  shiftWarningElement.innerHTML = '<strong>No shifting in difficult terrain</strong><span>The rules do not allow a shift into or inside it. The move is not blocked.</span>';
   document.body.appendChild(shiftWarningElement);
   return shiftWarningElement;
 }
-function showShiftWarning() {
+// What the warning says: a shift through difficult terrain, a prone creature crawling, or both.
+const SHIFT_WARNING = '<strong>No shifting in difficult terrain</strong><span>The rules do not allow a shift into or inside it. The move is not blocked.</span>';
+const PRONE_WARNING = '<strong>Prone: crawling</strong><span>Every square costs 1 more while prone. The move is not blocked.</span>';
+function wordShiftWarning(element, { shift = true, prone = false } = {}) {
+  const words = (shift ? SHIFT_WARNING : '') + (prone ? PRONE_WARNING : '');
+  if (element.dataset.words !== words) { element.dataset.words = words; element.innerHTML = words; }
+}
+function showShiftWarning(which) {
   const element = ensureShiftWarning();
+  wordShiftWarning(element, which);
   if (shiftWarningTimer) { clearTimeout(shiftWarningTimer); shiftWarningTimer = null; }
   element.hidden = false;
 }
@@ -918,6 +954,7 @@ function hideShiftWarning() {
 /** Shows the shift warning for a few seconds after a shift through difficult terrain has landed. */
 export function flashShiftWarning(milliseconds = 4500) {
   const element = ensureShiftWarning();
+  wordShiftWarning(element);
   element.hidden = false;
   if (shiftWarningTimer) clearTimeout(shiftWarningTimer);
   shiftWarningTimer = setTimeout(() => { shiftWarningTimer = null; element.hidden = true; }, milliseconds);

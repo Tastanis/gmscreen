@@ -22,7 +22,9 @@ test('a walk on the ground never looks at the outline of a plate far overhead', 
   const island = counted({ id: 'island', kind: 'floor', levelId: 'low', height: 6, points: ring(0, 0, 40, 40) });
   const support = walkFloorContact(token(2, 5), token(22, 5), [], [island.plate], mapLevels, () => 0);
   assert.equal(support, null, 'it stays on the ground');
-  assert.equal(island.reads(), 0, 'and the island over it was never measured');
+  // Its outline is read once at most, when the map's plates are laid out by place (December 6, 2026: platesNear in
+  // floor-support.js), and never again for any of the 160 steps of the walk.
+  assert.ok(island.reads() <= 1, 'and the island over it was never measured along the walk');
 });
 
 test('a plate at the same height as the walker is still found, exactly as before', () => {
@@ -32,7 +34,7 @@ test('a plate at the same height as the walker is still found, exactly as before
   const onto = walkFloorContact(token(5, 5), token(14, 5), [], [island.plate, deck.plate], mapLevels, () => 0);
   assert.equal(onto?.id, 'deck');
   assert.ok(deck.reads() > 0, 'the deck was measured');
-  assert.equal(island.reads(), 0, 'the island was not');
+  assert.ok(island.reads() <= 1, 'the island was not, along the walk');
   // A walker already on the island stays on it, and walks off its edge onto nothing.
   const on = token(5, 5, { levelId: 'low', _supportSurfaceId: 'island' });
   const small = { id: 'island', kind: 'floor', levelId: 'low', height: 6, points: ring(0, 0, 10, 10) };

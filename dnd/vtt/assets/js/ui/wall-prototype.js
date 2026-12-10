@@ -263,7 +263,7 @@ function remembered(read){const seen=new Map();return at=>{const key=place(at.co
 function moverFor(from,kind){
  if(!travelPaths){travelPaths=[];queueMicrotask(()=>{travelPaths=null;});}
  let hit=travelPaths.find(p=>p.from===from&&p.kind===kind);
- if(!hit){hit={from,kind,path:travelPath(from,remembered(t=>terrainPrototype.groundFor(t)),{kind}),stepped:remembered(at=>terrainPrototype.movementGroundFor(from,at))};travelPaths.push(hit);}
+ if(!hit){hit={from,kind,path:travelPath(from,remembered(t=>terrainPrototype.groundFor(t)),{kind}),stepped:remembered(terrainPrototype.movementGroundAlong(from))};travelPaths.push(hit);}
  return hit;
 }
 function pathFor(from,kind){return moverFor(from,kind).path;}

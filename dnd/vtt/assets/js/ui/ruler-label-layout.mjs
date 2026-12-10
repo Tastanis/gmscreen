@@ -37,6 +37,23 @@ export function forcedOutcomeWording(outcome) {
 }
 
 /**
+ * A push that will break what stops it (the server's offer, ForcedMovement::through) says so while it is still being
+ * aimed, in place of "Stops at a wall" (Brandon, December 7, 2026: "if im going to push through the wall, i'd like it
+ * to say breaks through wall. So we know"): how many walls, the squares it then really moves, and all the damage.
+ * `from` is the square the creature stands on. Empty when nothing breaks.
+ */
+export function breakThroughWording(offer, from) {
+  const walls = offer?.steps?.length || 0;
+  if (!walls || !offer.destination || !from) return [];
+  const moved = Math.round(Math.max(Math.abs(offer.destination.column - from.column), Math.abs(offer.destination.row - from.row)));
+  const damage = (Number(offer.breakDamage) || 0) + (Number(offer.damage) || 0);
+  const words = [walls > 1 ? `Breaks through ${walls} walls` : 'Breaks through wall', `Moves ${moved}`];
+  if (damage > 0) words.push(`${damage} damage`);
+  if (offer.damage > 0) words.push(offer.collidedIds?.length ? 'Then hits a creature' : 'Then stops at a wall');
+  return words;
+}
+
+/**
  * A forced move reads as the squares moved and, apart from them, how far the creature then
  * falls: "Forced movement 2 · Fall 6". The drop is never part of the count. This is the whole
  * squares between the height it travels at and where it lands; under one square is not a fall.

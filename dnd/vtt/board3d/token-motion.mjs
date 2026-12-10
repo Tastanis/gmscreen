@@ -45,15 +45,22 @@ export function lineLength(points) {
   return total;
 }
 
-const WIND_UP = 0.42, PULL_BACK = 0.38, SHAKE = 0.45, QUIVER = 0.38, GONE = 0.3, POP = 0.22;
+// A forced move draws back for half a second, about half a square, before it goes (Brandon, December 7, 2026: "it
+// should do like a .5 second pullback wind up for about half a square and then move it forward").
+// A forced move waits no longer than this (milliseconds) for the page to be drawing smoothly before it goes.
+const HOLD_LIMIT = 1500;
+const WIND_UP = 0.5, PULL_BACK = 0.5, SHAKE = 0.45, QUIVER = 0.38, GONE = 0.3, POP = 0.22;
+/** The kinds shown as a forced move: drawn back, then flung. A slide is one too (it "looks exactly the same as walk"). */
+export const FLUNG = new Set(['push', 'pull', 'slide']);
 
 /**
  * One token's move, to be sampled: { kind, seconds, at(t) -> { x, y, z, shake, gone, event } }.
- * kind: 'walk' | 'shift' | 'slide' (along the corners), 'push' | 'pull' (wind up, fling, and a shake if it hit),
+ * kind: 'walk' | 'shift' (along the corners), 'push' | 'pull' | 'slide' (wind up, fling, and a shake if it hit),
  * 'teleport' (shake, gone, back). `points` runs from where it stands to where it ends; `hit` is a forced move stopped
- * by a wall or a creature. `event` names the moments a sound or an effect belongs to.
+ * by a wall or a creature; `broke` is the walls it broke on the way (their ids), heard as it passes through them.
+ * `event` names the moments a sound or an effect belongs to.
  */
-export function planMotion({ kind = 'walk', points = [], hit = false } = {}) {
+export function planMotion({ kind = 'walk', points = [], hit = false, broke = [] } = {}) {
   const from = points[0], to = points[points.length - 1];
   if (!from || !to) return null;
   if (kind === 'teleport') {
@@ -65,11 +72,12 @@ export function planMotion({ kind = 'walk', points = [], hit = false } = {}) {
         return { ...to, grow: clamp((t - QUIVER - GONE) / POP, 0, 1) };
       } };
   }
-  if (kind === 'push' || kind === 'pull') {
+  if (FLUNG.has(kind)) {
     const distance = flat(from, to), dx = distance > 1e-6 ? (to.x - from.x) / distance : 0, dy = distance > 1e-6 ? (to.y - from.y) / distance : 0;
-    const back = distance > 1e-6 ? Math.min(PULL_BACK, 0.2 + distance * 0.1) : 0;
+    const back = distance > 1e-6 ? Math.min(PULL_BACK, 0.35 + distance * 0.15) : 0;
     const fling = clamp(0.16 + 0.035 * distance, 0.18, 0.5);
-    const plan = { kind, hit: Boolean(hit), from, to, marks: [[WIND_UP, 'fling'], [WIND_UP + fling, 'land']], seconds: WIND_UP + fling + SHAKE,
+    const broken = Array.isArray(broke) ? broke.filter((id) => typeof id === 'string') : [];
+    const plan = { kind, hit: Boolean(hit), broke: broken, from, to, fling, marks: [[WIND_UP, 'fling'], ...(broken.length ? [[WIND_UP + fling * 0.5, 'break']] : []), [WIND_UP + fling, 'land']], seconds: WIND_UP + fling + SHAKE,
       at(t) {
         if (t < WIND_UP) { const k = smooth(t / WIND_UP) * back; return { x: from.x - dx * k, y: from.y - dy * k, z: from.z || 0 }; }
         if (t < WIND_UP + fling) {
@@ -90,7 +98,7 @@ export function planMotion({ kind = 'walk', points = [], hit = false } = {}) {
 /**
  * Follows the tokens on a board and says where each is drawn while it moves.
  *   see(records, moveOf, now): the tokens as the board has them ({ id, x, y, z }); `moveOf(id)` gives what is known
- *     of a token's newest move ({ key, kind, path: [{x, y}], hit }) or null; a `kind` of null is a token put
+ *     of a token's newest move ({ key, kind, path: [{x, y}], hit, broke }) or null; a `kind` of null is a token put
  *     somewhere without moving there (an undo), which is not shown moving. Returns the moves begun, for sounds.
  *   begin(id, { kind, points, hit }, now): a move this page is making itself, shown before the board has it.
  *   at(id, now): where to draw it ({ x, y, z, shake, gone, grow }) or null when it is not moving.
@@ -105,7 +113,7 @@ export function createTokenMotion({ heightAt = () => null } = {}) {
 
   function corners(id, from, to, path, kind) {
     const points = [{ ...from }];
-    if (kind !== 'teleport' && kind !== 'push' && kind !== 'pull') {
+    if (kind !== 'teleport' && !FLUNG.has(kind)) {
       for (const corner of Array.isArray(path) ? path.slice(0, 24) : []) {
         if (!Number.isFinite(corner?.x) || !Number.isFinite(corner?.y)) continue;
         const last = points[points.length - 1];
@@ -131,22 +139,25 @@ export function createTokenMotion({ heightAt = () => null } = {}) {
         let ground = null;
         try { ground = heightAt(id, fine[i].x, fine[i].y); } catch (error) { ground = null; }
         fine[i].z = Number.isFinite(ground) ? Math.max(ground, Math.min(from.z || 0, to.z || 0)) : straight;
-        if (kind === 'push' || kind === 'pull') fine[i].z = straight;
+        if (FLUNG.has(kind)) fine[i].z = straight;
       }
       return fine;
     }
     return points;
   }
 
-  function begin(id, { kind = 'walk', points = null, from = null, to = null, path = [], hit = false } = {}, now = 0) {
+  function begin(id, { kind = 'walk', points = null, from = null, to = null, path = [], hit = false, broke = [] } = {}, now = 0) {
     const shown = at(id, now);
     const start = shown && !shown.gone ? { x: shown.x, y: shown.y, z: shown.z } : from;
     if (!start || !(to || points)) return null;
     const line = points || corners(id, start, to, path, kind);
     if (flat(line[0], line[line.length - 1]) < 0.02) return null;
-    const plan = planMotion({ kind, points: line, hit });
+    const plan = planMotion({ kind, points: line, hit, broke });
     if (!plan) return null;
-    moving.set(id, { plan, began: now, fired: 0 });
+    // A push, pull or slide stands where it was until the page has caught its breath (`settle`), so the pull back,
+    // the fling and their sound all run together (Brandon, December 8, 2026: "hold the movement till the
+    // calculations are done then do the pull and slide thing. so that everything lines up").
+    moving.set(id, { plan, began: now, fired: 0, waiting: Boolean(plan.fling), asked: now });
     lately.set(id, { x: plan.to.x, y: plan.to.y, until: now + plan.seconds * 1000 + 6000, plan });
     return plan;
   }
@@ -154,16 +165,36 @@ export function createTokenMotion({ heightAt = () => null } = {}) {
   function at(id, now) {
     const move = moving.get(id);
     if (!move) return null;
+    if (move.waiting) {
+      if (now - move.asked <= HOLD_LIMIT) return move.plan.at(0);
+      move.waiting = false; move.began = now; // nobody let it go: it goes anyway
+    }
     const t = (now - move.began) / 1000;
     if (t >= move.plan.seconds) { moving.delete(id); return null; }
     return move.plan.at(Math.max(0, t));
+  }
+
+  /**
+   * Lets the waiting moves go. `calm` is whether the page is drawing smoothly again (its last frame was a quick one);
+   * a move waits for that, and no longer than HOLD_LIMIT. Its clock starts here, so nothing of it is missed.
+   */
+  function settle(now, calm = true) {
+    let let_go = 0;
+    for (const move of moving.values()) {
+      if (!move.waiting || !(calm || now - move.asked > HOLD_LIMIT)) continue;
+      move.waiting = false; move.began = now; let_go += 1;
+    }
+    return let_go;
   }
 
   /** The moments (sounds, effects) reached since last asked: [{ id, event, plan, point }]. */
   function moments(now) {
     const out = [];
     for (const [id, move] of moving) {
+      if (move.waiting) continue;
       const t = (now - move.began) / 1000;
+      // A fling's wind-up begins: the stretch is heard from its first instant (not a mark, which are for the fling on).
+      if (!move.drawn && move.fired === 0 && move.plan.fling && t >= 0) { move.drawn = true; out.push({ id, event: 'draw', plan: move.plan, point: move.plan.from }); }
       while (move.fired < move.plan.marks.length && t >= move.plan.marks[move.fired][0]) {
         const [when, event] = move.plan.marks[move.fired];
         out.push({ id, event, plan: move.plan, point: move.plan.at(Math.min(when + 0.001, move.plan.seconds - 0.001)) });
@@ -176,12 +207,12 @@ export function createTokenMotion({ heightAt = () => null } = {}) {
   // A push this page already showed turns out to have struck something (the server's word came after): it shakes
   // from now, or, with the fling still to land, when it lands.
   function struck(id, late, now, begun) {
-    if (late.plan.hit || (late.plan.kind !== 'push' && late.plan.kind !== 'pull')) return;
+    if (late.plan.hit || !FLUNG.has(late.plan.kind)) return;
     late.plan.hit = true;
     const move = moving.get(id);
     if (!move) {
       const plan = planMotion({ kind: late.plan.kind, points: [late.plan.from, late.plan.to], hit: true });
-      moving.set(id, { plan, began: now - (plan.seconds - SHAKE) * 1000, fired: plan.marks.length });
+      moving.set(id, { plan, began: now - (plan.seconds - SHAKE) * 1000, fired: plan.marks.length, drawn: true });
       begun.push({ id, plan, late: true });
     } else if (move.fired >= move.plan.marks.length) begun.push({ id, plan: move.plan, late: true });
   }
@@ -210,7 +241,7 @@ export function createTokenMotion({ heightAt = () => null } = {}) {
       // that they were force moved or anything."
       const fresh = known && known.kind && known.key !== before.key;
       if (!fresh) { moving.delete(record.id); lately.delete(record.id); continue; }
-      const plan = begin(record.id, { kind: known.kind, from: before, to: { x: record.x, y: record.y, z: record.z }, path: known.path, hit: known.hit }, now);
+      const plan = begin(record.id, { kind: known.kind, from: before, to: { x: record.x, y: record.y, z: record.z }, path: known.path, hit: known.hit, broke: known.broke }, now);
       if (plan) begun.push({ id: record.id, plan });
     }
     for (const id of [...seen.keys()]) if (!here.has(id)) { seen.delete(id); moving.delete(id); lately.delete(id); }
@@ -218,5 +249,5 @@ export function createTokenMotion({ heightAt = () => null } = {}) {
     return begun;
   }
 
-  return { see, begin, at, moments, stop(id) { moving.delete(id); lately.delete(id); }, get busy() { return moving.size > 0; }, forget() { seen.clear(); moving.clear(); lately.clear(); first = true; } };
+  return { see, begin, at, moments, settle, stop(id) { moving.delete(id); lately.delete(id); }, get busy() { return moving.size > 0; }, forget() { seen.clear(); moving.clear(); lately.clear(); first = true; } };
 }

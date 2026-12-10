@@ -110,7 +110,7 @@ test('a push planned with the footings remembered is the push planned without, r
 
 test('the page keeps the footings it has read with the path they belong to', () => {
   const walls = readFileSync(new URL('../wall-prototype.js', import.meta.url), 'utf8');
-  assert.match(walls, /stepped:remembered\(at=>terrainPrototype\.movementGroundFor\(from,at\)\)/, 'the footing a mover has stepped to is read once a place');
+  assert.match(walls, /stepped:remembered\(terrainPrototype\.movementGroundAlong\(from\)\)/, 'the footing a mover has stepped to is read once a place');
   assert.match(walls, /travelPath\(from,remembered\(t=>terrainPrototype\.groundFor\(t\)\),\{kind\}\)/, 'and the plain footing under it');
   assert.match(walls, /queueMicrotask\(\(\)=>\{travelPaths=null;\}\)/, 'for no longer than the board cannot change under it');
   assert.match(walls, /own\.path\.heightAt\(at,plain\?undefined:own\.stepped\(at\)\)/);
