@@ -7,6 +7,8 @@
     const FETCH_INTERVAL_PUSHER_MS = 30000;
     const FETCH_INTERVAL_FALLBACK_MS = 1500;
     const MAX_MESSAGES = 100;
+    const clipModule = new URL('chat-clip.js', document.currentScript?.src || document.baseURI);
+    clipModule.search = new URL(document.currentScript?.src || document.baseURI).search;
     let escapeListenerAttached = false;
     const CHAT_ENDPOINT = (typeof window !== 'undefined' && window.chatHandlerUrl)
         ? window.chatHandlerUrl
@@ -612,12 +614,12 @@
             const imageBtn = document.createElement('button');
             imageBtn.type = 'button';
             imageBtn.className = 'chat-whisper-popout__attach';
-            imageBtn.textContent = 'Add Image';
-            imageBtn.setAttribute('aria-label', 'Attach image to whisper');
+            imageBtn.textContent = 'Attach';
+            imageBtn.setAttribute('aria-label', 'Attach image, GIF or MP4 to whisper');
 
             const fileInput = document.createElement('input');
             fileInput.type = 'file';
-            fileInput.accept = 'image/*';
+            fileInput.accept = 'image/*,video/mp4';
             fileInput.hidden = true;
             fileInput.setAttribute('aria-hidden', 'true');
             fileInput.tabIndex = -1;
@@ -737,6 +739,7 @@
             }
 
             popout.element.classList.remove('chat-whisper-popout--open');
+            pausePreviews(popout.messageContainer);
             popout.element.setAttribute('aria-hidden', 'true');
         }
 
@@ -755,7 +758,8 @@
                     ? message.timestamp
                     : new Date().toISOString(),
                 message: getDisplayText(typeof message.message === 'string' ? message.message : ''),
-                imageUrl: typeof message.imageUrl === 'string' ? message.imageUrl : '',
+                imageUrl: normalizeChatImageUrl(message.imageUrl),
+                thumbnailUrl: normalizeChatImageUrl(message.thumbnailUrl),
                 user: sender,
                 target,
                 direction,
@@ -796,6 +800,7 @@
                 return timeA - timeB;
             });
 
+            releasePreviews(popout.messageContainer);
             popout.messageContainer.innerHTML = '';
 
             sorted.forEach((message) => {
@@ -847,19 +852,15 @@
                     imageButton.type = 'button';
                     imageButton.className = 'chat-whisper-popout__thumbnail-button';
 
-                    const image = document.createElement('img');
-                    image.className = 'chat-whisper-popout__thumbnail';
-                    image.src = message.thumbnailUrl || message.imageUrl;
-                    image.alt = message.message || 'Shared image';
-                    image.loading = 'lazy';
+                    const image = createAttachment(message, true);
 
                     const handlePreview = (event) => {
                         event.preventDefault();
-                        openImageLightbox(message.imageUrl, image.alt, message.message);
+                        expandAttachment(message);
                     };
 
                     imageButton.addEventListener('click', handlePreview);
-                    image.addEventListener('click', handlePreview);
+                    imageButton.setAttribute('aria-label', image.alt || 'Open attachment');
 
                     imageButton.appendChild(image);
                     imageWrapper.appendChild(imageButton);
@@ -879,6 +880,7 @@
                 popout.messageContainer.appendChild(item);
             });
 
+            observePreviews(popout.messageContainer);
             popout.messageContainer.scrollTop = popout.messageContainer.scrollHeight;
         }
 
@@ -1179,6 +1181,152 @@
             }
 
             return false;
+        }
+
+        // Keep each visible preview across chat redraws. The only network resource
+        // used by a loop is a single sheet of twelve small, silent frames.
+        const previewObservers = new WeakMap();
+        const reusablePreviews = new Map();
+        let clipDialog = null;
+
+        function pausePreviews(container) {
+            previewObservers.get(container)?.disconnect();
+            for (const preview of container.querySelectorAll('[data-chat-preview]')) {
+                preview.getAnimations().forEach(animation => animation.pause());
+            }
+        }
+
+        function releasePreviews(container) {
+            pausePreviews(container);
+            reusablePreviews.clear();
+            for (const preview of container.querySelectorAll('[data-chat-preview]')) {
+                reusablePreviews.set(preview.dataset.chatPreview, preview);
+            }
+        }
+
+        function observePreviews(container) {
+            reusablePreviews.clear();
+            if (headless || container.ownerDocument.hidden || container.closest('[aria-hidden="true"]') ||
+                !container.querySelector('[data-chat-preview]')) return;
+            const view = popoutView(container);
+            const observer = new view.IntersectionObserver(entries => {
+                for (const { target, isIntersecting } of entries) {
+                    if (!target.isConnected) continue;
+                    const visible = isIntersecting && !target.ownerDocument.hidden && !target.closest('[aria-hidden="true"]');
+                    if (visible && !target.style.backgroundImage.startsWith('url(')) {
+                        target.style.backgroundImage = 'url("' + target.dataset.chatPreview + '")';
+                    }
+                    let animation = target.getAnimations()[0];
+                    if (visible && !animation && !view.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                        const frames = Array.from({ length: 12 }, (_, i) => ({
+                            backgroundPosition: ((i % 4) * 100 / 3) + '% ' + (Math.floor(i / 4) * 50) + '%',
+                            offset: i / 12, easing: 'steps(1, end)'
+                        }));
+                        frames.push({ backgroundPosition: '0% 0%', offset: 1 });
+                        animation = target.animate(frames, { duration: 2000, iterations: Infinity });
+                    }
+                    if (visible) animation?.play();
+                    else animation?.pause();
+                }
+            });
+            previewObservers.set(container, observer);
+            container.querySelectorAll('[data-chat-preview]').forEach(node => observer.observe(node));
+        }
+
+        function isClip(message) {
+            return /\.(gif|mp4)(?:[?#]|$)/i.test(message.imageUrl) ||
+                /\/chat_uploads\/clips\/[a-f0-9]{32}\.webp$/.test(message.imageUrl);
+        }
+
+        function createAttachment(message, whisper) {
+            if (isClip(message)) {
+                const label = /\.mp4(?:[?#]|$)/i.test(message.imageUrl) ? '▶ MP4' : 'GIF';
+                const url = message.thumbnailUrl;
+                if (url?.startsWith(chatEndpointBase + 'chat_uploads/clips/') &&
+                    /\/chat_uploads\/clips\/[a-f0-9]{32}\.jpg$/.test(url)) {
+                    const saved = reusablePreviews.get(url);
+                    if (saved) {
+                        reusablePreviews.delete(url);
+                        return saved;
+                    }
+                    const tile = document.createElement('span');
+                    tile.dataset.chatPreview = url;
+                    tile.style.cssText = 'display:flex;align-items:end;width:min(180px,55vw);aspect-ratio:3/2;' +
+                        'background:#17110d 0 0 / 400% 300% no-repeat;border-radius:8px;overflow:hidden;cursor:zoom-in';
+                    const badge = document.createElement('span');
+                    badge.style.cssText = 'margin:5px;padding:3px 6px;border-radius:4px;background:#100c09db;color:#ffe3ac;font:600 11px/1.3 system-ui';
+                    badge.textContent = label;
+                    tile.appendChild(badge);
+                    return tile;
+                }
+                // Older GIFs and shared links may have no separate preview.
+                if (!url || url === message.imageUrl) {
+                    const prompt = document.createElement('span');
+                    prompt.style.lineHeight = '2';
+                    prompt.textContent = 'Open ' + label;
+                    return prompt;
+                }
+            }
+            const image = document.createElement('img');
+            image.className = whisper ? 'chat-whisper-popout__thumbnail' : 'chat-message__image';
+            image.alt = message.message || 'Shared image';
+            image.loading = 'lazy';
+            image.dataset.fullUrl = message.imageUrl;
+            if (message.thumbnailUrl) image.dataset.thumbnailUrl = message.thumbnailUrl;
+            if (!headless) image.src = message.thumbnailUrl || message.imageUrl;
+            return image;
+        }
+
+        function expandAttachment(message) {
+            if (!isClip(message)) {
+                openImageLightbox(message.imageUrl, message.message || 'Shared image', message.message);
+                return;
+            }
+            clipDialog?.close();
+            const host = getWhisperPopoutHost()?.ownerDocument || document;
+            const dialog = host.createElement('dialog');
+            clipDialog = dialog;
+            dialog.style.cssText = 'background:#17110d;border:1px solid #826436;border-radius:10px;padding:12px;max-width:94vw;color:#ffe3ac';
+            dialog.setAttribute('aria-label', message.message || 'Chat clip');
+            const close = host.createElement('button');
+            close.textContent = 'Close ×';
+            close.style.cssText = 'display:block;margin:0 0 8px auto;color:inherit;background:transparent;border:0;cursor:pointer';
+            close.onclick = () => dialog.close();
+            const video = /\.mp4(?:[?#]|$)/i.test(message.imageUrl);
+            const player = host.createElement(video ? 'video' : 'img');
+            player.style.cssText = 'display:block;max-width:88vw;max-height:75vh';
+            if (video) {
+                player.controls = true;
+                player.playsInline = true;
+                player.autoplay = true;
+            } else {
+                player.alt = message.message || 'Animation';
+            }
+            dialog.append(close, player);
+            dialog.addEventListener('click', event => {
+                if (event.target === dialog) dialog.close();
+            });
+            dialog.addEventListener('close', () => {
+                if (video) player.pause();
+                player.removeAttribute('src');
+                if (video) player.load();
+                dialog.remove();
+                if (clipDialog === dialog) clipDialog = null;
+            }, { once: true });
+            host.body.appendChild(dialog);
+            dialog.showModal();
+            player.src = message.imageUrl;
+        }
+
+        window.addEventListener('pagehide', () => clipDialog?.close());
+        document.addEventListener('visibilitychange', () => {
+            observePreviewsAfterVisibilityChange(messageList);
+            whisperPopouts.forEach(popout => observePreviewsAfterVisibilityChange(popout.messageContainer));
+        });
+
+        function observePreviewsAfterVisibilityChange(container) {
+            pausePreviews(container);
+            observePreviews(container);
         }
 
         function closeImageLightbox() {
@@ -1503,22 +1651,14 @@
                 imageLink.rel = 'noopener noreferrer';
                 imageLink.className = 'chat-message__image-link';
 
-                const image = document.createElement('img');
-                image.className = 'chat-message__image';
-                image.src = message.thumbnailUrl || message.imageUrl;
-                image.alt = messageText || 'Shared image';
-                image.loading = 'eager';
-                image.dataset.fullUrl = message.imageUrl;
-                if (message.thumbnailUrl) {
-                    image.dataset.thumbnailUrl = message.thumbnailUrl;
-                }
+                const image = createAttachment(message, false);
 
                 const handleImageInteraction = (event) => {
                     event.preventDefault();
-                    openImageLightbox(message.imageUrl, image.alt, messageText);
+                    expandAttachment(message);
                 };
 
-                image.addEventListener('click', handleImageInteraction);
+                imageLink.setAttribute('aria-label', image.alt || 'Open attachment');
                 imageLink.addEventListener('click', handleImageInteraction);
 
                 imageLink.appendChild(image);
@@ -1697,6 +1837,7 @@
         }
 
         function renderMessages() {
+            releasePreviews(messageList);
             messageList.innerHTML = '';
 
             const sorted = [...messages].sort((a, b) => {
@@ -1712,6 +1853,8 @@
                 }
             }
 
+            observePreviews(messageList);
+            if (headless) return;
             applyChatImageTiering();
             setupChatImageObserver();
 
@@ -1729,8 +1872,8 @@
 
             reversed.forEach((img, index) => {
                 if (index === 0) {
-                    // Most recent: full resolution
-                    img.src = img.dataset.fullUrl || img.src;
+                    // Prefer the thumbnail even for the newest message.
+                    img.src = img.dataset.thumbnailUrl || img.dataset.fullUrl || img.src;
                     img.loading = 'eager';
                 } else if (index >= 1 && index <= 5) {
                     // Images 2-6: thumbnail (already set by createMessageElement), eager load
@@ -1785,6 +1928,7 @@
                 document.body.classList.toggle('chat-panel-is-open', state);
             }
             panel.setAttribute('aria-hidden', state ? 'false' : 'true');
+            observePreviewsAfterVisibilityChange(messageList);
             toggleButton.setAttribute('aria-expanded', state ? 'true' : 'false');
             toggleButton.textContent = state ? 'Close Chat' : 'Open Chat';
             document.dispatchEvent(new CustomEvent('chat-panel:toggle', {
@@ -1944,12 +2088,31 @@
             hasCompletedInitialFetch = true;
         }
 
+        // A different window may have cleared chat, or private lines may have
+        // pushed a clip out of the server's 100-message window.
+        function expireClips(oldest, knownThrough) {
+            const cutoff = oldest ? Date.parse(oldest) : Date.parse(knownThrough) + 1;
+            const keep = message => !isClip(message) || !(Date.parse(message.timestamp) < cutoff);
+            const kept = messages.filter(keep);
+            if (kept.length !== messages.length) {
+                messages = kept;
+                renderMessages();
+            }
+            whisperMessages.forEach((history, id) => {
+                const recent = history.filter(keep);
+                if (recent.length === history.length) return;
+                whisperMessages.set(id, recent);
+                renderWhisperMessages(id);
+            });
+        }
+
         async function fetchMessages() {
             if (fetchInProgress) {
                 return;
             }
 
             fetchInProgress = true;
+            const knownThrough = latestServerTimestamp;
             try {
                 const params = new URLSearchParams();
                 params.append('action', 'chat_fetch');
@@ -1982,6 +2145,7 @@
 
                 const data = await response.json();
                 if (data && data.success) {
+                    if (data.oldest !== undefined) expireClips(data.oldest, knownThrough);
                     mergeMessages(data.messages || []);
                     updateLatestTimestamp(data.latest);
                     if (window.AskTest && typeof window.AskTest.noticed === 'function') {
@@ -2021,6 +2185,8 @@
             }
 
             messages = [];
+            whisperMessages.clear();
+            whisperPopouts.forEach((_, id) => renderWhisperMessages(id));
             latestServerTimestamp = '';
             if (messageList && messageList.dataset) {
                 messageList.dataset.initialMessages = '[]';
@@ -2098,7 +2264,7 @@
             }
 
             if (!isImageFile(file)) {
-                showChatToast('Only image files can be sent via whisper.', 'error');
+                showChatToast('Choose an image, GIF or MP4.', 'error');
                 return;
             }
 
@@ -2119,7 +2285,8 @@
             const caption = textareaElement ? textareaElement.value.trim() : '';
 
             try {
-                await uploadFileForChat(file, { type: 'whisper', target: targetId, caption });
+                const sent = await uploadFileForChat(file, { type: 'whisper', target: targetId, caption });
+                if (sent === false) return;
                 if (textareaElement) {
                     textareaElement.value = '';
                 }
@@ -2186,7 +2353,7 @@
             return mine;
         }
 
-        async function sendChatMessage({ message = '', imageUrl = '', thumbnailUrl = '', type = 'text', payload = null, target = '', speaker = '', onOptimistic = null, onSuccess = null, onError = null }) {
+        async function sendChatMessage({ message = '', imageUrl = '', thumbnailUrl = '', media = null, type = 'text', payload = null, target = '', speaker = '', onOptimistic = null, onSuccess = null, onError = null }) {
             const text = typeof message === 'string' ? message.trim() : '';
             const displayText = getDisplayText(text);
             const image = typeof imageUrl === 'string' ? imageUrl.trim() : '';
@@ -2277,13 +2444,14 @@
                     params.append('target', normalizedTarget);
                 }
 
-                const response = await sentInOrder(() => fetch(CHAT_ENDPOINT, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/x-www-form-urlencoded'
-                    },
-                    body: params.toString()
-                }));
+                let body = params;
+                if (media) {
+                    body = new FormData();
+                    params.forEach((value, key) => body.append(key, value));
+                    body.append('clip', media.clip, 'clip');
+                    body.append('preview', media.preview, 'preview.jpg');
+                }
+                const response = await sentInOrder(() => fetch(CHAT_ENDPOINT, { method: 'POST', body }));
 
                 if (!response.ok) {
                     throw new Error('Network response was not ok');
@@ -2411,7 +2579,7 @@
                 return false;
             }
 
-            if (file.type && file.type.startsWith('image/')) {
+            if (file.type === 'video/mp4' || /\.mp4$/i.test(file.name) || file.type?.startsWith('image/')) {
                 return true;
             }
 
@@ -2419,7 +2587,28 @@
             return /(\.png|\.jpe?g|\.gif|\.webp|\.bmp|\.svg)$/i.test(name);
         }
 
+        let preparingClip = false;
         async function uploadFileForChat(file, { type = 'text', target = '', caption = '' } = {}) {
+            if (file.type === 'image/gif' || file.type === 'video/mp4' || /\.(gif|mp4)$/i.test(file.name)) {
+                if (preparingClip) throw new Error('Wait for the current clip to finish.');
+                preparingClip = true;
+                const attach = document.getElementById('chat-attach');
+                if (attach) {
+                    attach.disabled = true;
+                    attach.textContent = '…';
+                }
+                try {
+                    const { prepareClip } = await import(clipModule.href);
+                    const media = await prepareClip(file);
+                    return await sendChatMessage({ type, target, message: caption || file.name || 'Clip', media });
+                } finally {
+                    preparingClip = false;
+                    if (attach) {
+                        attach.disabled = false;
+                        attach.textContent = '+';
+                    }
+                }
+            }
             const formData = new FormData();
             formData.append('action', 'chat_upload');
             formData.append('file', file);
@@ -2471,7 +2660,7 @@
 
             for (const file of files) {
                 if (!isImageFile(file)) {
-                    showChatToast('Only image files can be dropped into chat.', 'error');
+                    showChatToast('Choose an image, GIF or MP4.', 'error');
                     continue;
                 }
 
@@ -2522,6 +2711,14 @@
             dropTarget.hidden = true;
             dropTarget.setAttribute('aria-hidden', 'true');
         }
+
+        const picker = document.getElementById('chat-attachment');
+        document.getElementById('chat-attach')?.addEventListener('click', () => picker.click());
+        picker?.addEventListener('change', async () => {
+            const files = [...picker.files];
+            picker.value = '';
+            await handleFileDrop(files);
+        });
 
         let dragDepth = 0;
         const dragEventTarget = restrictDropToPanel && panel ? panel : document;

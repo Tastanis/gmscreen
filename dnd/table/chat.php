@@ -82,12 +82,14 @@ header('Cache-Control: no-store');
     <div id="chat-message-list" class="chat-panel__history" role="log" aria-live="polite"></div>
     <div id="chat-whisper-targets" class="chat-panel__whispers" role="group" aria-label="Whisper targets"></div>
     <form id="chat-input-form" class="chat-panel__input" autocomplete="off">
+      <button type="button" id="chat-attach" class="chat-panel__send" title="Attach an image, GIF or MP4" aria-label="Attach an image, GIF or MP4">+</button>
+      <input id="chat-attachment" type="file" accept="image/*,video/mp4" hidden>
       <textarea id="chat-input" class="chat-panel__textarea" rows="2" placeholder="Type a message…"></textarea>
       <button type="submit" id="chat-send-btn" class="chat-panel__send">Send</button>
     </form>
     <!-- No drop scope: the whole page is the chat, so a picture dropped anywhere on it goes in (the panel-only scope
          wanted the panel opened by its toggle, which never happens here, so every drop was refused). -->
-    <div id="chat-drop-target" class="chat-drop-target" hidden aria-hidden="true">Drop images or image links to share</div>
+    <div id="chat-drop-target" class="chat-drop-target" hidden aria-hidden="true">Drop an image, GIF or MP4 to share</div>
   </aside>
   <button id="chat-panel-toggle" class="chat-panel-toggle" type="button" aria-expanded="false" aria-controls="chat-panel" data-action="toggle-chat">Open Chat</button>
   <div id="chat-whisper-popouts" class="chat-whisper-popouts" aria-live="polite" aria-atomic="false"></div>

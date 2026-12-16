@@ -4,6 +4,7 @@
 
 require_once __DIR__ . '/includes/chat_pusher.php';
 require_once __DIR__ . '/includes/ask-test.php';
+require_once __DIR__ . '/includes/chat-media.php';
 
 if (PHP_SAPI !== 'cli') {
     if (session_status() === PHP_SESSION_NONE) {
@@ -79,13 +80,17 @@ function ensureChatStorage($dataFile, $uploadsDir) {
     }
 }
 
-function loadChatMessages($dataFile) {
+function loadChatMessages($dataFile, $forWrite = false) {
+    if ($forWrite && (!is_file($dataFile) || !is_readable($dataFile))) {
+        throw new RuntimeException('Chat history is unavailable.');
+    }
     if (!file_exists($dataFile)) {
         return [];
     }
 
     $fp = fopen($dataFile, 'r');
     if ($fp === false) {
+        if ($forWrite) throw new RuntimeException('Cannot open chat history.');
         return [];
     }
 
@@ -97,12 +102,36 @@ function loadChatMessages($dataFile) {
     fclose($fp);
 
     $data = json_decode($content, true);
+    if ($forWrite && !is_array($data)) {
+        throw new RuntimeException('Cannot read chat history.');
+    }
     return is_array($data) ? $data : [];
 }
 
-function saveChatMessages($dataFile, array $messages) {
+function saveChatMessages($dataFile, array $messages, array $previous = []) {
     $json = json_encode($messages, JSON_PRETTY_PRINT);
-    return file_put_contents($dataFile, $json, LOCK_EX) !== false;
+    if ($json === false) return false;
+    // All chat writers hold the history lock. Publish only a complete file so
+    // a failed save cannot strand the old messages or their attachments.
+    $pending = $dataFile . '.pending';
+    if (file_put_contents($pending, $json, LOCK_EX) !== strlen($json) || !rename($pending, $dataFile)) {
+        @unlink($pending);
+        return false;
+    }
+    if ($previous && count($messages) <= count($previous)) {
+        $expired = array_diff_key(chatMediaReferences($previous), chatMediaReferences($messages));
+        removeChatMedia(dirname($dataFile, 2) . '/chat_uploads/clips', $expired);
+    }
+    return true;
+}
+
+function lockChatHistory($dataFile)
+{
+    $lock = acquireChatRollDecisionLock($dataFile);
+    if (!$lock) {
+        throw new RuntimeException('Unable to lock chat history.');
+    }
+    return $lock;
 }
 
 function acquireChatRollDecisionLock($dataFile)
@@ -544,7 +573,8 @@ function handleChatSend($dataFile, $maxMessages, array $validParticipants) {
     $imageUrl = sanitizeImageUrl($rawImageUrl);
     $thumbnailUrl = sanitizeImageUrl($rawThumbnailUrl);
 
-    if ($message === '' && $imageUrl === '') {
+    $hasClip = isset($_FILES['clip']) || isset($_FILES['preview']);
+    if (!$hasClip && $message === '' && $imageUrl === '') {
         echo json_encode(['success' => false, 'error' => 'Message cannot be empty']);
         exit;
     }
@@ -572,7 +602,19 @@ function handleChatSend($dataFile, $maxMessages, array $validParticipants) {
         $target = '';
     }
 
-    $messages = loadChatMessages($dataFile);
+    $lock = lockChatHistory($dataFile);
+    $previous = $messages = loadChatMessages($dataFile, true);
+    $directory = dirname($dataFile, 2) . '/chat_uploads/clips';
+    if ($hasClip) {
+        try {
+            $media = storeChatClip($directory, $messages, $_FILES);
+            $imageUrl = $media['imageUrl'];
+            $thumbnailUrl = $media['thumbnailUrl'];
+        } catch (RuntimeException $error) {
+            echo json_encode(['success' => false, 'error' => $error->getMessage()]);
+            exit;
+        }
+    }
 
     $entry = [
         'id' => uniqid('msg_', true),
@@ -614,11 +656,12 @@ function handleChatSend($dataFile, $maxMessages, array $validParticipants) {
         $messages = array_slice($messages, -1 * $maxMessages);
     }
 
-    if (!saveChatMessages($dataFile, $messages)) {
+    if (!saveChatMessages($dataFile, $messages, $previous)) {
+        if ($hasClip) removeChatMedia($directory, chatMediaReferences([$entry]));
         echo json_encode(['success' => false, 'error' => 'Failed to save message']);
         exit;
     }
-
+    fclose($lock);
     broadcastChatUpdate($messageType === 'whisper' ? 'whisper' : 'message');
 
     echo json_encode(['success' => true, 'message' => $entry]);
@@ -671,6 +714,7 @@ function handleChatFetch($dataFile, array $validParticipants) {
         'success' => true,
         'messages' => array_values($filtered),
         'latest' => $latest,
+        'oldest' => $messages[0]['timestamp'] ?? null,
         // A mark that changes when a test is asked for or rolled, so the page asks for the tests only then.
         'tests' => AskTest::stamp(askTestFile())
     ]);
@@ -684,11 +728,13 @@ function handleChatClear($dataFile)
         exit;
     }
 
-    if (!saveChatMessages($dataFile, [])) {
+    $lock = lockChatHistory($dataFile);
+    if (!saveChatMessages($dataFile, [], loadChatMessages($dataFile, true))) {
         echo json_encode(['success' => false, 'error' => 'Failed to clear chat history.']);
         exit;
     }
 
+    fclose($lock);
     broadcastChatUpdate('clear');
 
     echo json_encode(['success' => true]);
@@ -719,7 +765,7 @@ function handleRollStatusUpdate($dataFile)
         exit;
     }
 
-    $messages = loadChatMessages($dataFile);
+    $messages = loadChatMessages($dataFile, true);
     $updatedMessage = null;
     $awardResult = null;
     $awardError = null;
@@ -794,6 +840,7 @@ function handleRollStatusUpdate($dataFile)
         exit;
     }
 
+    fclose($decisionLock);
     broadcastChatUpdate('roll-status');
 
     echo json_encode([
@@ -1042,14 +1089,17 @@ function askTestSheets(): ?array
  */
 function appendChatLine($dataFile, $maxMessages, array $line): array
 {
-    $messages = loadChatMessages($dataFile);
+    $lock = lockChatHistory($dataFile);
+    $previous = $messages = loadChatMessages($dataFile, true);
     $entry = ['id' => uniqid('msg_', true), 'timestamp' => nextChatTimestamp($messages)] + $line;
     $messages[] = $entry;
     $messages = pruneWhisperMessages($messages, 5);
     if (count($messages) > $maxMessages) {
         $messages = array_slice($messages, -1 * $maxMessages);
     }
-    saveChatMessages($dataFile, $messages);
+    if (!saveChatMessages($dataFile, $messages, $previous)) {
+        throw new RuntimeException('Failed to save chat message.');
+    }
 
     return $entry;
 }
