@@ -166,7 +166,8 @@ export function installCampusTable({scene, renderer, things, width, depth, trave
   anim.push((time,dt)=>{
     if(!previewItem)return;
     const t=previewItem.thing;
-    if(t.focusObject)t.focusObject.getWorldPosition(beam.position);
+    if(t.aerial)beam.position.set(t.x,t.group.position.y+t.aerial.height,t.z);
+    else if(t.focusObject)t.focusObject.getWorldPosition(beam.position);
     else beam.position.set(t.x,t.group.position.y+THREE.MathUtils.clamp(t.labelY-t.group.position.y,10,100),t.z);
     beam.material.uniforms.strength.value=Math.min(1,beam.material.uniforms.strength.value+dt*9);
   });

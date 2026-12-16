@@ -178,7 +178,7 @@ function bindGuard(model,thing,ground,yaw,scale,restY){
   };
 }
 
-export function installVellumGuard(thing,gate,ground,camera,renderer,anim,sun){
+export function installVellumGuard(thing,gate,ground,camera,renderer,anim,sun,requestShadow){
   const root=thing.group,home=root.position.clone(),yaw=Math.atan2(home.x-gate[0],home.z-gate[1]);
   const actor=new T.Group();actor.name='Vellum guard patrol';root.add(actor);thing.focusObject=actor;
   const route=guardRoute(yaw);
@@ -202,10 +202,27 @@ export function installVellumGuard(thing,gate,ground,camera,renderer,anim,sun){
     view.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     return view.intersectsSphere(shadowRegion);
   }
+  async function modelFor(tier) {
+    if(tier==='far')return loader.loadAsync('models/halls/vellum-guard-lo.glb?patrol=4');
+    const base=tiers.far?.mesh.material.map;
+    if(base)try{
+      // The detailed model's normals and albedo have the same UV transform.
+      // Its low-detail sibling has the identical albedo pixels, with a
+      // different quantized UV range. Share only the decoded image source.
+      const gltf=await loader.loadAsync('models/halls/vellum-guard-detail.glb?patrol=5');
+      const material=gltf.scene.getObjectByName('Vellum').material,uv=material.normalMap;
+      const color=base.clone();
+      color.offset.copy(uv.offset);color.repeat.copy(uv.repeat);
+      color.rotation=uv.rotation;color.center.copy(uv.center);
+      color.channel=uv.channel;color.updateMatrix();material.map=color;
+      return gltf;
+    }catch(error){console.warn('Using the self-contained Vellum model',error);}
+    return loader.loadAsync('models/halls/vellum-guard.glb?patrol=4');
+  }
   function load(tier){
     if(tiers[tier]||pending.has(tier)||performance.now()<(retry[tier]||0))return;
     pending.add(tier);
-    loader.loadAsync('models/halls/vellum-guard'+(tier==='far'?'-lo':'')+'.glb?patrol=4').then(({scene:model})=>{
+    modelFor(tier).then(({scene:model})=>{
       const mesh=model.getObjectByName('Vellum');
       mesh.geometry.computeBoundingBox();const b=mesh.geometry.boundingBox,sz=b.getSize(new T.Vector3());
       const center=b.getCenter(new T.Vector3()),scale=130/Math.max(sz.x,sz.z);
@@ -270,7 +287,8 @@ export function installVellumGuard(thing,gate,ground,camera,renderer,anim,sun){
     const track=visible && moving;
     // The campus caches its sunlight depth map. Recast the current skinned
     // pose before this frame is drawn, including one last refresh on exit.
-    if(track || trackingShadow || active.mesh.castShadow!==visible)renderer.shadowMap.needsUpdate=true;
+    if(active.mesh.castShadow!==visible)renderer.shadowMap.needsUpdate=true;
+    else if(track || trackingShadow)requestShadow(active.mesh);
     active.mesh.castShadow=visible;
     trackingShadow=track;
   });

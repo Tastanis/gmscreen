@@ -39,10 +39,36 @@ export function configureArbitrationSteps(foot, summit){
 }
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+// The same small WebP masonry, glass and trim maps are embedded in many
+// city models. Match bytes, never names or approximate colours. Seed the
+// loader's source cache so it still gives each material its own sampler and
+// transform. Keep the pool bounded even when many close models are visited.
+const commonSurfaces = new Map();
+loader.register(parser=>({
+  name:'SilverquillSurfacePool',
+  async beforeRoot(){
+    const {images,bufferViews}=parser.json;
+    if(!images || !parser.sourceCache || !parser.loadImageSource || !parser.textureLoader)return;
+    await Promise.all(images.map(async(image,i)=>{
+      const view=bufferViews?.[image.bufferView];
+      if(image.mimeType!=='image/webp'||!view||view.byteLength>8192)return;
+      const bytes=new Uint8Array(await parser.getDependency('bufferView',image.bufferView));
+      const existing=commonSurfaces.get(bytes.length);
+      if(existing){
+        if(existing.bytes.every((v,k)=>v===bytes[k]))parser.sourceCache[i]=existing.texture;
+        return;
+      }
+      if(commonSurfaces.size>=32)return;
+      const texture=parser.loadImageSource(i,parser.textureLoader);
+      commonSurfaces.set(bytes.length,{bytes,texture});
+      texture.catch(()=>{if(commonSurfaces.get(bytes.length)?.texture===texture)commonSurfaces.delete(bytes.length);});
+    }));
+  }
+}));
 const assets = new Map();
 function asset(slug, far) {
   const url = 'models/silverquill-v3/' + slug + (far ? '-far' : '') + '.glb?city=4';
-  if (!assets.has(url)) assets.set(url, loader.loadAsync(url).catch(error => {
+  if (!assets.has(url)) assets.set(url, loader.loadAsync(url).then(({scene,animations})=>({scene,animations})).catch(error => {
     assets.delete(url);
     throw error;
   }));
@@ -318,19 +344,44 @@ export function installSilverquillHouses(houses, boxes, ground, scene, camera, r
     if(tiers[i][tier]||pending.has(key)||performance.now()<(retry.get(key)||0))return;
     pending.add(key);
     try{
-      const template=(await asset(houseTypes[i]+(tier==='distant'?'-distant':''),tier==='far')).scene;
+      // Only the two outdoor tiers use the pared-down exterior models.
+      // A stale install can still draw the previous matching house on error.
+      const slug=houseTypes[i]+(tier==='distant'?'-distant':''), middle=tier==='far';
+      const template=(await (tier==='close' ? asset(slug,false) :
+        asset('exterior/'+slug,middle).catch(()=>asset(slug,middle)))).scene;
       template.updateMatrixWorld(true);
       const frame=houseFrames[i];
       const unit=new THREE.Matrix4().makeTranslation(-frame.x,0,-frame.z);
       const parts=[];
       template.traverse(o=>{if(o.isMesh){
         const batch=new THREE.InstancedMesh(o.geometry,o.material,lots[i].length);
-        batch.count=0;batch.castShadow=batch.receiveShadow=true;batch.raycast=()=>{};batch.frustumCulled=false;
+        batch.count=0;batch.visible=false;batch.receiveShadow=true;batch.raycast=()=>{};batch.frustumCulled=false;
         batch.name=houseTypes[i]+' '+tier;group.add(batch);parts.push({batch,local:unit.clone().multiply(o.matrixWorld)});
       }});
       tiers[i][tier]={parts,width:frame.width};dirty=true;
       if(!ready&&tiers.every(v=>v.distant||v.far)){
         for(const box of boxes){scene.remove(box);box.dispose();}
+        // The light sees every lot, including houses just outside the view.
+        // The shadow proxy shares the lightest geometry and material. Only its
+        // shadow draw has instances, so camera LOD changes never dirty the atlas.
+        const shadows=new THREE.Group();shadows.name='Silverquill roof shadows';
+        for(const [kind,list] of lots.entries()){
+          if(!list.length)continue;
+          const tier=tiers[kind].distant||tiers[kind].far;
+          for(const part of tier.parts){
+            const mesh=new THREE.InstancedMesh(part.batch.geometry,part.batch.material,list.length);
+            list.forEach((lot,n)=>{
+              pose.position.set(lot.x,ground,lot.z);pose.rotation.y=lot.face;
+              pose.scale.setScalar(houseSpan(lot)/tier.width);pose.updateMatrix();
+              mesh.setMatrixAt(n,matrix.multiplyMatrices(pose.matrix,part.local));
+            });
+            mesh.raycast=()=>{};mesh.castShadow=true;mesh.computeBoundingSphere();mesh.count=0;
+            mesh.onBeforeShadow=()=>{mesh.count=list.length;};
+            mesh.onAfterShadow=()=>{mesh.count=0;};
+            shadows.add(mesh);
+          }
+        }
+        group.add(shadows);renderer.shadowMap.needsUpdate=true;
         ready=true;window.__sqHouses=houses.length;
         if(driftways)installDriftways(driftways,houses,ground,renderer).catch(error=>console.warn('Silverquill Driftways',error));
       }
@@ -338,17 +389,16 @@ export function installSilverquillHouses(houses, boxes, ground, scene, camera, r
     finally{pending.delete(key);}
   }
   houseTypes.forEach((_,i)=>load(i,'distant'));
-  let prevHeight=0,prevZoom=0;
+  let prevHeight=0,prevAspect=0,prevZoom=0;
   const pose=new THREE.Object3D(),origin=new THREE.Vector3();
   const memberships=lots.map(list=>new Uint8Array(list.length));
   anim.push(()=>{
     if(!ready){houseTypes.forEach((_,i)=>load(i,'distant'));return;}
-    if(!dirty&&prevHeight===renderer.domElement.clientHeight&&prevZoom===camera.zoom&&camera.position.distanceToSquared(previous)<2&&rotation.angleTo(camera.quaternion)<.008)return;
-    prevHeight=renderer.domElement.clientHeight;prevZoom=camera.zoom;
+    if(!dirty&&prevAspect===camera.aspect&&prevHeight===renderer.domElement.clientHeight&&prevZoom===camera.zoom&&camera.position.distanceToSquared(previous)<2&&rotation.angleTo(camera.quaternion)<.008)return;
+    prevAspect=camera.aspect;prevHeight=renderer.domElement.clientHeight;prevZoom=camera.zoom;
     previous.copy(camera.position);rotation.copy(camera.quaternion);dirty=false;
     camera.updateMatrixWorld();frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     const midDistance=1650*Math.max(1,renderer.domElement.clientHeight/900)*camera.zoom;
-    let changed=false;
     lots.forEach((list,i)=>{
       const members=memberships[i];let rebuild=false;
       for(let j=0;j<list.length;j++){
@@ -364,7 +414,6 @@ export function installSilverquillHouses(houses, boxes, ground, scene, camera, r
         if(level!==members[j]){members[j]=level;rebuild=true;}
       }
       if(!rebuild)return;
-      changed=true;
       const counts={distant:0,far:0,close:0};
       for(let j=0;j<list.length;j++){
         if(!members[j])continue;
@@ -374,9 +423,9 @@ export function installSilverquillHouses(houses, boxes, ground, scene, camera, r
         pose.position.copy(origin);pose.rotation.y=lot.face;pose.scale.setScalar(scale);pose.updateMatrix();
         for(const part of tier.parts)part.batch.setMatrixAt(counts[key],matrix.multiplyMatrices(pose.matrix,part.local));counts[key]++;
       }
-      for(const [key,tier] of Object.entries(tiers[i]))for(const {batch} of tier.parts){batch.count=counts[key];batch.instanceMatrix.needsUpdate=true;}
+      for(const [key,tier] of Object.entries(tiers[i]))for(const {batch} of tier.parts){batch.count=counts[key];batch.visible=batch.count>0;if(batch.visible)batch.instanceMatrix.needsUpdate=true;}
     });
-    if(changed)renderer.shadowMap.needsUpdate=true;
+
   });
 }
 

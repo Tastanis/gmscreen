@@ -155,8 +155,20 @@ require_once '../../version.php';
 <section id="pinnedScroll" aria-labelledby="pinnedSchool" hidden><header><h2 id="pinnedSchool"></h2><button class="scroll-close" type="button" aria-label="Close campus scroll">×</button></header><div class="scroll-entries"></div></section>
 <span id="scrollStatus" class="scroll-a11y" role="status"></span>
 <script type="module">
-import {installCampusTable,tableMargin} from './campus-scrolls.js?v=5';
+import {installCampusTable,tableMargin} from './campus-scrolls.js?v=6';
 import * as THREE from 'three';
+import { tavern, coffeeHouse, residence, shingles, dialWork } from './campus-houses.js';
+import { zephyrTown } from './zephyr-columns.js';
+import { apiary } from './apiary.js';
+import { futureMirror, mirrorFrame } from './refractory.js';
+import { tesseractRooms, plantGlassleaf, axiomStones, cloisterWing, cloisterGate } from './quandrix-craft.js';
+import { poolCell,poolCurrent,pearlLights } from './pearl-basin.js';
+import { bellCasings } from './bell-mouths.js';
+import { hotSprings } from './elowin.js';
+import { arithmodrome } from './arithmodrome.js';
+import { menagerie } from './menagerie.js';
+import { cofferdam } from './cofferdam.js';
+import { scriptorium, stasisVault } from './lorehold-workshops.js';
 import { cutChannel, cutHex, sluiceMaterial, dressSluice, sluiceArch, sluiceSpray, wellspringSkull } from './sluice.js?v=2';
 import { surveyPavement, surveyStairs, underworldRoom, cascadeGeometry } from './dungeon-workshops.js';
 import { archiveFinishes, volumes, giantMushroom, paperCranes, ripplingPool } from './prismari-details.js';
@@ -166,9 +178,11 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { configureArbitrationSteps, footprintHexes, markSilverquillLot, reserveSilverquill, courtyardRoads, isReserved, registerSilverquillHexes, installSilverquill, installSilverquillHouses } from './silverquill.js?city=11';
-import { installVellumGuard } from './vellum-guard.js?motion=7';
+import { weldParts, useThornOutline, bakeStatic } from './static-mesh.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { configureArbitrationSteps, footprintHexes, markSilverquillLot, reserveSilverquill, courtyardRoads, isReserved, registerSilverquillHexes, installSilverquill, installSilverquillHouses } from './silverquill.js?city=13';
+import { installVellumGuard } from './vellum-guard.js?motion=9';
+import { movingShadow } from './shadow-region.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';   // models are packed with meshoptimizer (gltfpack): far smaller to download, unpacked here
 
@@ -815,6 +829,7 @@ sun.shadow.mapSize.set(LOW ? 2048 : 4096, LOW ? 2048 : 4096);
 Object.assign(sun.shadow.camera, { left: -3300, right: 3300, top: 3300, bottom: -3300, near: 1200, far: 13000 });
 sun.shadow.bias = -0.0003; sun.shadow.normalBias = 4.5;
 scene.add(sun, sun.target);
+const guardShadow = movingShadow(renderer, sun);
 
 // ------------------------------------------------------------------ terrain material (custom shader bits on a standard PBR material)
 const NOISE = (() => {
@@ -839,6 +854,7 @@ const NOISE = (() => {
 const NH = 40;   // most hexes one highlighted thing can cover
 const farList = () => Array.from({ length: NH }, () => new THREE.Vector2(1e9, 1e9));
 const U = {
+  uStrike: { value: new THREE.Vector3(0,0,20) },
   uTime: { value: 0 }, uR: { value: HEX_R }, uS: { value: S }, uGrid: { value: 0.4 }, uBump: { value: 0.9 },
   uOff: { value: new THREE.Vector2(OFFX, OFFZ) },
   uHov: { value: farList() }, uHovN: { value: 0 }, uSelA: { value: farList() }, uSelN: { value: 0 },
@@ -849,6 +865,7 @@ const U = {
   uTerr: { value: null }, uTerrOn: { value: 0 },   // travel difficulty per hex (see the path tools), shown only while the path panel is open
 };
 const FRAG_HEAD = `
+uniform vec3 uStrike;
 uniform float uTime, uR, uS, uGrid, uBump; uniform vec2 uOff, uTorus, uCen, uPoolR;
 uniform vec2 uHov[${NH}], uSelA[${NH}]; uniform int uHovN, uSelN;
 uniform vec4 uSeg[${WALK_SEGS.length}], uRoad[${ROAD_SEGS.length}], uRoadBox; uniform vec2 uPool[5]; uniform sampler2D uNoise; uniform float uNG; uniform sampler2D uTerr; uniform float uTerrOn;
@@ -900,12 +917,43 @@ vec3 sxLava = vec3(0.0); float sxRough = vMat.z;
     diffuseColor.rgb *= mix(1.0, pat, vMat.y);
   }
   if (vMat.y < -0.01) {   // starglass: constellations cracked into the mirror-black obsidian itself
-    float sk = -vMat.y; vec2 cp = wp / 30.0, ci = floor(cp); float star = 0.0, lin = 0.0;
-    for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) { vec2 c0 = ci + vec2(float(a), float(b)), s0 = c0 + 0.2 + 0.6 * vec2(sxHash(c0), sxHash(c0 + 7.3));
-      star = max(star, (0.45 + 0.55 * sxHash(c0 + 3.1)) * smoothstep(0.085, 0.0, distance(cp, s0)));
-      vec2 c1 = c0 + vec2(1.0, 0.0), s1 = c1 + 0.2 + 0.6 * vec2(sxHash(c1), sxHash(c1 + 7.3)); if (sxHash(c0 + 11.7) > 0.45) lin = max(lin, smoothstep(0.022, 0.0, sxSeg(cp, vec4(s0, s1))));
-      vec2 c2 = c0 + vec2(0.0, 1.0), s2 = c2 + 0.2 + 0.6 * vec2(sxHash(c2), sxHash(c2 + 7.3)); if (sxHash(c0 + 19.3) > 0.6) lin = max(lin, smoothstep(0.022, 0.0, sxSeg(cp, vec4(s0, s2)))); }
-    sxLava += vec3(0.55, 0.72, 1.0) * (star * 2.6 + lin * 0.75) * sk; sxRough = mix(sxRough, 0.03, sk);
+    float sk = clamp(-vMat.y, 0.0, 1.0);
+    // The old constellation layout survives inside an irregular fracture.
+    // The main crack and a second, fainter lip part around inclusions.
+    vec3 rough = texture2D(uNoise,wp/73.0).rgb;
+    vec2 grain = texture2D(uNoise,wp/17.0).gb - 0.5;
+    vec2 cp = wp/30.0 + .068*(rough.gb-.5) + .033*grain;
+    vec2 ci = floor(cp);
+    float sd = 9.0, wire = 9.0, bright = 1.0;
+    for(int a=-1; a<=1; a++) for(int b=-1; b<=1; b++) {
+      vec2 c0 = ci + vec2(float(a),float(b)), s0 = c0 + .2 + .6*vec2(sxHash(c0),sxHash(c0+7.3));
+      float ds = length(cp-s0);
+      if(ds<sd){sd=ds;bright=.54+.46*sxHash(c0+3.1);}
+      if(sxHash(c0+11.7)>.45){
+        vec2 c1=c0+vec2(1.,0.),s1=c1+.2+.6*vec2(sxHash(c1),sxHash(c1+7.3));
+        wire=min(wire,sxSeg(cp,vec4(s0,s1)));
+      }
+      if(sxHash(c0+19.3)>.60){
+        vec2 c1=c0+vec2(0.,1.),s1=c1+.2+.6*vec2(sxHash(c1),sxHash(c1+7.3));
+        wire=min(wire,sxSeg(cp,vec4(s0,s1)));
+      }
+    }
+    float aa=max(.003,.54*fwidth(cp.x)+.26*fwidth(cp.y));
+    float rim=1.-smoothstep(.002,.011+aa,abs(wire-.035*(.4+rough.r)));
+    float crack=(1.-smoothstep(.001,.012+aa,wire))*.014/(.014+aa);
+    float node=bright*(1.-smoothstep(.007,.054+aa,sd));
+    float halo=bright*max(0.,1.-sd*4.8);
+    float frost=1.-smoothstep(.004,.039+aa,abs(rough.r-.5+grain.x*.08));
+    float age=uStrike.z, dist=length(wp-uStrike.xy);
+    float front=1.-smoothstep(1.2,25.,abs(dist-age*83.));
+    float charge=front*(1.-smoothstep(.34,2.1,age));
+    float heat=exp(-dist*.073-age*2.8);
+    vec3 ice=mix(vec3(.09,.24,.57),vec3(.27,.92,1.),rough.r);
+    diffuseColor.rgb+=sk*(vec3(.005,.011,.026)*rough.r+vec3(.011,.009,.034)*frost);
+    sxLava+=sk*(ice*(crack*(.39+rough.r)+.087*rim+.32*halo*halo+.037*frost)
+       +vec3(.63,.81,1.)*node*2.2+vec3(.35,.72,1.)*charge*(crack*3.+rim*.6+node*2.6+.23*frost)
+       +vec3(.6,.52,1.)*heat*(1.36+6.*exp(-.44*dist)));
+    sxRough=mix(sxRough,.052+.127*rough.r+.18*frost,sk);
   }
   // paved walkways and pool surrounds (analytic, so edges stay sharp)
   {
@@ -986,6 +1034,11 @@ terrainMat.onBeforeCompile = sh => {
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += sxLava;');
 };
 
+// Only the traversal of the same height, colour, material and normal grids
+// changed. Reuse the shipped packs and existing local cache for this exact
+// revision. Any subsequent sculpt edit still makes a new fingerprint.
+const terrainDataKey = key => key.replace(/^w755786469-186379-(?=480$|880$)/, 'w842810943-185677-');
+
 // ------------------------------------------------------------------ build terrain (world units = design units x S)
 let H, HMAX = 0, terrainMesh;   // height grid, and the ground itself
 const SKIRT = -40 * S;
@@ -1001,7 +1054,7 @@ const terrainCache = { key: null, db: null, fresh: null,
   async get() { try { const all = [...document.scripts].map(sc => sc.textContent).join(''), sec = (a, b) => { const i = all.search(a), j = all.search(b); return i >= 0 && j > i ? all.slice(i, j) : all; };
       // the key is a fingerprint of the parts of the code the ground is made from (the sculpting, the hex arithmetic it leans on, and the building of it here), so a change to anything else leaves the kept ground good
       const src = sec(/\/\/ -{20,} constants/, /\/\/ -{20,} renderer \/ scene/) + sec(/\/\/ -{20,} build terrain/, /\/\/ -{20,} water/) + sec(/\/\/ -{20,} hex helpers/, /\/\/ -{20,} things:/);
-      let h = 2166136261; for (let i = 0; i < src.length; i++) { h ^= src.charCodeAt(i); h = Math.imul(h, 16777619); } this.key = 'w' + (h >>> 0) + '-' + src.length + '-' + NX;
+      let h = 2166136261; for (let i = 0; i < src.length; i++) { h ^= src.charCodeAt(i); h = Math.imul(h, 16777619); } this.key = terrainDataKey('w' + (h >>> 0) + '-' + src.length + '-' + NX);
       this.db = await this.open(); if (!this.db) return null; const hit = await new Promise(res => { const rq = this.db.transaction('terrain').objectStore('terrain').get(this.key); rq.onsuccess = () => res(rq.result || null); rq.onerror = () => res(null); }); return hit && hit.H && hit.H.length === NX * NZ ? hit : null; } catch (e) { return null; } },
   put() { try { const fresh = this.fresh; this.fresh = null; if (!this.db || !fresh) return;
     const st = this.db.transaction('terrain', 'readwrite').objectStore('terrain'), key = this.key;
@@ -1041,17 +1094,41 @@ function buildTerrain(cache) {
   const CH = 128, TXN = Math.ceil((NX - 1) / CH), TZN = Math.ceil((NZ - 1) / CH), spans = []; let idx, q = 0;
   const tileOf = (i, j) => Math.min(TZN - 1, Math.floor(j / CH)) * TXN + Math.min(TXN - 1, Math.floor(i / CH)), tris = Array.from({ length: TXN * TZN }, () => []);
   if (params.get('terrain') === 'full') { for (let j = 0; j < NZ - 1; j++) for (let i = 0; i < NX - 1; i++) { const a = j * NX + i, b = a + 1, c = a + NX, d = c + 1; tris[tileOf(i, j)].push(a, c, b, b, c, d); } }
-  else { let GS = 2; while (GS - 1 < Math.max(NX, NZ) - 1) GS = GS * 2; GS += 1; const GT = GS - 1, err = new Float32Array(GS * GS), nTri = GT * GT * 2 - 2, nPar = nTri - GT * GT;
+  else { let GS = 2; while (GS - 1 < Math.max(NX, NZ) - 1) GS = GS * 2; GS += 1; const GT = GS - 1, err = new Float32Array(GS * GS);
     const kk = (x, y) => Math.min(y, NZ - 1) * NX + Math.min(x, NX - 1);
     const dev = (a, b, m) => { let e = Math.abs((H[a] + H[b]) * .5 - H[m]);                                                   // how far the surface, colour, material and shading at m stray from halfway between a and b
       for (let c = 0; c < 3; c++) { e = Math.max(e, Math.abs((col[a * 3 + c] + col[b * 3 + c]) * .5 - col[m * 3 + c]) * TERR_KC, Math.abs((nor[a * 3 + c] + nor[b * 3 + c]) * .5 - nor[m * 3 + c]) * TERR_KN); }
       for (let c = 0; c < 4; c++) e = Math.max(e, Math.abs((mat[a * 4 + c] + mat[b * 4 + c]) * .5 - mat[m * 4 + c]) * TERR_KM); return e; };
     for (let j = 0; j < NZ; j++) err[j * GS + NX - 1] = Infinity; for (let i = 0; i < NX; i++) err[(NZ - 1) * GS + i] = Infinity;   // the map's own far edges are always kept, so no triangle reaches past them
-    for (let t = nTri - 1; t >= 0; t--) { let id = t + 2, ax = 0, ay = 0, bx = 0, by = 0, cx = 0, cy = 0; if (id & 1) { bx = by = cx = GT; } else { ax = ay = cy = GT; }
-      while ((id >>= 1) > 1) { const mx = (ax + bx) >> 1, my = (ay + by) >> 1; if (id & 1) { bx = ax; by = ay; ax = cx; ay = cy; } else { ax = bx; ay = by; bx = cx; by = cy; } cx = mx; cy = my; }
-      const mx = (ax + bx) >> 1, my = (ay + by) >> 1, mi = my * GS + mx; let e = mx < NX && my < NZ ? dev(kk(ax, ay), kk(bx, by), kk(mx, my)) : 0;
-      if (t < nPar) { const ccx = mx + my - ay, ccy = my + ax - mx; e = Math.max(e, err[((ay + ccy) >> 1) * GS + ((ax + ccx) >> 1)], err[((by + ccy) >> 1) * GS + ((bx + ccx) >> 1)]); }
-      if (e > err[mi]) err[mi] = e; }
+    // Visit each shared midpoint once, from the finest diamonds to the
+    // coarsest. Each half was formerly reached by decoding its entire path
+    // from the root. A diamond takes the greater error of all four children.
+    for (let r = 1; r < GT; r <<= 1) {
+      const step = 2 * r, half = r >> 1, up = half * GS;
+      // Horizontal and vertical edges meet the diagonals of the finer grid.
+      for (let y = 0; y <= GT; y += r) {
+        const horizontal = (y & r) === 0;
+        const dx = horizontal ? r : 0, dy = horizontal ? 0 : r;
+        for (let x = dx; x <= GT; x += step) {
+          const mi = y * GS + x;
+          let e = x < NX && y < NZ ? dev(kk(x-dx, y-dy), kk(x+dx, y+dy), y*NX+x) : 0;
+          if (half) {
+            if (x && y) e = Math.max(e, err[mi-up-half]);
+            if (x < GT && y) e = Math.max(e, err[mi-up+half]);
+            if (x && y < GT) e = Math.max(e, err[mi+up-half]);
+            if (x < GT && y < GT) e = Math.max(e, err[mi+up+half]);
+          }
+          if (e > err[mi]) err[mi] = e;
+        }
+      }
+      // The diagonal alternates direction in adjacent cells.
+      for (let y = r; y < GT; y += step) for (let x = r; x < GT; x += step) {
+        const mi = y * GS + x, dx = ((x ^ y) & step) ? -r : r;
+        let e = x < NX && y < NZ ? dev(kk(x-dx, y-r), kk(x+dx, y+r), y*NX+x) : 0;
+        e = Math.max(e, err[mi-r], err[mi+r], err[mi-GS*r], err[mi+GS*r]);
+        if (e > err[mi]) err[mi] = e;
+      }
+    }
     const emit = (ax, ay, bx, by, cx, cy) => { if (Math.max(ax, bx, cx) > NX - 1 || Math.max(ay, by, cy) > NZ - 1) return;
       const a = ay * NX + ax, b = by * NX + bx, c = cy * NX + cx, t = tris[tileOf((ax + bx + cx) / 3, (ay + by + cy) / 3)];
       if ((by - ay) * (cx - ax) - (bx - ax) * (cy - ay) > 0) t.push(a, b, c); else t.push(a, c, b); };           // wound the same way as the full grid, facing up
@@ -1106,9 +1183,10 @@ function buildWater() {
   // the river and pool on top of the south-west plateau: a water surface laid only where the ground has been cut below it, so its shore follows the land
   { const wy = (PLAT_Y - 5) * S, st = 7, v = [], x1 = X(.24) * S, z0 = Z(.83) * S;
     const top = ripple(new THREE.MeshStandardMaterial({ color: 0x245f78, transparent: true, opacity: .92, roughness: .16, envMapIntensity: 1.2, side: THREE.DoubleSide }), .006, 70);
+    const basin = [PEARL[0]*S,PEARL[1]*S]; poolCurrent(top,basin);
     for (let x = -MAP_W / 2; x < x1; x += st) for (let z = z0; z < MAP_D / 2; z += st) { const lo = Math.min(heightAt(x, z), heightAt(x + st, z), heightAt(x, z + st), heightAt(x + st, z + st));
       if (lo > wy + .5 || platQ((x + st / 2) / S, (z + st / 2) / S) < 13) continue;   // only on the plateau top proper, never on the cliff face
-      v.push(x, wy, z, x, wy, z + st, x + st, wy, z, x + st, wy, z, x, wy, z + st, x + st, wy, z + st); }
+      poolCell(v,basin,x,z,wy,st); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, top); m.receiveShadow = true; scene.add(m); }
   // the five campus pools
   const pms = [0x2e7f96, 0x2f8f8a, 0x2a70a6, 0x24566e, 0x3589a8].map(c => ripple(new THREE.MeshStandardMaterial({ color: c, transparent: true, opacity: .92, roughness: .2, envMapIntensity: 1.2, side: THREE.DoubleSide }), .0028, 70));
@@ -1277,8 +1355,8 @@ function flagWave(m) { const poles = [], pp = [], v = new THREE.Vector3(); m.upd
   cloths.forEach(o => { const pa = o.geometry.attributes.position, w = new Float32Array(pa.count); let mx = 0;
     for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld); let b = 1e18; for (let k = 0; k < pp.length; k += 2) { const d = (pp[k] - v.x) ** 2 + (pp[k + 1] - v.z) ** 2; if (d < b) b = d; } w[i] = Math.sqrt(b); if (w[i] > mx) mx = w[i]; }
     for (let i = 0; i < w.length; i++) w[i] /= mx || 1; o.geometry.setAttribute('aWave', new THREE.BufferAttribute(w, 1)); const sc = new THREE.Vector3(); o.getWorldScale(sc); const amp = (mx * .14 / (sc.x || 1)).toFixed(5);
-    const mt = o.material = o.material.clone(); mt.side = THREE.DoubleSide; mt.onBeforeCompile = sh => { sh.uniforms.uTime = U.uTime; const NLc = String.fromCharCode(10); sh.vertexShader = 'attribute float aWave; uniform float uTime;' + NLc + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + NLc + '  transformed += normalize(objectNormal) * aWave * ' + amp + ' * (sin(uTime * 3.1 - aWave * 7.0) + 0.35 * sin(uTime * 5.3 - aWave * 13.0));'); };
-    mt.customProgramCacheKey = () => 'flagwave-' + amp; }); }
+    const mt = o.material = o.material.clone(); mt.side = THREE.DoubleSide; mt.onBeforeCompile = sh => { sh.uniforms.uTime = U.uTime; sh.uniforms.uFlagSpan={ value: Number(amp) }; const NLc = String.fromCharCode(10); sh.vertexShader = 'attribute float aWave; uniform float uTime, uFlagSpan;' + NLc + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + NLc + '  transformed += normalize(objectNormal) * aWave * uFlagSpan * (sin(uTime * 3.1 - aWave * 7.0) + 0.35 * sin(uTime * 5.3 - aWave * 13.0));'); };
+    mt.customProgramCacheKey = () => 'flagwave-shared'; }); }
 function arenaFix(m) { flagWave(m); const A = m.getObjectByName('orbitA'), B = m.getObjectByName('orbitB'); if (!A || !B) return null; const qa = A.quaternion.clone(), qb = B.quaternion.clone(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), tilt = new THREE.Vector3(.25, 1, 0).normalize();
   anim.push(t => { A.quaternion.copy(qa).premultiply(q.setFromAxisAngle(up, t * .55)); B.quaternion.copy(qb).premultiply(q.setFromAxisAngle(tilt, -t * .8)); }); return null; }
 // Widdershins: leaves and moss are cut-out cards, the windows glow, and the model carries where its lanterns hang and its orbs float (in Blender's z-up frame)
@@ -1342,8 +1420,7 @@ const dummy = new THREE.Object3D(), tmpC = new THREE.Color();
 const M = (g, geo, mat, x, y, z, o = {}) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(o.rx || 0, o.ry || 0, o.rz || 0); m.scale.set(o.sx || 1, o.sy || 1, o.sz || 1); g.add(m); return m; };
 function mergeKids(g) { const groups = new Map();
   for (const m of [...g.children]) { if (!m.isMesh || m.isInstancedMesh || m.userData.keepSep) continue; const key = m.material.uuid; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(m); }
-  for (const [, list] of groups) { if (list.length < 2) continue; const geos = list.map(m => { m.updateMatrix(); const ge = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrix); for (const k of Object.keys(ge.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') ge.deleteAttribute(k); return ge; });
-    if (geos.some(ge => !ge.attributes.uv)) continue; for (const m of list) g.remove(m); g.add(new THREE.Mesh(mergeGeometries(geos), list[0].material)); } }
+  for (const [, list] of groups) { if (list.length < 2) continue; const combined=bakeStatic(list); if(!combined)continue; for (const m of list) g.remove(m); g.add(new THREE.Mesh(combined, list[0].material)); } }
 let campusSection='Central Campus';
 const landmarkCampus={
   'Torus Hall':'Quandrix','Grandloft Hall':'Silverquill','Kollema Hall':'Lorehold','Widdershins Hall':'Witherbloom',
@@ -1357,9 +1434,8 @@ function addThing(name, icon, at, k, foot, build, o = {}) {
     for (const m of [...g.children]) { if (!m.isMesh || m.isInstancedMesh || m.userData.keepSep || m.raycast !== THREE.Mesh.prototype.raycast) continue;
       const key = m.userData.noShadow ? m.material.uuid + 'n' : m.material.uuid; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(m); }
     for (const [, list] of groups) { if (list.length < 2) continue; const mat = list[0].material, ns = !!list[0].userData.noShadow;
-      const geos = list.map(m => { m.updateMatrix(); const ge = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrix); for (const k of Object.keys(ge.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') ge.deleteAttribute(k); return ge; });
-      if (geos.some(ge => !ge.attributes.uv)) continue;
-      for (const m of list) g.remove(m); const mm = new THREE.Mesh(mergeGeometries(geos), mat); mm.userData.noShadow = ns; g.add(mm); } }
+      const combined=bakeStatic(list); if(!combined)continue;
+      for (const m of list) g.remove(m); const mm = new THREE.Mesh(combined, mat); mm.userData.noShadow = ns; g.add(mm); } }
   weights(at[0] / S, at[1] / S); texRegion = 0; for (let i = 1; i < 9; i++) if (WT[i] > WT[texRegion]) texRegion = i;
   const t = { id: thingSeq++, name, campus: landmarkCampus[name] || campusSection, icon, group: g, x: at[0], z: at[1], labelY: (o.y ?? g.position.y) + (o.top ?? 40) * k, hexes: [], mats: [], view: o.view ?? 520 };
   g.traverse(m => { if (m.isMesh) { m.material = texAuto(m.material.clone()); m.material.userData.e0 = m.material.emissive ? m.material.emissive.clone() : null; t.mats.push(m.material); m.castShadow = !m.userData.noShadow; m.receiveShadow = true; } });
@@ -1391,7 +1467,7 @@ function fillInstanced(m, list) {
 function instanced(geo, mat, list) {
   if (!list.length) return null;
   const m = fillInstanced(new THREE.InstancedMesh(geo, mat, list.length), list);
-  m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; scene.add(m); return m;
+  m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); scene.add(m); return m;
 }
 const solid = (hex, rough = .8, extra = {}) => new THREE.MeshStandardMaterial({ color: hex, roughness: rough, ...extra });
 // Surface texture for plain-coloured materials, worked out in the shader from where each point is (in the thing's own frame for stone, in the world for foliage),
@@ -1520,7 +1596,7 @@ function spireGeo(arc, seed) {
 function buildProps() {
   // trees are tiny on screen and there are thousands, so they are low-poly with shared vertices
   const treeMat = applyTex(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9 }), 'leaf');
-  const tree = parts => mergeVertices(mergeGeometries(parts));
+  const tree = parts => weldParts(parts);
   const conifer = tree([
     part(new THREE.CylinderGeometry(.35, .5, 2.4, 5, 1, true), 0x4a3524, { y: 1.2 }),
     part(new THREE.ConeGeometry(2.5, 5, 7, 1, true), 0x2c5529, { y: 4.4 }), part(new THREE.ConeGeometry(1.9, 4.2, 7, 1, true), 0x356330, { y: 7 }), part(new THREE.ConeGeometry(1.2, 3.2, 7, 1, true), 0x3d6f36, { y: 9.3 })]);
@@ -1668,34 +1744,42 @@ function buildProps() {
   // with one enormous shard hanging point-down from the crown of it. Its western foot is at Bow's End. The whole of it rides very slowly up and down
   { const dx = TAV.x - CENW[0], dz = TAV.z - CENW[1], dl = Math.hypot(dx, dz), ux = dx / dl, uz = dz / dl, RD = dl - 58, by = heightAt(CENW[0], CENW[1]) - 8, br = mulberry32(1107), geos = [], bowG = new THREE.Group();
     const bowM = applyTex(new THREE.MeshStandardMaterial({ color: 0xe4e7ea, roughness: .8, emissive: 0x9aa0a8, emissiveIntensity: .24 }), 'rock');
-    const slab = (t, L, w, off, th) => { const ge = new THREE.CylinderGeometry(w * .62, w * .42, L, 4, 1); ge.rotateY(Math.PI / 4); ge.scale(1, 1, th); ge.rotateZ(t - Math.PI / 2 + (br() - .5) * .07); const r = RD + off; ge.translate(Math.cos(t) * r, Math.sin(t) * r, (br() - .5) * 12); geos.push(ge); };   // wider at its outer end, thin, its length along the spoke
+    const dial = dialWork(bowG);
+    const slab = (t, L, w, off, th) => {
+      const ge = new THREE.CylinderGeometry(w * .62, w * .42, L, 4, 1);
+      const turn = t - Math.PI / 2 + (br() - .5) * .07, r = RD + off;
+      const x = Math.cos(t) * r, y = Math.sin(t) * r, z = (br() - .5) * 12;
+      ge.rotateY(Math.PI / 4); ge.scale(1, 1, th); ge.rotateZ(turn);
+      ge.translate(x,y,z); geos.push(ge); dial.add(L,w,th,x,y,z,turn);
+    };
     for (let t = .17; t < Math.PI - .17;) { const big = br() < .3; if (Math.abs(t - Math.PI / 2) > .085) slab(t, big ? 70 + br() * 55 : 20 + br() * 26, big ? 22 + br() * 10 : 11 + br() * 9, (br() - .5) * 26 + (big ? 14 : 0), .3 + br() * .15); t += (big ? .075 : .045) + br() * .02; }
     { const L = 200, top = RD + 74, sq = ge => { ge.scale(1, 1, .62); return ge; }; geos.push(sq(new THREE.CylinderGeometry(21, 12, L, 6, 3)).translate(0, top - L / 2, 0), sq(new THREE.ConeGeometry(12, 34, 6).rotateX(Math.PI)).translate(0, top - L - 17, 0), sq(new THREE.ConeGeometry(21, 26, 6)).translate(0, top + 13, 0));
       for (const f of [.2, .45, .7]) geos.push(sq(new THREE.CylinderGeometry(lerp(21, 12, f) + 1.7, lerp(21, 12, f) + 1.3, 5, 6)).translate(0, top - L * f, 0)); }                                                                    // the great shard at the crown, banded, its point just clear of the library's spire
-    const bow = new THREE.Mesh(mergeGeometries(geos), bowM); bow.castShadow = true; bow.raycast = () => {}; bow.frustumCulled = false; bowG.add(bow); bowG.position.set(CENW[0], by, CENW[1]); bowG.rotation.y = -Math.atan2(uz, ux); scene.add(bowG);
+    const bow = new THREE.Mesh(mergeGeometries(geos), bowM); bow.castShadow = true; bow.raycast = () => {}; bow.frustumCulled = false; bowG.add(bow); dial.mount(); bowG.position.set(CENW[0], by, CENW[1]); bowG.rotation.y = -Math.atan2(uz, ux); scene.add(bowG);
     anim.push(t => { bowG.position.y = by + 3.5 * Math.sin(t * .3); });
     for (let i = 1; i < 20; i++) { const t = i / 20 * Math.PI; lanternPts.push([CENW[0] + ux * RD * Math.cos(t), by + RD * Math.sin(t) + 5, CENW[1] + uz * RD * Math.cos(t), { c: [2.2, 2.2, 2], size: 8 + (i % 3) * 3, drift: 3, speed: .8 }]); } }
 
   // Bow's End Tavern: 1 hex. Squat and comfortable, its walls carved with overlapping star motifs
-  addThing("Bow's End Tavern", '🍺', [TAV.x, TAV.z], 1.9, 30, g => { const k = kit(g), timber = solid(0x6a4a30, .9), stoneD = solid(0x6f675c, .9), starM = new THREE.MeshStandardMaterial({ color: 0xcaa24a, emissive: 0x6a4a10, emissiveIntensity: .6, roughness: .4, metalness: .4 });
-    k.C(27, 29, 2, 8, stoneD, 0, 1, 0); k.C(25, 26.5, 11, 8, timber, 0, 7.5, 0); k.K(33, 13, 8, darkRoof, 0, 19.5, 0); k.C(6.5, 6.5, 4, 8, timber, 0, 25, 0); k.K(9, 6.5, 8, darkRoof, 0, 30.2, 0);
+  const inn = addThing("Bow's End Tavern", '🍺', [TAV.x, TAV.z], 1.9, 30, g => { const k = kit(g), timber = solid(0x6a4a30, .9), stoneD = solid(0x6f675c, .9), starM = new THREE.MeshStandardMaterial({ color: 0xcaa24a, emissive: 0x6a4a10, emissiveIntensity: .6, roughness: .4, metalness: .4 });
+    k.C(27, 29, 2, 8, stoneD, 0, 1, 0); k.C(25, 26.5, 11, 8, timber, 0, 7.5, 0); k.K(33, 13, 8, shingles('tavern', 4, 1.8), 0, 19.5, 0); k.C(6.5, 6.5, 4, 8, timber, 0, 25, 0); k.K(9, 6.5, 8, shingles('tavern', 1.2, .74), 0, 30.2, 0);
     k.B(4.6, 18, 4.6, stoneD, 13, 21, -9);
     for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283 + Math.PI / 8, c = Math.cos(a), s2 = Math.sin(a), ry = Math.PI / 2 - a;
       if (i % 2) { M(g, starGeo(3.6, 1.5, .6), starM, c * 24.2, 8.4, s2 * 24.2, { ry }); M(g, starGeo(2.2, .9, .6), starM, c * 24.4 - s2 * 4.5, 6.2, s2 * 24.4 + c * 4.5, { ry }); M(g, starGeo(2.2, .9, .6), starM, c * 24.4 + s2 * 4.5, 6.2, s2 * 24.4 - c * 4.5, { ry }); }
-      else { k.B(5, 4.5, .6, glowM(0xffb860, 2.2), c * 24.1, 7.5, s2 * 24.1, { ry }); } }
-    k.B(13, 9, 7, timber, 0, 6.5, 26); M(g, gable(15, 5, 8), darkRoof, 0, 11, 26); k.B(5, 7, .5, glowM(0xffb860, 1.6), 0, 5.5, 29.6);
+    }
+    k.B(13, 9, 7, timber, 0, 6.5, 26); M(g, gable(15, 5, 12), darkRoof, 0, 11, 28);
     for (const [x, z] of [[9, 27], [11.5, 25], [-10, 27]]) k.C(1.7, 1.7, 3.4, 10, wood, x, 3.7, z);
-    k.C(.35, .35, 12, 6, wood, -15, 8, 26); k.B(6, 4, .5, wood, -15, 12, 26);
+    k.C(.35, .35, 12, 6, wood, -15, 8, 26); tavern(g, starGeo);
   }, { ry: face([TAV.x, TAV.z], CENW), top: 44, view: 420 });
-  chimneys.push([TAV.x, heightAt(TAV.x, TAV.z) + 60, TAV.z]);
+  chimneys.push(inn.group.localToWorld(new THREE.Vector3(13, 30.69, -9)).toArray());
 
   // First Year Dorms: 3 hexes. A U-shaped residence round a courtyard, with corner towers and a clock tower
   { const p = [CENW[0] + 236 * Math.cos(POOLS[1].mid), CENW[1] + 236 * Math.sin(POOLS[1].mid)];
-    addThing('First Year Dorms', '🛏️', p, 1.5, 72, g => { const k = kit(g), wall = wallMat(16, 4), wallS = wallMat(10, 4);
-      k.B(76, 24, 15, wall, 0, 12, -24); M(g, gable(17, 7, 78), slate, 0, 24, -24, { ry: Math.PI / 2 });
-      for (const sx of [-1, 1]) { k.B(15, 24, 46, wallS, sx * 30.5, 12, 3); M(g, gable(17, 7, 48), slate, sx * 30.5, 24, 3);
-        for (const z of [27, -31]) { k.C(5.5, 6, 36, 10, cream, sx * 38, 18, z); k.C(6.6, 6.6, 1.2, 10, stone, sx * 38, 30, z); k.K(7, 13, 10, slate, sx * 38, 42.5, z); } }
-      k.B(11, 46, 11, cream, 0, 23, -24); M(g, new THREE.CircleGeometry(3.8, 24), glowM(0xfff1c0, 1.5), 0, 38, -18.3); k.K(8.6, 15, 4, slate, 0, 53.5, -24, { ry: Math.PI / 4 });
+    addThing('First Year Dorms', '🛏️', p, 1.5, 72, g => { const k = kit(g), tile = shingles('college', 1.6, 1.1);
+      residence(g);
+      for (const sx of [-1, 1]) for (const z of [27, -31]) {
+        k.C(5.5, 6, 36, 10, cream, sx * 38, 18, z); k.K(7, 13, 10, tile, sx * 38, 42.5, z);
+      }
+      k.B(11, 46, 11, cream, 0, 23, -24); k.K(8.6, 15, 4, tile, 0, 53.5, -24, { ry: Math.PI / 4 });
       k.B(46, 3.2, 5, cream, 0, 16, 22); k.B(46, .8, 6, slate, 0, 18, 22);                                   // skybridge between the wings
       k.C(6, 6.6, 1.6, 16, stone, 0, .8, 4); k.C(5, 5, .5, 16, glassM(0x2e7f96, .85), 0, 1.6, 4); k.C(.8, 1, 5, 8, stone, 0, 3.5, 4);   // courtyard fountain
       for (const [x, z] of [[-13, -6], [13, -6], [-13, 14], [13, 14]]) { k.C(.5, .7, 4, 6, wood, x, 2, z); k.S(3.2, lawn, x, 6, z, { sy: .85 }); }
@@ -1744,14 +1828,12 @@ function buildProps() {
 
   // Firejolt Cafe: 1 hex, on the edge of the Commons. Bright and clean, with a striped awning, a terrace of tables and a lightning-bolt sign
   { const hx = worldToHex(CENW[0] + 225 * Math.cos(.7), CENW[1] + 225 * Math.sin(.7));
-    if (!hexOwner.has(hexKey(hx.q, hx.r))) addThing('Firejolt Cafe', '☕', [hx.x, hx.z], 1.8, 20, g => { const k = kit(g), wall = wallMat(6, 2, '#ded4bf', '#3d4f5c', '#f2dca8'), deck = solid(0x9a6d45, .9);
+    if (!hexOwner.has(hexKey(hx.q, hx.r))) addThing('Firejolt Cafe', '☕', [hx.x, hx.z], 1.8, 20, g => { const k = kit(g);
+      coffeeHouse(g);
       const stripe = new THREE.MeshStandardMaterial({ roughness: .8, map: canvasTex(64, 8, (c, w, hgt) => { for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? '#e6dfd0' : '#8f4a3e'; c.fillRect(i * 8, 0, 8, hgt); } }, 2, 1) });
-      k.B(30, 14, 20, wall, 0, 7, -5); k.B(32, 1.6, 22, cream, 0, 14.8, -5); k.B(30, .8, 8, stripe, 0, 8.6, 8.6, { rx: .3 }); k.B(5, 8, .6, glowM(0xffe2a0, 1.4), 0, 4, 5.2);
-      k.B(36, .7, 14, deck, 0, .35, 14);
-      const um = [0x8f4a3e, 0x4a6680, 0xa89250, 0x5a7558, 0x8c6a78];
-      for (let i = -2; i <= 2; i++) { const x = i * 6.6, z = 14 + (i % 2) * 2.5; k.C(2, 2, .35, 12, cream, x, 2.6, z); k.C(.2, .2, 6.5, 6, darkRoof, x, 3.3, z); k.K(3.5, 2, 12, solid(um[i + 2], .8), x, 7.4, z); }
+      k.B(30, .8, 8, stripe, 0, 8.6, 8.6, { rx: .3 });
       k.C(4, 3.1, 6, 18, solid(0xf6f3ec, .4), -7, 18.6, -5); k.C(3.5, 3.5, .3, 18, solid(0x4a2c18, .5), -7, 21.5, -5); k.T(2.3, .6, solid(0xf6f3ec, .4), -11.4, 18.6, -5);          // the cup
-      const bolt = glowM(0xe8c458, 1.9); k.B(1.6, 6.5, 1, bolt, 6.8, 23, -5, { rz: -.5 }); k.B(4.4, 1.5, 1, bolt, 6, 20.3, -5); k.B(1.6, 6.5, 1, bolt, 5.2, 17.6, -5, { rz: -.5 });     // the firejolt
+      const bolt = glowM(0xe8c458, 1.9); k.B(1.36, 5.72, 1, bolt, 6.8, 23.35, -5, { rz: -.5 }); k.B(4.12, 1.37, 1, bolt, 6, 20.95, -5); k.B(1.36, 5.72, 1, bolt, 5.2, 18.65, -5, { rz: -.5 });     // the firejolt
     }, { ry: face([hx.x, hx.z], CENW), top: 44, view: 400 }); }
 
   // Strixhaven Stadium: 7 hexes. Tiered seating in college colours, a ring of pillars, a gatehouse, two mage towers on the field and six flag spires
@@ -2012,7 +2094,7 @@ function buildProps() {
     for (let i = 0; i < 46; i++) { const a = i * 2.39996, d = 30 + (i * 29) % 95; lanternPts.push([Wc[0] + Math.cos(a) * d, Wy + 215 + (i * 37) % 150, Wc[1] + Math.sin(a) * d, { c: i % 4 ? [2.4, 1.7, .6] : [.9, 2.4, 1.1], size: 6 + i % 4, drift: 5, speed: .35 }]); }
     HALL_LP['Widdershins Hall'][1] = lanternPts.length;
     const flashG = litsG.filter((_, i) => i % 3 === 0); lits.push(...litsG.filter((_, i) => i % 3));
-    const barkGeo = mergeVertices(mergeGeometries(bark)), litGeo = mergeGeometries(lits);
+    const barkGeo = weldParts(bark), litGeo = mergeGeometries(lits);
     const warm = new THREE.Color(0xffb45a), green = new THREE.Color(0x3dff7a), flashers = [];
     addThing('Widdershins Hall', '🌿', Wc, 1, 152, g => {
       g.add(new THREE.Mesh(barkGeo, tx(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .92 }), 'leaf')));
@@ -2058,15 +2140,8 @@ function buildProps() {
   const waterGlass = (hex = 0x4aa8d8, op = .5) => new THREE.MeshStandardMaterial({ color: hex, roughness: .04, transparent: true, opacity: op, envMapIntensity: 2.2, emissive: 0x0a3050, emissiveIntensity: .5 });
 
   // Arithmodrome (Quandrix): 1 hex. From outside, a cube of water - with cube fountains, unsupported arcs of water and solid columns of water around it
-  addThing('Arithmodrome', '🧊', Wp(ARITH), 1, 30, g => { const k = kit(g), wg = waterGlass(), wg2 = waterGlass(0x7fd8e8, .42);
-    k.C(46, 48, 3, 6, stone, 0, 1.5, 0); k.C(40, 40, .6, 6, wg, 0, 3.2, 0);
-    const cube = new THREE.Group(); M(cube, new THREE.BoxGeometry(30, 30, 30), wg, 0, 0, 0); M(cube, new THREE.BoxGeometry(31, 31, 31), new THREE.MeshBasicMaterial({ color: 0xaef0ff, wireframe: true, transparent: true, opacity: .5 }), 0, 0, 0);
-    cube.position.y = 36; cube.rotation.set(.6, 0, .62); noShadow(cube); g.add(cube); spin.push({ o: cube, speed: .25, bolt: false });
-    const orb = new THREE.Group(); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283, sz = 5 + (i % 3) * 2.2; M(orb, new THREE.BoxGeometry(sz, sz, sz), wg2, Math.cos(a) * 34, 22 + (i % 3) * 14, Math.sin(a) * 34, { rx: i, ry: i * .7 }); }
-    noShadow(orb); g.add(orb); spin.push({ o: orb, speed: -.4, bolt: false });
-    for (let i = 0; i < 3; i++) { const a = i / 3 * 6.283 + .5; const m = M(g, new THREE.TorusGeometry(19, 1.5, 6, 30, Math.PI), wg2, Math.cos(a) * 19, 3, Math.sin(a) * 19, { ry: -a }); m.userData.noShadow = true; }   // arcs of water leaping to the cube
-    for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; const m = k.C(2.2, 2.2, 30 + (i % 2) * 16, 10, wg, Math.cos(a) * 38, 18 + (i % 2) * 8, Math.sin(a) * 38); m.userData.noShadow = true; }                 // columns of water
-  }, { top: 80, view: 420 });
+  const arith=addThing('Arithmodrome', '🧊', Wp(ARITH), 1, 30, g=>arithmodrome(g,anim), {top:80,view:188});
+  arith.vantage={offset:[0,24,0],angle:.42,tilt:.61};
 
   // Cultivarium (Quandrix): 3 hexes. A sun-drenched walled garden of spiralling plants round a glasshouse dome
   { const pts = []; const GR = [0x4f9a3a, 0x6fb84a, 0x3f8a4a, 0x8ac85a];
@@ -2082,7 +2157,7 @@ function buildProps() {
     for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283 + 1; fern(Math.cos(a) * 34, Math.sin(a) * 34, 34 + (i % 3) * 9, a + 1.6); }
     { const cp = []; for (let i = 0; i <= 120; i++) { const t = i / 120, a = t * 14, r = 14 + 60 * t; cp.push(new THREE.Vector3(Math.cos(a) * r, 1.6, Math.sin(a) * r)); }                       // spiral hedge
       pts.push(part(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cp), 240, 2.2, 5), 0x2f6a34, {})); }
-    const plants = mergeVertices(mergeGeometries(pts));
+    const plants = weldParts(pts);
     addThing('Cultivarium', '🌱', Wp(CULT), 1, 92, g => { const k = kit(g), gl = glassM(0xbfeee0, .32);
       k.T(84, 3, cream, 0, 3, 0, { rx: Math.PI / 2 }); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; k.C(3, 3.4, 9, 8, cream, Math.cos(a) * 84, 4.5, Math.sin(a) * 84); k.S(2.2, gold, Math.cos(a) * 84, 10.4, Math.sin(a) * 84); }
       g.add(new THREE.Mesh(plants, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8 })));
@@ -2094,7 +2169,7 @@ function buildProps() {
   { const pts = [part(new THREE.CylinderGeometry(3, 5, 26, 8), 0x3f7a3a, { y: 13 })];
     for (let i = 0; i < 110; i++) { const t = i / 110, a = i * 2.39996, r = 4 + 40 * Math.sqrt(t), sz = 3 + 9 * t, c = new THREE.Color().setHSL(.86 - .42 * t, .7, .5 - .12 * t);
       pts.push(part(new THREE.SphereGeometry(sz, 7, 5), c.getHex(), { x: Math.cos(a) * r, y: 30 + 16 * (1 - t) * (1 - t) - 6 * t, z: Math.sin(a) * r, sy: .22, rz: -Math.cos(a) * (.9 - .7 * t), rx: Math.sin(a) * (.9 - .7 * t) })); }
-    const bloom = mergeVertices(mergeGeometries(pts));
+    const bloom = weldParts(pts);
     addThing('Esix Fractal Bloom', '🌸', Wp(BLOOM), 1, 30, g => { g.add(new THREE.Mesh(bloom, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .6 }))); kit(g).S(5, glowM(0xffe27a, 2.4), 0, 47, 0);
     }, { top: 70, view: 400 }); }
 
@@ -2113,7 +2188,7 @@ function buildProps() {
     for (let i = 0; i < 7; i++) { const a = i / 7 * 6.283 + .2, R = 20 + (i % 3) * 5; bark.push(part(new THREE.TorusGeometry(R, 5.5, 5, 10, Math.PI), BK2, { x: Math.cos(a) * (30 + R), y: -3, z: Math.sin(a) * (30 + R), ry: -a })); }
     for (let i = 0; i < 7; i++) { const a = i * 2.1, y = 40 + i * 14; bark.push(part(new THREE.CylinderGeometry(9, 7, 1.6, 10), 0xc8b89a, { x: Math.cos(a) * 31, y, z: Math.sin(a) * 31 })); }                                 // shelf fungus
     for (let i = 0; i < 18; i++) { const a = i * 2.4, y = 14 + i * 7.2, rr = 34 - 10 * (y / 150) + .6; lits.push(part(new THREE.BoxGeometry(i % 5 ? 4.5 : 8, i % 5 ? 7.5 : 13, 1.4), 0xffffff, { x: Math.cos(a) * rr, y: i % 5 ? y : 8, z: Math.sin(a) * rr, ry: -a + Math.PI / 2 })); }
-    const barkGeo = mergeVertices(mergeGeometries(bark)), litGeo = mergeGeometries(lits);
+    const barkGeo = weldParts(bark), litGeo = mergeGeometries(lits);
     addThing('Wiltroot Hall', '🪵', WL, 1, 60, g => { g.add(new THREE.Mesh(barkGeo, tx(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95, flatShading: true }), 'leaf')));
       g.add(new THREE.Mesh(litGeo, glowM(0xc8ff8a, 4.5)));
     }, { y: wy, top: 215, view: 560 });
@@ -2200,11 +2275,28 @@ function buildProps() {
     const cp = new THREE.CurvePath(); for (let i = 0; i < 14; i++) cp.add(new THREE.LineCurve3(pts[i], pts[i + 1])); return new THREE.TubeGeometry(cp, 28, .0055, 4, false); };
   const BOLTS = [boltGeo(3), boltGeo(8), boltGeo(21)], boltMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 3.6, 4.6), fog: false });
   const flashMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.0, 2.4, 3.2), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
-  const lightning = (targets, period, phase, hgt = 640) => { const ms = BOLTS.map(ge => { const m = new THREE.Mesh(ge, boltMat); m.visible = false; m.frustumCulled = false; m.raycast = () => {}; scene.add(m); return m; });
+  function forkedBolt(seed) {
+    const rng=mulberry32(seed), parts=[];
+    const span=(v,dx,dy,dz,n,start,end)=>{
+      for(let j=0;j<n;j++) {
+        const r=(start+(end-start)*j/n), r2=(start+(end-start)*(j+1)/n);
+        const b=v.clone().add(new THREE.Vector3((dx+(rng()-.5)*.043),dy*(.73+.54*rng()),(dz+(rng()-.5)*.043)));
+        const axis=b.clone().sub(v), tube=new THREE.CylinderGeometry(r2,r,axis.length()+r*.64,5,1,true);
+        tube.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),axis.normalize()));
+        tube.translate((b.x+v.x)*.5,(b.y+v.y)*.5,(b.z+v.z)*.5);parts.push(tube);
+        v=b;
+        if(start>.001 && j%2===1 && j>1)span(b,(rng()-.5)*.061,-.016,(rng()-.5)*.061,4+Math.floor(rng()*4),.00079,.00008);
+      }
+    };
+    span(new THREE.Vector3(),.001,.034,-.0001,30,.00145,.0019);
+    return mergeGeometries(parts);
+  }
+  const lightning = (targets, period, phase, hgt = 640, strike = null) => { const ms = (strike?[3,8,21].map(forkedBolt):BOLTS).map(ge => { const m = new THREE.Mesh(ge, boltMat); m.visible = false; m.frustumCulled = false; m.raycast = () => {}; scene.add(m); return m; });
     const fl = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), flashMat); fl.visible = false; fl.raycast = () => {}; scene.add(fl);
     anim.push(t => { const c = (t + phase) / period, n = Math.floor(c), f = (c - n) * period, on = f < .09 || (f > .14 && f < .21), h1 = Math.sin(n * 12.9898 + phase) * 43758.5453, rr = h1 - Math.floor(h1), tg = targets[Math.floor(rr * targets.length)];
+      if(strike) strike.set(tg[0],tg[2],f);
       ms.forEach((m, i) => { m.visible = on && i === n % 3; if (m.visible) { m.position.set(tg[0], tg[1], tg[2]); m.scale.setScalar(hgt); m.rotation.y = rr * 6.283; } });
-      fl.visible = f < .3; if (fl.visible) { fl.position.set(tg[0], tg[1], tg[2]); fl.scale.setScalar(30 * (1 - f / .3) + 5); } }); };
+      fl.visible = !strike && f < .3; if (fl.visible) { fl.position.set(tg[0], tg[1], tg[2]); fl.scale.setScalar(30 * (1 - f / .3) + 5); } }); };
 
   // ---------- the fire giants' works on the great volcano ----------
   // Cinder Halo (5,38): a massive ring of fire hanging over the caldera, turning slowly; every so often fire flares across the inside of it
@@ -2410,7 +2502,7 @@ function buildProps() {
   // Starglass Fields (8,41): not a separate object - the obsidian ground itself, levelled and mirror-bright with constellations cracked into it (drawn by the terrain). Lightning strikes it now and then
   { const c = hexW(8, 41), cy = heightAt(c[0], c[1]);
     addThing('Starglass Fields', '✨', c, 1, 30, g => {}, { y: cy, hexes: [[8, 41]], top: 40, view: 420 });
-    const tg = []; for (let i = 0; i < 16; i++) { const a = i * 2.39996, d = 8 + (i * 13) % 70; tg.push([c[0] + Math.cos(a) * d, cy + 1, c[1] + Math.sin(a) * d]); } lightning(tg, 6.5, 1.3); }
+    const tg = []; for (let i = 0; i < 16; i++) { const a = i * 2.39996, d = 8 + (i * 13) % 70; tg.push([c[0] + Math.cos(a) * d, cy + 1, c[1] + Math.sin(a) * d]); } lightning(tg, 6.5, 1.3, 640, U.uStrike.value); }
 
   // Theo's workshop (2,46): a golden clockwork fortress - gears turning on its towers and walls, brass domes, and an automaton on watch
   { const c = hexW(2, 46), cy = heightAt(c[0], c[1]), turrets = [];
@@ -2507,63 +2599,32 @@ function buildProps() {
     const ct = new THREE.CanvasTexture(cv); for (let i = 0; i < 22; i++) { const a = i * 2.39996, d = 20 + (i * 37) % 190, spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: ct, color: i % 3 ? 0x2c303a : 0x424854, transparent: true, opacity: .8, depthWrite: false, fog: false }));
       spr.position.set(pkW[0] + Math.cos(a) * d, cy + 420 + (i % 4) * 22, pkW[1] + Math.sin(a) * d * .8); spr.scale.set(230 + (i % 5) * 40, 120 + (i % 3) * 30, 1); scene.add(spr); } }
 
-  // Zephyr Columns (1,50): floating islands crowned with weathered, fluted columns and overgrown with shrubs and hanging vines. Thin falls spill off them and blow away to mist, and mist wheels slowly round the whole cluster
+  // Zephyr Columns (1,50). Floating coastal towns, a Long Table bridge,
+  // working airship galleries and the giants' promenades.
   { const c = hexW(1, 50), cy = heightAt(c[0], c[1]);
-    addThing('Zephyr Columns', '🌬️', c, 1, 30, g => { const r0 = mulberry32(150);
-      const rock = new THREE.MeshStandardMaterial({ map: stoneTex('#5a544c', '#2e2a26', '#8a8274', 0, 2, 2), roughness: .95, flatShading: true }), grass = solid(0x27481f, 1);
-      const colM = new THREE.MeshStandardMaterial({ map: stoneTex('#8d8676', '#4f4a40', '#b9b2a0', 10, 1, 1), roughness: .8 }), trimM = new THREE.MeshStandardMaterial({ map: stoneTex('#857e6e', '#4a453c', '#aaa392', 0, 1, 1), roughness: .85 });
-      const leaf = [solid(0x2f5d2a, 1, { flatShading: true }), solid(0x3f7434, 1, { flatShading: true }), solid(0x1f4426, 1, { flatShading: true })], bark = solid(0x4a3626, .9), bloom = solid(0xe8e2c0, .7), wa = waterGlass(0x7fc4e0, .8);
-      const fall = fallMat('#8fc4e6', '#ffffff', 0x3a6a8a, .85, -.7);
-      // a fluted column on a moulded base, with a scrolled capital - or snapped off short
-      const column = (grp, x, y, z, R, H, broken) => { M(grp, new THREE.BoxGeometry(R * 3, R * .5, R * 3), trimM, x, y + R * .25, z); M(grp, new THREE.TorusGeometry(R * 1.12, R * .22, 6, 16), trimM, x, y + R * .62, z, { rx: Math.PI / 2 });
-        M(grp, new THREE.CylinderGeometry(R * .84, R, H, 14), colM, x, y + R * .7 + H / 2, z, { ry: x });
-        if (broken) { M(grp, new THREE.CylinderGeometry(R * .45, R * .84, R * .9, 7), colM, x, y + R * .7 + H + R * .3, z, { rz: .25, ry: z }); return; }
-        const t = y + R * .7 + H; M(grp, new THREE.TorusGeometry(R * .92, R * .2, 6, 16), trimM, x, t + R * .1, z, { rx: Math.PI / 2 }); M(grp, new THREE.CylinderGeometry(R * 1.25, R * .9, R * .5, 14), trimM, x, t + R * .5, z); M(grp, new THREE.BoxGeometry(R * 2.9, R * .42, R * 2.9), trimM, x, t + R * .95, z);
-        for (const sd of [-1, 1]) M(grp, new THREE.CylinderGeometry(R * .42, R * .42, R * 2.7, 10), trimM, x + sd * R * 1.3, t + R * .5, z, { rx: Math.PI / 2 }); };
-      [[0, 270, 0, 36, 0], [-44, 222, 36, 23, 1.2], [44, 240, -30, 25, 2.4], [10, 196, 54, 17, 3.5], [-30, 300, -46, 13, 4.4], [58, 190, 30, 11, 5.2]].forEach(([x, y, z, r, ph], ii) => { const isl = new THREE.Group(); isl.position.set(x, y, z);
-        const top = d => 1.5 - .07 * r + .193 * r * Math.sqrt(Math.max(0, 1 - Math.pow(d / (1.073 * r), 2)));                                         // height of the turf at a distance from the middle
-        // the rock: a ragged inverted peak, smaller teeth hanging beside it, and a broken rim
-        M(isl, new THREE.ConeGeometry(r, r * 1.7, 8), rock, 0, -r * .85, 0, { rx: Math.PI, ry: ph });
-        for (let j = 0; j < 5; j++) { const a = j * 1.257 + ph, d = r * (.45 + .25 * r0()), rr = r * (.28 + .2 * r0()); M(isl, new THREE.ConeGeometry(rr, rr * (2.2 + 2 * r0()), 6), rock, Math.cos(a) * d, -rr * 1.3, Math.sin(a) * d, { rx: Math.PI, ry: j }); }
-        for (let j = 0; j < 7; j++) { const a = j * .9 + ph; M(isl, new THREE.DodecahedronGeometry(r * (.16 + .1 * r0()), 0), rock, Math.cos(a) * r * .93, -r * .08, Math.sin(a) * r * .93, { rx: j, ry: j * 2 }); }
-        M(isl, new THREE.CylinderGeometry(r, r * .96, 3, 12), rock, 0, .2, 0); M(isl, new THREE.SphereGeometry(r * 1.073, 14, 5, 0, 6.283, 0, 1.2), grass, 0, 1.5 - r * .07, 0, { sy: .18 });
-        // columns, and lengths of architrave still spanning some of them
-        const cols = [[6, 2.7, 30], [2, 2.2, 24], [3, 2.3, 26], [1, 2, 22], [1, 1.7, 15], [0, 0, 0]][ii], nC = cols[0], R = cols[1], tops = [];
-        for (let j = 0; j < nC; j++) { const a = j / Math.max(nC, 1) * 6.283 + ph + .4, d = nC > 1 ? r * .56 : 0, px = Math.cos(a) * d, pz = Math.sin(a) * d, brk = (ii === 0 && (j === 2 || j === 4)) || (ii === 1 && j === 1) || ii === 4, H = brk ? cols[2] * (.35 + .3 * r0()) : cols[2];
-          column(isl, px, top(d) - .6, pz, R, H, brk); if (!brk) tops.push([px, top(d) - .6 + R * .7 + H + R * 1.16, pz]); }
-        for (let j = 0; j + 1 < tops.length; j += (ii ? 1 : 2)) { const A = tops[j], B = tops[j + 1], L = Math.hypot(B[0] - A[0], B[2] - A[2]); if (L > r * 1.05) continue; M(isl, new THREE.BoxGeometry(L + R * 2.6, R * 1.1, R * 2.2), trimM, (A[0] + B[0]) / 2, A[1] + R * .55, (A[2] + B[2]) / 2, { ry: -Math.atan2(B[2] - A[2], B[0] - A[0]) }); }
-        if (!ii) M(isl, new THREE.CylinderGeometry(2.4, 2.6, 16, 14), colM, r * .2, top(r * .36) + 2.2, -r * .3, { rz: Math.PI / 2, ry: .7 });                 // a fallen drum
-        // shrubs, a tree or two, and vines trailing over the edge
-        const nB = Math.round(4 + r * .32); for (let j = 0; j < nB; j++) { const a = j * 2.39996 + ph, d = r * (.25 + .7 * r0()), bx = Math.cos(a) * d, bz = Math.sin(a) * d, sz = r * .05 + 1.6 + 1.8 * r0(), by = top(d);
-          for (let q = 0; q < 3; q++) M(isl, new THREE.IcosahedronGeometry(sz * (1 - q * .22), 0), leaf[(j + q) % 3], bx + (q - 1) * sz * .7, by + sz * (.45 + q * .3), bz + (q % 2 ? .6 : -.4) * sz, { ry: j + q, sy: .8 });
-          if (!ii && j % 3 === 0) M(isl, new THREE.SphereGeometry(.6, 5, 4), bloom, bx + sz * .5, by + sz * 1.3, bz); }
-        if (ii < 3) for (let j = 0; j < (ii ? 1 : 2); j++) { const a = ph + 2.6 + j * 2.9, d = r * .78, tx = Math.cos(a) * d, tz = Math.sin(a) * d, ty = top(d), th = 9 + 4 * r0(); M(isl, new THREE.CylinderGeometry(.5, .9, th, 5), bark, tx, ty + th / 2, tz, { rz: .15 });
-          for (let q = 0; q < 3; q++) M(isl, new THREE.IcosahedronGeometry(4.2 - q * .8, 0), leaf[q], tx + (q - 1) * 2.4, ty + th + q * 1.6, tz + (q % 2) * 2, { ry: q }); }
-        for (let j = 0; j < Math.round(r * .5); j++) { const a = j * 1.9 + ph, L = r * (.25 + .6 * r0()); M(isl, new THREE.BoxGeometry(.5 + r0(), L, .5), leaf[2], Math.cos(a) * r, 1 - L / 2, Math.sin(a) * r, { ry: -a }); if (j % 2) M(isl, new THREE.IcosahedronGeometry(1.1, 0), leaf[j % 3], Math.cos(a) * r, 1 - L, Math.sin(a) * r); }
-        // a spring, a rill running to the edge, and a fall that thins away into mist before it reaches the ground
-        if (ii < 4) { const a = ph + 1.2, ca = Math.cos(a), sa = Math.sin(a), fx = ca * r * 1.02, fz = sa * r * 1.02, L = r * 2.6 + 30;
-          M(isl, new THREE.CylinderGeometry(r * .13, r * .13, .5, 12), wa, ca * r * .4, top(r * .4) + .2, sa * r * .4); M(isl, new THREE.BoxGeometry(r * .66, .5, r * .07 + 1.2), wa, ca * r * .71, (top(r * .4) + 1.5) / 2 + .2, sa * r * .71, { ry: -a, rz: -Math.atan((top(r * .4) - 1.5) / (r * .62)) });
-          const fm = M(isl, new THREE.CylinderGeometry(r * .07 + .8, r * .16 + 2, L, 5, 6, true, Math.PI / 2 - a - .9, 1.8), fall, fx, 1 - L / 2, fz); fm.userData.noShadow = true;
-          const fmist = mist({ n: 40, seed: 20 + ii, r0: 2, r1: r * .5 + 9, y0: 1 - L * .5, y1: 1 - L * 1.3, spin: .3, rise: .16, pow: 1.4, size: 16 + r * .3, alpha: .22 }); fmist.position.set(fx, 0, fz); isl.add(fmist); }
-        mergeKids(isl); g.add(isl); anim.push(t => { isl.position.y = y + Math.sin(t * .4 + ph) * 5; }); });
-      g.add(mist({ n: 260, seed: 31, arms: 3, r0: 64, r1: 98, y0: 168, y1: 340, spin: .22, rise: .035, twist: 5.5, size: 19, alpha: .12 }));                         // three broad bands of mist winding up round the cluster
-      g.add(mist({ n: 120, seed: 32, r0: 30, r1: 125, y0: 176, y1: 214, spin: -.12, rise: 0, size: 30, alpha: .07 }));                                             // a slow skirt of cloud beneath the islands
-      g.add(mist({ n: 150, seed: 33, arms: 5, r0: 40, r1: 80, y0: 190, y1: 332, spin: .9, rise: .12, twist: 3, size: 3.5, alpha: .55, col: [.95, .97, 1] }));             // quick bright flecks: the wind itself
-    }, { y: cy, hexes: [[1, 50]], top: 350, view: 560 }); }
+    const zephyr = addThing('Zephyr Columns', '🌬️', c, 1, 30,
+      g => zephyrTown(g,anim,mist,camera,renderer),
+      { y: cy, hexes: [[1, 50]], top: 350, view: 258 });
+    zephyr.aerial = { height: 260, azimuth: -1.375, tilt: .446 };
+  }
 
   // Tidal Bell Mouths (six hexes along the river): hollow bell-shaped mouths of rock bound in double copper rings, set half under the water so the river runs on into them
   { const HX = [[4, 47], [5, 47], [6, 46], [6, 47], [6, 48], [7, 46]], P = BELLS.map(b => [b.x * S, b.z * S]), cen = [P.reduce((a, p) => a + p[0], 0) / 6, P.reduce((a, p) => a + p[1], 0) / 6];
     const V2 = a => a.map(p => new THREE.Vector2(p[0], p[1]));
-    addThing('Tidal Bell Mouths', '🔔', cen, 1, 30, g => { const rock = solid(0x3a3340, .95, { flatShading: true }), inner = glowM(0x2ad8c8, 1.8), throat = new THREE.MeshStandardMaterial({ color: 0x0b1c20, roughness: .85, side: THREE.DoubleSide, emissive: 0x0c5a56, emissiveIntensity: .3 });
+    const inlets=addThing('Tidal Bell Mouths', '🔔', cen, 1, 30, g => { const rock = solid(0x3a3340, .95, { flatShading: true }), inner = glowM(0x3edace, 1.07), throat = new THREE.MeshStandardMaterial({ color: 0x0b1c20, roughness: .85, side: THREE.DoubleSide, emissive: 0x0c5a56, emissiveIntensity: .3 });
       const shell = new THREE.LatheGeometry(V2([[.2, -66], [16, -58], [27, -44], [31, -25], [27.5, -10], [22, -2], [20, 1.5]]), 9), bore = new THREE.LatheGeometry(V2([[19.5, 1.5], [17.4, -3], [14.6, -12], [10.5, -26], [6.5, -42], [.2, -50]]), 20);
+      // The hardware sits just ahead of the irregular, sloping bank.
+      for(let i=0;i<BELLS.length;i++){P[i][0]+=BELLS[i].ux*6;P[i][1]+=BELLS[i].uz*6;}
+      bellCasings(g,BELLS,P,cen,anim);
       BELLS.forEach((b, i) => { const ux = b.ux, uz = b.uz, x = P[i][0] - cen[0], z = P[i][1] - cen[1], ry = -Math.atan2(uz, ux), at = d => [x + ux * d, z + uz * d], o = { rz: -Math.PI / 2, ry };
         M(g, shell, rock, x, 0, z, { ...o, sx: 1.02 + .08 * Math.sin(i * 2.3), sz: 1.05 + .12 * Math.cos(i * 1.7) });                                             // the rock bell, its back buried in the bank
         M(g, bore, throat, x, 0, z, o);                                                                                                                      // the hollow running back into it
         for (const [d, Rr, t] of [[1.5, 20, 2.9], [-6, 16.4, 1.7]]) { const p = at(d); M(g, new THREE.TorusGeometry(Rr, t, 8, 30), copper, p[0], 0, p[1], { ry: ry + Math.PI / 2 }); }   // two copper rings, the inner one set back inside the mouth
-        for (const [d, Rr] of [[-20, 11.6], [-36, 7.2]]) { const p = at(d); NS(M(g, new THREE.TorusGeometry(Rr, .7, 5, 24), inner, p[0], 0, p[1], { ry: ry + Math.PI / 2 })); }
+        for (const [d, Rr] of [[-20, 11.25], [-36, 7.16]]) { const p = at(d); NS(M(g, new THREE.TorusGeometry(Rr, .48, 5, 24), inner, p[0], 0, p[1], { ry: ry + Math.PI / 2 })); }
         for (let j = 0; j < 4; j++) { const sd = j % 2 ? 1 : -1, p = at(-8 - (j >> 1) * 22); M(g, new THREE.DodecahedronGeometry(9 + j * 2, 0), rock, p[0] - uz * sd * (27 + j), 2, p[1] + ux * sd * (27 + j), { rx: j, ry: i }); }   // boulders bedding it into the bank
-        const lp = at(-16); lanternPts.push([cen[0] + lp[0], 3, cen[1] + lp[1], { c: [.4, 1.9, 1.7], size: 15, drift: .3, speed: .7 }]); });
-    }, { y: 0, hexes: HX, top: 44, view: 620 }); }
+        const lp = at(-16); lanternPts.push([cen[0] + lp[0], 3, cen[1] + lp[1], { c: [.25, 1.26, 1.13], size: 9.6, drift: .3, speed: .7 }]); });
+    }, { y: 0, hexes: HX, top: 44, view: 410 });
+    inlets.vantage={offset:[1,5,-21],angle:2.72,tilt:.72}; }
 
   // Penta Falls (3,53): the river does not fall here - it climbs. Five streams (water, ice, steam, mud, lightning) fan out at the foot, run UP the escarpment bouncing from ledge to ledge,
   // and draw together at the lip into one river. Droplets stream up with them
@@ -2601,25 +2662,21 @@ function buildProps() {
 
   // Pearl Whorl Pool (2,54): the river at the top of the falls, turning in whirlpools, each with a white pearl floating above its centre
   { const c = hexW(2, 54), wy = (PLAT_Y - 5) * S + .3;
-    const swirl = canvasTex(256, 256, (cx, w) => { cx.clearRect(0, 0, w, w); cx.translate(w / 2, w / 2); for (let arm = 0; arm < 4; arm++) { cx.beginPath(); for (let i = 0; i < 120; i++) { const t = i / 120, a = arm * 1.5708 + t * 7.5, r = t * w * .48; cx.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
-        cx.strokeStyle = 'rgba(235,245,255,.75)'; cx.lineWidth = 7; cx.stroke(); } const gr = cx.createRadialGradient(0, 0, 0, 0, 0, w * .5); gr.addColorStop(0, 'rgba(10,20,40,.9)'); gr.addColorStop(.25, 'rgba(40,90,130,.35)'); gr.addColorStop(1, 'rgba(40,90,130,0)'); cx.fillStyle = gr; cx.fillRect(-w / 2, -w / 2, w, w); });
-    addThing('Pearl Whorl Pool', '🦪', c, 1, 30, g => { const sw = new THREE.MeshStandardMaterial({ map: swirl, transparent: true, roughness: .15, depthWrite: false }), pearl = glowM(0xf4f7ff, 3.2);
-      [[0, 0, 24], [-30, 12, 15], [26, -14, 16], [8, 30, 12]].forEach(([x, z, r], i) => { const d = M(g, new THREE.CircleGeometry(r, 32), sw, x, .6, z, { rx: -Math.PI / 2 }); NS(d); spin.push({ o: d, speed: 0, bolt: false }); anim.push((t, dt) => { d.rotation.z -= dt * (1.1 + i * .3); });
-        const p = M(g, new THREE.SphereGeometry(r * .16, 14, 10), pearl, x, 9, z); NS(p); p.userData.keepSep = 1; anim.push(t => { p.position.y = 8 + r * .1 + Math.sin(t * .9 + i) * 1.6; }); lanternPts.push([c[0] + x, wy + 12, c[1] + z, { c: [2.4, 2.5, 2.8], size: 9 + r * .3, drift: .3, speed: .7 }]); });
-    }, { y: wy, hexes: [[2, 54]], top: 50, view: 420 }); }
+    const pool=addThing('Pearl Whorl Pool', '🦪', c, 1, 30, g => pearlLights(g,anim,lanternPts,c,wy),
+      { y:wy,hexes:[[2,54]],top:50,view:182 });
+    pool.vantage={offset:[0,3,0],angle:-.44,tilt:.74}; }
 
   // Elowin's bathhouse (5,52): set into the foot of the mountain, with a hot-spring pool on a small terrace in front of it, steaming gently
   { const c = hexW(5, 52), pk = MOUNTS[4], sl = slope(c, pk.x * S - c[0], pk.z * S - c[1]);
-    addThing("Elowin's Bathhouse", '♨️', c, 1, 30, g => { const P2 = (geo, mat, u, v, y, o) => sl.put(g, geo, mat, u, v, y, o), stn = solid(0x8f8a82, .9), tm = solid(0x6a4a30, .85), snowM = solid(0xe8eff4, .85), warm = glowM(0xffc66a, 2.6), hot = waterGlass(0x8fd8d8, .85), y0 = sl.gh(-6, 0);
-      P2(new THREE.BoxGeometry(32, 13, 44), stn, 36, 0, y0 + 6.5); P2(new THREE.BoxGeometry(28, 11, 38), tm, 38, 0, y0 + 18); M(g, gable(42, 12, 32), snowM, sl.xz(37, 0)[0], y0 + 23.5, sl.xz(37, 0)[1], { ry: sl.ry + Math.PI / 2 });   // the house, its back in the mountain
-      for (const v of [-14, -5, 5, 14]) { NS(P2(new THREE.BoxGeometry(.6, 5, 4.4), warm, 19.6, v, y0 + 7)); NS(P2(new THREE.BoxGeometry(.6, 4.5, 4), warm, 23.6, v, y0 + 18)); }
-      P2(new THREE.BoxGeometry(6, 9, 1), tm, 19.4, 0, y0 + 4.5, { ry: sl.ry + Math.PI / 2 });
-      P2(new THREE.CylinderGeometry(17, 18, 3, 22), stn, -10, 0, y0 + 1); P2(new THREE.CylinderGeometry(14.5, 14.5, .6, 22), hot, -10, 0, y0 + 2.6);                                    // the hot-spring pool
-      for (let i = 0; i < 7; i++) { const a = i / 7 * 6.283; P2(new THREE.DodecahedronGeometry(2.6 + (i % 3), 0), stn, -10 + Math.cos(a) * 18, Math.sin(a) * 18, y0 + 1.5, { rx: i }); }
-      NS(P2(new THREE.BoxGeometry(.8, 44, 5), flowMat('#9fd8dc', '#ffffff', 0, .7, -.5), 50, -18, y0 + 30, { rz: .12 })); P2(new THREE.BoxGeometry(28, 1.2, 3), stn, 4, -9, y0 + .6);        // the spring, and its channel to the pool
-      for (const v of [-20, 20]) { P2(new THREE.CylinderGeometry(.4, .5, 9, 6), tm, 8, v, y0 + 4.5); NS(P2(new THREE.SphereGeometry(1.3, 8, 6), warm, 8, v, y0 + 9.6)); sl.lamp(8, v, y0 + 10, { size: 7, drift: .2, speed: .4 }); }
-    }, { y: sl.cy, hexes: [[5, 52]], top: 56, view: 380 });
-    const pp = sl.xz(-10, 0); chimneys.push([c[0] + pp[0] - 5, sl.cy + sl.gh(-6, 0) + 6, c[1] + pp[1], 0xf2f6f8], [c[0] + pp[0] + 5, sl.cy + sl.gh(-6, 0) + 6, c[1] + pp[1] + 4, 0xf2f6f8]); }
+    const inn=addThing("Elowin's Bathhouse", '♨️', c, 1, 30, g=>hotSprings(g,sl,anim,flowMat),
+      { y:sl.cy,hexes:[[5,52]],top:56,view:165 });
+    inn.vantage={offset:[8,10,-2],angle:-1.015,tilt:.478};
+    for(const [x,z] of [[-5,8],[4,12],[0,3]]) {
+      const p=sl.xz(-z,x);
+      chimneys.push([c[0]+p[0],sl.cy+3.51,c[1]+p[1],0xe7f5ff,-16,6,.29]);
+    }
+    const pp=sl.xz(39.59,-12.7);
+    chimneys.push([c[0]+pp[0],sl.cy+40.27,c[1]+pp[1],0xd3cec9,42,5,.22]); }
 
   // Valthrex (10,34): the dragon's mountain. No building here - the dragon himself, a thing of shields, swords and scrap metal with a furnace burning in his chest, circles above the crater and breathes fire now and then.
   // Since Oct 17 2026 he is a sculpted model, models/valthrex.glb: Brandon's Meshy dragon cut to 40k triangles, posed for flight, with a skeleton (body, tail1-5, neck1-2, head, jaw, wing1/wing2/arm/leg _L/_R)
@@ -2850,9 +2907,10 @@ function buildProps() {
       for (let j = 0, nj = 3 + Math.floor(r2() * 3), a0 = r2() * 6.283; j < nj; j++) grow(x + (r2() - .5) * 8, z + (r2() - .5) * 8, a0 + j * 6.283 / nj + (r2() - .5) * .7, 4.2 + r2() * 3.4, 6, 19 + r2() * 11, .3 + r2() * .18); }
     for (const sd of [-1, 1]) for (let i = 0; i < 2; i++) grow(hall[0] + sd * (48 + i * 6), hall[1] - 16 - i * 12, (sd > 0 ? Math.PI : 0) + (r2() - .5) * .3, 6 + r2() * 2, 6, 21, .44);   // four of the greatest go right over the back of the hall
     for (let i = 0; i < 18; i++) { const hp = P[i % 5], a = r2() * 6.283, d = r2() * 58, rp = walk(hp[0] + Math.cos(a) * d, hp[1] + Math.sin(a) * d, undefined, r2() * 6.283, .12, 5, 13, 1.4, .08); if (!open(rp)) continue; dress(cane(rp, .9 + r2() * .7, 7), 1.2, 6, 0, .8); }   // runners along the ground
-    const briar = mergeVertices(mergeGeometries(parts));
+    const briar = weldParts(parts);
     addThing('The Thornbriar', '🥀', cen, 1, 30, g => { const k = kit(g), ruin = solid(0xa39c88, .95, { flatShading: true }), red = glowM(0xff3528, 3), wood = solid(0x6a4a30, .9), warm = glowM(0xffc878, 2.8), d = [P[0][0] - cen[0], P[0][1] - cen[1]], y = Math.max(heightAt(P[0][0], P[0][1]), 0);
-      g.add(new THREE.Mesh(briar, tx(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5, side: THREE.DoubleSide }), 'plain2')));
+      const thicket = new THREE.Mesh(briar, tx(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5, side: THREE.DoubleSide }), 'plain2'));
+      g.add(thicket); useThornOutline(thicket, parts, camera, renderer, anim);
       k.B(40, 16, 3, ruin, d[0], y + 8, d[1] - 14); k.B(3, 12, 28, ruin, d[0] - 20, y + 6, d[1]); k.B(3, 20, 18, ruin, d[0] + 20, y + 10, d[1] - 5); k.B(18, 9, 3, ruin, d[0] - 10, y + 4.5, d[1] + 14); M(g, gable(44, 12, 4), ruin, d[0], y + 16, d[1] - 14);   // the swallowed lecture hall
       k.B(46, 1.2, 34, ruin, d[0], y + .6, d[1] + 2); for (let i = 0; i < 4; i++) { k.B(30 - i * 2, 1.6 + i * 1.5, 3, wood, d[0], y + 1.4 + i * .75, d[1] + 2 + i * 3.6); }                                    // its floor, and four tiers of benches rising to the south
       k.B(5, 4.4, 2.4, wood, d[0], y + 3.4, d[1] - 8); k.B(22, 8, .6, solid(0x1c2a22, .7), d[0], y + 9, d[1] - 12.2); for (const sx of [-1, 1]) { k.C(1.4, 1.6, 15, 8, ruin, d[0] + sx * 15, y + 8.5, d[1] - 10); NS(k.S(1.5, warm, d[0] + sx * 15, y + 17, d[1] - 10)); lanternPts.push([P[0][0] + sx * 15, y + 17.5, P[0][1] - 10, { c: [2.6, 1.7, .7], size: 15, drift: .2, speed: .6 }]); }   // lectern, blackboard, and two lamp columns
@@ -2954,23 +3012,22 @@ function buildProps() {
         for (const sd of [-1, 1]) { k.B(18, 66, 17, blk, -4, 33, sd * 25, { ry: sd * .04 }); k.B(22, 30, 20, blk, -8, 15, sd * 46, { ry: sd * .1 }); k.B(20, 18, 16, blk, -9, 39, sd * 45, { ry: -sd * .08 }); k.B(16, 12, 14, blk, -11, 54, sd * 44); }
         k.B(22, 16, 78, blk, -4, 74, 0); k.B(18, 9, 52, blk, -6, 86.5, 0); k.B(3, 60, 33, darkM, -9, 30, 0); NS(k.B(1, 40, 22, glowM(0xffb060, 1.1), -10.4, 22, 0));
         for (const sd of [-1, 1]) k.B(74, .9, .9, brassM, 29, 1.2, sd * 5); for (let i = 0; i < 10; i++) k.B(2, .6, 14, timber, -4 + i * 8, .5, 0);                               // brass rails running out of the door
-        k.B(12, 3, 9, timber, 26, 3.4, 0); k.B(11, 2.4, 8, LWH, 26, 6, 0); for (const [x, z] of [[22, 4.6], [30, 4.6], [22, -4.6], [30, -4.6]]) k.C(1.8, 1.8, .8, 10, ironM, x, 2, z, { rx: Math.PI / 2 });   // a cart carrying a stone plate
-        for (const sd of [-1, 1]) k.B(2, 30, 2, brassM, 52, 15, sd * 12); k.B(3, 2.4, 28, brassM, 52, 30, 0); k.B(.6, 12, .6, ironM, 52, 23, 0); k.B(8, 5, 8, ironM, 52, 15, 0);                                     // a stamping gantry over the line
+        scriptorium(g,anim);
         for (let q = 0; q < 3; q++) for (let i = 0; i < 6 - q; i++) k.B(12, 1.6, 9, LWH, 34 + q * 2, 1 + i * 1.7, 22 + q * 10, { ry: (lr() - .5) * .2 });                                                         // finished plates, stacked
         g.scale.setScalar(.82);   // a little smaller than first built, so the top of the door stays inside the mountain behind it
       }, { y: y0, ry: ry0, hexes: [[3, 31]], top: 104, view: 480 });
-      for (const sd of [-1, 1]) { const p = toW(c, ry0, 8, sd * 22); lanternPts.push([p[0], y0 + 16, p[1], warm]); } }
+      for (const sd of [-1, 1]) { const p = toW(c, ry0, 8.35 * .82, sd * 22 * .82); lanternPts.push([p[0], y0 + 16 * .82, p[1], { ...warm, size: 7, drift: .08 }]); } }
 
     // Stasis Vault (5,26): a great glazed case let into the ground, coffers lying under the glass, with a short stone frontage behind
     { const c = Wp(VAULT), y0 = 123 * S, ry0 = Math.atan2(.86, -.5);
-      addThing('Stasis Vault', '🧊', c, 1, 30, g => { const k = kit(g), glass = glassM(0xbfe8f0, .28), gold = new THREE.MeshStandardMaterial({ color: 0xd8a83a, roughness: .35, metalness: .7 });
+      addThing('Stasis Vault', '🧊', c, 1, 30, g => { const k = kit(g), coffers = [];
         k.B(64, .6, 44, darkM, 0, .3, 0); for (const sd of [-1, 1]) { k.B(66, 6, 2.4, LST, 0, 3, sd * 22); k.B(2.4, 6, 46, LST, sd * 32, 3, 0); }
-        for (let i = 0; i < 16; i++) { const x = -26 + (i % 6) * 10.4 + 2 * lr(), z = -14 + Math.floor(i / 6) * 13 + 3 * lr(), ry = lr(); k.B(6, 3.4, 4, i % 3 ? timber : gold, x, 2.2, z, { ry }); k.B(6.2, .8, 4.2, brassM, x, 4.2, z, { ry }); }
-        NS(k.B(62, .5, 42, glass, 0, 6.2, 0)); for (const sd of [-1, 1]) k.B(1, 1, 42, brassM, sd * 10.4, 6.4, 0); k.B(62, 1, 1, brassM, 0, 6.4, 0);
-        k.B(8, 26, 60, LST, -44, 13, 0); for (let i = -1; i <= 1; i++) k.B(1.2, 17, 10, darkM, -39.6, 8.5, i * 18); k.B(10, 3, 64, LDK, -44, 27.5, 0);
+        for (let i = 0; i < 16; i++) coffers.push([-26 + (i % 6) * 10.4 + 2 * lr(), -14 + Math.floor(i / 6) * 13 + 3 * lr(), lr(), i]);
+        stasisVault(g,coffers);
+        k.B(8, 26, 60, LST, -44, 13, 0); k.B(10, 3, 64, LDK, -44, 27.5, 0);
         for (const sd of [-1, 1]) statue(g, LWH, -36, 0, sd * 27, 20, 0, sd > 0 ? 1 : 0);
       }, { y: y0, ry: ry0, hexes: [[5, 26]], top: 50, view: 380 });
-      lanternPts.push([c[0], y0 + 5, c[1], { c: [2.4, 1.9, .8], size: 26, drift: .2, speed: .4 }]); }
+      lanternPts.push([c[0], y0 + 8, c[1], { c: [.56, 1.59, 1.83], size: 11, drift: .14, speed: .4 }]); }
 
     // Breach-knuckle Foundry (7,34 and the hex west of it, moved two hexes east of the trenches on Oct 24): where blasting charges are made for the digs - a long works with tall stacks, powder kegs in the yard, earth-banked magazines and a proving ground that goes off now and then
     { const c = Wp(BKF), y0 = 38 * S, gy = (x, z) => gAt(c, x, z) - y0;
@@ -3200,15 +3257,15 @@ function buildProps() {
 
     // Glass Cofferdam (12,31): a short slot canyon. One wall of it is glass in a brass frame, holding back a drowned river with ruins standing in it; a winch and crane on the floor work the dive bell
     { const c = Wp(COFD), y0 = 7 * S, ry0 = -Math.PI / 3;
-      addThing('Glass Cofferdam', '🫧', c, 1, 30, g => { const k = kit(g), glass = glassM(0x9fe0f0, .26), deep = new THREE.MeshStandardMaterial({ color: 0x0e4a6a, emissive: 0x0a4a70, emissiveIntensity: .9, roughness: .2 }), cap = solid(0xa2764e, .95, { flatShading: true });
-        k.B(92, 46, 18, deep, -25, 23, -26); for (let i = 0; i < 7; i++) { k.C(2, 2.4, 22 + (i * 7) % 14, 8, LWH, -62 + i * 12.5, 11 + ((i * 7) % 14) / 2, -15.5); if (i % 3 === 0) k.B(11, 3, 4, LWH, -58 + i * 12.5, 30, -15.5, { rz: .3 }); }
-        NS(M(g, new THREE.PlaneGeometry(92, 46), glass, -25, 23, -11.4)); for (let i = 0; i <= 6; i++) k.B(1.2, 46, 1.4, brassM, -71 + i * 15.33, 23, -11); for (const yy of [.6, 23, 45.6]) k.B(93, 1.2, 1.4, brassM, -25, yy, -11);
-        for (let i = 0; i < 9; i++) M(g, new THREE.DodecahedronGeometry(17 + 5 * lr(), 0), cap, -68 + i * 11, 49 + 2 * lr(), -27 + 6 * lr(), { sy: .32, ry: i, rx: (lr() - .5) * .2 });
-        k.B(10, 8, 12, timber, -30, 4, 12); k.C(3, 3, 12, 10, timber, -30, 10, 12, { rx: Math.PI / 2 }); k.T(8, .8, ironM, -30, 10, 19.4); for (let i = 0; i < 4; i++) k.B(15, .8, .8, ironM, -30, 10, 19.4, { rz: i * .785 });
-        k.B(2, 50, 2, timber, -30, 25, 3); k.B(2, 2, 14, timber, -30, 49, -2); k.B(.5, 18, .5, ironM, -30, 40, -4); k.S(6.5, brassM, -30, 25, -4); k.T(6.6, .7, ironM, -30, 25, -4, { rx: Math.PI / 2 }); k.C(1.6, 1.6, .8, 10, darkM, -30, 25.5, 2.4, { rx: Math.PI / 2 }); k.T(1.6, .5, ironM, -30, 32.4, -4);
-        for (let i = 0; i < 5; i++) k.B(5, 4, 5, timber, 6 + (i % 3) * 6, 2 + Math.floor(i / 3) * 4, 14, { ry: lr() * .5 });
-      }, { y: y0, ry: ry0, hexes: [[12, 31]], top: 78, view: 420 });
-      for (const [x, z] of [[-60, 8], [-10, 8], [-30, -4]]) { const p = toW(c, ry0, x, z); lanternPts.push([p[0], y0 + 14, p[1], x === -30 ? { c: [.5, 1.6, 2.4], size: 22, drift: .2, speed: .4 } : warm]); } }
+      const dam = addThing('Glass Cofferdam', '🫧', c, 1, 30,
+        g => cofferdam(g,anim), { y: y0, ry: ry0, hexes: [[12,31]], top: 78, view: 162 });
+      // Preserve the existing sequence for neighboring Lorehold landmarks.
+      for(let i=0;i<41;i++)lr();
+      dam.vantage={ offset:[-13,25,-22], angle:-.93, tilt:.97 };
+      for (const [x,z] of [[-62,6],[-9,6],[11,17]]) {
+        const p=toW(c,ry0,x,z); lanternPts.push([p[0],y0+14,p[1],{c:[1.86,1.06,.34],size:6,drift:.08,speed:.4}]);
+      }
+    }
 
     // Breakline Trenches (eight hexes): an old battlefield where giants fought. Their skeletons lie in the trenches with their weapons driven into the ground, siege engines rot where they fell, bones are everywhere, and the dead still drift about
     { const HX = [[2, 34], [2, 35], [2, 36], [2, 37], [3, 34], [3, 35], [3, 36], [3, 37]], c = Wp(BRKL), br = mulberry32(1066), gy = (x, z) => gAt(c, x, z);
@@ -3369,12 +3426,8 @@ function buildProps() {
 
     // Great Refractory (18,12): a great faceted mirror in a spoked frame between two pylons, lesser mirrors on arms beside it. Stairs come down from its middle to a landing, and from the landing a long ramp on piers runs down to the roof of Torus Hall
     { const c = hexW(18, 12), y0 = heightAt(c[0], c[1]), TC = Wp(TORUS), MR = 44, MY = 64, zL = 70, yL = 16, zH = TC[1] - c[1] - 104, yH = heightAt(TC[0], TC[1]) + 21.6 * 2.6 - y0, gy = z => heightAt(c[0], c[1] + z) - y0;
-      const mirM = new THREE.ShaderMaterial({ uniforms: { uTime: { value: 0 } }, side: THREE.DoubleSide, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader: 'varying vec2 vUv; uniform float uTime; vec2 h2(vec2 p){ return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }' +
-          ' void main(){ vec2 p = (vUv - 0.5) * 12.0; vec2 ip = floor(p); vec2 fp = fract(p); float md = 9.0; vec2 id = vec2(0.0); for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 gg = vec2(float(i), float(j)); vec2 o = h2(ip + gg); float d = length(gg + o - fp); if (d < md) { md = d; id = ip + gg; } }' +
-          ' vec2 hh = h2(id + 3.7); float ph = uTime * (0.12 + 0.25 * hh.x) + hh.y * 7.0; vec2 sc = h2(id + floor(ph)); vec3 sky = 0.5 + 0.5 * cos(6.283 * (sc.x + vec3(0.0, 0.33, 0.67))); float hz = smoothstep(0.4, 0.6, fract(vUv.y * 2.0 + sc.y));' +
-          ' vec3 col = mix(sky * 0.3, sky, hz) * (0.7 + 0.6 * md) * smoothstep(0.0, 0.12, fract(ph)); gl_FragColor = vec4(mix(vec3(0.62, 0.68, 0.74) * (0.7 + 0.5 * md), col, 0.55) * 1.15, 1.0); }' });
-      addThing('Great Refractory', '🪞', c, 1, 30, g => { const k = kit(g), mir = M(g, new THREE.CircleGeometry(MR, 64), mirM, 0, MY, 0); mir.onBeforeRender = qTick; mir.userData.noShadow = true; mir.userData.keepSep = 1;
+      const mirM = futureMirror();
+      addThing('Great Refractory', '🪞', c, 1, 30, g => { const k = kit(g), mir = M(g, new THREE.CircleGeometry(MR, 64), mirM, 0, MY, 0); mir.onBeforeRender = qTick; mir.userData.noShadow = true; mir.userData.keepSep = 1; mirrorFrame(g,MY,MR);
         k.T(MR + .8, 2.2, gold, 0, MY, 0); k.T(MR + 7, 1, QDK, 0, MY, -.8); for (let i = 0; i < 12; i++) { const a = i * .5236; k.B(1, 7, 1, gold, Math.cos(a) * (MR + 4), MY + Math.sin(a) * (MR + 4), -.8, { rz: a - Math.PI / 2 }); M(g, new THREE.OctahedronGeometry(2.4, 0), crystal, Math.cos(a) * (MR + 10.5), MY + Math.sin(a) * (MR + 10.5), -.8, { sy: 1.8, rz: a - Math.PI / 2 }); }
         for (const sd of [-1, 1]) { k.C(3, 6, MY + MR + 22, 6, QDK, sd * (MR + 9), (MY + MR + 22) / 2, -12); NS(M(g, new THREE.OctahedronGeometry(4.4, 0), tealG, sd * (MR + 9), MY + MR + 28, -12)); k.B(6, 4, 14, QDK, sd * (MR + 5), MY, -6); k.B(3, MY * 1.1, 3, QDK, sd * (MR * .55), MY * .5, -17, { rx: -.28 });
           const sm = M(g, new THREE.CircleGeometry(13, 32), mirM, sd * (MR + 30), 34, 8, { ry: -sd * .5 }); sm.onBeforeRender = qTick; sm.userData.keepSep = 1; sm.userData.noShadow = true; k.T(13.6, 1.2, gold, sd * (MR + 30), 34, 8, { ry: -sd * .5 }); k.C(1.6, 2.8, 22, 6, QDK, sd * (MR + 30), 11, 7); }
@@ -3457,28 +3510,29 @@ function buildProps() {
       beast('Stork.glb', 46, 1.4, (o, t) => { const a = -t * .12; o.position.set(c[0] + Math.cos(a) * 70 * BK, lvl(5) + 90 + 10 * Math.sin(t * .3), c[1] + Math.sin(a) * 70 * BK); o.rotation.y = -a + Math.PI; }); }
 
     // Bone-Glass Menagerie (23,11): a great pale dome of bone-ribbed glass, pools and perches inside, and bright birds wheeling under the roof
-    { const c = Wp(MENAG), y0 = 17 * S, bone = solid(0xe9e4d4, .6), domeG = new THREE.MeshStandardMaterial({ color: 0xe8f0ea, roughness: .08, transparent: true, opacity: .28, envMapIntensity: 2, side: THREE.DoubleSide, depthWrite: false });
-      addThing('Bone-Glass Menagerie', '🏛️', c, 1, 30, g => { const k = kit(g); k.C(41, 42, 3.4, 32, bone, 0, 1.7, 0); NS(k.D(40, domeG, 0, 3, 0)); for (let i = 0; i < 12; i++) M(g, new THREE.TorusGeometry(40.3, .9, 5, 20, Math.PI), bone, 0, 3, 0, { ry: i * .2618 });
-        k.T(35.2, .8, bone, 0, 22, 0, { rx: Math.PI / 2 }); k.T(21, .8, bone, 0, 37, 0, { rx: Math.PI / 2 }); k.S(3, bone, 0, 43.5, 0);
-        for (const [x, z, r] of [[-14, 8, 9], [16, -6, 7], [2, 20, 6]]) NS(k.C(r, r, .5, 16, waterGlass(0x4ab8d0, .8), x, 3.7, z));
-        for (let i = 0; i < 5; i++) { const a = i * 1.257; k.C(.6, .9, 14 + i * 2, 6, bone, Math.cos(a) * 24, 10 + i, Math.sin(a) * 24); k.B(8, .6, 1.2, bone, Math.cos(a) * 24, 17 + i * 2, Math.sin(a) * 24, { ry: a }); }                                     // perches
-        for (let i = 0; i < 7; i++) NS(M(g, new THREE.OctahedronGeometry(1.6 + (i % 3) * .5, 0), tealG, Math.cos(i * 2.4) * (8 + i * 3), 8 + (i * 5) % 16, Math.sin(i * 2.4) * (8 + i * 3)));                                                                         // the shimmering geometric creatures it keeps
-        for (const sd of [-1, 1]) k.B(3, 14, 3, bone, sd * 6, 9, 40); k.B(15, 3, 3, bone, 0, 16, 40);
-      }, { y: y0, hexes: [[23, 11]], top: 60, view: 420 });
+    { const c=Wp(MENAG), y0=17*S;
+      const dome=addThing('Bone-Glass Menagerie','🏛️',c,1,30,g=>menagerie(g,anim),
+        { y:y0,hexes:[[23,11]],top:60,view:178 });
+      dome.vantage={offset:[0,18,0],angle:.3,tilt:.42};
       beast('Parrot.glb', 12, 1, (o, t) => { const a = t * .5; o.position.set(c[0] + Math.cos(a) * 20, y0 + 22 + 3 * Math.sin(t), c[1] + Math.sin(a) * 20); o.rotation.y = -a + Math.PI; });
       beast('Flamingo.glb', 15, 1.2, (o, t) => { const a = -t * .35 + 2; o.position.set(c[0] + Math.cos(a) * 26, y0 + 14 + 2 * Math.sin(t * .7), c[1] + Math.sin(a) * 26); o.rotation.y = -a; });
       herds(c, [{ n: 26, R: 28, w: 8, a0: 0, spread: 1.4, speed: .1, y: y0 + 3.6, size: .5 }], [.75, .8, .7]); }
 
     // Tesseract Commons (20,13): glass cubes in stone frames stacked at angles over a round pool, a lit doorway in each; lights leap from cube to cube as people step between them
-    { const c = hexW(20, 13), y0 = heightAt(c[0], c[1]), cg = glassM(0xa8e6e0, .28), portal = glowM(0x7df0ff, 2.6), CP = [], orbs = [];
+    { const c = hexW(20, 13), y0 = heightAt(c[0], c[1]), CP = [], orbs = [];
       addThing('Tesseract Commons', '🧊', c, 1, 30, g => { const k = kit(g); k.C(20, 20, .8, 28, QST, 0, .4, 0); NS(k.C(17, 17, .5, 28, waterGlass(0x3aa0c8, .8), 0, .9, 0));
-        [[-26, 14, -6, 26, .2], [22, 12, -16, 24, .6], [4, 15, 28, 28, -.3], [-10, 40, 6, 22, .9], [16, 38, 10, 20, .4], [2, 62, -4, 18, 1.2], [-30, 44, -22, 16, .1]].forEach(([x, y, z, sz, r]) => { const sub = new THREE.Group(), hf = sz / 2;
-          NS(M(sub, new THREE.BoxGeometry(sz, sz, sz), cg, 0, 0, 0)); NS(M(sub, new THREE.BoxGeometry(sz * .26, sz * .5, sz * .26), portal, 0, -sz * .22, 0));
-          for (const a of [-1, 1]) for (const b of [-1, 1]) { M(sub, new THREE.BoxGeometry(1.5, sz + 1.5, 1.5), QST, a * hf, 0, b * hf); M(sub, new THREE.BoxGeometry(sz + 1.5, 1.5, 1.5), QST, 0, a * hf, b * hf); M(sub, new THREE.BoxGeometry(1.5, 1.5, sz + 1.5), QST, a * hf, b * hf, 0); }
-          sub.position.set(x, y, z); sub.rotation.set(r * .25, r, 0); qbake(g, sub); CP.push([x, y, z]); });
+        CP.push(...tesseractRooms(g));
       }, { y: y0, hexes: [[20, 13]], top: 90, view: 420 });
-      for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(2, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 3, 3.2), fog: false })); m.raycast = () => {}; scene.add(m); orbs.push(m); }
-      anim.push(t => { orbs.forEach((m, i) => { const cyc = t * .45 + i * .77, k2 = Math.floor(cyc), f = cyc - k2, a = CP[(k2 * 3 + i) % CP.length], b = CP[(k2 * 3 + i + 3) % CP.length], e = Math.min(f / .35, 1); m.visible = f < .4; m.position.set(c[0] + lerp(a[0], b[0], e), y0 + lerp(a[1], b[1], e) + 14 * Math.sin(Math.PI * e), c[1] + lerp(a[2], b[2], e)); m.scale.setScalar(1 + 1.5 * Math.sin(Math.PI * e)); }); }); }
+      const moteGeo=new THREE.OctahedronGeometry(1.25,1), moteMat=new THREE.MeshBasicMaterial({color:new THREE.Color(.65,2.8,2.1),fog:false});
+      for (let i=0;i<4;i++){const m=new THREE.Mesh(moteGeo,moteMat);m.raycast=()=>{};scene.add(m);orbs.push(m);}
+      anim.push(t=>{orbs.forEach((m,i)=>{
+        const cycle=t*.45+i*.77, hop=Math.floor(cycle), f=cycle-hop;
+        m.visible=f<.45;
+        if(!m.visible)return;
+        const a=CP[(hop*3+i)%CP.length],b=CP[(hop*3+i+3)%CP.length], e=sstep(0,.45,f),arc=Math.sin(Math.PI*e);
+        m.position.set(c[0]+lerp(a[0],b[0],e),y0+lerp(a[1],b[1],e)+12*arc,c[1]+lerp(a[2],b[2],e));
+        m.scale.setScalar(.24+1.03*arc);
+      });}); }
 
     // Ebenhollow - the Great Snarl (three hexes): colours wind up out of a ringed platform into a knot in the air; the ground for a hex around is wrung into spiral ridges, and gantries have been built up toward it
     { const HX = [[8, 19], [7, 20], [8, 20]], c = Wp(SNARL), y0 = 30 * S, tim = solid(0x5a4634, .9);
@@ -3531,11 +3585,11 @@ function buildProps() {
       lanternPts.push([c[0] + 6, y0 + 8, c[1] + 4, { c: [.5, 1.4, 2.8], size: 26, drift: .2, speed: .9 }]); }
 
     // Glassleaf Orchard (four hexes): taller, silver-barked trees set seven to a hex, their leaves panes of glass; loose leaves drift between them and the whole orchard glitters
-    { const HX = [[20, 16], [19, 17], [21, 16], [20, 17]], c = cenW(HX), trunkM = solid(0xb9c2c4, .5), leafG = new THREE.MeshStandardMaterial({ color: 0xbff4ea, emissive: 0x2aa89a, emissiveIntensity: .7, roughness: .05, transparent: true, opacity: .7, flatShading: true, envMapIntensity: 2 }), floaters = [], or = mulberry32(206);
+    { const HX = [[20, 16], [19, 17], [21, 16], [20, 17]], c = cenW(HX), trees = [], leafG = new THREE.MeshStandardMaterial({ color: 0x79c8b3, emissive: 0x2aa89a, emissiveIntensity: .35, roughness: .15, transparent: true, opacity: .72, flatShading:true, envMapIntensity:1.2 }), floaters = [], or = mulberry32(206);
       addThing('Glassleaf Orchard', '🍃', c, 1, 30, g => { const k = kit(g);
         for (const [q, r] of HX) { const h = hexW(q, r); for (let i = 0; i < 7; i++) { const a = i ? (i - 1) * 1.047 + .52 : 0, d = i ? 40 : 0, x = h[0] + Math.cos(a) * d - c[0], z = h[1] + Math.sin(a) * d - c[1], yy = heightAt(c[0] + x, c[1] + z), s2 = 1.5 + .5 * or();
-            k.C(1.1 * s2, 2 * s2, 20 * s2, 6, trunkM, x, yy + 10 * s2, z); for (let b = 0; b < 3; b++) { const ba = b * 2.094 + i; k.C(.5 * s2, .8 * s2, 10 * s2, 5, trunkM, x + Math.cos(ba) * 3.4 * s2, yy + 19 * s2, z + Math.sin(ba) * 3.4 * s2, { rz: -Math.cos(ba) * .8, rx: Math.sin(ba) * .8 }); }
-            for (let l = 0; l < 9; l++) { const la = l * 2.4 + i, lr2 = (3 + (l % 3) * 3.2) * s2; M(g, new THREE.OctahedronGeometry(2.6 * s2, 0), leafG, x + Math.cos(la) * lr2, yy + (21 + (l % 4) * 2.6) * s2, z + Math.sin(la) * lr2, { sy: .35, rx: or() * 1.2, rz: or() * 1.2, ry: la }); } } }
+            trees.push([x,yy,z,s2]); } }
+        plantGlassleaf(g,trees);
         for (let i = 0; i < 12; i++) { const m = new THREE.Mesh(new THREE.OctahedronGeometry(2, 0), leafG); m.scale.set(1, .3, 1.4); m.userData.keepSep = 1; m.userData.noShadow = true; m.raycast = () => {}; g.add(m); const x = (or() - .5) * 260, z = (or() - .5) * 260; floaters.push([m, x, z, or() * 6.3, heightAt(c[0] + x, c[1] + z)]); }
       }, { y: 0, hexes: HX, top: 90, view: 620 });
       anim.push(t => { for (const [m, x, z, ph, hy] of floaters) { m.position.set(x + Math.sin(t * .2 + ph) * 16, hy + 26 + Math.sin(t * .5 + ph * 2) * 10, z + Math.cos(t * .17 + ph) * 16); m.rotation.set(t * .4 + ph, t * .3, ph); } });
@@ -3555,8 +3609,8 @@ function buildProps() {
         for (let i = 0; i < 9; i++) { P(new THREE.BoxGeometry(2.4, 1.2, 7), QST, 23.2 + i * 2.4, 1.6 + i * 2.4, 3); P(new THREE.BoxGeometry(.5, 3.4, .5), dk, 23.2 + i * 2.4, 4.4 + i * 2.4, 6.2); }                                                    // stairs up the end, with balusters
         P(new THREE.BoxGeometry(31, .6, .6), dk, 33, 14.6, 6.2, { rz: .785 }); P(new THREE.BoxGeometry(6, 1.2, 8), QST, 46, 23, 3);
         P(new THREE.BoxGeometry(10, 30, 10), QST, -26, 15, -3); P(new THREE.BoxGeometry(11.4, 1.2, 11.4), dk, -26, 30, -3); P(new THREE.ConeGeometry(8.4, 12, 4), roofM, -26, 36.6, -3, { ry: Math.PI / 4 }); P(new THREE.SphereGeometry(1, 8, 6), gold, -26, 43.4, -3);
-        P(new THREE.BoxGeometry(2.6, 5, .5), shade, -26, 22, 2.1); P(new THREE.CircleGeometry(1.3, 10, 0, Math.PI), shade, -26, 24.5, 2.1); P(new THREE.BoxGeometry(3, 7, .5), shade, -26, 5, 2.1); return w; };
-      addThing('Mobius Cloister', '♾️', c, 1, 30, g => { const k = kit(g);
+        P(new THREE.BoxGeometry(2.6, 5, .5), shade, -26, 22, 2.1); P(new THREE.CircleGeometry(1.3, 10, 0, Math.PI), shade, -26, 24.5, 2.1); P(new THREE.BoxGeometry(3, 7, .5), shade, -26, 5, 2.1); cloisterWing(w); return w; };
+      addThing('Mobius Cloister', '♾️', c, 1, 30, g => { const k = kit(g); cloisterGate(g);
         k.B(42, 13, 42, QST, 0, 6.5, 0); for (let i = 0; i < 4; i++) k.B(46 - i * 1.4, 1.2, 46 - i * 1.4, dk, 0, .6 + i * 1.2, 0);                                                                  // a stepped plinth
         k.B(34, 34, 34, QST, 0, 30, 0); k.B(37, 1.6, 37, dk, 0, 47.6, 0); k.B(37, 1.6, 37, dk, 0, 13.6, 0);
         for (const [x, z, ry] of [[17.2, 0, Math.PI / 2], [-17.2, 0, Math.PI / 2], [0, 17.2, 0], [0, -17.2, 0]]) { k.B(12, 14, .5, shade, x, 24, z, { ry }); M(g, new THREE.CircleGeometry(6, 16, 0, Math.PI), shade, x, 31, z, { ry }); for (const sd of [-1, 1]) k.C(.9, 1.1, 16, 8, QST, x + (ry ? 0 : sd * 7.4), 24, z + (ry ? sd * 7.4 : 0)); }   // a great arch in each face
@@ -3571,8 +3625,9 @@ function buildProps() {
 
     // Axiom Pylons (23,14): seven teal obelisks standing in two rings, beams of light strung from tip to tip
     { const c = hexW(23, 14), y0 = heightAt(c[0], c[1]), beam = new THREE.MeshBasicMaterial({ color: new THREE.Color(.4, 1.6, 1.5), transparent: true, opacity: .5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), tips = [], beams = [], tipsM = [], UPV = new THREE.Vector3(0, 1, 0);
-      addThing('Axiom Pylons', '🔷', c, 1, 30, g => { const k = kit(g);
-        for (let i = 0; i < 7; i++) { const a = i / 7 * 6.283, Rr = i % 2 ? 44 : 30, x = Math.cos(a) * Rr, z = Math.sin(a) * Rr, hh = 46 + (i * 13) % 30, yy = heightAt(c[0] + x, c[1] + z) - y0; M(g, new THREE.CylinderGeometry(1, 5, hh, 4), crystal, x, yy + hh / 2, z, { ry: a }); { const tm = NS(M(g, new THREE.OctahedronGeometry(3.4, 0), tealG, x, yy + hh + 3, z)); tm.userData.keepSep = 1; tipsM.push(tm); } tips.push([x, yy + hh + 3, z]); k.C(6.5, 7.5, 2.5, 4, QST, x, yy + 1.2, z, { ry: a }); }
+      addThing('Axiom Pylons', '🔷', c, 1, 30, g => { const sites=[];
+        for (let i = 0; i < 7; i++) { const a = i / 7 * 6.283, Rr = i % 2 ? 44 : 30, x = Math.cos(a) * Rr, z = Math.sin(a) * Rr, hh = 46 + (i * 13) % 30, yy = heightAt(c[0] + x, c[1] + z) - y0; sites.push([i,[x,yy,z,hh,a]]); { const tm = NS(M(g, new THREE.OctahedronGeometry(3.4, 0), tealG, x, yy + hh + 3, z)); tm.userData.keepSep = 1; tipsM.push(tm); } tips.push([x, yy + hh + 3, z]); }
+        axiomStones(g,sites,(x,z)=>heightAt(c[0]+x,c[1]+z)-y0);
         for (let i = 0; i < 7; i++) for (const st of [1, 3]) { const A2 = tips[i], B2 = tips[(i + st) % 7], dx = B2[0] - A2[0], dy = B2[1] - A2[1], dz = B2[2] - A2[2], L = Math.hypot(dx, dy, dz), m = new THREE.Mesh(new THREE.CylinderGeometry(.35, .35, L, 5), beam); m.position.set((A2[0] + B2[0]) / 2, (A2[1] + B2[1]) / 2, (A2[2] + B2[2]) / 2); m.quaternion.setFromUnitVectors(UPV, new THREE.Vector3(dx / L, dy / L, dz / L)); m.userData.noShadow = true; m.raycast = () => {}; g.add(m); beams.push(m); }
       }, { y: y0, hexes: [[23, 14]], top: 90, view: 420 });
       // Every three minutes by the clock (so everybody at the table sees the same thing at the same moment) the pylons fire. A dome of force comes up over the Beastward, the Chalkfall and the Snarl,
@@ -3708,7 +3763,7 @@ function buildProps() {
       const guardHexes = [[27, 19], [26, 19], [27, 20]], post = cenW(guardHexes);
       const guard = addThing('Vellum Gargoyle', '🦇', post, 1, 30, () => {},
         { y: heightAt(...post), hexes: guardHexes, top: 124, view: 450 });
-      installVellumGuard(guard, GW, heightAt, camera, renderer, anim, sun);
+      installVellumGuard(guard, GW, heightAt, camera, renderer, anim, sun, guardShadow.request);
     }
 
     // Inkfall Streets (27,16): a knot of streets where black-purple ink dust gathers in every crevice and hangs between the roofs like cobweb
@@ -4214,20 +4269,18 @@ function buildProps() {
       anim.push(t => { for (const [l, x, z, rr, ph, sp] of lee) { const a = t * sp + ph; l.position.set(x + Math.cos(a) * rr, .5 + .1 * Math.sin(t * 2 + ph), z + Math.sin(a) * rr); l.rotation.y = -a - Math.sign(sp) * Math.PI / 2; l.scale.x = 1 + .25 * Math.sin(t * 3 + ph); } }); }
 
     // Apiary Towers (18,40 19,40 18,41): three spires of honeycomb built up round old stone obelisks, lit amber from inside, honey running down them, and bees the size of dogs going round and round
-    { const HX = [[18, 40], [19, 40], [18, 41]], c = Wp(APIARY), y0 = 3.6 * S, bees = [], comb = canvasTex(256, 256, (cx, w, hgt) => { cx.fillStyle = '#5a3206'; cx.fillRect(0, 0, w, hgt); const R0 = 16; for (let j = -1; j < 12; j++) for (let i = -1; i < 12; i++) { const x = i * R0 * 1.5, y = j * R0 * 1.732 + (i % 2 ? R0 * .866 : 0); cx.beginPath(); for (let q = 0; q < 6; q++) cx.lineTo(x + Math.cos(q * 1.047) * R0 * .82, y + Math.sin(q * 1.047) * R0 * .82); cx.closePath(); cx.fillStyle = (i * 7 + j * 13) % 5 ? '#ffb020' : '#ffe07a'; cx.fill(); } }, 3, 4);
-      const combM = new THREE.MeshStandardMaterial({ color: 0x6a4410, roughness: .5, map: comb, emissive: 0xffa010, emissiveMap: comb, emissiveIntensity: .9 }), honey = flowMat('#b86a08', '#ffd040', 0xffa010, .92, -.05), beeY = solid(0xf0b020, .6), beeB = solid(0x15120e, .6), wingM = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .45, side: THREE.DoubleSide, depthWrite: false });
+    { const HX = [[18, 40], [19, 40], [18, 41]], c = Wp(APIARY), y0 = 3.6 * S;
       const towers = HX.map(([q, r], i) => { const p = hexW(q, r); return [p[0] - c[0], p[1] - c[1], [104, 84, 122][i]]; });
-      addThing('Apiary Towers', '🐝', c, 1, 30, g => { const k = kit(g); for (const [x, z, hh] of towers) { M(g, new THREE.CylinderGeometry(2, 9, hh, 4), stoneM, x, hh / 2, z, { ry: .785 }); M(g, new THREE.ConeGeometry(2.8, 9, 4), stoneM, x, hh + 4.5, z, { ry: .785 });
-          const prof = []; for (let j = 0; j <= 12; j++) { const f = j / 12; prof.push(new THREE.Vector2((15 - 9 * f) * (1 + .22 * Math.sin(f * 15 + x)) * (j === 12 ? .5 : 1), f * hh * .88)); } M(g, new THREE.LatheGeometry(prof, 16), combM, x, 2, z);
-          for (let i = 0; i < 6; i++) { const a = i * 1.05 + x, f = .2 + .1 * i, rr = (15 - 9 * f) * 1.12; NS(M(g, new THREE.CylinderGeometry(.5, .9, hh * .3, 6), honey, x + Math.cos(a) * rr, hh * .88 * f - hh * .1, z + Math.sin(a) * rr)); NS(M(g, new THREE.SphereGeometry(1.2, 8, 6), litA, x + Math.cos(a) * rr, hh * .88 * f - hh * .26, z + Math.sin(a) * rr, { sy: 1.6 })); }
-          NS(k.C(19, 20, .5, 20, new THREE.MeshStandardMaterial({ color: 0xc87a10, roughness: .1, emissive: 0x8a4a00, emissiveIntensity: .5 }), x, .5, z)); }
-        for (let i = 0; i < 110; i++) { const a = wr() * 6.283, d = 24 + wr() * 76, x = Math.cos(a) * d * 1.2, z = Math.sin(a) * d, gy = heightAt(c[0] + x, c[1] + z) - y0; if (gy < -4) continue; const kd = i % 5; if (kd === 0) tuft(g, x, gy, z, 1.1); else { rod(g, mossD, [x, gy, z], [x + (wr() - .5), gy + 2 + wr() * 2, z + (wr() - .5)], .12, .08, 3); M(g, new THREE.IcosahedronGeometry(.7 + wr() * .4, 0), kd === 1 ? pinkM : kd === 2 ? litY : kd === 3 ? solid(0xf2f0e6, .8) : solid(0xb07af0, .8), x, gy + 3 + wr() * 2, z, { sy: .6 }); } }      // flowers for the bees
-        for (const [x, z, hh] of towers) { for (let i = 0; i < 9; i++) { const a = i * .7 + z, f = .1 + .09 * i, rr = (15 - 9 * f) * 1.1; M(g, new THREE.ConeGeometry(1.1, 5 + (i % 3) * 3, 5), combM, x + Math.cos(a) * rr, hh * .88 * f - 2, z + Math.sin(a) * rr, { rx: Math.PI }); } for (let i = 0; i < 3; i++) { const a = i * 2.1 + x, d = 25 + i * 3; M(g, new THREE.SphereGeometry(3.4, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), thatch, x + Math.cos(a) * d, .4, z + Math.sin(a) * d, { sy: 1.3 }); M(g, new THREE.CylinderGeometry(4, 4, .8, 10), plankD, x + Math.cos(a) * d, .4, z + Math.sin(a) * d); } }
-        for (let i = 0; i < 13; i++) { const b = new THREE.Group(), body = new THREE.Group(); M(body, new THREE.SphereGeometry(1.5, 10, 8), beeY, 0, 0, 0, { sx: 1.7 }); for (const xx of [-.9, .5]) M(body, new THREE.TorusGeometry(1.36, .34, 5, 12), beeB, xx, 0, 0, { ry: Math.PI / 2 }); M(body, new THREE.SphereGeometry(1.05, 8, 6), beeB, 2.7, .1, 0); M(body, new THREE.ConeGeometry(.3, 1.4, 5), beeB, -2.9, 0, 0, { rz: Math.PI / 2 }); mergeKids(body); b.add(body);
-          const wings = [-1, 1].map(sd => { const w = new THREE.Group(), m = new THREE.Mesh(new THREE.CircleGeometry(1.5, 10), wingM); m.scale.set(.6, 1.5, 1); m.position.y = 1.9; w.add(m); w.position.set(.4, .9, sd * .5); w.rotation.x = sd * 1.1; b.add(w); return w; });
-          b.traverse(m => { m.userData.noShadow = true; }); b.scale.setScalar(1.5 + (i % 3) * .35); g.add(b); const tw = towers[i % 3]; bees.push([b, wings, tw[0], tw[1], 22 + (i * 7) % 26, tw[2] * (.25 + .6 * ((i * 37) % 10) / 10), i * 1.7, (i % 2 ? -1 : 1) * (.5 + .1 * (i % 4))]); }
+      addThing('Apiary Towers', '🐝', c, 1, 30, g => {
+        apiary(g,towers,camera,anim);
+        const paleBloom=solid(0xf2f0e6,.8), violetBloom=solid(0xb07af0,.8);
+        for (let i = 0; i < 110; i++) { const a = wr() * 6.283, d = 24 + wr() * 76, x = Math.cos(a) * d * 1.2, z = Math.sin(a) * d, gy = heightAt(c[0] + x, c[1] + z) - y0; if (gy < -4) continue; const kd = i % 5; if (kd === 0) tuft(g, x, gy, z, 1.1); else {
+          const dx=wr()-.5, stem=wr(), r=.7+wr()*.4, top=gy+2+stem+wr()*2;
+          rod(g,mossD,[x,gy,z],[x+dx,top,z],.12,.08,3);
+          M(g,new THREE.IcosahedronGeometry(r,0),kd===1?pinkM:kd===2?litY:kd===3?paleBloom:violetBloom,x+dx,top,z,{sy:.6});
+        } }
+        for (const [x,z] of towers) { for (let i = 0; i < 3; i++) { const a = i * 2.1 + x, d = 25 + i * 3; M(g, new THREE.SphereGeometry(3.4, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), thatch, x + Math.cos(a) * d, .4, z + Math.sin(a) * d, { sy: 1.3 }); M(g, new THREE.CylinderGeometry(4, 4, .8, 10), plankD, x + Math.cos(a) * d, .4, z + Math.sin(a) * d); } }
       }, { y: y0, hexes: HX, top: 140, view: 620 });
-      anim.push(t => { for (const [b, wings, x, z, rr, yy, ph, sp] of bees) { const a = t * sp + ph, R2 = rr * (1 + .25 * Math.sin(t * .31 + ph)); b.position.set(x + Math.cos(a) * R2, yy + 9 * Math.sin(t * .7 + ph * 2), z + Math.sin(a) * R2 * .8); b.rotation.y = -a - Math.sign(sp) * Math.PI / 2; b.rotation.z = .15 * Math.sin(t * 1.3 + ph); const f = .5 + 1.1 * Math.abs(Math.sin(t * 34 + ph)); wings[0].rotation.x = -f; wings[1].rotation.x = f; } });
       for (const [x, z, hh] of towers) for (let i = 0; i < 3; i++) lanternPts.push([c[0] + x, y0 + hh * (.25 + .25 * i), c[1] + z, { c: [2.6, 1.5, .3], size: 30, drift: .3, speed: .4 }]); }
 
     // Borrowed Breath Bog (26,37): open murk with nothing built in it - only reeds, and pale breath rising out of the water in slow columns as though something under it were sighing
@@ -4694,7 +4747,17 @@ function buildProps() {
   for (const kind of ['conifer', 'broad', 'mangrove', 'dead', 'bog']) {
     L[kind] = L[kind].filter(t => Math.hypot(t.x - roseCenter[0], t.z - roseCenter[1]) > roseWallRadius + 12 + 6 * t.s);
   }
-  instanced(conifer, treeMat, L.conifer); instanced(broad, treeMat, L.broad); instanced(mangrove, treeMat, L.mangrove); instanced(dead, treeMat, L.dead); instanced(bogTree, treeMat, L.bog);
+  // Each grove has its own bounds. Three tests it against the view and the
+  // sun independently, so an offscreen tree can still cast a visible shadow.
+  for (const [geo, placements] of [[conifer,L.conifer],[broad,L.broad],[mangrove,L.mangrove],[dead,L.dead],[bogTree,L.bog]]) {
+    const groves = new Map();
+    for (const it of placements) {
+      const cell = Math.floor(it.x / 480) + 32 * Math.floor(it.z / 480);
+      if (!groves.has(cell)) groves.set(cell, []);
+      groves.get(cell).push(it);
+    }
+    for (const group of groves.values()) instanced(geo, treeMat, group);
+  }
   const marble = new THREE.MeshStandardMaterial({ roughness: .22, metalness: 0, envMapIntensity: 1 });
   instanced(new THREE.BoxGeometry(1, 1, 1), marble, L.box); instanced(new THREE.ConeGeometry(1, 1, 4), marble, L.spire);
   const spireMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .42, metalness: 0, flatShading: true, envMapIntensity: .9, side: THREE.DoubleSide });
@@ -5041,14 +5104,14 @@ function buildSmoke() {
   const add = (x, y, z, n, color, rise, size, alpha) => { const c = new THREE.Color(color); for (let i = 0; i < n; i++) { P.push(x, y, z); Q.push(i / n, rise, size, alpha); C.push(c.r, c.g, c.b, rng() * 6.3); } };
   for (const v of VOLC) add(v.x * S, (v.lavaLvl + 6) * S, v.z * S, 9, 0x4a4542, 190 * S, v.rc * 2.2 * S, v.flow ? .5 : .32);
   for (const p of OUTLETS) { const n = p.pts.length; for (const [i, q, sz, al] of [[1, 8, 25, .3], [2, 7, 22, .28], [3, 5, 16, .22]]) add(p.pts[n - 2 * i] * S + (i - 2) * 9, 4, p.pts[n - 2 * i + 1] * S, q, 0xe4ebee, 105, sz, al); }   // thick steam where the lava runs into the river
-  for (const c of chimneys) add(c[0], c[1], c[2], 5, c[3] || 0xa39c92, 70, 9, c[3] ? .42 : .3);
+  for (const c of chimneys) add(c[0], c[1], c[2], 5, c[3] || 0xa39c92, c[4] ?? 70, c[5] ?? 9, c[6] ?? (c[3] ? .42 : .3));
   if (!P.length) return;
   const ge = new THREE.InstancedBufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0], 3)); ge.setIndex([0, 1, 2, 0, 2, 3]);
   ge.setAttribute('aP', new THREE.InstancedBufferAttribute(new Float32Array(P), 3)); ge.setAttribute('aQ', new THREE.InstancedBufferAttribute(new Float32Array(Q), 4)); ge.setAttribute('aC', new THREE.InstancedBufferAttribute(new Float32Array(C), 4)); ge.instanceCount = P.length / 3;
   const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { map: { value: tex }, uT: { value: 0 } },
     vertexShader: 'attribute vec3 aP; attribute vec4 aQ, aC; uniform float uT; varying vec2 vUv; varying vec4 vCol;' +
       'void main(){ float t = fract(aQ.x + uT * 0.045), sz = aQ.z * (0.6 + 2.6 * t);' +
-      ' vec3 p = aP + vec3(t * t * 170.0 + sin(aC.w + t * 5.0) * 10.0, t * aQ.y, t * t * 90.0 + cos(aC.w + t * 4.0) * 10.0);' +
+      ' float drift=aQ.y<0.0 ? 0.058 : 1.0; vec3 p=aP+vec3(drift*(t*t*170.0+sin(aC.w+t*5.0)*10.0),t*abs(aQ.y),drift*(t*t*90.0+cos(aC.w+t*4.0)*10.0));' +
       ' vec4 mv = modelViewMatrix * vec4(p, 1.0); mv.xy += position.xy * sz; gl_Position = projectionMatrix * mv; vUv = position.xy + 0.5;' +
       ' vCol = vec4(aC.rgb, aQ.w * sin(3.14159265 * min(1.0, t * 1.15)) * (1.0 - t * 0.5)); }',
     fragmentShader: 'uniform sampler2D map; varying vec2 vUv; varying vec4 vCol; void main(){ vec4 tx = texture2D(map, vUv); gl_FragColor = vec4(vCol.rgb * tx.rgb, tx.a * vCol.a); }' });
@@ -5067,7 +5130,7 @@ controls.target.copy(HOME_TGT);
 const grab = { on: false, id: -1, y: 0, p: new THREE.Vector3() }, grabRay = new THREE.Raycaster();
 const groundUnder = (cx, cy, y, out) => { grabRay.setFromCamera({ x: cx / innerWidth * 2 - 1, y: -(cy / innerHeight) * 2 + 1 }, camera); const o = grabRay.ray.origin, d = grabRay.ray.direction;
   const t = Math.min((y - o.y) / Math.min(d.y, -.045), 60000); return out.set(o.x + d.x * t, y, o.z + d.z * t); };   // a ray at or above the horizon is taken as one just below it, so there is always a spot
-canvas.addEventListener('pointerdown', e => { if (e.button !== 2 || e.altKey || !controls.enabled || UNDER.shaft) return; camera.updateMatrixWorld(); const p = pick(e.clientX, e.clientY); grab.y = p ? (UNDER.on ? underY(p.x, p.z) : heightAt(p.x, p.z)) : controls.target.y;
+canvas.addEventListener('pointerdown', e => { if (e.button !== 2 || e.altKey || !controls.enabled || UNDER.shaft) return; camera.updateMatrixWorld(); const p = aerialFocus && !UNDER.on ? null : pick(e.clientX, e.clientY); grab.y = p ? (UNDER.on ? underY(p.x, p.z) : heightAt(p.x, p.z)) : controls.target.y;
   if (p) grab.p.set(p.x, grab.y, p.z); else groundUnder(e.clientX, e.clientY, grab.y, grab.p); grab.on = true; grab.id = e.pointerId; });
 const grabV = new THREE.Vector3();
 addEventListener('pointermove', e => { if (!grab.on || e.pointerId !== grab.id) return; if (!(e.buttons & 2) || !controls.enabled) { grab.on = false; return; }
@@ -5145,13 +5208,38 @@ function setHover(t) {
   tip.textContent = t.thing ? (role.gm ? t.thing.name : `Hex ${hoverHex.q},${hoverHex.r}`) : t.label && (role.gm || t.hex.q > 50) ? (role.gm ? t.label : '') : `Hex ${t.hex.q},${t.hex.r}`; tip.style.visibility = tip.textContent ? '' : 'hidden';
   tip.style.display = 'block'; canvas.style.cursor = 'pointer';
 }
-let fly = null;
-function flyTo(x, z, dist = 320 * S, polarDeg = 60, targetY) {
-  const tgt = new THREE.Vector3(x, targetY ?? (UNDER.on ? underY(x, z) : Math.max(heightAt(x, z), 0)), z), off = camera.position.clone().sub(controls.target), az = Math.atan2(off.x, off.z), pol = THREE.MathUtils.degToRad(polarDeg);
+let fly = null, aerialFocus = null;
+const usualMinDistance = controls.minDistance;
+function setAerialFocus(place, height) {
+  const pose=place?.aerial || place?.vantage;
+  aerialFocus = pose ? {x:place.x, z:place.z, y:place.group.position.y+(height ?? pose.height ?? pose.offset[1])} : null;
+  controls.minDistance = place?.aerial ? 26 : usualMinDistance;
+}
+// Keep the orbit centre on the aerial destination during inspection. Panning
+// well away or zooming back out hands height control back to terrain smoothly.
+function surfaceFocus(target, distance) {
+  const floor=Math.max(heightAt(target.x,target.z),0);
+  if(!aerialFocus)return floor;
+  const radial=Math.hypot(target.x-aerialFocus.x,target.z-aerialFocus.z);
+  const k=sstep(225,112,radial)*sstep(1220,610,distance);
+  if(!k)setAerialFocus(null);
+  return k ? lerp(floor,aerialFocus.y,k) : floor;
+}
+function flyTo(x, z, dist = 320 * S, polarDeg = 60, targetY, aerial) {
+  setAerialFocus(aerial);
+  const tgt = new THREE.Vector3(x, targetY ?? (UNDER.on ? underY(x, z) : Math.max(heightAt(x, z), 0)), z), off = camera.position.clone().sub(controls.target), az = aerial?.aerial?.azimuth ?? aerial?.vantage?.angle ?? Math.atan2(off.x, off.z), pol = THREE.MathUtils.degToRad(polarDeg);
   const p1 = tgt.clone().add(new THREE.Vector3(Math.sin(az) * Math.sin(pol), Math.cos(pol), Math.cos(az) * Math.sin(pol)).multiplyScalar(dist));
   fly = { t: 0, dur: 1.6, p0: camera.position.clone(), p1, t0: controls.target.clone(), t1: tgt }; controls.enabled = false;
 }
-const flyTarget = t => t.thing?.focusObject ? (t.thing.focusObject.getWorldPosition(moverV), flyTo(moverV.x, moverV.z, t.thing.view, 62, moverV.y + 50)) : t.thing ? flyTo(t.thing.x, t.thing.z, t.thing.view, 62) : t.mover ? (t.mover.getWorldPosition(moverV), flyTo(moverV.x, moverV.z, 420, 62)) : flyTo(t.hex.x, t.hex.z);   // a walker is flown to where it is now, not to its notes' hex
+function frameLandmark(t) {
+  const {offset,tilt}=t.vantage;
+  flyTo(t.x+offset[0],t.z+offset[2],t.view*Math.max(1,1.15/camera.aspect),
+    90-THREE.MathUtils.radToDeg(tilt),t.group.position.y+offset[1],t);
+}
+const flyTarget = t => t.thing?.vantage ? frameLandmark(t.thing) : t.thing?.aerial
+  ? flyTo(t.thing.x, t.thing.z, t.thing.view * Math.max(1, .99/camera.aspect),
+    90 - THREE.MathUtils.radToDeg(t.thing.aerial.tilt), t.thing.group.position.y + t.thing.aerial.height, t.thing)
+  : t.thing?.focusObject ? (t.thing.focusObject.getWorldPosition(moverV), flyTo(moverV.x, moverV.z, t.thing.view, 62, moverV.y + 50)) : t.thing ? flyTo(t.thing.x, t.thing.z, t.thing.view, 62) : t.mover ? (t.mover.getWorldPosition(moverV), flyTo(moverV.x, moverV.z, 420, 62)) : flyTo(t.hex.x, t.hex.z);   // a walker is flown to where it is now, not to its notes' hex
 
 // the hex popup: image, GM information, players' notes - read from and saved to the live map's own records through its own endpoints. Who may see what is decided there, on the server: a player's browser is never sent the GM's material at all
 const API = '/dnd/strixhaven/map/', role = { gm: false, ok: false };
@@ -7635,7 +7723,7 @@ function streamUnderAreas() {
     streamUnderAreas();
   },0));
 }
-function goUnder(place) { if (UNDER.busy) return; UNDER.busy = true; fly = null; controls.enabled = true; pace.busy = performance.now() + 3000;
+function goUnder(place) { if (UNDER.busy) return; setAerialFocus(null); UNDER.busy = true; fly = null; controls.enabled = true; pace.busy = performance.now() + 3000;
   fadeTo(1, () => { if (!UNDER.grp) buildUnder(); if (!UNDER.on) surfaceShown(false); if (panel.style.display === 'block') $('pClose').click();
     const a = place ? UNDER.areas.find(x => x.src === place) : null;
     finishUnderArea(a || nearestPendingArea());
@@ -8091,7 +8179,7 @@ toggle('bGrid', on => U.uGrid.value = on ? .4 : 0);
 toggle('bBloom', on => bloom.enabled = on);
 toggle('bShadow', on => { sun.castShadow = on; renderer.shadowMap.needsUpdate = true; });
 toggle('bLabels', on => labelRoot.style.display = on ? '' : 'none');
-const glide = (p1, t1, dur = 1.8) => { fly = { t: 0, dur, p0: camera.position.clone(), p1, t0: controls.target.clone(), t1 }; controls.enabled = false; };
+const glide = (p1, t1, dur = 1.8) => { setAerialFocus(null); fly = { t: 0, dur, p0: camera.position.clone(), p1, t0: controls.target.clone(), t1 }; controls.enabled = false; };
 document.getElementById('bOver').onclick = () => glide(HOME_POS.clone(), HOME_TGT.clone());
 document.getElementById('bVolc').onclick = () => glide(new THREE.Vector3((LAKE[0] + 190) * S, 330 * S, (LAKE[1] + 640) * S), new THREE.Vector3((LAKE[0] - 20) * S, 60 * S, (LAKE[1] - 120) * S), 2);
 document.getElementById('bVolc').onclick = () => glide(new THREE.Vector3((LAKE[0] + 150) * S, 420 * S, (LAKE[1] + 760) * S), new THREE.Vector3(LAKE[0] * S, 50 * S, (LAKE[1] - 60) * S), 2);
@@ -8119,7 +8207,31 @@ setTimeout(async () => {
   renderer.shadowMap.needsUpdate = true;
   document.getElementById('gen').textContent = `${NX}×${NZ} grid · ${kept ? (packed ? "prebuilt terrain · " : "terrain from cache · ") : ""}built in ${((t2 - t0) / 1000).toFixed(1)}s · ${stats.trees} trees · ${stats.spires} spires · ${stats.things} things`;
   // every material's shader is compiled before the first frame is shown, off the main thread where the browser allows it, so the map does not stutter into view
-  loading.textContent = 'Lighting the lamps…'; try { if (renderer.compileAsync) await renderer.compileAsync(scene, camera); } catch (e) {}
+  loading.textContent = 'Lighting the lamps…';
+  // RenderPass draws into the linear HDR buffer. Warming the canvas variant
+  // instead compiles another copy with output conversion and tone mapping.
+  if (renderer.compileAsync) {
+    const previous = renderer.getRenderTarget();
+    try {
+      // Imported models can finish decoding during the first compile. Warm
+      // just their new materials in one more batch without waiting for the
+      // network, and let later arrivals use the usual on-demand path.
+      const known = new Set();
+      scene.traverse(object => { if (object.material) known.add(object.material); });
+      const warm = (root) => {
+        renderer.setRenderTarget(composer.readBuffer);
+        try { return renderer.compileAsync(root, camera, scene); }
+        finally { renderer.setRenderTarget(previous); }
+      };
+      await warm(scene);
+      const arrivals = new THREE.Group();
+      scene.traverse(object => {
+        if (object.material && !known.has(object.material)) arrivals.children.push(object);
+      });
+      if (arrivals.children.length) await warm(arrivals);
+    } catch (e) { console.warn('Shader warm-up deferred to first draw', e); }
+    finally { renderer.setRenderTarget(previous); }
+  }
   // and it is uncovered from the middle outward, from under a bank of cloud
   { const veil = new THREE.Mesh(new THREE.PlaneGeometry(MAP_W * 5, MAP_D * 5), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, fog: false, side: THREE.DoubleSide, uniforms: { uR: { value: 0 }, uTime: U.uTime, uNoise: U.uNoise, uC: { value: new THREE.Vector2(CEN[0] * S, CEN[1] * S) } },
       vertexShader: 'varying vec2 vP; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }',
@@ -8127,23 +8239,50 @@ setTimeout(async () => {
     veil.rotation.x = -Math.PI / 2; veil.position.y = 40; veil.renderOrder = 9999; veil.frustumCulled = false; veil.raycast = () => {}; scene.add(veil); const lb = document.getElementById('labels'); if (lb) lb.style.opacity = 0;
     const tv = performance.now(), DUR = 3200; anim.push(() => { if (!veil.parent) return; const f = Math.min((performance.now() - tv) / DUR, 1); veil.material.uniforms.uR.value = -400 + 6400 * f * f * (3 - 2 * f); if (f >= 1) { scene.remove(veil); veil.geometry.dispose(); veil.material.dispose(); if (lb) { lb.style.transition = 'opacity .6s'; lb.style.opacity = 1; } } }); }
   const inspectionViews = {
+    '#stasis-vault': ["Stasis Vault", [0, 0, 0], [-132.46, 103.03, -84.75]],
+    '#cronoline-scriptorium': ["Cronoline Scriptorium", [-7, 0, -10], [-15.17, 118.99, 189.18]],
+    '#glass-cofferdam': ["Glass Cofferdam", [-15, 22, -20], [-66.02, 129.36, 37.52]],
+    '#apiary-towers': ["Apiary Towers", [0, 0, -22], [119.13, 237.44, 359.5]],
+    '#tesseract-commons': ["Tesseract Commons", [0, 0, -15], [86.64, 164.68, 230.19]],
+    '#glassleaf-orchard': ["Glassleaf Orchard", [-9, 0, -8], [269.37, 269.34, 241.45]],
+    '#great-refractory': ["Great Refractory", [25, 0, -42], [-148.9, 125.18, 237.5]],
+    '#mobius-cloister': ["Mobius Cloister", [0, 0, -24], [142.24, 181.9, 260.36]],
+    '#axiom-pylons': ["Axiom Pylons", [0, 0, -8], [-114.63, 120.95, 195.65]],
+    '#arithmodrome': ["Arithmodrome", [0, 25, 0], [-34.79, 91.31, 142.76]],
+    '#bone-glass-menagerie': ["Bone-Glass Menagerie", [0, 19, 0], [45.65, 56.27, 129.05]],
+    '#starglass-fields': ["Starglass Fields", [0, 0, 0], [102.86, 246.07, 243.29]],
+    '#pearl-whorl-pool': ["Pearl Whorl Pool", [0, 3, 0], [-45.42, 105.49, 96.48]],
+    '#tidal-bell-mouths': ["Tidal Bell Mouths", [41, 8, -53], [74.8, 48.33, -100.13]],
+    '#elowin-s-bathhouse': ["Elowin's Bathhouse", [7, 10, -1], [-74.3, 59.45, 88.57]],
+    '#bow-s-end-tavern': ["Bow's End Tavern", [-12, 0, -6], [200.64, 80.24, 89.79]],
+    '#firejolt-cafe': ["Firejolt Cafe", [8, 0, 9], [-88.05, 77.42, -133.93]],
+    '#first-year-dorms': ["First Year Dorms", [0, 0, -17], [-14.74, 186.11, 183.82]],
+    '#zephyr-columns': ['Zephyr Columns', [0,260,0], [-228,111,45]],
+    '#zephyr-giants': ['Zephyr Columns', [-1,274,-17], [-45,15,9]],
+    '#zephyr-temple': ['Zephyr Columns', [3,274,54], [-71,29,-27]],
+    '#zephyr-town': ['Zephyr Columns', [-4,270,-37], [-83,48,35]],
+    '#zephyr-docks': ['Zephyr Columns', [-36,251,-10], [-57,15,11]],
+    '#zephyr-long-table': ['Zephyr Columns', [0,267,16], [-76,38,1]],
     '#silverquill': ['Grandloft Hall', [0,55,0], [-530,675,650]],
     '#vellum-gargoyle': ['Vellum Gargoyle', [-95,105,-53], [-375,205,330]],
     '#silverquill-patrol': ['Grandloft Hall', [95,95,-176], [-390,1190,1295]],
     '#arbitration-steps': ['Arbitration Steps', [0,32,0], [-150,160,-174]],
     '#annex-of-addenda': ['Annex of Addenda', [21,42,15], [-91,310,198]]
   };
-  function inspectSilverquill() {
+  function inspectLandmark() {
     const view = inspectionViews[location.hash];
     if (!view) return;
     const [name, targetOffset, cameraOffset] = view;
     const place = things.find(t => t.name === name);
+    if(!place)return;
+    setAerialFocus(place,targetOffset[1]);
     controls.target.copy(place.group.position).add(new THREE.Vector3(...targetOffset));
-    camera.position.copy(controls.target).add(new THREE.Vector3(...cameraOffset));
+    camera.position.copy(controls.target).add(new THREE.Vector3(...cameraOffset)
+      .multiplyScalar(place.aerial ? Math.max(1,.99/camera.aspect) : 1));
     controls.update();
   }
-  inspectSilverquill();
-  window.addEventListener('hashchange', inspectSilverquill);
+  inspectLandmark();
+  window.addEventListener('hashchange', inspectLandmark);
   loading.style.display = 'none'; terrainCache.put();
   window.__sx = { THREE, camera, controls, flyTo, heightAt, renderer, scene, U, stats, things, movers, quality: Q, pick, targetAt, terrainMesh, pace, ray, hexOwner, select, setHover, composer, updateLabels, under: { go: p => goUnder(p), surface: () => goSurface(), U: UNDER }, hexAt, sqIn: (x, z) => sqInside(x / S, z / S) };
   const clock = new THREE.Clock(); let acc = 0, frames = 0;
@@ -8176,7 +8315,7 @@ setTimeout(async () => {
     const a = K[i], b = K[i + 1], dt = b.time - a.time, u = clamp((time - a.time) / dt, 0, 1); hm(a.p, a.mp, b.p, b.mp, dt, u, camera.position); hm(a.g, a.mg, b.g, b.mg, dt, u, controls.target);
     const fl = heightAt(camera.position.x, camera.position.z) + 24; if (camera.position.y < fl) camera.position.y = fl; camera.lookAt(controls.target); };
   const endTour = () => { if (!tour.on) return; tour.on = false; controls.enabled = true; document.body.classList.remove('touring'); if (rec && rec.state !== 'inactive') rec.stop(); glide(HOME_POS.clone(), HOME_TGT.clone(), 2); };
-  const startTour = record => { if (!tour.keys) buildTour(); campusTable?.clear(); tour.t = 0; tour.i = 0; tour.on = true; fly = null; controls.enabled = false; setHover(null); document.body.classList.add('touring');
+  const startTour = record => { setAerialFocus(null); if (!tour.keys) buildTour(); campusTable?.clear(); tour.t = 0; tour.i = 0; tour.on = true; fly = null; controls.enabled = false; setHover(null); document.body.classList.add('touring');
     if (record && window.MediaRecorder) { const type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(m => MediaRecorder.isTypeSupported(m)), chunks = []; rec = new MediaRecorder(canvas.captureStream(60), { mimeType: type, videoBitsPerSecond: 16e6 });
       rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); }; rec.onstop = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(chunks, { type: 'video/webm' })); a.download = 'strixhaven-flythrough.webm'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); rec = null; }; rec.start(1000); } };
   addEventListener('keydown', e => { if (e.key === 'Escape' && tour.on) endTour(); });
@@ -8198,7 +8337,7 @@ setTimeout(async () => {
       const turn = (keys.has('q') ? 1 : 0) - (keys.has('e') ? 1 : 0);
       if (turn) { const o = camera.position.clone().sub(controls.target).applyAxisAngle(THREE.Object3D.DEFAULT_UP, turn * dt * 1.2); camera.position.copy(controls.target).add(o); }
       if (!UNDER.world) { controls.target.x = clamp(controls.target.x, -MAP_W/2-(UNDER.on?0:tableMargin.x), MAP_W/2+(UNDER.on?0:tableMargin.x)); controls.target.z = clamp(controls.target.z, -MAP_D/2-(UNDER.on?0:tableMargin.z), MAP_D/2+(UNDER.on?0:tableMargin.z)); }
-      const dy = ((UNDER.on ? (UNDER.shaft ? controls.target.y : underY(controls.target.x, controls.target.z)) : Math.max(heightAt(controls.target.x, controls.target.z), 0)) - controls.target.y) * Math.min(1, dt * 5); controls.target.y += dy; camera.position.y += dy;
+      const dy = ((UNDER.on ? (UNDER.shaft ? controls.target.y : underY(controls.target.x, controls.target.z)) : surfaceFocus(controls.target, dist)) - controls.target.y) * Math.min(1, dt * 5); controls.target.y += dy; camera.position.y += dy;
       controls.update();
     }
     const floor = (UNDER.on ? (UNDER.shaft ? -1e9 : underY(camera.position.x, camera.position.z)) : heightAt(camera.position.x, camera.position.z)) + 12; if (camera.position.y < floor) camera.position.y = floor;
@@ -8213,11 +8352,13 @@ setTimeout(async () => {
     for (const sp of spin) { sp.o.rotation.y += sp.speed * dt; if (sp.bolt) { const t = U.uTime.value; sp.o.material.emissiveIntensity = Math.sin(t * 37) + Math.sin(t * 61.7) > .7 ? 5 : 1.8; } }
     FXSCALE.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
     updateSmoke(dt); updateLabels(cd);
+    guardShadow.prepare();
     { const casting = renderer.shadowMap.needsUpdate, k2 = FXSCALE.value * FXSCALE.value, cp = camera.position;
       // parts of things too small to see from here are left out of the frame: anything whose whole bulk would cover less than a pixel and a half (never while shadows are being cast)
       for (const c of tiny) { const e = c.o.matrixWorld.elements, v = c.c, x = e[0] * v.x + e[4] * v.y + e[8] * v.z + e[12] - cp.x, y = e[1] * v.x + e[5] * v.y + e[9] * v.z + e[13] - cp.y, z = e[2] * v.x + e[6] * v.y + e[10] * v.z + e[14] - cp.z;
         const sc = Math.max(e[0] * e[0] + e[1] * e[1] + e[2] * e[2], e[4] * e[4] + e[5] * e[5] + e[6] * e[6], e[8] * e[8] + e[9] * e[9] + e[10] * e[10]), m = casting || c.r2 * sc * k2 >= .5625 * (x * x + y * y + z * z) ? 1 : 2; if (c.o.layers.mask !== m) c.o.layers.mask = m; } }
-    renderer.info.reset(); composer.render();
+    renderer.info.reset();
+    try { composer.render(); } finally { guardShadow.restore(); }
     acc += dt; frames++;
     if (acc >= .5) { document.getElementById('fps').textContent = (frames / acc).toFixed(0) + ' fps' + (rscale < 1 ? ' @ ' + Math.round(rscale * 100) + '% res' : '') + (composer.renderTarget1.samples < 4 ? ' · ' + (composer.renderTarget1.samples ? composer.renderTarget1.samples + 'x AA' : 'FXAA') : ''); document.getElementById('tris').textContent = (renderer.info.render.triangles / 1e6).toFixed(2) + 'M'; document.getElementById('calls').textContent = renderer.info.render.calls; acc = 0; frames = 0; }
   };
