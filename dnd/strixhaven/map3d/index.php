@@ -44,6 +44,26 @@ require_once '../../version.php';
   #panel button, #panel .btn { display: inline-block; font: 600 11px 'Cinzel', 'Palatino Linotype', serif; letter-spacing: .08em; text-transform: uppercase; color: #c8a95e; background: linear-gradient(180deg, #3a352d 0%, #262119 45%, #16120d 100%); border: 0; border-radius: 1px; box-shadow: inset 0 0 0 1px #000, inset 0 0 0 2px #6e5a33; padding: 8px 12px; cursor: pointer; }
   #panel button:hover, #panel .btn:hover { color: #f0d68a; background: linear-gradient(180deg, #4a4335 0%, #322a1f 45%, #1d1811 100%); box-shadow: inset 0 0 0 1px #000, inset 0 0 0 2px #a8853e; }
   #panel #pClose { position: absolute; right: 12px; top: 12px; padding: 2px 9px; font-size: 15px; }
+  #pSection:not([hidden]) { display:flex;gap:6px;margin-top:10px;flex-wrap:wrap }
+  #panel #pMountain { flex:1; color:#ffdf94; box-shadow:inset 0 0 0 1px #130b03,inset 0 0 0 2px #ad8546; padding:10px 8px }
+  #panel #pMountain::before { content:'◈'; margin-right:7px }
+  #panel #pMountain[aria-expanded=true]::before { content:'◇' }
+  #panel #pDetails { padding:9px 8px }
+  #panel.section-view #pSection~* { display:none!important }
+  #panel.section-view { width:min(327px,calc(100vw - 24px));padding:12px 14px 13px }
+  #panel.section-view h2 { font-size:16px }
+  #panel.section-view #pSub { display:none }
+  @media(max-width:780px) {
+    #panel:has(#pSection:not([hidden])) { width:min(360px,calc(100vw - 24px));right:12px;top:29px;bottom:auto;max-height:calc(100dvh - 112px);z-index:15 }
+    #panel.section-view { left:50%;transform:translateX(-50%) }
+  }
+  @media(max-height:610px){
+    #panel.section-view h2 {display:none}
+    #panel.section-view #pSection{margin:0 29px 0 0}
+    #panel.section-view #pMountain,#panel.section-view #pDetails { font-size:10px;padding:8px 5px }
+    #panel.section-view {padding:7px 10px}
+    #panel.section-view #pClose{right:8px;top:10px}
+  }
   #pImgWrap { margin: 10px 0 8px; background: #0b0907; min-height: 96px; display: flex; align-items: center; justify-content: center; box-shadow: inset 0 0 0 1px #000, inset 0 0 0 2px #3c3122; padding: 3px; }
   #pImg { display: none; width: 100%; height: auto; max-height: 270px; object-fit: contain; cursor: zoom-in; }
   #imgBig { position: fixed; inset: 0; z-index: 100000; display: none; align-items: center; justify-content: center; background: rgba(6, 5, 4, .9); cursor: zoom-out; }
@@ -123,6 +143,10 @@ require_once '../../version.php';
   <button id="pClose" title="Close">&times;</button>
   <h2 id="pTitle">Hex</h2>
   <div id="pSub" class="muted"></div>
+  <div id="pSection" hidden>
+    <button type="button" id="pMountain" aria-expanded="false">Open mountain</button>
+    <button type="button" id="pDetails" aria-expanded="true">Hide notes</button>
+  </div>
   <div id="pImgWrap"><img id="pImg" alt=""><div id="pNoImg"></div></div>
   <div id="pNav"><button id="pPrev" title="Previous image">&lsaquo;</button><span id="pCount"></span><button id="pNext" title="Next image">&rsaquo;</button><button id="pDel" class="gm-only">Delete image</button></div>
   <div class="gm-only"><button id="pReveal"></button> <label class="btn" for="pFile">Add image</label><input type="file" id="pFile" accept="image/*" hidden><span id="pShown" class="muted"></span></div>
@@ -156,6 +180,19 @@ require_once '../../version.php';
 <span id="scrollStatus" class="scroll-a11y" role="status"></span>
 <script type="module">
 import {installCampusTable,tableMargin} from './campus-scrolls.js?v=6';
+import { pentaFalls } from './penta-falls.js';
+import { furygale, rainStorm, spireGallery, spireRelay, rainspouts } from './prismari-storm.js';
+import { conjurot } from './conjurot.js';
+import { draftfire } from './draftfire.js';
+import { draftcoil, archive as archiveEntrance } from './draftcoil.js';
+import { cinder, kilnCathedral, oathiron, mint as emberMint } from './firemount.js';
+import { rigidIsland, islandDrift, hoist } from './prismari-motion.js';
+import { orchard } from './gravity-orchard.js';
+import { brineVillage } from './brinewhale.js';
+import { copperReef, obsidianBridge } from './copper-reef.js';
+import { theo, escapement } from './theos-clockwork.js';
+import { islandFacades } from './losheal.js';
+import { installWorkshop } from './workshop-mountain.js';
 import * as THREE from 'three';
 import { tavern, coffeeHouse, residence, shingles, dialWork } from './campus-houses.js';
 import { zephyrTown } from './zephyr-columns.js';
@@ -855,6 +892,7 @@ const NH = 40;   // most hexes one highlighted thing can cover
 const farList = () => Array.from({ length: NH }, () => new THREE.Vector2(1e9, 1e9));
 const U = {
   uStrike: { value: new THREE.Vector3(0,0,20) },
+  uMinerals: { value: GRADE }, uExtent: { value: new THREE.Vector2(MAP_W,MAP_D) },
   uTime: { value: 0 }, uR: { value: HEX_R }, uS: { value: S }, uGrid: { value: 0.4 }, uBump: { value: 0.9 },
   uOff: { value: new THREE.Vector2(OFFX, OFFZ) },
   uHov: { value: farList() }, uHovN: { value: 0 }, uSelA: { value: farList() }, uSelN: { value: 0 },
@@ -866,6 +904,7 @@ const U = {
 };
 const FRAG_HEAD = `
 uniform vec3 uStrike;
+uniform sampler2D uMinerals; uniform vec2 uExtent;
 uniform float uTime, uR, uS, uGrid, uBump; uniform vec2 uOff, uTorus, uCen, uPoolR;
 uniform vec2 uHov[${NH}], uSelA[${NH}]; uniform int uHovN, uSelN;
 uniform vec4 uSeg[${WALK_SEGS.length}], uRoad[${ROAD_SEGS.length}], uRoadBox; uniform vec2 uPool[5]; uniform sampler2D uNoise; uniform float uNG; uniform sampler2D uTerr; uniform float uTerrOn;
@@ -955,6 +994,44 @@ vec3 sxLava = vec3(0.0); float sxRough = vMat.z;
        +vec3(.6,.52,1.)*heat*(1.36+6.*exp(-.44*dist)));
     sxRough=mix(sxRough,.052+.127*rough.r+.18*frost,sk);
   }
+  // Prismari. Layered volcanic tuff under a wind-scoured layer of lilac pumice.
+  float coast = texture2D(uMinerals, wp/uExtent+.5).a;
+  if (coast>.025 && abs(vMat.y)<.015) {
+    float cov=smoothstep(.025,.995,coast)*(1.-smoothstep(.21,.51,diffuseColor.r));
+    vec2 plane=wp+vWPos.y*vec2(.38,-.62);
+    float mott=sxT(plane/367.), gravel=sxT(plane/58.);
+    float wall=1.-smoothstep(.5,.96,vWN.y);
+    float bed=vWPos.y*.27+dot(wp,vec2(.012,-.025))+mott*5.7+gravel*.66;
+    float edge=abs(fract(bed*.159)-.5);
+    float seams=1.-smoothstep(.015,.13,edge);
+    float glint=smoothstep(.59,.84,gravel+.21*(mott-.53));
+    float ash=smoothstep(.16,.8,mott*.6+dn*.45+gravel*.16-.07);
+    float h=smoothstep(40.,180.,vWPos.y);
+    vec3 floorCol=mix(vec3(.047,.035,.095),vec3(.154,.115,.193),ash);
+    vec3 shale=mix(vec3(.017,.015,.033),vec3(.085,.066,.103),ash);
+    vec3 stone=mix(floorCol,shale,max(.85*h,wall));
+    stone*=.82+.28*gravel+.12*sin(bed)-.33*seams;
+    stone+=glint*vec3(.039,.048,.101)*(.5+.5*wall);
+    // Thin dark fissures and a scattering of cold mica in the lit rock.
+    // Fade the fine layer before it aliases on the district view.
+    float detail=1.-smoothstep(.73,3.92,length(fwidth(plane)));
+    if(detail>0.){
+      vec2 samplePos = plane + vec2(3.2*mott,1.7*gravel);
+      vec3 plate=texture2D(uNoise,samplePos/148.).rgb;
+      vec3 grit=texture2D(uNoise,(samplePos+vec2(7.,3.)*plate.r)/19.).rgb;
+      float raw=plate.r+.103*grit.r+.05*gravel;
+      float fissure=(1.-smoothstep(.004,.025,abs(raw-.529)))*smoothstep(.24,.69,gravel);
+      float catchLight=(1.-smoothstep(.002,.017,abs(raw-.551)))*smoothstep(.19,.75,gravel);
+      float scale=1.08+.46*(plate.r-.5)+.62*(grit.r-.5)+.27*(grit.g-grit.b);
+      float mica=smoothstep(.72,.97,grit.r+.05*grit.b);
+      vec3 chipped=stone*(scale-.61*fissure+.22*catchLight);
+      chipped+=vec3(.06,.063,.107)*mica*(.2+wall+.6*plate.g);
+      stone=mix(stone,chipped,detail);
+    }
+    vec3 original=diffuseColor.rgb;
+    diffuseColor.rgb=mix(original,stone,mix(.75,.81,wall)*cov);
+    sxRough=mix(sxRough,.68+.18*gravel,cov);
+  }
   // paved walkways and pool surrounds (analytic, so edges stay sharp)
   {
     float wd = 1e9; for (int i = 0; i < ${WALK_SEGS.length}; i++) wd = min(wd, sxSeg(wp, uSeg[i]));
@@ -976,20 +1053,30 @@ vec3 sxLava = vec3(0.0); float sxRough = vMat.z;
   }
   float lv = vMat.x;
   if (lv > 0.02) {
-    vec2 lp = wp * 0.03, fl = vWN.xz * 9.0;
-    float ph = fract(uTime * 0.06), ph2 = fract(uTime * 0.06 + 0.5);
-    float n = mix(sxLavaN(lp - fl * ph), sxLavaN(lp - fl * ph2 + 7.3), abs(1.0 - 2.0 * ph));
-    float edge = smoothstep(0.30, 0.52, lv + (n - 0.5) * 0.35);
-    float heat = smoothstep(0.55, 1.0, lv);                                 // hottest down the middle of a flow
-    float crack = 1.0 - smoothstep(0.0, 0.03, abs(n - 0.5));                // glowing fracture lines in the crust
-    float steep = smoothstep(0.03, 0.3, length(vWN.xz)) * heat;             // moving lava on a slope stays molten
-    float pool = smoothstep(0.43, 0.27, n - steep * 0.15 + 0.02);           // open molten patches
-    float glow = clamp(pool + crack * 0.7, 0.0, 1.0) * (1.0 + 0.5 * steep);
-    vec3 hot = mix(vec3(0.80, 0.07, 0.003), vec3(1.0, 0.30, 0.025), pool * pool);
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.024, 0.022) * (0.6 + 0.8 * sxT(wp / 30.0)), edge);
-    sxLava = hot * glow * edge * 1.25;
-    sxRough = mix(sxRough, 0.85, edge);
+    // Hot channels under broken plates of floating glass. Flow tangent is
+    // downhill on the steep faces and slows to a drift on the caldera floor.
+    float slope=smoothstep(.04,.82,length(vWN.xz));
+    vec2 mv=vWN.xz*31.+vec2(.61,.32);
+    float ph=fract(uTime*.116),ph2=fract(ph+.5);
+    vec2 p=wp+vec2(.36,-.13)*vWPos.y;
+    float rip=sxT(p/94.+uTime*.009);
+    vec2 lp=(p+vec2(5.,-3.5)*(rip-.5))/142.;
+    float n=mix(sxT(lp-mv*ph/142.),sxT(lp-mv*ph2/142.+.514),abs(1.-2.*ph));
+    float scale=clamp((.45+.63*rip+.26*n)*lv,0.,1.);
+    float edge=smoothstep(.13,.47,scale);
+    float heat=smoothstep(.28,.9,scale);
+    float crust=n*.71+rip*.31-.18*slope-.121*heat;
+    float melt=1.-smoothstep(.23,.46,crust);
+    float line=1.-smoothstep(.014,.064,abs(.513-crust));
+    float spark=clamp(.56*line+1.1*melt+.03*rip,0.,1.);
+    vec3 red=vec3(.86,.053,.002);
+    vec3 yellow=vec3(2.11,.66,.047);
+    vec3 fire=mix(red,yellow,pow(spark,3.)*(.27+.67*heat));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.045,.017,.02)*(.64+.65*rip),edge);
+    sxLava+=fire*edge*(.055+spark*(.64+.62*heat));
+    sxRough=mix(sxRough,.72-.33*melt,edge);
   }
+
   // hex grid, hover and selection (a thing can light up several hexes at once)
   vec2 hp = wp + uOff, hc = sxHexCenter(hp), hl = abs(hp - hc);
   float ed = uR * 0.8660254 - max(hl.y, hl.x * 0.8660254 + hl.y * 0.5);
@@ -1164,14 +1251,20 @@ function buildTerrain(cache) {
 }
 
 // ------------------------------------------------------------------ water
-function buildWater() {
-  const N = 512, data = new Uint8Array(N * N * 4);
+function paintRiverMap(N) {
+  const data = new Uint8Array(N * N * 4);
   const WC = [0x23545f, 0x23545f, 0x2c5961, 0x2c5961, 0x241a33, 0x2c3a22, 0x1c4a52, 0x1c4a52, 0x000000].map(h => new THREE.Color(h).convertLinearToSRGB());
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const x = (i + .5) / N * MAP_W - MAP_W / 2, z = MAP_D / 2 - (j + .5) / N * MAP_D; weightsW(x, z);
     let r = 0, g = 0, b = 0; for (let k = 0; k < 9; k++) { r += WT[k] * WC[k].r; g += WT[k] * WC[k].g; b += WT[k] * WC[k].b; }
     const o = (j * N + i) * 4; data[o] = r * 255; data[o + 1] = g * 255; data[o + 2] = b * 255; data[o + 3] = (SLUICE.dist(x / S, z / S) < 13 || WT[LORE] > .5 || Math.hypot(x - TORUS[0] * S, z - TORUS[1] * S) < (TB_R + 30) * S || Math.hypot(x - GORCH[0] * S, z - GORCH[1] * S) < 80 * S || Math.hypot(x - P492[0] * S, z - P492[1] * S) < 60 * S || sinkD(x / S, z / S) < 1.04 || Math.hypot(x - MYC[0] * S, z - (MYC[1] + MYC_P[1]) * S) < 52) ? 0 : 255;
   }
+  return data;
+}
+let riverMap=null,riverPending=true;
+function buildWater() {
+  const N=512, data=riverMap||paintRiverMap(N);
+  riverMap=null;riverPending=false;
   const tex = new THREE.DataTexture(data, N, N, THREE.RGBAFormat); tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
   // moving ripples: two drifting layers of the noise texture bend the surface normal and break up the colour
   const ripple = (m, amt, scale) => { m.onBeforeCompile = sh => { sh.uniforms.uNoise = U.uNoise; sh.uniforms.uTime = U.uTime; sh.uniforms.uNG = U.uNG;
@@ -1185,7 +1278,12 @@ function buildWater() {
     const top = ripple(new THREE.MeshStandardMaterial({ color: 0x245f78, transparent: true, opacity: .92, roughness: .16, envMapIntensity: 1.2, side: THREE.DoubleSide }), .006, 70);
     const basin = [PEARL[0]*S,PEARL[1]*S]; poolCurrent(top,basin);
     for (let x = -MAP_W / 2; x < x1; x += st) for (let z = z0; z < MAP_D / 2; z += st) { const lo = Math.min(heightAt(x, z), heightAt(x + st, z), heightAt(x, z + st), heightAt(x + st, z + st));
-      if (lo > wy + .5 || platQ((x + st / 2) / S, (z + st / 2) / S) < 13) continue;   // only on the plateau top proper, never on the cliff face
+      if(lo>wy+.5)continue;
+      const u=(x+st/2)/S,w=(z+st/2)/S,depth=platQ(u,w);
+      // Cells straddling a dry cliff edge used to leak thin horizontal
+      // strips of the upper river through the rock below the snow.
+      if(depth<13 || (depth<24 && Math.hypot(u-CLIFF[0],w-CLIFF[1])>31 &&
+        polyDist(PLATRIV,u,w)>34 && Math.hypot(u-PEARL[0],w-PEARL[1])>65))continue;   // only on the plateau top proper, never on the cliff face
       poolCell(v,basin,x,z,wy,st); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, top); m.receiveShadow = true; scene.add(m); }
   // the five campus pools
@@ -1279,7 +1377,8 @@ const things = [], thingRoots = [], hexOwner = new Map(), spin = [], lanternPts 
 // lo: a light copy (about a sixth of the triangles, small textures) that loads first and is drawn from afar; the full model is fetched only once the view comes near the hall,
 // and the two change places at about three times the hall's size. Every file is packed with meshoptimizer and its pictures are WebP; parts never seen from anywhere are left out
 const HALLS = { 'Biblioplex': { file: 'biblioplex.glb', lo: 'biblioplex-lo.glb', size: 295, lift: 0, turn: 0, box: [-.0004, -.60874, -.0005, 1.8998] },
-  'Conjurot Hall': { file: 'conjurot.glb', lo: 'conjurot-lo.glb', size: 330, lift: -8, turn: 0, box: [-.00085, -.7089, .00435, 1.8999] },
+  // Conjurot is built in place, including its distance detail.
+
   'Torus Hall': { file: 'torus.glb', lo: 'torus-lo.glb', size: 380, lift: 0, turn: 0, box: [-.0002, -.9514, -.00385, 1.8554], fix: (m, first) => torusFix(m, first) },
   'Strixhaven Stadium': { file: 'arena.glb', lo: 'arena-lo.glb', size: 250, lift: 0, turn: Math.PI, box: [0, -.4292, 0, 1.903], fix: (m) => arenaFix(m) },   // Brandon's Meshy arena, reworked: a true ellipse of field, towers at its ends, the five college flags, the Quandrix core on the west tower
   'Widdershins Hall': { file: 'widdershins.glb', unit: true, size: 420, fix: (m, first) => first ? widdFix(m) : null }, 'Kollema Hall': { file: 'kollema.glb', lo: 'kollema-lo.glb', size: 400, place: () => { const s = KM.s, ry = Math.atan2(BR_N[0], BR_N[1]), G = [Wp(KG)[0] + BR_N[0] * KM.fwd, Wp(KG)[1] + BR_N[1] * KM.fwd], fx = .01 * s, fz = .95 * s, c = Math.cos(ry), sn = Math.sin(ry); return { s, ry, pos: [G[0] - (fx * c + fz * sn), KM.base + .69 * s, G[1] - (-fx * sn + fz * c)] }; } } };
@@ -1427,15 +1526,17 @@ const landmarkCampus={
   'Effigy Row':'Lorehold','Arithmodrome':'Quandrix','Cultivarium':'Quandrix','Esix Fractal Bloom':'Quandrix',
   'Rose Stage':'Silverquill','Dramatorium':'Silverquill','Wiltroot Hall':'Witherbloom','Conjurot Hall':'Prismari','Prismari Bridge':'Prismari'
 };
-function addThing(name, icon, at, k, foot, build, o = {}) {
-  const g = new THREE.Group(); g.position.set(at[0], o.y ?? heightAt(at[0], at[1]), at[1]); g.scale.setScalar(k); if (o.ry) g.rotation.y = o.ry;
-  build(g);
-  { const groups = new Map(); for (const sp of spin) sp.o.userData.keepSep = 1;
+let workshopCutaway=null;
+function batchLocation(g) { const groups = new Map(); for (const sp of spin) sp.o.userData.keepSep = 1;
     for (const m of [...g.children]) { if (!m.isMesh || m.isInstancedMesh || m.userData.keepSep || m.raycast !== THREE.Mesh.prototype.raycast) continue;
       const key = m.userData.noShadow ? m.material.uuid + 'n' : m.material.uuid; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(m); }
     for (const [, list] of groups) { if (list.length < 2) continue; const mat = list[0].material, ns = !!list[0].userData.noShadow;
       const combined=bakeStatic(list); if(!combined)continue;
       for (const m of list) g.remove(m); const mm = new THREE.Mesh(combined, mat); mm.userData.noShadow = ns; g.add(mm); } }
+function addThing(name, icon, at, k, foot, build, o = {}) {
+  const g = new THREE.Group(); g.position.set(at[0], o.y ?? heightAt(at[0], at[1]), at[1]); g.scale.setScalar(k); if (o.ry) g.rotation.y = o.ry;
+  build(g);
+  batchLocation(g);
   weights(at[0] / S, at[1] / S); texRegion = 0; for (let i = 1; i < 9; i++) if (WT[i] > WT[texRegion]) texRegion = i;
   const t = { id: thingSeq++, name, campus: landmarkCampus[name] || campusSection, icon, group: g, x: at[0], z: at[1], labelY: (o.y ?? g.position.y) + (o.top ?? 40) * k, hexes: [], mats: [], view: o.view ?? 520 };
   g.traverse(m => { if (m.isMesh) { m.material = texAuto(m.material.clone()); m.material.userData.e0 = m.material.emissive ? m.material.emissive.clone() : null; t.mats.push(m.material); m.castShadow = !m.userData.noShadow; m.receiveShadow = true; } });
@@ -1478,6 +1579,24 @@ const TEX_HEAD = [
   'float sxTH(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }',
   'float sxTri(vec3 p, vec3 w, float s){ return texture2D(uNoise, p.zy / s).r * w.x + texture2D(uNoise, p.xz / s + 0.37).r * w.y + texture2D(uNoise, p.xy / s + 0.71).r * w.z; }'].join('\n');
 const TEXGL = {
+  glacial: [
+    '{ vec3 p=vSxL; vec2 uv=vec2(p.x+.34*p.z,p.z-.23*p.x)+p.y*vec2(.042,.213);',
+    '  vec3 n=texture2D(uNoise,uv/39.).rgb, d=texture2D(uNoise,uv/12.3+.011*n.gb).rgb;',
+    '  float a=texture2D(uNoise,vec2(uv.x-.32*uv.y,p.y*.18)/5.).r;',
+    '  float crack=1.-smoothstep(.006,.034,abs(n.r*.67+d.r*.33-.48));',
+    '  float frost=smoothstep(.56,.85,.6*d.r+.18*n.r+.26*a);',
+    '  diffuseColor.rgb*=.62+.38*n.r+.25*d.r+.09*a-.29*crack;',
+    '  diffuseColor.rgb+=vec3(.039,.107,.18)*crack+vec3(.42,.64,.72)*frost;',
+    '  sxBump=(vec3(d.gb,n.b)-.5)*.36; }'].join('\n'),
+  striated: [
+    '{ vec3 p=vSxL; vec2 uv=p.xz+p.y*vec2(.51,.89);',
+    '  vec3 n=texture2D(uNoise,uv/86.).rgb;vec3 grain=texture2D(uNoise,uv/17.).rgb;',
+    '  float beds=fract((p.y+.11*p.x+.063*p.z)*.38+.43*n.r+.06*grain.r);',
+    '  float fissure=1.-smoothstep(.0,.06,abs(beds-.5));',
+    '  float quartz=1.-smoothstep(.004,.057,abs(.57-.7*n.r-.3*grain.r));',
+    '  diffuseColor.rgb*=.51+.41*n.r+.47*grain.r+.17*beds-.25*fissure;',
+    '  diffuseColor.rgb+=vec3(.029,.021,.042)*quartz+.012*smoothstep(.61,.9,n.r);',
+    '  sxBump=(vec3(n.b,grain.gb)-.5)*.29;}'].join('\n'),
   // coursed stonework: staggered blocks each a shade of its own, dark joints, blotches of warm and cool, streaks where rain has run. On a curved face only the courses show
   masonry: [
     '{ vec3 n = normalize(vSxLN), an = abs(n), w = pow(an, vec3(4.0)); w /= (w.x + w.y + w.z);',
@@ -1630,13 +1749,28 @@ function buildProps() {
 
   // ================= things (clickable, each linked to the hexes it covers) =================
   // ================= shared building kit =================
+  // The static kit stamps thousands of repeated pieces. Only the immutable
+  // source geometry is shared. Every mesh keeps its own transform, material
+  // and selection state. Drop the lookup when the building pass finishes.
+  const blanks=new Map();
+  function stock(shape,...dims){
+    const key=shape+'|'+dims.join('/');
+    let mesh=blanks.get(key);
+    if(!mesh){
+      mesh=new THREE[shape](...dims);
+      blanks.set(key,mesh);
+    }
+    return mesh;
+  }
   const kit = g => ({
-    B: (w, hh, d, m, x, y, z, o) => M(g, new THREE.BoxGeometry(w, hh, d), m, x, y, z, o),
-    C: (r0, r1, hh, n, m, x, y, z, o) => M(g, new THREE.CylinderGeometry(r0, r1, hh, n), m, x, y, z, o),
-    K: (r, hh, n, m, x, y, z, o) => M(g, new THREE.ConeGeometry(r, hh, n), m, x, y, z, o),
-    S: (r, m, x, y, z, o) => M(g, new THREE.SphereGeometry(r, 14, 10), m, x, y, z, o),
-    D: (r, m, x, y, z, o) => M(g, new THREE.SphereGeometry(r, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), m, x, y, z, o),
-    T: (R, t, m, x, y, z, o, arc) => M(g, new THREE.TorusGeometry(R, t, 6, 40, arc ?? Math.PI * 2), m, x, y, z, o) });
+    B: (w,h,d,m,x,y,z,o) => M(g,stock('BoxGeometry',w,h,d),m,x,y,z,o),
+    C: (a,b,h,n,m,x,y,z,o) => M(g,stock('CylinderGeometry',a,b,h,n),m,x,y,z,o),
+    K: (r,h,n,m,x,y,z,o) => M(g,stock('ConeGeometry',r,h,n),m,x,y,z,o),
+    S: (r,m,x,y,z,o) => M(g,stock('SphereGeometry',r,14,10),m,x,y,z,o),
+    D: (r,m,x,y,z,o) => M(g,stock('SphereGeometry',r,24,12,0,Math.PI*2,0,Math.PI/2),m,x,y,z,o),
+    T: (r,t,m,x,y,z,o,arc) => M(g,stock('TorusGeometry',r,t,6,40,arc??Math.PI*2),m,x,y,z,o)
+  });
+
   const cream = solid(0xe6dfcc, .75), slate = solid(0x3e5f73, .5), wood = solid(0x5a3d28, .85), darkRoof = solid(0x2f2622, .8), lawn = solid(0x4f7a35, 1);
   const gold = new THREE.MeshStandardMaterial({ color: 0xc9a64e, roughness: .3, metalness: .5 });
   const glowM = (hex, k = 2.5) => new THREE.MeshStandardMaterial({ color: 0x111111, emissive: hex, emissiveIntensity: k, roughness: .5 });
@@ -1697,9 +1831,15 @@ function buildProps() {
         ' vec4 mv = modelViewMatrix * vec4(cos(an) * r, mix(uA.z, uA.w, h), sin(an) * r, 1.0); gl_Position = projectionMatrix * mv;' +
         ' float sz = aP.w * (0.6 + 1.1 * h) * uScale / -mv.z; gl_PointSize = clamp(sz, 1.0, 420.0); vA = aQ.y * smoothstep(0.0, 0.12, h) * smoothstep(1.0, 0.6, h) * min(1.0, sz / 3.0) * (0.35 + 0.65 * smoothstep(60.0, 420.0, -mv.z)); }',
       fragmentShader: 'uniform vec4 uCol; varying float vA; void main(){ float a = smoothstep(0.5, 0.05, length(gl_PointCoord - 0.5)); gl_FragColor = vec4(uCol.rgb, a * a * vA * uCol.a); }' });
-    const p = new THREE.Points(ge, m); p.frustumCulled = false; p.raycast = () => {}; return p; };
+    // The source vertices sit at the origin. Bound the whole GPU-driven
+    // plume including its largest point sprite, even for downward vents.
+    const {x:r0,y:r1,z:y0,w:y1}=m.uniforms.uA.value;
+    const extent=Math.hypot(Math.max(Math.abs(r0),Math.abs(r1))*1.3,(y1-y0)*.5);
+    ge.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,(y0+y1)*.5,0),extent+1.8*(o.size||24));
+    const p = new THREE.Points(ge, m); p.raycast = () => {}; return p; };
 
   // a carved figure on its feet, facing along its own +x: robe, shoulders, head and whatever it carries. kind 0 staff, 1 sword grounded before it, 2 an arm raised with a brand, 3 armoured with spear and shield
+  const prismari = { anim, camera, time:U.uTime, pixels:FXSCALE, heightAt, mist };
   const statue = (g, mat, x, y, z, H, ry, kind) => { const c = Math.cos(ry), sn = Math.sin(ry), P = (geo, dx, yy, dz, o) => M(g, geo, mat, x + dx * c + dz * sn, y + yy, z - dx * sn + dz * c, { ry, ...(o || {}) });
     P(new THREE.CylinderGeometry(H * .1, H * .19, H * .6, 7), 0, H * .3, 0); P(new THREE.CylinderGeometry(H * .15, H * .1, H * .2, 7), 0, H * .7, 0); P(new THREE.BoxGeometry(H * .13, H * .07, H * .4), 0, H * .8, 0); P(new THREE.SphereGeometry(H * .075, 8, 6), 0, H * .9, 0);
     if (kind === 0) { P(new THREE.CylinderGeometry(H * .012, H * .012, H * .98, 5), H * .1, H * .49, H * .22); P(new THREE.SphereGeometry(H * .035, 6, 5), H * .1, H, H * .22); }
@@ -1722,6 +1862,7 @@ function buildProps() {
   let anchorStone = null;
 
   let reefThing = null, reefTips = [];
+  const tides=[new THREE.Vector3(0,0,99),new THREE.Vector3(0,0,99)];
   // ================= central campus =================
   // Bow's End Tavern stands out west at the foot of the Dawnbow, so find its hex first: the great arch is aimed at it
   const TAV = worldToHex(CENW[0] + 500 * Math.cos(3.07), CENW[1] + 500 * Math.sin(3.07));
@@ -2197,17 +2338,10 @@ function buildProps() {
   campusSection='Prismari';
   // Gravity Orchard (Prismari, live-map hex 8,49): 1 hex. A crater where mossy boulders hang in the air like fruit and stack into columns; falls run down its walls to a glowing pool
   { const GW = Wp(GORCH); let gy = 1e9; for (let i = 0; i < 8; i++) gy = Math.min(gy, heightAt(GW[0] + Math.cos(i * .785) * 84, GW[1] + Math.sin(i * .785) * 84)); const fy = heightAt(GW[0], GW[1]) - gy;   // gy: the ground round the rim; fy: how far below it the floor of the shaft lies
-    addThing('Gravity Orchard', '🪨', GW, 1, 30, g => { const k = kit(g), rock = solid(0x5d544b, .95, { flatShading: true }), moss = solid(0x4f7d36, 1), glow = glowM(0x5fffd0, 2.4);
-      k.C(44, 44, .8, 28, waterGlass(0x35c8ac, .85), 0, fy + 3, 0); for (const r of [9, 20, 31]) NS(k.T(r, .7, glow, 0, fy + 4, 0, { rx: Math.PI / 2 }));                                  // the glowing pool on the floor of the shaft
-      g.add(mist({ n: 170, seed: 41, arms: 4, jit: 1.2, r0: 12, r1: 50, y0: fy + 8, y1: 26, spin: .2, rise: .045, twist: 2.4, pow: 1.3, size: 30, alpha: .2, col: [.22, 1.15, .95], add: true }));   // glowing blue-green mist winding slowly up the shaft
-      g.add(mist({ n: 70, seed: 42, r0: 6, r1: 40, y0: fy + 6, y1: fy + 40, spin: -.15, rise: 0, size: 34, alpha: .22, col: [.2, .9, 1.2], add: true }));                                                   // and lying thick on the pool at the bottom
-      for (let i = 0; i < 5; i++) { const a = i / 5 * 6.283 + 1.1, x = Math.cos(a) * 82, z = Math.sin(a) * 82, y = heightAt(GW[0] + x, GW[1] + z) - gy; k.B(6, 22, 6, rock, x, y + 9, z, { ry: a }); k.B(.7, 14, 6.4, glow, x, y + 10, z, { ry: a }); }   // standing stones round the rim
-      const boulder = (grp, x, y, z, r, i) => { M(grp, new THREE.DodecahedronGeometry(r, 0), rock, x, y, z, { rx: i, rz: i * 1.7, sy: 1.15 }); M(grp, new THREE.SphereGeometry(r * .82, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), moss, x, y + r * .45, z, { sy: .5 }); };
-      for (let gi = 0; gi < 3; gi++) { const grp = new THREE.Group();
-        for (let i = gi; i < 26; i += 3) { const a = i * 2.39996, d = 5 + (i * 13) % 32; boulder(grp, Math.cos(a) * d, fy + 30 + (i * 37) % Math.round(-fy + 95), Math.sin(a) * d, 4.5 + (i * 7) % 7, i); }   // boulders drifting up out of the dark
-        const ca = gi * 2.1 + .6, cx = Math.cos(ca) * 25, cz = Math.sin(ca) * 25; for (let j = 0; j < 7; j++) boulder(grp, cx, fy + 24 + j * (-fy + 60) / 7, cz, 6.5 - j * .5, j + gi);    // rocks stacked in mid-air like columns, rising from the floor
-        mergeKids(grp); grp.traverse(m => { m.userData.noShadow = true; }); g.add(grp); anim.push(t => { grp.position.y = Math.sin(t * .45 + gi * 2.1) * 5; grp.rotation.y = Math.sin(t * .12 + gi) * .12; }); }
-    }, { y: gy, top: 110, view: 430 });
+    const orchardPlace=addThing('Gravity Orchard','🪨',GW,1,30,g=>orchard(g,prismari,fy),
+      {y:gy,hexes:[[8,49]],top:131,view:296});
+    orchardPlace.vantage={offset:[0,19,0],angle:1.35,tilt:1};
+
     for (let i = 0; i < 7; i++) lanternPts.push([GW[0] + Math.cos(i * 2.4) * (i ? 24 : 0), gy + fy * (1 - i / 7) + 12, GW[1] + Math.sin(i * 2.4) * (i ? 24 : 0), { c: [.9, 2.6, 2], size: i ? 9 : 34, drift: i ? 3 : .3, speed: .3 }]); }
 
   // Cold Anchor Stones (Prismari, live-map hex 12,48): 1 hex. A great standing stone threaded with glowing blue runes, set into the mountainside, the rock round it cracked with violet light
@@ -2222,38 +2356,7 @@ function buildProps() {
     addThing('Cold Anchor Stones', '🗿', CW2, 1, 30, g => anchorStone(g, gh), { y: cy, top: 84, view: 360 }); coldField(CW2[0], cy, CW2[1]);
     lanternPts.push([CW2[0], cy + 36, CW2[1], { c: [.9, 1.8, 2.8], size: 30, drift: .2, speed: .5 }]); }
 
-  // Brinewhale Oathpool (Prismari, live-map hex 8,51): 1 hex. The pool lies under the mountain. Above it is the village of the frost giants who keep it:
-  // giant-scale halls driven into the mountainside so only their gable fronts stand clear of the rock, a colossal stair, an ice palisade below and the great gate above. Nothing is levelled.
-  { const hA = hexAt(8, 51), hB = hexAt(7, 51), BW = [(hA.x + hB.x) / 2, (hA.z + hB.z) / 2], by = heightAt(BW[0], BW[1]), pk = [X(.245) * S, Z(.968) * S], ul = Math.hypot(pk[0] - BW[0], pk[1] - BW[1]), ux = (pk[0] - BW[0]) / ul, uz = (pk[1] - BW[1]) / ul;   // (ux, uz) points uphill
-    const xz = (u, v) => [ux * u - uz * v, uz * u + ux * v], gh = (u, v) => { const p = xz(u, v); return heightAt(BW[0] + p[0], BW[1] + p[1]) - by; }, ry = -Math.atan2(uz, ux);
-    const lamp = (u, v, y, size) => { const p = xz(u, v); lanternPts.push([BW[0] + p[0], by + y, BW[1] + p[1], { c: [2.6, 1.3, .4], size, drift: .5, speed: 1.5 }]); };
-    addThing('Brinewhale Oathpool', '🐋', BW, 1, 30, g => { const k = kit(g), timber = solid(0x3b2e27, .9), snowM = solid(0xe8eff4, .85), rockM = solid(0x322c3a, .92, { flatShading: true }), bone = solid(0xe8e0cf, .55), fire = glowM(0xff8a2a, 3.4), cold = glowM(0x7fd6ff, 2.8), rune = glowM(0x6fc8ff, 2.6);
-      const ice = new THREE.MeshStandardMaterial({ color: 0xbfe6f6, roughness: .12, transparent: true, opacity: .82, envMapIntensity: 1.8 });
-      const put = (geo, mat, u, v, y, o) => { const p = xz(u, v); return M(g, geo, mat, p[0], y, p[1], { ry, ...(o || {}) }); };   // local x = uphill, local z = across the slope
-      // a giant's hall: floor set at the ground a quarter of the way back, so the front stands out on a rock footing and the rear is buried in the mountain
-      const hall = (u, v, w, hgt, l) => { const top = gh(u - l * .25, v), lo = Math.min(gh(u - l / 2 - 2, v - w * .4), gh(u - l / 2 - 2, v + w * .4)), fu = u - l / 2;
-        put(new THREE.BoxGeometry(l * .55, top - lo + 10, w + 5), rockM, u - l * .26, v, (top + lo - 10) / 2);
-        put(new THREE.BoxGeometry(l, hgt * .5, w), timber, u, v, top + hgt * .25); M(g, gable(w + 6, hgt * .62, l + 4), snowM, xz(u, v)[0], top + hgt * .5, xz(u, v)[1], { ry: ry + Math.PI / 2 });
-        put(new THREE.BoxGeometry(1, hgt * .44, w * .3), fire, fu - .4, v, top + hgt * .22).userData.noShadow = true;                                               // the firelit doorway
-        for (const sd of [-1, 1]) { put(new THREE.ConeGeometry(hgt * .055, hgt * .62, 7), bone, fu - 2, v + sd * w * .24, top + hgt * .31); put(new THREE.BoxGeometry(2.4, hgt * .5, 2.4), timber, fu - .2, v + sd * (w / 2 - 1.2), top + hgt * .25); }   // tusks by the door, corner posts
-        put(new THREE.BoxGeometry(2, 2.4, w + 7), timber, fu - 1, v, top + hgt * .5); lamp(fu - 4, v, top + hgt * .25, 12); };
-      hall(22, -30, 30, 34, 40); hall(20, 30, 22, 27, 32); hall(-22, -29, 20, 24, 30); hall(-24, 28, 20, 24, 30);
-      for (let u = -50; u <= 46; u += 8) put(new THREE.BoxGeometry(8.6, 6, 15), rockM, u, 0, gh(u, 0) - 1.4);                                                   // the giants' stair
-      { const y = gh(-2, 0); put(new THREE.CylinderGeometry(8.5, 10, 4, 12), rockM, -2, 0, y + 1); const f = put(new THREE.SphereGeometry(4.6, 12, 8), fire, -2, 0, y + 5.5, { sy: 1.4 }); f.userData.noShadow = true; lamp(-2, 0, y + 10, 24); }   // the great hearth on the stair landing
-      // the ice palisade and its tusk gateway at the foot of the village
-      for (let v = -52; v <= 52; v += 5.5) { if (Math.abs(v) < 10) continue; const hh = 16 + ((v * 7 + 300) % 13); put(new THREE.ConeGeometry(3.4, hh, 5), ice, -56 + Math.abs(v) * .12, v, gh(-56 + Math.abs(v) * .12, v) + hh / 2 - 3); }
-      for (const sd of [-1, 1]) { const y = gh(-56, sd * 11); put(new THREE.ConeGeometry(2.6, 34, 8), bone, -56, sd * 11, y + 15); put(new THREE.CylinderGeometry(3.4, 4, 5, 8), rockM, -56, sd * 11, y + 1); }
-      // rune stones along the stair
-      for (const [u, v] of [[-40, 13], [-40, -13], [38, 13], [38, -13]]) { const y = gh(u, v); put(new THREE.CylinderGeometry(2.6, 4.2, 26, 5), rockM, u, v, y + 10); for (let i = 0; i < 4; i++) put(new THREE.BoxGeometry(.6, 2.6, 2.2), rune, u - 3.4 + i * .2, v, y + 5 + i * 5).userData.noShadow = true; }
-      // the great gate into the mountain: giant posts cut with runes, a lintel hung with icicles and set with tusks, cold light from below
-      { const y = gh(56, 0);
-        for (const sd of [-1, 1]) { put(new THREE.BoxGeometry(10, 70, 10), rockM, 56, sd * 17, y + 22); for (let i = 0; i < 6; i++) put(new THREE.BoxGeometry(.6, 4.4, 3.4), rune, 50.8, sd * 17, y + 6 + i * 8).userData.noShadow = true; put(new THREE.ConeGeometry(2.6, 22, 7), bone, 56, sd * 14, y + 74); }
-        put(new THREE.BoxGeometry(11, 11, 48), rockM, 56, 0, y + 55); const gl = put(new THREE.BoxGeometry(1.4, 46, 24), cold, 57, 0, y + 26); gl.userData.noShadow = true;
-        for (let i = -4; i <= 4; i++) { const hh = 9 + ((i + 4) * 5) % 9; put(new THREE.ConeGeometry(1.6 + (i & 1) * .6, hh, 6), ice, 52, i * 4.4, y + 49.5 - hh / 2, { rx: Math.PI }); } }
-      // brine cauldrons below the gate, and the whale-fluke totem at the foot of the stair
-      for (let i = 0; i < 3; i++) { const u = 44 - i * 2, v = 24 + i * 9, y = gh(u, v); put(new THREE.CylinderGeometry(6, 4.6, 7, 12), rockM, u, v, y + 3); put(new THREE.CylinderGeometry(5.3, 5.3, .4, 12), glassM(0xd8f0f4, .9), u, v, y + 6.6); }
-      { const y = gh(-48, 22), p = xz(-48, 22); put(new THREE.CylinderGeometry(1.4, 1.8, 30, 7), timber, -48, 22, y + 13); k.S(6.4, rockM, p[0] - 4.6, y + 30, p[1], { sx: 1.5, sy: .32, rz: .5 }); k.S(6.4, rockM, p[0] + 4.6, y + 30, p[1], { sx: 1.5, sy: .32, rz: -.5 }); }
-    }, { y: by, hexes: [[8, 51], [7, 51]], top: 150, view: 480 }); }
+
 
   // ================= Prismari locations from the live map (each linked to its real hex ids) =================
   // helper for places built onto a slope: u runs uphill, v across the slope. Nothing is levelled - footings and steps meet the ground where it is
@@ -2261,6 +2364,13 @@ function buildProps() {
     const xz = (u, v) => [ux * u - uz * v, uz * u + ux * v], gh = (u, v) => { const p = xz(u, v); return heightAt(c[0] + p[0], c[1] + p[1]) - cy; }, ry = -Math.atan2(uz, ux);
     return { cy, xz, gh, ry, ux, uz, put: (g, geo, mat, u, v, y, o) => { const p = xz(u, v); return M(g, geo, mat, p[0], y, p[1], { ry, ...(o || {}) }); },
       lamp: (u, v, y, st) => { const p = xz(u, v); lanternPts.push([c[0] + p[0], cy + y, c[1] + p[1], st]); } }; };
+  // Brinewhale Oathpool: the two existing village hexes above the chamber.
+  { const a=hexAt(8,51),b=hexAt(7,51),at=[(a.x+b.x)*.5,(a.z+b.z)*.5];
+    const sl=slope(at,X(.245)*S-at[0],Z(.968)*S-at[1]);
+    const village=addThing('Brinewhale Oathpool','🐋',at,1,30,g=>brineVillage(g,prismari,sl),
+      {y:sl.cy,hexes:[[8,51],[7,51]],top:187,view:418});
+    village.vantage={offset:[5,62,0],angle:-1.47,tilt:0.732};
+  }
   const hexW = (q, r) => { const h = hexAt(q, r); return [h.x, h.z]; };
   const ARCW = hexW(2, 42), DCW = hexW(2, 41);
   const basalt = solid(0x221b1a, .85, { flatShading: true }), lavaG = glowM(0xff5512, 3.2), fireG = glowM(0xffa030, 3.4), copper = new THREE.MeshStandardMaterial({ color: 0xb8683a, roughness: .35, metalness: .7 });
@@ -2299,76 +2409,39 @@ function buildProps() {
       fl.visible = !strike && f < .3; if (fl.visible) { fl.position.set(tg[0], tg[1], tg[2]); fl.scale.setScalar(30 * (1 - f / .3) + 5); } }); };
 
   // ---------- the fire giants' works on the great volcano ----------
-  // Cinder Halo (5,38): a massive ring of fire hanging over the caldera, turning slowly; every so often fire flares across the inside of it
-  { const v0 = VOLC[0], rimY = v0.rimH * S, R = v0.rc * S * 1.75;
-    let ringG = null;
-    addThing('Cinder Halo', '🔥', VW, 1, 30, g => { const ring = ringG = new THREE.Group(); ring.position.y = rimY + 78;
-      M(ring, new THREE.TorusGeometry(R, 1.8, 8, 96), glowM(0xffc060, 3.8), 0, 0, 0, { rx: Math.PI / 2 });                                                     // the white-hot thread the fire burns from
-      const flare = M(ring, new THREE.CircleGeometry(R - 6, 48), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, .8, .12), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }), 0, 0, 0, { rx: -Math.PI / 2 });
-      ring.traverse(m => { m.userData.noShadow = true; }); flare.raycast = () => {}; g.add(ring); spin.push({ o: ring, speed: .16, bolt: false });
-      anim.push(t => { const c = t % 8.5, k = c < 1.6 ? Math.sin(c / 1.6 * Math.PI) * (.55 + .45 * Math.sin(t * 31)) : 0; flare.material.opacity = k * .75; });
-      M(g, new THREE.CylinderGeometry(v0.rc * S * .9, v0.rc * S * .9, 6, 20), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }), 0, v0.lavaLvl * S, 0).userData.noShadow = true;   // click target over the crater
-    }, { y: 0, hexes: [[5, 38]], top: rimY + 130, view: 760 });
-    // the fire itself: sheets of flame standing round the ring and a band of it lying flat (so it reads from above as well), all drawn from the drifting noise so the flames lick upward and run round the circle.
-    // They are put on after the thing is made, because a thing copies its materials and these have to keep the one clock
-    { const fireMat = (k, flat) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uNoise: U.uNoise, uTime: U.uTime, uK: { value: k }, uFlat: { value: flat } },
-        vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader: [
-          'uniform sampler2D uNoise; uniform float uTime, uK, uFlat; varying vec2 vUv;',
-          'void main(){ float u = vUv.x, v = mix(vUv.y, abs(vUv.y - 0.5) * 2.0, uFlat);',
-          '  float n1 = texture2D(uNoise, vec2(u * 9.0 - uTime * 0.11, v * 0.9 - uTime * 0.42)).r, n2 = texture2D(uNoise, vec2(u * 23.0 - uTime * 0.19, v * 2.1 - uTime * 0.8)).r;',   // big tongues, and small ones racing over them
-          '  float f = clamp((n1 * 0.65 + n2 * 0.5 - v * 0.95 + 0.1) * 2.2, 0.0, 1.0);',
-          '  vec3 col = mix(vec3(1.0, 0.16, 0.02), vec3(1.0, 0.62, 0.1), smoothstep(0.2, 0.6, f)); col = mix(col, vec3(1.0, 0.95, 0.7), smoothstep(0.7, 1.0, f));',               // red at the tips, orange, near white at the root
-          '  gl_FragColor = vec4(col * f * f * uK * smoothstep(0.0, 0.05, v + uFlat), 1.0); }'].join('\n') });
-      const put = m => { m.raycast = () => {}; m.frustumCulled = false; m.renderOrder = 40; ringG.add(m); };
-      for (const [r0, r1, hh, k] of [[R, R + 4, 48, .7], [R + 8, R + 16, 34, .42], [R - 8, R - 15, 34, .42]]) { const ge = new THREE.CylinderGeometry(r1, r0, hh, 128, 1, true); ge.translate(0, hh / 2 - 3, 0); put(new THREE.Mesh(ge, fireMat(k, 0))); }
-      { const TS = 128, fg = new THREE.RingGeometry(R - 18, R + 18, TS, 1), fu = fg.attributes.uv; for (let i = 0; i < fu.count; i++) fu.setXY(i, (i % (TS + 1)) / TS, i > TS ? 1 : 0); const m = new THREE.Mesh(fg, fireMat(.45, 1)); m.rotation.x = -Math.PI / 2; m.position.y = 1; put(m); }
-      const em = mist({ n: 240, seed: 55, r0: R - 4, r1: R + 8, y0: -4, y1: 64, spin: .55, rise: .2, pow: 1, size: 5, alpha: .9, col: [2.4, .9, .16], add: true }); em.position.set(VW[0], rimY + 78, VW[1]); scene.add(em); }   // sparks carried round and up
-    for (let i = 0; i < 22; i++) { const a = i / 22 * 6.283; lanternPts.push([VW[0] + Math.cos(a) * R, rimY + 82 + (i % 3) * 6, VW[1] + Math.sin(a) * R, emberSt(12 + (i % 3) * 5)]); } }
+  // Cinder Halo. Sized from the existing crater rim.
+  { const v=VOLC[0],H=v.rimH*S+78,R=v.rc*S*1.75;
+    const portal=addThing('Cinder Halo','🔥',VW,1,30,g=>cinder(g,prismari,H,R,v.lavaLvl*S,.9*v.rc*S),
+      {y:0,hexes:[[5,38]],top:H+67,view:576});
+    portal.vantage={offset:[0,351,0],angle:-2.24,tilt:0.52};
+  }
 
-  // Emberstamp Mint (5,37): a fire giant gateway into the side of the volcano, magma dripping across it, with the stamping block outside
-  { const c = hexW(5, 37), sl = slope(c, VW[0] - c[0], VW[1] - c[1]);
-    addThing('Emberstamp Mint', '🪙', c, 1, 30, g => { const P2 = (geo, mat, u, v, y, o) => sl.put(g, geo, mat, u, v, y, o), y0 = sl.gh(14, 0);
-      for (const sd of [-1, 1]) { P2(new THREE.BoxGeometry(14, 92, 14), basalt, 14, sd * 23, y0 + 28); P2(new THREE.ConeGeometry(5.5, 28, 5), basalt, 14, sd * 23, y0 + 88); for (let i = 0; i < 5; i++) NS(P2(new THREE.BoxGeometry(.8, 7, 4), lavaG, 6.8, sd * 23, y0 + 6 + i * 12)); }
-      P2(new THREE.BoxGeometry(16, 15, 66), basalt, 14, 0, y0 + 66); NS(P2(new THREE.BoxGeometry(2, 58, 32), fireG, 16, 0, y0 + 29));
-      for (let i = -3; i <= 3; i++) { const l = 14 + ((i + 3) * 7) % 22; NS(P2(new THREE.CylinderGeometry(.5, .9, l, 6), lavaG, 9, i * 4.2, y0 + 58 - l / 2)); NS(P2(new THREE.SphereGeometry(1.3, 8, 6), lavaG, 9, i * 4.2, y0 + 57 - l)); }
-      const yb = sl.gh(-26, 0), lo = sl.gh(-40, 0); P2(new THREE.BoxGeometry(28, yb - lo + 12, 32), basalt, -28, 0, (yb + lo - 12) / 2); P2(new THREE.BoxGeometry(14, 7, 14), basalt, -26, 0, yb + 3.5);
-      P2(new THREE.SphereGeometry(6, 10, 6), gold, -26, 0, yb + 7.5, { sy: .35 }); P2(new THREE.CylinderGeometry(3, 3, 16, 8), basalt, -26, -12, yb + 8); P2(new THREE.BoxGeometry(8, 6, 8), basalt, -26, -12, yb + 18);
-      for (let u = -12; u <= 8; u += 9) P2(new THREE.BoxGeometry(9.6, 6, 24), basalt, u, 0, sl.gh(u, 0) - 1.5);
-    }, { y: sl.cy, hexes: [[5, 37]], top: 120, view: 460 });
-    sl.lamp(8, 0, sl.gh(14, 0) + 30, emberSt(26)); }
+  // Emberstamp Mint and Oathiron Foundry. Each site faces downhill.
+  { const c=hexW(5,37),sl=slope(c,VW[0]-c[0],VW[1]-c[1]);
+    const site=addThing('Emberstamp Mint','🪙',c,1,30,g=>emberMint(g,prismari,sl),
+      {y:sl.cy,hexes:[[5,37]],top:125,view:274});
+    site.vantage={offset:[0,52,-9],angle:3.42,tilt:0.35};
+  }
+  { const c=hexW(4,38),sl=slope(c,VW[0]-c[0],VW[1]-c[1]);
+    const site=addThing('Oathiron Foundry','⚒️',c,1,30,g=>oathiron(g,prismari,sl),
+      {y:sl.cy,hexes:[[4,38]],top:149,view:367});
+    site.vantage={offset:[-7,45,-3],angle:-2.2,tilt:0.404};
+  }
 
-  // Oathiron Foundry (4,38): furnaces stepping up the mountainside, lava spilling from one to the next, and the giants' anvil at the bottom
-  { const c = hexW(4, 38), sl = slope(c, VW[0] - c[0], VW[1] - c[1]);
-    addThing('Oathiron Foundry', '⚒️', c, 1, 30, g => { const P2 = (geo, mat, u, v, y, o) => sl.put(g, geo, mat, u, v, y, o); const F = [[-36, -18], [-12, 16], [12, -14], [38, 14]], tops = [];
-      F.forEach(([u, v], i) => { const top = sl.gh(u - 4, v), lo = Math.min(sl.gh(u - 14, v - 9), sl.gh(u - 14, v + 9)); P2(new THREE.BoxGeometry(26, top - lo + 12, 26), basalt, u - 2, v, (top + lo - 12) / 2);
-        P2(new THREE.BoxGeometry(22, 22, 22), basalt, u, v, top + 11); P2(new THREE.BoxGeometry(24.4, 3, 24.4), basalt, u, v, top + 23); NS(P2(new THREE.BoxGeometry(1.2, 11, 10), fireG, u - 11.2, v, top + 7));
-        P2(new THREE.CylinderGeometry(3.6, 5, 30, 8), basalt, u + 4, v + (i % 2 ? -5 : 5), top + 38); tops.push([u, v, top]); const p = sl.xz(u + 4, v + (i % 2 ? -5 : 5)); chimneys.push([c[0] + p[0], sl.cy + top + 56, c[1] + p[1]]); sl.lamp(u - 13, v, top + 7, emberSt(16)); });
-      for (let i = 0; i < 3; i++) { const a = tops[i], b = tops[i + 1], du = b[0] - a[0] - 22, dy = (b[2] + 4) - (a[2] + 22), len = Math.hypot(du, dy);   // lava spilling down from each furnace into the one below
-        NS(P2(new THREE.BoxGeometry(len, 1.4, 4.4), lavaG, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + 22 + b[2] + 4) / 2, { rz: Math.atan2(dy, du) })); }
-      const ya = sl.gh(-58, 4), la = sl.gh(-70, 4); P2(new THREE.BoxGeometry(26, ya - la + 12, 30), basalt, -60, 4, (ya + la - 12) / 2); P2(new THREE.BoxGeometry(16, 8, 9), basalt, -58, 4, ya + 4); P2(new THREE.BoxGeometry(22, 4, 11), basalt, -58, 4, ya + 10); P2(new THREE.ConeGeometry(4, 12, 6), basalt, -58, 17, ya + 10, { rx: Math.PI / 2 });
-      NS(P2(new THREE.BoxGeometry(8, 1.2, 5), lavaG, -58, 2, ya + 12.4));
-    }, { y: sl.cy, hexes: [[4, 38]], top: 130, view: 480 }); }
+  // Kiln-Cathedral. The processional stair runs downhill from the sanctuary.
+  { const c=hexW(4,39),sl=slope(c,VW[0]-c[0],VW[1]-c[1]);
+    const site=addThing('Kiln-Cathedral','⛪',c,1,30,g=>kilnCathedral(g,prismari,sl),
+      {y:sl.cy,hexes:[[4,39]],top:155,view:432});
+    site.vantage={offset:[-8,24,5],angle:-1.13,tilt:0.42};
+  }
 
-  // Kiln-Cathedral (4,39): the fire giants' great hall of trade - black, gothic, towers crowned with fire and strung with chains, lava running down its steps
-  { const c = hexW(4, 39), sl = slope(c, VW[0] - c[0], VW[1] - c[1]);
-    addThing('Kiln-Cathedral', '⛪', c, 1, 30, g => { const P2 = (geo, mat, u, v, y, o) => sl.put(g, geo, mat, u, v, y, o), blk = solid(0x171213, .55, { flatShading: true }), top = sl.gh(-6, 0), lo = Math.min(sl.gh(-26, -16), sl.gh(-26, 16));
-      P2(new THREE.BoxGeometry(34, top - lo + 14, 46), basalt, -8, 0, (top + lo - 14) / 2);                                                             // plinth standing out of the slope
-      P2(new THREE.BoxGeometry(44, 46, 28), blk, 12, 0, top + 23); M(g, gable(31, 20, 46), blk, sl.xz(12, 0)[0], top + 46, sl.xz(12, 0)[1], { ry: sl.ry + Math.PI / 2 });   // nave, running back into the mountain
-      for (const sd of [-1, 1]) { P2(new THREE.BoxGeometry(11, 92, 11), blk, -8, sd * 17, top + 46); P2(new THREE.BoxGeometry(13, 3, 13), gold, -8, sd * 17, top + 93); P2(new THREE.ConeGeometry(7.6, 26, 4), blk, -8, sd * 17, top + 107, { ry: sl.ry + Math.PI / 4 });
-        NS(P2(new THREE.ConeGeometry(4.4, 16, 6), fireG, -8, sd * 17, top + 127)); sl.lamp(-8, sd * 17, top + 130, emberSt(30)); for (const yy of [26, 50, 72]) NS(P2(new THREE.BoxGeometry(.6, 13, 3.6), fireG, -13.8, sd * 17, top + yy));
-        for (let i = 0; i < 3; i++) { P2(new THREE.BoxGeometry(4, 40 + i * 6, 4), blk, 6 + i * 13, sd * 21, top + 20 + i * 3); P2(new THREE.ConeGeometry(3, 12, 4), blk, 6 + i * 13, sd * 21, top + 46 + i * 6, { ry: sl.ry + Math.PI / 4 }); } }
-      P2(new THREE.ConeGeometry(7, 60, 6), blk, 10, 0, top + 92); NS(P2(new THREE.ConeGeometry(3, 12, 6), fireG, 10, 0, top + 127));                 // central spire
-      NS(P2(new THREE.BoxGeometry(.8, 30, 13), fireG, -10.4, 0, top + 15)); NS(P2(new THREE.CylinderGeometry(6.5, 6.5, .8, 20), fireG, -10.4, 0, top + 46, { rz: Math.PI / 2 })); P2(new THREE.TorusGeometry(7, 1, 6, 20), blk, -10.8, 0, top + 46, { ry: sl.ry + Math.PI / 2 });   // doorway and rose window
-      for (let i = 0; i < 5; i++) { const sag = [0, -7, -10, -7, 0][i]; P2(new THREE.BoxGeometry(1.2, 1.2, 8), blk, -8, -14 + i * 7, top + 84 + sag, { rx: (i - 2) * .22 }); }      // chains slung between the towers
-      for (let u = -16; u >= -44; u -= 7) { const y = sl.gh(u, 0); P2(new THREE.BoxGeometry(7.4, 5, 30), basalt, u, 0, y - 1); NS(P2(new THREE.BoxGeometry(7.6, .8, 7), lavaG, u, 0, y + 1.7)); }   // steps, lava running down the middle
-    }, { y: sl.cy, hexes: [[4, 39]], top: 150, view: 520 }); }
+  // Players' Workshop. Exterior gate and spore dome remain above ground.
+  // The Stormforge Inn and the work in progress are under a removable ridge.
+  const innRooms=new THREE.Group();innRooms.name="Stormforge Inn";
 
-  // The players' workshop (1,39 2,39 1,40). For now only what shows from outside: a gateway cut back into the hillside, looking at the Draftfire House, and on a small shelf beside it to the east
-  // a carved stone dome whose one round window looks down on that house. Golden light comes out of the dome, and a drift of fungal spores
   { const INNL = [], G = Wp(WKG), D0 = Wp(WKD), dx = WKO[0], dz = WKO[1], gy = 83 * S, py = 101.5 * S, ry = -Math.atan2(dz, dx), toL = (wx, wz) => [(wx - G[0]) * dx + (wz - G[1]) * dz, -(wx - G[0]) * dz + (wz - G[1]) * dx], toW = (lx, lz) => [G[0] + lx * dx - lz * dz, G[1] + lx * dz + lz * dx];
     const dh = hexW(2, 40), wl = Math.hypot(dh[0] - D0[0], dh[1] - D0[1]), wdx = (dh[0] - D0[0]) / wl, wdz = (dh[1] - D0[1]) / wl, FX = -13;   // the way the dome's window looks; and where the cut face stands, in the gate's own frame (x out of the hill)
-    addThing("Players' Workshop", '🚪', G, 1, 30, g => { const k = kit(g), st = tx(solid(0x473d36, .9), 'plain2'), tr = tx(solid(0x5a4e44, .88), 'plain2'), rk = tx(solid(0x6a676c, .92), 'plain2'), dark = solid(0x0b090d, 1), bronze = new THREE.MeshStandardMaterial({ color: 0x7c5a34, roughness: .45, metalness: .75 }), iron = new THREE.MeshStandardMaterial({ color: 0x2a2630, roughness: .5, metalness: .7 }), gold = glowM(0xffa030, 2.6);
+    const workshopSite=addThing("Players' Workshop", '🚪', G, 1, 30, g => { const k = kit(g), st = tx(solid(0x473d36, .9), 'plain2'), tr = tx(solid(0x5a4e44, .88), 'plain2'), rk = tx(solid(0x6a676c, .92), 'plain2'), dark = solid(0x0b090d, 1), bronze = new THREE.MeshStandardMaterial({ color: 0x7c5a34, roughness: .45, metalness: .75 }), iron = new THREE.MeshStandardMaterial({ color: 0x2a2630, roughness: .5, metalness: .7 }), gold = glowM(0xffa030, 2.6);
       // the gateway: two great piers and a lintel standing proud of the rock, a stepped crown over them, a second frame set back inside, and the dark of the way in
       for (const sd of [-1, 1]) { k.B(7, 34, 7, st, FX + 2.5, 17, sd * 12.5); k.B(8, 2, 8, tr, FX + 2.5, 1, sd * 12.5); k.B(8, 1.6, 8, tr, FX + 2.5, 33.4, sd * 12.5); k.B(3.4, 30, 3, tr, FX + .6, 15, sd * 8); NS(k.B(.3, 18, 1.1, gold, FX + 6.05, 17, sd * 12.5)); }
       k.B(8, 6, 34, st, FX + 3, 37.2, 0); k.B(9.6, 1.6, 36, tr, FX + 3.2, 41, 0); k.B(6.4, 4, 23, st, FX + 2.6, 43.8, 0); k.B(5, 3.2, 12, st, FX + 2.2, 47.4, 0); k.B(3.4, 3, 19, tr, FX + .6, 31.5, 0);
@@ -2376,6 +2449,7 @@ function buildProps() {
       for (const [zz, th] of [[8, 1.833], [-8, 1.309]]) { const sg = zz > 0 ? -1 : 1, cx = FX + 1.6 + 3.86, cz = zz + sg * 1.04; k.B(.9, 28, 8, bronze, cx, 14, cz, { ry: th }); for (const yy of [5, 14, 23]) k.B(1.2, 1.4, 8.2, iron, cx, yy, cz, { ry: th }); }   // its two doors standing open
       k.B(13, 1.2, 30, tr, FX + 7.5, .6, 0); k.B(5, .6, 26, tr, FX + 16, .3, 0);                                                                                                                                   // threshold and a step
       for (const sd of [-1, 1]) { k.B(27, 11, 2.6, st, FX + 15.5, 5.5, sd * 20); k.B(28, 1.1, 3.6, tr, FX + 15.5, 11.5, sd * 20); k.C(2, 2.7, 8, 8, tr, FX + 30.5, 4, sd * 20); k.C(2.6, 2, 1.4, 8, iron, FX + 30.5, 8.7, sd * 20); const f = M(g, new THREE.SphereGeometry(1.7, 8, 6), fireG, FX + 30.5, 10.2, sd * 20); f.userData.keepSep = 1; f.userData.noShadow = true; }   // low walls holding the cut back, a brazier at the end of each
+      const outside=new Set(g.children);
       // ---- behind the gate, the players' hall (the Stormforge Inn), open to the sky where the hill has been cut away. U runs along the front wall from its left end, V back from it into the hill.
       // What is finished is furnished and lit: the entrance, the great hall with its long tables and compass floor, the bakery, the bar, the hearth lounge and the stair down to the workshop.
       // What is planned for soon (stage, dance floor, reading nook, group project room, kitchen, store) is built but bare; what is further off (vendor bays, study gallery) is under dust sheets
@@ -2437,66 +2511,56 @@ function buildProps() {
         // banners on the back wall, plants about the hall
         for (const u of [67, 20, 114]) { box(u - 2.2, u + 2.2, VD - .5, VD - .2, FL + 9, FL + 17.5, teal); NS(box(u - 1, u + 1, VD - .7, VD - .5, FL + 12.4, FL + 14.4, candle)); } for (const [u, v] of [[36, 26], [64, 26], [92, 26], [118, 26], [28, 66], [62, 66], [72, 66], [106, 66]]) plant(u, v, .9);
       }
+      for(const child of [...g.children])if(!outside.has(child))innRooms.add(child);
+      batchLocation(innRooms);g.add(innRooms);
       // the dome, on its shelf: a low drum and a smooth cap of plain cut stone, a round window in a stone sleeve, toadstools round its foot and bracket-fungus up its side
       const dm = new THREE.Group(), kd = kit(dm), dl = toL(D0[0], D0[1]), wloc = [wdx * dx + wdz * dz, -wdx * dz + wdz * dx], capG = new THREE.MeshStandardMaterial({ color: 0xc9772e, emissive: 0xff8a1e, emissiveIntensity: .9, roughness: .6 }), stem = solid(0xe8dcc0, .8);
-      kd.C(10.6, 11.2, 6, 24, rk, 0, 3, 0); kd.D(10.4, rk, 0, 6, 0);                                                                                       // plain cut stone, nothing carved on it
-      kd.C(3.5, 3.5, 3, 14, rk, 10, 7, 0, { rz: Math.PI / 2 }); kd.T(3.3, .45, rk, 11.5, 7, 0, { ry: Math.PI / 2 }); NS(kd.C(2.8, 2.8, .4, 16, gold, 11.3, 7, 0, { rz: Math.PI / 2 })); NS(kd.B(.3, 5.6, .35, dark, 11.6, 7, 0)); NS(kd.B(.3, .35, 5.6, dark, 11.6, 7, 0));
+      kd.C(12.05,9.1,11,24,st,0,-5.65,0);
+      kd.C(12.65,12.55,1.42,24,tr,0,-.37,0);
+      kd.C(11.74,12.2,.75,24,st,0,.65,0);
+      kd.C(10.6, 11.2, 6, 24, rk, 0, 3, 0);
+      kd.C(10.86,11.12,.36,24,tr,0,5.62,0); kd.D(10.4, rk, 0, 6, 0);                                                                                       // plain cut stone, nothing carved on it
+      kd.C(3.5, 3.5, 3, 14, rk, 10, 7, 0, { rz: Math.PI / 2 }); kd.T(3.3, .45, rk, 11.5, 7, 0, { ry: Math.PI / 2 }); NS(kd.C(2.8, 2.8, .4, 16, gold, 11.48, 7, 0, { rz: Math.PI / 2 }));
+      kd.T(3.05,.25,bronze,11.92,7,0,{ry:Math.PI/2});
+      NS(kd.B(.38,5.88,.48,dark,12,7,0)); NS(kd.B(.38,.48,5.88,dark,12,7,0));
       { const cone = M(dm, new THREE.ConeGeometry(15, 62, 18, 1, true), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: 'varying vec2 vUv; varying vec3 vN, vV; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }', fragmentShader: 'varying vec2 vUv; varying vec3 vN, vV; void main(){ float rim = abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(vec3(1.0, 0.55, 0.16) * rim * rim * vUv.y * vUv.y * 0.42, 1.0); }' }), 11.5 + .819 * 31, 7 - .574 * 31, 0, { rz: .96 }); cone.userData.noShadow = true; cone.raycast = () => {}; }   // the light it throws down toward the house
       for (let i = 0; i < 12; i++) { const a = .75 + i * .43, r = 11.9 + (i % 3) * 1.5, hh = 1.5 + (i % 4) * .7, x = Math.cos(a) * r, z = Math.sin(a) * r; kd.C(.28, .36, hh, 6, stem, x, hh / 2, z); kd.S(.9 + .26 * (i % 3), capG, x, hh, z, { sy: .5 }); }
       for (let i = 0; i < 6; i++) { const az = 1 + i * .95, el = .3 + .13 * i; kd.S(1.25 - .1 * i, capG, Math.cos(el) * Math.cos(az) * 10.3, 6 + Math.sin(el) * 10.3, Math.cos(el) * Math.sin(az) * 10.3, { sy: .34 }); }
       dm.position.set(dl[0], py - gy, dl[1]); dm.rotation.y = -Math.atan2(wloc[1], wloc[0]); dm.updateMatrix(); for (const m of [...dm.children]) { m.applyMatrix4(dm.matrix); g.add(m); }
     }, { y: gy, ry, hexes: [[1, 39], [2, 39], [1, 40]], top: 62, view: 420 });
-    for (const [n, col, sd] of [[110, [1.7, 1.05, .32], 91], [60, [.75, 1.35, .5], 92]]) { const sp = mist({ n, seed: sd, r0: 3, r1: 48, y0: 5, y1: 90, spin: .09, rise: .04, pow: .8, size: 4.2, alpha: .6, col, add: true }); sp.position.set(D0[0] + wdx * 9, py, D0[1] + wdz * 9); scene.add(sp); }   // spores: gold out of the window, and a paler green among them, rising and spreading
+    workshopCutaway=installWorkshop({site:workshopSite,rooms:innRooms,scene,roots:thingRoots,
+      terrainMat,renderer,base:gy,anim,G,axis:WKO,P,heightAt,fbm,ridged,low:LOW});
+    const workshopSpores=[];
+    anim.push(()=>{
+      const t=controls.target,r=Math.hypot(t.x-G[0],t.z-G[1]);
+      const near=sstep(540,350,camera.position.distanceTo(t)/Math.max(1,1.15/camera.aspect))*sstep(130,80,r);
+      const alpha=lerp(.45,workshopCutaway.open ? .045 : .18,near);
+      for(const s of workshopSpores)s.material.uniforms.uCol.value.w=alpha;
+    });
+    for (const [n, col, sd] of [[110, [1.7, 1.05, .32], 91], [60, [.75, 1.35, .5], 92]]) { const sp = mist({ n, seed: sd, r0: 3, r1: 48, y0: 5, y1: 90, spin: .09, rise: .04, pow: .8, size: 3.7, alpha: .45, col, add: true }); workshopSpores.push(sp); sp.position.set(D0[0] + wdx * 9, py, D0[1] + wdz * 9); scene.add(sp); }   // spores: gold out of the window, and a paler green among them, rising and spreading
     lanternPts.push([D0[0] + wdx * 12.5, py + 7, D0[1] + wdz * 12.5, { c: [2.8, 1.5, .4], size: 18, drift: .15, speed: .5 }]);
     for (const sd of [-1, 1]) { const p = toW(FX + 30.5, sd * 20); lanternPts.push([p[0], gy + 11, p[1], { c: [2.6, 1.4, .45], size: 10, drift: .4, speed: .5 }]); }
     for (const [lx, y, lz, size] of INNL) { const p = toW(lx, lz); lanternPts.push([p[0], gy + y, p[1], { c: [2.6, 1.5, .5], size, drift: .1, speed: .6 }]); } }
 
-  // Draftfire House (2,40): a house set back into the mountainside on a rock shelf, elemental smoke of every colour rising from its chimneys, ice hanging from the shelf below
-  { const c = hexW(2, 40), mk = MOUNTS[1], sl = slope(c, mk.x * S - c[0], mk.z * S - c[1]);
-    addThing('Draftfire House', '🏠', c, 1, 30, g => { const P2 = (geo, mat, u, v, y, o) => sl.put(g, geo, mat, u, v, y, o), top = sl.gh(-8, 0), lo = Math.min(sl.gh(-24, -12), sl.gh(-24, 12)), tm = solid(0x4a3524, .9), rf = solid(0x3a2a4a, .8), win = glowM(0xffc060, 2.4);
-      const ice = new THREE.MeshStandardMaterial({ color: 0x7fc8f0, roughness: .1, transparent: true, opacity: .85, envMapIntensity: 1.8, emissive: 0x10405a, emissiveIntensity: .6 });
-      P2(new THREE.BoxGeometry(22, top - lo + 10, 34), basalt, -12, 0, (top + lo - 10) / 2); P2(new THREE.BoxGeometry(24, 2.4, 37), basalt, -12, 0, top);                    // the shelf it stands on; the back of the house runs into the slope
-      for (let i = 0; i < 11; i++) { const hh = 9 + (i * 5) % 14; P2(new THREE.ConeGeometry(2.2, hh, 6), ice, -22.5 + (i % 2) * 3, -16 + i * 3.2, top - 2 - hh / 2, { rx: Math.PI }); }
-      P2(new THREE.BoxGeometry(28, 13, 26), tm, 2, 0, top + 7.5); M(g, gable(30, 11, 30), rf, sl.xz(2, 0)[0], top + 14, sl.xz(2, 0)[1], { ry: sl.ry + Math.PI / 2 });
-      P2(new THREE.BoxGeometry(12, 9, 12), tm, -6, 13, top + 5.5); M(g, gable(14, 6, 14), rf, sl.xz(-6, 13)[0], top + 10, sl.xz(-6, 13)[1], { ry: sl.ry + Math.PI / 2 });                 // porch wing
-      for (const v of [-8, -1, 6]) NS(P2(new THREE.BoxGeometry(.6, 4.4, 3.6), win, -12.2, v, top + 7)); NS(P2(new THREE.BoxGeometry(.6, 6, 3), win, -12.2, 13, top + 4.5));
-      [[4, -8, 0xff5a3a], [0, 0, 0x5ae87a], [5, 8, 0x6a7aff]].forEach(([u, v, col]) => { P2(new THREE.BoxGeometry(3, 13, 3), basalt, u, v, top + 22); const p = sl.xz(u, v); chimneys.push([c[0] + p[0], sl.cy + top + 31, c[1] + p[1], col]); });
-    }, { y: sl.cy, hexes: [[2, 40]], top: 76, view: 360 }); }
+  // Draftfire House. Keep both its map pin and the workshop behind it.
+  { const c=hexW(2,40),mk=MOUNTS[1],sl=slope(c,mk.x*S-c[0],mk.z*S-c[1]);
+    const site=addThing('Draftfire House','🏠',c,1,30,g=>draftfire(g,{...prismari,workshop:{
+        gate:Wp(WKG),target:controls.target,distance:Math.hypot(c[0]-WKG[0]*S,c[1]-WKG[1]*S)}},sl),
+      {y:sl.cy,hexes:[[2,40]],top:88,view:191});
+    site.vantage={offset:[-3,32,3],angle:0.13,tilt:0.225}; }
 
   // ---------- Furygale ----------
-  // Ring of the DraftCoil (2,41): a ring-shaped glacier cut with glowing runes, black ruins standing round it
-  { const c = hexW(2, 41), cy = heightAt(c[0], c[1]), gh = (x, z) => heightAt(c[0] + x, c[1] + z) - cy;
-    addThing('Ring of the DraftCoil', '❄️', c, 1, 30, g => { const k = kit(g), iceM = new THREE.MeshStandardMaterial({ color: 0xcfe6f2, roughness: .22, envMapIntensity: 1.5 }), blackM = solid(0x121016, .5, { flatShading: true }), rune = glowM(0x6fc8ff, 3), frost = solid(0xf2f7fa, .95);
-      k.T(40, 10, iceM, 0, 1, 0, { rx: Math.PI / 2, sz: .5 }); k.C(30, 30, 1, 32, new THREE.MeshStandardMaterial({ color: 0x0e1420, roughness: .05, envMapIntensity: 2 }), 0, 1.2, 0);
-      for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283; NS(k.B(3.4, .6, 5.5, rune, Math.cos(a) * 40, 6.2, Math.sin(a) * 40, { ry: -a })); }
-      NS(k.S(3, rune, 0, 3, 0));
-      for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283 + .3, d = 58 + (i % 3) * 5, x = Math.cos(a) * d, z = Math.sin(a) * d, hh = 12 + (i * 11) % 26; k.B(6, hh, 6, blackM, x, gh(x, z) + hh / 2 - 3, z, { ry: a, rz: i % 3 === 0 ? .5 : 0 }); if (i % 2) k.B(9, 4, 5, blackM, x + 8, gh(x + 8, z) + 1, z, { ry: a * 2 });
-        if (i % 3) { k.B(7.2, 1.4, 7.2, blackM, x, gh(x, z) + hh - 2.6, z, { ry: a }); k.B(6.6, .7, 6.6, frost, x, gh(x, z) + hh - 1.6, z, { ry: a }); }                                                   // a capstone on those still standing, snow lying on it
-        if (i === 1 || i === 5) { const a2 = a + .21, x2 = Math.cos(a2) * d, z2 = Math.sin(a2) * d; k.B(5, hh - 4, 5, blackM, x2, gh(x2, z2) + hh / 2 - 5, z2, { ry: a2 }); k.B(5, 3.4, 17, blackM, (x + x2) / 2, gh(x, z) + hh - 5.5, (z + z2) / 2, { ry: -(a + a2) / 2 }); } }   // two pairs still carry a lintel between them
-      const iceD = new THREE.MeshStandardMaterial({ color: 0x9fc8e2, roughness: .16, envMapIntensity: 1.6, flatShading: true }), ir = mulberry32(241);
-      for (let i = 0; i < 36; i++) { const a = ir() * 6.283, rr = 33 + ir() * 15, hh = 5 + ir() * 13, lean = .2 + ir() * .5; k.K(1.5 + ir() * 2.2, hh, 5, i % 3 ? iceD : iceM, Math.cos(a) * rr, 4 + hh * .4, Math.sin(a) * rr, { rz: -Math.cos(a) * lean, rx: Math.sin(a) * lean }); }   // shards standing out of the glacier
-      for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283 + .2; k.S(4.2 + (i % 3), frost, Math.cos(a) * 40, 5.7, Math.sin(a) * 40, { sy: .2, sx: 1.4, ry: -a }); }                                              // snow lying along its back
-      NS(k.T(32.6, .32, rune, 0, 3.4, 0, { rx: Math.PI / 2 })); NS(k.T(47.4, .32, rune, 0, 2.8, 0, { rx: Math.PI / 2 }));                                                                                        // a channel of rune-light round its inner and its outer edge,
-      for (let i = 0; i < 16; i++) { const a = (i + .5) / 16 * 6.283; NS(k.B(.5, .3, 9, rune, Math.cos(a) * 40, 5.95, Math.sin(a) * 40, { ry: -a + Math.PI / 2 })); }                                              // spokes of it between the tablets,
-      for (let i = 0; i < 10; i++) { const a = ir() * 6.283, L = 9 + ir() * 16; NS(k.B(L, .25, .34, rune, Math.cos(a) * (4 + L * .5), 1.85, Math.sin(a) * (4 + L * .5), { ry: -a + (ir() - .5) * .5 })); }         // and cracks of it in the black ice within
-      { const coil = new THREE.Group(), pts = [], pg = []; for (let i = 0; i <= 90; i++) { const t = i / 90, an = t * 6.283 * 3.5, rr = lerp(13, 2.5, t), y = 4 + t * 36; pts.push(new THREE.Vector3(Math.cos(an) * rr, y, Math.sin(an) * rr)); pg.push(new THREE.Vector3(Math.cos(an) * (rr + 1.5), y, Math.sin(an) * (rr + 1.5))); }
-        M(coil, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 150, 1.35, 7, false), iceD, 0, 0, 0); NS(M(coil, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pg), 150, .3, 5, false), rune, 0, 0, 0)); NS(M(coil, new THREE.OctahedronGeometry(2.4, 0), rune, 0, 43.5, 0));
-        coil.traverse(m => { m.userData.noShadow = true; }); g.add(coil); spin.push({ o: coil, speed: .22, bolt: false }); }                                                                                    // the coil itself: a spiral of ice wound up out of the middle, a line of rune-light along it, turning
-      for (let i = 0; i < 16; i++) { const a = ir() * 6.283, d2 = 52 + ir() * 22, x = Math.cos(a) * d2, z = Math.sin(a) * d2, q = 1.6 + ir() * 2.6; M(g, new THREE.DodecahedronGeometry(q, 0), blackM, x, gh(x, z) + q * .3, z, { rx: i, ry: i * 2, sy: .7 }); }   // fallen stone
-    }, { y: cy, hexes: [[2, 41]], top: 56, view: 380 });
-    { const fm = mist({ n: 120, seed: 77, r0: 18, r1: 54, y0: 2, y1: 16, spin: .2, rise: .05, size: 20, alpha: .11, col: [.8, .92, 1] }); fm.position.set(c[0], cy, c[1]); scene.add(fm); }                      // cold air turning slowly over it
-    lanternPts.push([c[0], cy + 8, c[1], { c: [.9, 1.8, 2.8], size: 24, drift: .2, speed: .5 }]); }
+  // Ring of the DraftCoil. Its incised ice band surrounds the siphon.
+  { const c=hexW(2,41),site=addThing('Ring of the DraftCoil','🌀',c,1,30,g=>draftcoil(g,prismari),{hexes:[[2,41]],top:44,view:196});
+    site.vantage={offset:[0,12,0],angle:0.44,tilt:0.68};
+    lanternPts.push([c[0],site.group.position.y+5,c[1],{c:[.54,1.8,2.8],size:14,drift:.2,speed:.5}]); }
 
   // Archive of Unfinished Spells (2,42): only its door shows - a sealed, chained gothic doorway set into the hill, lit by violet lanterns
   { const c = hexW(2, 42), hl = MOUNTS[MOUNTS.length - 2], sl = slope(c, hl.x * S - c[0], hl.z * S - c[1]);
-    addThing('Archive of Unfinished Spells', '📜', c, 1, 30, g => { const P2 = (geo, mat, u, v, y, o) => sl.put(g, geo, mat, u, v, y, o), blk = solid(0x14131c, .45, { flatShading: true }), seal = glowM(0x5aa8ff, 2.8), vio = glowM(0xa070ff, 3), y0 = sl.gh(14, 0);
-      for (const sd of [-1, 1]) { P2(new THREE.BoxGeometry(8, 44, 8), blk, 14, sd * 15, y0 + 16); P2(new THREE.ConeGeometry(4, 16, 4), blk, 14, sd * 15, y0 + 46, { ry: sl.ry + Math.PI / 4 }); NS(P2(new THREE.SphereGeometry(2, 8, 6), vio, 9, sd * 15, y0 + 24)); NS(P2(new THREE.SphereGeometry(2, 8, 6), vio, 9, sd * 21, y0 + 8)); sl.lamp(8, sd * 15, y0 + 24, { c: [1.6, .9, 2.8], size: 12, drift: .3, speed: .6 }); }
-      M(g, gable(38, 22, 9), blk, sl.xz(14, 0)[0], y0 + 36, sl.xz(14, 0)[1], { ry: sl.ry + Math.PI / 2 });                                               // pointed arch
-      P2(new THREE.BoxGeometry(3, 40, 22), solid(0x1c2238, .4), 15, 0, y0 + 18); NS(P2(new THREE.TorusGeometry(6, .7, 6, 24), seal, 13.2, 0, y0 + 22, { ry: sl.ry + Math.PI / 2 })); NS(P2(new THREE.BoxGeometry(.6, 30, .8), seal, 13.2, 0, y0 + 20));
-      for (const sd of [-1, 1]) for (const yy of [10, 28]) P2(new THREE.BoxGeometry(1.4, 1.4, 30), blk, 12.4, 0, y0 + yy, { rx: sd * .5 });                // chains across the door
-      for (let u = 6; u >= -18; u -= 6) P2(new THREE.BoxGeometry(6.4, 4, 26), blk, u, 0, sl.gh(u, 0) - 1);
-      for (const [u, v] of [[-14, 24], [-14, -24], [-40, 16], [-40, -16]]) { const yy = sl.gh(u, v); P2(new THREE.BoxGeometry(1.8, 16, 1.8), blk, u, v, yy + 7); NS(P2(new THREE.SphereGeometry(2.4, 8, 6), vio, u, v, yy + 17)); sl.lamp(u, v, yy + 17, { c: [1.6, .9, 2.8], size: 14, drift: .3, speed: .6 }); }   // lamp posts round the court
-    }, { y: sl.cy, hexes: [[2, 42]], top: 76, view: 360 });
+    const site=addThing('Archive of Unfinished Spells','📜',c,1,30,g=>archiveEntrance(g,prismari,sl),
+      {y:sl.cy,hexes:[[2,42]],top:76,view:168});
+    site.vantage={offset:[-5,28,0],angle:1.74,tilt:0.29};
+
     { const p = sl.xz(-24, 0), pl = new THREE.PointLight(0xcdbcff, 3200, 520, 1.6); pl.position.set(c[0] + p[0], sl.cy + 70, c[1] + p[1]); scene.add(pl); } }   // the hill keeps the sun off this hollow, so the Archive's own lamps light it
 
   // Starglass Fields (8,41): not a separate object - the obsidian ground itself, levelled and mirror-bright with constellations cracked into it (drawn by the terrain). Lightning strikes it now and then
@@ -2506,23 +2570,27 @@ function buildProps() {
 
   // Theo's workshop (2,46): a golden clockwork fortress - gears turning on its towers and walls, brass domes, and an automaton on watch
   { const c = hexW(2, 46), cy = heightAt(c[0], c[1]), turrets = [];
-    addThing("Theo's Workshop", '⚙️', c, 1, 30, g => { const k = kit(g), brass = new THREE.MeshStandardMaterial({ color: 0xc89a3a, roughness: .32, metalness: .75 }), dark = new THREE.MeshStandardMaterial({ color: 0x6a4a1c, roughness: .45, metalness: .6 }), lit = glowM(0xffd070, 2.6);
-      k.C(46, 50, 5, 8, dark, 0, 1, 0); k.B(34, 30, 34, brass, 0, 18, 0); k.B(37, 3, 37, dark, 0, 34, 0); k.C(15, 17, 12, 12, brass, 0, 41, 0); k.D(15, brass, 0, 47, 0); k.C(2, 2.6, 16, 8, dark, 0, 68, 0);
-      for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4, x = Math.cos(a) * 30, z = Math.sin(a) * 30; k.C(7.5, 8.5, 44, 10, brass, x, 22, z); k.C(9, 9, 2, 10, dark, x, 45, z); const gw = M(g, gearGeo(11, 12, 3), dark, x, 49, z); NS(gw); spin.push({ o: gw, speed: i % 2 ? .7 : -.7, bolt: false }); k.D(5, brass, x, 51, z);
+    const workshop=addThing("Theo's Workshop", '⚙️', c, 1, 30, g => { const k = kit(g), brass = new THREE.MeshStandardMaterial({ color: 0x905027, roughness: .47, metalness: .52 }), dark = new THREE.MeshStandardMaterial({ color: 0x553332, roughness: .46, metalness: .49 }), lit = glowM(0xffd070, 2.6);
+      theo(g,prismari);
+      const patina=solid(0x235762,.42,{metalness:.35}),edge=solid(0xcc9343,.39,{metalness:.52});
+      k.C(46, 50, 5, 8, dark, 0, 1, 0); k.B(34, 30, 34, brass, 0, 18, 0); k.B(37, 3, 37, dark, 0, 34, 0); k.C(15, 17, 12, 12, brass, 0, 41, 0); k.D(15, patina, 0, 47, 0); k.C(2, 2.6, 16, 8, dark, 0, 68, 0);
+      for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4, x = Math.cos(a) * 30, z = Math.sin(a) * 30; k.C(7.5, 8.5, 44, 10, brass, x, 22, z); k.C(9, 9, 2, 10, dark, x, 45, z); const gw = M(g, escapement(11, 12, 3), edge, x, 49, z); NS(gw); spin.push({ o: gw, speed: i % 2 ? .7 : -.7, bolt: false }); k.D(5, patina, x, 51, z);
+        if(i===3)continue;
         const b = i * Math.PI / 2, hx = Math.cos(b) * 17.6, hz = Math.sin(b) * 17.6, hold = new THREE.Group(); hold.position.set(hx, 19, hz); hold.rotation.set(0, -b, Math.PI / 2); g.add(hold);      // a great gear turning on each wall
-        const g1 = M(hold, gearGeo(12, 14, 2.4), dark, 0, 0, 0), g2 = M(hold, gearGeo(6, 9, 2.4), brass, 0, 1.2, 15.4); NS(g1); NS(g2); spin.push({ o: g1, speed: .5, bolt: false }, { o: g2, speed: -1, bolt: false });
+        const g1 = M(hold, escapement(12, 14, 2.4), edge, 0, 0, 0), g2 = M(hold, escapement(6, 9, 2.4), patina, 0, 1.2, 15.4); NS(g1); NS(g2); spin.push({ o: g1, speed: .5, bolt: false }, { o: g2, speed: -1, bolt: false });
         NS(k.B(.6, 6, 4, lit, Math.cos(b) * 17.3 - Math.sin(b) * 10, 28, Math.sin(b) * 17.3 + Math.cos(b) * 10, { ry: -b })); }
-      const big = M(g, gearGeo(24, 20, 2.6), dark, 0, 36.4, 0); NS(big); spin.push({ o: big, speed: .18, bolt: false });
+      const big = M(g, escapement(24, 20, 2.6), edge, 0, 36.4, 0); NS(big); spin.push({ o: big, speed: .18, bolt: false });
       k.B(5, 9, 4, dark, 40, 8, 0); k.B(3.4, 3.4, 3.4, brass, 40, 14.4, 0); k.C(.4, .4, 18, 6, brass, 43.5, 10, 0);                                         // the automaton sentinel
       // more to look at: riveted bands round the block, lit slits up the towers, pipes from the towers into the dome, a walk between the towers, rings and a lamp on the mast, tanks and steps at the foot
       const pipe = (p, q, r, m) => { const d = new THREE.Vector3(q[0] - p[0], q[1] - p[1], q[2] - p[2]), L = d.length(), o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, L, 7), m); o.position.set((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); g.add(o); return o; };
       for (const y of [6.5, 31.4]) { k.B(35.2, 1.3, 35.2, dark, 0, y, 0); for (let q = 0; q < 28; q++) { const sd = q % 4, u = -15 + Math.floor(q / 4) * 5; k.S(.5, brass, sd < 2 ? u : (sd === 2 ? 17.7 : -17.7), y, sd < 2 ? (sd ? 17.7 : -17.7) : u); } }
       for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4, x = Math.cos(a) * 30, z = Math.sin(a) * 30, a2 = a + Math.PI / 2, x2 = Math.cos(a2) * 30, z2 = Math.sin(a2) * 30;
-        for (const y of [11, 29]) k.C(8.2, 8.2, 1.2, 10, dark, x, y, z); for (let q = 0; q < 6; q++) { const wa = a + (q % 3 - 1) * .75; NS(k.B(.5, 3.4, 1.3, lit, x + Math.cos(wa) * 7.95, 15 + q * 4.6, z + Math.sin(wa) * 7.95, { ry: -wa })); }
+        for (const y of [11, 29]) k.C(8.2, 8.2, 1.2, 10, dark, x, y, z);
+
         for (let q = 0; q < 8; q++) { const ca = q * .785; k.B(2.2, 2, 1.2, dark, x + Math.cos(ca) * 8.6, 47, z + Math.sin(ca) * 8.6, { ry: -ca + Math.PI / 2 }); }                                                    // battlements round each tower's head
         pipe([x * .86, 40, z * .86], [x * .5, 44, z * .5], .9, brass); pipe([x * .86, 40, z * .86], [x * .86, 46, z * .86], .9, brass); pipe([x * .74, 24, z * .74], [x * .74, 34.5, z * .74], .7, dark);
         k.B(27, .8, 3.6, dark, (x + x2) / 2, 38.4, (z + z2) / 2, { ry: -a + Math.PI / 4 }); for (let q = 0; q <= 6; q++) { const u = q / 6; k.B(.3, 2.6, .3, brass, lerp(x, x2, .2 + u * .6) + Math.cos(a + Math.PI / 4) * 1.6, 40, lerp(z, z2, .2 + u * .6) + Math.sin(a + Math.PI / 4) * 1.6); }
-        const hd = new THREE.Group(); hd.position.set(x + Math.cos(a) * 8.6, 34, z + Math.sin(a) * 8.6); hd.rotation.set(0, -a, Math.PI / 2); g.add(hd); const gs = M(hd, gearGeo(3.4, 8, 1), brass, 0, 0, 0); NS(gs); spin.push({ o: gs, speed: i % 2 ? 1.6 : -1.6, bolt: false }); }
+        const hd = new THREE.Group(); hd.position.set(x + Math.cos(a) * 8.6, 34, z + Math.sin(a) * 8.6); hd.rotation.set(0, -a, Math.PI / 2); g.add(hd); const gs = M(hd, escapement(3.4, 8, 1), edge, 0, 0, 0); NS(gs); spin.push({ o: gs, speed: i % 2 ? 1.6 : -1.6, bolt: false }); }
       for (const y of [62, 66.5, 71]) k.T(4.2 - (y - 62) * .2, .35, brass, 0, y, 0, { rx: Math.PI / 2 }); NS(k.S(1.9, lit, 0, 77.4, 0)); k.C(.5, .5, 3, 6, dark, 0, 79.6, 0);
       for (const sz of [-1, 1]) { k.C(4.4, 4.4, 12, 12, brass, -36, 7.4, sz * 14, { rx: Math.PI / 2 }); for (const e of [-1, 1]) k.S(4.4, brass, -36, 7.4, sz * 14 + e * 6, { sz: .5 }); for (const e of [-3.4, 0, 3.4]) k.T(4.5, .3, dark, -36, 7.4, sz * 14 + e); k.B(1, 3, 10, dark, -36, 2.4, sz * 14); pipe([-36, 11.8, sz * 14], [-36, 15, sz * 14], .6, dark); pipe([-36, 15, sz * 14], [-17.5, 15, sz * 12], .6, dark); }
       for (let q = 0; q < 5; q++) k.B(16 - q * 1.2, 1, 3, dark, 0, .5 + q, 52 - q * 2.6);
@@ -2534,7 +2602,7 @@ function buildProps() {
         NS(M(gun, new THREE.BoxGeometry(4.4, 3.2, 3.6), brass, 0, 0, 0)); NS(M(gun, new THREE.CylinderGeometry(1.15, 1.6, 12, 10), dark, 7, 0, 0, { rz: -Math.PI / 2 })); NS(M(gun, new THREE.CylinderGeometry(1.9, 1.9, 1.5, 10), brass, 12.6, 0, 0, { rz: -Math.PI / 2 })); NS(M(gun, new THREE.CylinderGeometry(1.5, 1.5, 1, 10), brass, 5, 0, 0, { rz: -Math.PI / 2 }));
         NS(M(gun, new THREE.CylinderGeometry(1.7, 1.7, 2.6, 10), dark, -.4, 0, 2.6, { rx: Math.PI / 2 })); NS(M(gun, new THREE.BoxGeometry(.5, 1.6, .5), lit, 2, 2, 0));
         turrets.push({ tur, gun, b, x: c[0] + px, y: cy + 34.4, z: c[1] + pz }); }
-    }, { y: cy, hexes: [[2, 46]], top: 90, view: 400 }); chimneys.push([c[0], cy + 80, c[1], 0xe8e2d2]); lanternPts.push([c[0], cy + 77.4, c[1], { c: [2.6, 1.8, .7], size: 12, drift: 0, speed: .8 }]);
+    }, { y: cy, hexes: [[2, 46]], top: 90, view:205 }); workshop.vantage={offset:[0,30,-2],angle:3.4,tilt:0.304}; lanternPts.push([c[0], cy + 77.4, c[1], { c: [2.6, 1.8, .7], size: 12, drift: 0, speed: .8 }]);
     // the turrets at work: each swings idly, then picks a spot on the ground on its own side, lays on it, and lobs a shell that bursts there in a shower of one bright colour
     { const PAL = [0xff4fa0, 0x4fd8ff, 0xffd24a, 0x8cff5a, 0xff7a30, 0xb47aff, 0xff4a4a], tr = mulberry32(246), N = 140;
       const bursts = [0, 1, 2, 3].map(() => { const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3)); const pt = new THREE.Points(ge, new THREE.PointsMaterial({ size: 13, map: moteTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
@@ -2558,18 +2626,7 @@ function buildProps() {
 
   // ---------- the south-west: the great mountain, the raised corner and the river that climbs it ----------
   // the run-off from the Rainspires: three streams that follow gullies cut down the mountain and pour into the river, with spray where they land
-  { const strM = flowMat('#5b9cc6', '#ffffff', 0x1a425e, .9, 1.1);
-    STREAMS.forEach((p, si) => { const a = p.pts, n = a.length / 2, C = [];
-      for (let i = 0; i < n - 1; i++) for (let q = 0; q < 3; q++) C.push([lerp(a[2 * i], a[2 * i + 2], q / 3) * S, lerp(a[2 * i + 1], a[2 * i + 3], q / 3) * S]);
-      const pos = [], uv = [], idx = []; let len = 0, end = C[C.length - 1];
-      for (let i = 0; i < C.length; i++) { const pt = C[i], nb = C[Math.min(i + 1, C.length - 1)], pv = C[Math.max(i - 1, 0)], tx = nb[0] - pv[0], tz = nb[1] - pv[1], tl = Math.hypot(tx, tz) || 1, hw = 3 + 5 * i / C.length, nx = -tz / tl * hw, nz = tx / tl * hw, hc = heightAt(pt[0], pt[1]);
-        if (i) len += Math.hypot(pt[0] - pv[0], pt[1] - pv[1], hc - heightAt(pv[0], pv[1]));
-        const y = hc + 1.5; pos.push(pt[0] - nx, Math.max(y, heightAt(pt[0] - nx, pt[1] - nz) + .6), pt[1] - nz, pt[0] + nx, Math.max(y, heightAt(pt[0] + nx, pt[1] + nz) + .6), pt[1] + nz); uv.push(0, len / 120, 1, len / 120);
-        if (i) { const b = i * 2; idx.push(b - 2, b, b - 1, b - 1, b, b + 1); }
-        if (hc < -1) { end = pt; break; } }                                                                                                  // it has reached the river
-      const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); ge.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); ge.setIndex(idx); ge.computeVertexNormals();
-      const m = new THREE.Mesh(ge, strM); m.raycast = () => {}; m.receiveShadow = true; scene.add(m);
-      const sp2 = mist({ n: 70, seed: 5 + si, r0: 5, r1: 28, y0: 2, y1: 50, spin: .25, rise: .22, size: 28, alpha: .22 }); sp2.position.set(end[0], 0, end[1]); scene.add(sp2); }); }
+  rainspouts(scene,prismari,STREAMS,S);
 
   // Rainspires (2,48): five dark spires rooted in the summit of the great mountain, under a standing storm. Rain runs down their sides and gathers into the streams above
   { const c = hexW(2, 48), pkW = [MOUNTS[3].x * S, MOUNTS[3].z * S], cy = heightAt(c[0], c[1]), tips = [];
@@ -2584,20 +2641,21 @@ function buildProps() {
       rows.forEach(([y, f], j) => { const jr = jit.map(v => v * (j > 4 ? 1 : .9 + .2 * rr())); for (let q = 0; q <= N; q++) { const a = q / N * 6.283 + y * .0035, w = jr[q % N]; pos.push(Math.cos(a) * r * f * w, y, Math.sin(a) * r * f * w); uv.push(q / N, y / 110); } });
       for (let j = 0; j < rows.length - 1; j++) for (let q = 0; q < N; q++) { const a = j * (N + 1) + q, b = a + 1, d = a + N + 1, e = d + 1; idx.push(a, d, b, b, d, e); }
       const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); ge.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); ge.setIndex(idx); ge.computeVertexNormals(); return ge; };
-    addThing('Rainspires', '⛈️', c, 1, 30, g => { const k = kit(g), tipM = glowM(0x8fc8ff, 3), run = flowMat('#4a8fbe', '#eaf7ff', 0x1c4a6e, .5, -.6);
-      [[0, 0, 260, 17], [-34, 12, 185, 13], [30, 18, 175, 12], [-16, -34, 150, 11], [26, -26, 135, 10]].forEach(([dx, dz, hh, r], i) => { const wx = pkW[0] + dx, wz = pkW[1] + dz, x = wx - c[0], z = wz - c[1]; let lo = heightAt(wx, wz);
+    const station=addThing('Rainspires', '⛈️', c, 1, 30, g => { const run = flowMat('#4a8fbe', '#eaf7ff', 0x1c4a6e, .5, -.6);
+      [[0,0,260,17],[-37,29,184,13],[34,5,192,12],[-35,-9,161,11],[24,-36,157,10]].forEach(([dx, dz, hh, r], i) => { const wx = pkW[0] + dx, wz = pkW[1] + dz, x = wx - c[0], z = wz - c[1]; let lo = heightAt(wx, wz);
         for (let j = 0; j < 6; j++) lo = Math.min(lo, heightAt(wx + Math.cos(j * 1.047) * r * 1.3, wz + Math.sin(j * 1.047) * r * 1.3)); const y = lo - cy + 4;
         M(g, spireG(hh, r, 40 + i * 13), sp, x, y, z, { ry: i * 1.3 });
-        NS(k.K(r * .1, hh * .1, 6, tipM, x, y + hh * .97, z)); for (const [f, q] of [[.55, .5], [.7, .34], [.82, .22]]) NS(k.T(r * q + 1.2, .6, tipM, x, y + hh * f, z, { rx: Math.PI / 2 }));
+        spireGallery(g,prismari,x,y,z,hh,r,i);
+
         for (let j = 0; j < 4; j++) { const a = i + j * 1.57 + .5, d = r * 1.9, sx2 = wx + Math.cos(a) * d, sz2 = wz + Math.sin(a) * d, hs = hh * (.16 + .05 * (j % 3)); M(g, new THREE.ConeGeometry(r * .5, hs * 2, 5), sp, sx2 - c[0], heightAt(sx2, sz2) - cy + hs * .45, sz2 - c[1], { rx: Math.sin(a) * .3, rz: -Math.cos(a) * .3 }); }   // shards leaning out round the foot
         for (let j = 0; j < (i < 3 ? 3 : 2); j++) NS(M(g, new THREE.CylinderGeometry(r * .62, r * 1.22, hh * .55 - 26, 3, 1, true, j * 2.2 + i, .3), run, x, y + (hh * .55 + 26) / 2, z));   // rain running down the spire
-        tips.push([wx, cy + y + hh, wz]); });
-    }, { y: cy, hexes: [[2, 48]], top: 340, view: 760 });
-    lightning(tips, 4.2, .7, 420);
-    // the storm that sits on the spires
-    const cv = document.createElement('canvas'); cv.width = cv.height = 64; const cx = cv.getContext('2d'), gr = cx.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.6, 'rgba(255,255,255,.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); cx.fillStyle = gr; cx.fillRect(0, 0, 64, 64);
-    const ct = new THREE.CanvasTexture(cv); for (let i = 0; i < 22; i++) { const a = i * 2.39996, d = 20 + (i * 37) % 190, spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: ct, color: i % 3 ? 0x2c303a : 0x424854, transparent: true, opacity: .8, depthWrite: false, fog: false }));
-      spr.position.set(pkW[0] + Math.cos(a) * d, cy + 420 + (i % 4) * 22, pkW[1] + Math.sin(a) * d * .8); spr.scale.set(230 + (i % 5) * 40, 120 + (i % 3) * 30, 1); scene.add(spr); } }
+        tips.push([wx,cy+y+hh*1.05,wz]); });
+    }, { y: cy, hexes: [[2, 48]], top: 340, view:606 });
+    station.vantage={offset:[0,116,56],angle:-2.37,tilt:0.385};
+    lightning(tips,4.2,.7,136,new THREE.Vector3());
+    spireRelay(scene,prismari,tips);
+    rainStorm(scene,prismari,pkW,cy);
+  }
 
   // Zephyr Columns (1,50). Floating coastal towns, a Long Table bridge,
   // working airship galleries and the giants' promenades.
@@ -2626,39 +2684,11 @@ function buildProps() {
     }, { y: 0, hexes: HX, top: 44, view: 410 });
     inlets.vantage={offset:[1,5,-21],angle:2.72,tilt:.72}; }
 
-  // Penta Falls (3,53): the river does not fall here - it climbs. Five streams (water, ice, steam, mud, lightning) fan out at the foot, run UP the escarpment bouncing from ledge to ledge,
-  // and draw together at the lip into one river. Droplets stream up with them
-  { const c = hexW(3, 53), H = (PLAT_Y - 4) * S, F = [CLIFF[0] * S, CLIFF[1] * S], nx = CLIFF[2], nz = CLIFF[3], tx = -nz, tz = nx;
-    const ribbon = (pts, w) => { const pos = [], uv = [], idx = [], NR = 8, T = new THREE.Vector3(), Nn = new THREE.Vector3(), Sd = new THREE.Vector3(tx, 0, tz); let len = 0;   // a stream: a tube, wider than it is deep, tapering as it climbs
-      pts.forEach((p, i) => { if (i) len += p.distanceTo(pts[i - 1]); const ww = w * (1 - .45 * i / (pts.length - 1)) * .5, th = ww * .6; T.copy(pts[Math.min(i + 1, pts.length - 1)]).sub(pts[Math.max(i - 1, 0)]).normalize(); Nn.crossVectors(T, Sd).normalize();
-        for (let q = 0; q <= NR; q++) { const a = q / NR * 6.283, cs = Math.cos(a) * ww, sn = Math.sin(a) * th; pos.push(p.x + Sd.x * cs + Nn.x * sn, p.y + Nn.y * sn, p.z + Sd.z * cs + Nn.z * sn); uv.push(q / NR * 2, len / 70); }
-        if (i) { const a0 = (i - 1) * (NR + 1), b0 = i * (NR + 1); for (let q = 0; q < NR; q++) idx.push(a0 + q, a0 + q + 1, b0 + q, a0 + q + 1, b0 + q + 1, b0 + q); } });
-      const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); ge.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); ge.setIndex(idx); ge.computeVertexNormals(); return ge; };
-    const W3 = (sOut, a, y) => new THREE.Vector3(F[0] + nx * sOut + tx * a, y, F[1] + nz * sOut + tz * a);
-    const dS = [], dE = [], dC = [], dP = [], COLS = [[.5, 1.3, 2.6], [1.8, 2.3, 2.6], [2.2, 2.2, 2.2], [1.1, .8, .45], [2.2, 1.4, 3.2]];
-    addThing('Penta Falls', '🌊', c, 1, 30, g => { const rock = solid(0x2c2733, .95, { flatShading: true }), spray = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .9, transparent: true, opacity: .14, depthWrite: false }), puffs = [];
-      const mats = [flowMat('#2f6fb0', '#cfe8ff', 0, .5, .55), flowMat('#bfe4f4', '#ffffff', 0, .55, .16), flowMat('#e9eef2', '#ffffff', 0, .3, .32), flowMat('#5a4028', '#9a7a52', 0, .62, .22), flowMat('#2a1a4a', '#e8dcff', 0xb090ff, .55, 1.6)];
-      const L = (v3) => new THREE.Vector3(v3.x - c[0], v3.y, v3.z - c[1]);
-      mats.forEach((m, i) => { const a0 = (i - 2) * 30, h1 = (.30 + .05 * ((i * 3) % 4 - 1.5)) * H, h2 = (.64 + .04 * ((i * 5) % 3 - 1)) * H;
-        for (let st = 0; st < 3; st++) { const off = (st - 1) * 8, lift = st * .025 * H, conv = y => (a0 + off) * (1 - .93 * Math.pow(clamp(y / H, 0, 1), 1.7));          // wide at the foot, meeting at the lip
-          const ctl = [W3(38 + st * 3, conv(0), 1), W3(15, conv(h1 - 8), h1 - 8 + lift), W3(21 + st * 2, conv(h1 + 5), h1 + 5 + lift), W3(6, conv(h2 - 8), h2 - 8 + lift), W3(11 + st, conv(h2 + 6), h2 + 6 + lift), W3(-6, conv(H), H + 4), W3(-26, 0, H - 1)].map(L);
-          NS(M(g, ribbon(new THREE.CatmullRomCurve3(ctl, false, 'centripetal').getPoints(40), [14, 6, 3.4][st]), m, 0, 0, 0)); }
-        for (const [sOut, y, r] of [[19, h1 - 6, 9], [9, h2 - 6, 8]]) { const a = a0 * (1 - .93 * Math.pow(y / H, 1.7)), p = L(W3(sOut, a, y)); M(g, new THREE.DodecahedronGeometry(r + (i % 2) * 2, 0), rock, p.x - nx * 6, p.y - 2, p.z - nz * 6, { rx: i, sy: .6 }); puffs.push(NS(M(g, new THREE.SphereGeometry(6, 8, 6), spray, p.x + nx * 5, p.y + 6, p.z + nz * 5, { sy: .7 }))); }
-        const b = L(W3(38, a0, 3)); puffs.push(NS(M(g, new THREE.SphereGeometry(8, 8, 6), spray, b.x, b.y, b.z, { sy: .5 })));
-        for (let k = 0; k < 110; k++) { const sp = W3(34 + rng() * 8, a0 + (rng() - .5) * 18, 2), ep = W3(-8 - rng() * 10, (rng() - .5) * 8, H + 3); dS.push(sp.x, sp.y, sp.z); dE.push(ep.x, ep.y, ep.z); dC.push(...COLS[i]); dP.push(rng(), .1 + rng() * .14 + (i === 4 ? .25 : 0), 2 + rng() * 2.4); } });
-      const tp = L(W3(-10, 0, H + 8)); puffs.push(NS(M(g, new THREE.SphereGeometry(14, 8, 6), spray, tp.x, tp.y, tp.z, { sy: .5 })));
-      puffs.forEach((p, i) => { p.userData.keepSep = 1; anim.push(t => { const k = 1 + .28 * Math.sin(t * 2.2 + i * 1.7); p.scale.set(k, k * .6, k); }); });
-      for (let i = 0; i < 11; i++) { const p = W3(44 + (i * 13) % 30, (i - 5) * 17, 0); M(g, new THREE.DodecahedronGeometry(5 + (i * 7) % 6, 0), rock, p.x - c[0], heightAt(p.x, p.z) + 1, p.z - c[1], { rx: i, ry: i * 2, sy: .7 }); }
-    }, { y: 0, hexes: [[3, 53]], top: H + 60, view: 560 });
-    // droplets climbing the falls
-    const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.Float32BufferAttribute(dS, 3)); dg.setAttribute('aEnd', new THREE.Float32BufferAttribute(dE, 3)); dg.setAttribute('aCol', new THREE.Float32BufferAttribute(dC, 3)); dg.setAttribute('aPh', new THREE.Float32BufferAttribute(dP, 3));
-    const dm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: U.uTime, uScale: FXSCALE, uN: { value: new THREE.Vector2(nx, nz) } },
-      vertexShader: 'attribute vec3 aEnd, aCol, aPh; uniform float uTime, uScale; uniform vec2 uN; varying vec3 vCol; varying float vA;' +
-        'void main(){ float f = fract(aPh.x + uTime * aPh.y); vec3 p = mix(position, aEnd, f); float out1 = (1.0 - f) * (10.0 + 9.0 * abs(sin(f * 8.0 + aPh.x * 6.0))); p.xz += uN * out1 * (1.0 - smoothstep(0.75, 1.0, f));' +
-        ' vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; float sz = aPh.z * uScale / -mv.z; vA = sin(f * 3.14159) * min(1.0, sz / 1.5); gl_PointSize = max(sz, 1.5); vCol = aCol; }',
-      fragmentShader: 'varying vec3 vCol; varying float vA; void main(){ float a = smoothstep(0.5, 0.0, length(gl_PointCoord - 0.5)); gl_FragColor = vec4(vCol * a * a * vA, 1.0); }' });
-    const dpts = new THREE.Points(dg, dm); dpts.frustumCulled = false; scene.add(dpts);
-    chimneys.push([F[0] + nx * 40, 10, F[1] + nz * 40, 0xeef4f8], [F[0] - nx * 14, H + 14, F[1] - nz * 14, 0xeef4f8]); }
+  // Penta Falls, hex 3,53. The water runs up to the high river.
+  { const c=hexW(3,53), p=Wp(CLIFF), H=(PLAT_Y-4)*S;
+    const falls=addThing('Penta Falls','🌊',c,1,30,g=>pentaFalls(g,prismari,p,[CLIFF[2],CLIFF[3]],H,rng),
+      {y:0,hexes:[[3,53]],top:H+32,view:346});
+    falls.vantage={offset:[54,75,-20],angle:2.34,tilt:0.353}; }
 
   // Pearl Whorl Pool (2,54): the river at the top of the falls, turning in whirlpools, each with a white pearl floating above its centre
   { const c = hexW(2, 54), wy = (PLAT_Y - 5) * S + .3;
@@ -2746,18 +2776,16 @@ function buildProps() {
   // ---------- the east edge of Prismari ----------
   // Black Coral Copper Reef (14,35 15,35 15,36): a lightning farm under the lake - black coral grown like tuning forks, bound in copper; lightning strikes the forks and the bridge
   { const HX = [[14, 35], [15, 35], [15, 36]], P = HX.map(([q, r]) => hexW(q, r)), cen = [P.reduce((a, p) => a + p[0], 0) / 3, P.reduce((a, p) => a + p[1], 0) / 3], tips = [];
-    const reef = addThing('Black Coral Copper Reef', '⚡', cen, 1, 30, g => { const coral = solid(0x0e0d13, .5, { flatShading: true }), k = kit(g);
-      for (let i = 0; i < 13; i++) { const a = i * 2.39996, e = Math.sqrt((i + .6) / 13), x = Math.cos(a) * e * 48 + 14, z = Math.sin(a) * e * 96 + 6, bed = heightAt(cen[0] + x, cen[1] + z); if (bed > -3) continue;
-        const up = 2.5 + (i * 13) % 5, hh = up - bed, w = 5 + (i % 3) * 1.5; k.C(2.2, 4.4, hh * .55, 6, coral, x, bed + hh * .275, z); k.B(w * 2 + 3, 3, 3, coral, x, bed + hh * .55, z, { ry: i });                         // stem and yoke
-        for (const sd of [-1, 1]) { const px = x + Math.cos(i) * sd * w, pz = z - Math.sin(i) * sd * w; k.C(1.1, 1.7, hh * .45, 6, coral, px, bed + hh * .775, pz); k.T(1.9, .5, copper, px, up - 1.5, pz, { rx: Math.PI / 2 }); tips.push([cen[0] + px, up, cen[1] + pz]); }
-        k.T(3.6, .7, copper, x, bed + hh * .3, z, { rx: Math.PI / 2 }); lanternPts.push([cen[0] + x, 1.5, cen[1] + z, { c: [.6, 1.6, 3], size: 9, drift: 1, speed: .8 }]); }
-    }, { y: 0, hexes: HX, top: 40, view: 560 });
+    const reef=addThing('Black Coral Copper Reef','⚡',cen,1,30,g=>copperReef(g,prismari,cen,tips,tides),
+      {y:0,hexes:HX,top:43,view:439});
+    reef.vantage={offset:[-36,14,-52],angle:1.84,tilt:0.572};
+
     reefThing = reef; reefTips = tips; }   // the bridge shares one of these hexes; it joins this record, and the lightning is set going, once the bridge is built
 
   // Losheal's Construction Site (three hexes): a mountain being turned into a floating city. Its top is being cut flat, a piece of it already hangs in the air on glowing levitation rigs,
   // more rigs are being set round the mountain, and a gear is hauled up a cable to the works
   { const HX = [[13, 33], [14, 32], [14, 33]], MW = [LOSH[0] * S, LOSH[1] * S], my = heightAt(MW[0], MW[1]), gy = (x, z) => heightAt(MW[0] + x, MW[1] + z);
-    addThing("Losheal's Construction Site", '🏗️', MW, 1, 30, g => { const k = kit(g), rock = solid(0x2b2625, .9, { flatShading: true }), timber = solid(0x7a5a3a, .9), iron = new THREE.MeshStandardMaterial({ color: 0x55585e, roughness: .5, metalness: .6 }), lev = glowM(0x4ae8ff, 3), brass = new THREE.MeshStandardMaterial({ color: 0xc89a3a, roughness: .35, metalness: .7 });
+    const summit=addThing("Losheal's Construction Site", '🏗️', MW, 1, 30, g => { const k = kit(g), rock = solid(0x2b2625, .9, { flatShading: true }), timber = solid(0x7a5a3a, .9), iron = new THREE.MeshStandardMaterial({ color: 0x55585e, roughness: .5, metalness: .6 }), lev = glowM(0x4ae8ff, 3), brass = new THREE.MeshStandardMaterial({ color: 0xc89a3a, roughness: .35, metalness: .7 });
       const cut = tx(solid(0xb8ab98, .85), 'masonry'), cutD = tx(solid(0x8c8070, .9), 'masonry'), roofM = solid(0x3c5a78, .6), canvas = solid(0xd8ccb0, .9, { side: THREE.DoubleSide }), rockT = tx(solid(0x3a3330, .95, { flatShading: true }), 'rock'), rockL = tx(solid(0x6a5e54, .95, { flatShading: true }), 'rock');
       const levS = glowM(0x7ff4ff, 2.2), crystal = new THREE.MeshStandardMaterial({ color: 0x9ff8ff, emissive: 0x3ad8f0, emissiveIntensity: 1.8, roughness: .1, transparent: true, opacity: .85 }), fire = glowM(0xffa040, 3.2), beamM = () => new THREE.MeshBasicMaterial({ color: new THREE.Color(.45, 2, 2.6), transparent: true, opacity: .22, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
       const lr = mulberry32(3301), stairPts = [];
@@ -2793,7 +2821,8 @@ function buildProps() {
       { const P = (geo, mat, y, o) => M(isle, geo, mat, 0, y, 0, o);
         P(new THREE.CylinderGeometry(11, 12, 14, 16), whiteS, 8); P(new THREE.CylinderGeometry(12.6, 12.6, 1.4, 16), gold2, 15.4);
         P(new THREE.CylinderGeometry(8, 9, 22, 8), whiteS, 27); P(new THREE.CylinderGeometry(9.6, 9.6, 1.2, 8), gold2, 38.6);
-        for (let q = 0; q < 8; q++) { const a = q / 8 * 6.283; M(isle, new THREE.BoxGeometry(.6, 10, 2.4), roofB, Math.cos(a) * 8.6, 26, Math.sin(a) * 8.6, { ry: -a }); }   // tall windows
+
+
         P(new THREE.CylinderGeometry(5, 6, 18, 8), whiteS, 48.6); P(new THREE.CylinderGeometry(6.6, 6.6, 1, 8), gold2, 57.8);
         for (let q = 0; q < 4; q++) { const a = q / 4 * 6.283 + .4; M(isle, new THREE.BoxGeometry(1.4, 26, 1.4), whiteS, Math.cos(a) * 10, 30, Math.sin(a) * 10, { rz: Math.cos(a) * .32, rx: -Math.sin(a) * .32 }); M(isle, new THREE.ConeGeometry(1.4, 5, 6), gold2, Math.cos(a) * 14, 18, Math.sin(a) * 14); }   // flying buttresses
         for (let q = 0; q < 6; q++) { const a = q / 6 * 6.283; M(isle, new THREE.BoxGeometry(.6, 10, .6), gold2, Math.cos(a) * 4.6, 63, Math.sin(a) * 4.6, { rz: Math.cos(a) * .25, rx: -Math.sin(a) * .25 }); }
@@ -2802,10 +2831,12 @@ function buildProps() {
       const TW = [[22, .5, 6, 40, 'cone'], [24, 1.6, 5, 30, 'dome'], [21, 2.7, 5.5, 46, 'cone'], [25, 3.8, 4.6, 28, 'scaf'], [22, 4.9, 5, 36, 'tcone'], [27, 5.8, 4, 24, 'scaf']].map(([r, a, rr, hh, kind]) => [Math.cos(a) * r, Math.sin(a) * r, rr, hh, kind]);
       for (const [x, z, rr, hh, kind] of TW) { if (kind === 'scaf') { tower(isle, x, 1, z, rr, hh, .6, false); continue; }
         M(isle, new THREE.CylinderGeometry(rr, rr * 1.1, hh, 12), whiteS, x, 1 + hh / 2, z); M(isle, new THREE.CylinderGeometry(rr * 1.18, rr * 1.18, 1.2, 12), gold2, x, 1 + hh, z);
-        for (let q = 0; q < 4; q++) M(isle, new THREE.BoxGeometry(.5, 5, 1.6), roofB, x + Math.cos(q * 1.57) * rr * .98, 1 + hh * .7, z + Math.sin(q * 1.57) * rr * .98, { ry: -q * 1.57 });
+
+
         if (kind === 'dome') { M(isle, new THREE.SphereGeometry(rr * 1.1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), roofT, x, 1.6 + hh, z); M(isle, new THREE.ConeGeometry(.6, 6, 6), gold2, x, 4 + hh + rr, z); }
         else { M(isle, new THREE.ConeGeometry(rr * 1.35, rr * (kind === 'tcone' ? 3.4 : 2.4), 12), kind === 'tcone' ? roofT : roofB, x, 1 + hh + rr * (kind === 'tcone' ? 1.7 : 1.2), z); }
-        M(isle, new THREE.BoxGeometry(.3, 7, .3), iron, x, 1 + hh + rr * 3 + 3, z); M(isle, new THREE.PlaneGeometry(4.5, 2.2), solid(0x3a7ac8, .8, { side: THREE.DoubleSide }), x + 2.3, 1 + hh + rr * 3 + 5, z); }
+      }
+
       for (const i of [0, 2]) { const [x, z, , hh] = TW[i], y = Math.min(hh, 36) - 4, L = Math.hypot(x, z) - 9 - TW[i][2], a = Math.atan2(z, x); M(isle, new THREE.BoxGeometry(L, 1.4, 3.4), whiteS, Math.cos(a) * (9 + L / 2), y, Math.sin(a) * (9 + L / 2), { ry: -a });   // bridges from the spire out to two towers
         for (let q = 0; q < 5; q++) M(isle, new THREE.BoxGeometry(.4, 2.4, .4), gold2, Math.cos(a) * (9 + L * (q + .5) / 5) + Math.sin(a) * 1.6, y + 1.6, Math.sin(a) * (9 + L * (q + .5) / 5) - Math.cos(a) * 1.6); }
       // houses packed between, each a block under a pitched roof
@@ -2816,15 +2847,17 @@ function buildProps() {
       NS(M(isle, new THREE.OctahedronGeometry(10, 0), crystal, 0, -40, 0, { sy: 2.2 })); for (let q = 0; q < 6; q++) { const a = q / 6 * 6.283; NS(M(isle, new THREE.OctahedronGeometry(3.4, 0), crystal, Math.cos(a) * 9, -30 - (q % 2) * 6, Math.sin(a) * 9, { sy: 2, rz: Math.cos(a) * .4, rx: -Math.sin(a) * .4 })); }   // the crystals in its underside
       const RIG = [0, 1, 2, 3, 4].map(i => { const a = i / 5 * 6.283 + .6; return [Math.cos(a) * 24, Math.sin(a) * 24]; });
       for (const [x, z] of RIG) { M(isle, new THREE.CylinderGeometry(3.6, 2.4, 6, 10), iron, x, -13, z); NS(M(isle, new THREE.TorusGeometry(5.2, .8, 6, 24), lev, x, -17, z, { rx: Math.PI / 2 })); NS(M(isle, new THREE.SphereGeometry(2.2, 12, 8), levS, x, -18, z)); }
+      rigidIsland(isle);
       isle.traverse(m => { if (!m.userData.noShadow) m.castShadow = true; m.raycast = () => {}; }); g.add(isle);
+      islandFacades(isle,prismari,TW);
       // the lift itself, as light and haze: for each rig (and the crystal) a glowing haze sinking, sparks falling, and rings of light pulsing out and down
       const liftFx = (gp, x, z, y, sc, seed) => { const haze = mist({ n: 40, seed, r0: 1.5 * sc, r1: 8 * sc, y0: y, y1: y - 48 * sc, rise: .1, spin: .35, size: 22 * sc, alpha: .07, col: [.35, 1.5, 1.9], add: true }); haze.position.set(x, 0, z); gp.add(haze);
         const sparks = mist({ n: 60, seed: seed + 1, r0: .5 * sc, r1: 5 * sc, y0: y, y1: y - 45 * sc, rise: .28, spin: .9, twist: 3, size: 4 * sc, alpha: .95, col: [.9, 2.4, 2.8], add: true }); sparks.position.set(x, 0, z); gp.add(sparks);
         const rings = []; for (let q = 0; q < 3; q++) { const m = new THREE.Mesh(new THREE.TorusGeometry(4 * sc, .35 * sc, 6, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color(.6, 2.2, 2.6), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); m.rotation.x = Math.PI / 2; m.userData.noShadow = true; m.raycast = () => {}; gp.add(m); rings.push(m); }
         anim.push(t => rings.forEach((m, q) => { const f = (t * .35 + q / 3) % 1; m.position.set(x, y - f * 26 * sc, z); m.scale.setScalar(1 + f * 2.2); m.material.opacity = (1 - f) * .8; })); };
       RIG.forEach(([x, z], i) => liftFx(isle, x, z, -19, 1, 40 + i * 7)); liftFx(isle, 0, 0, -58, 1.6, 90);
-      const rocks = []; for (let q = 0; q < 16; q++) { const m = M(g, new THREE.DodecahedronGeometry(1.5 + lr() * 3, 0), rockT, 0, 0, 0); m.userData.o = [lr() * 6.283, 46 + lr() * 20, -10 - lr() * 46, .05 + lr() * .08]; rocks.push(m); }   // stones drifting round it
-      anim.push(t => { isle.position.y = baseY + Math.sin(t * .5) * 3; isle.rotation.y = Math.sin(t * .11) * .08; for (const m of rocks) { const [a0, r0, y0, sp] = m.userData.o, a = a0 + t * sp; m.position.set(cx0 + Math.cos(a) * r0, baseY + y0 + Math.sin(t * .7 + a0) * 2, cz0 + Math.sin(a) * r0); m.rotation.set(t * sp * 3, a, 0); } });
+      islandDrift(g,prismari,isle,lr,cx0,baseY,cz0,rockT);
+
       for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + .2, ax = cx0 + Math.cos(a) * 44, az = cz0 + Math.sin(a) * 44, ay = gy(ax, az); k.C(2, 2.6, 6, 8, iron, ax, ay + 3, az); NS(k.S(1.4, lev, ax, ay + 7, az));   // the anchors round the crater, chains up to the island
         const top = new THREE.Vector3(cx0 + Math.cos(a) * 34, baseY - 4, cz0 + Math.sin(a) * 34), bot = new THREE.Vector3(ax, ay + 7, az), L = top.distanceTo(bot), mid = top.clone().add(bot).multiplyScalar(.5), ch = k.C(.35, .35, L, 5, iron, mid.x, mid.y, mid.z); ch.lookAt(top.clone().add(new THREE.Vector3(MW[0], 0, MW[1]))); ch.rotateX(Math.PI / 2); }
       for (let i = 0; i < 5; i++) lanternPts.push([MW[0] + cx0 + RIG[i][0], baseY - 26, MW[1] + cz0 + RIG[i][1], { c: [.6, 2.4, 2.8], size: 18, drift: .3, speed: 1 }]);
@@ -2862,12 +2895,12 @@ function buildProps() {
       // 10. cut blocks rising one after another in a glowing column from the summit to the island, the next being set on the pad
       { const px = 22, pz = 14, top = new THREE.Vector3(cx0 - 14, baseY + 2, cz0 - 12), pad = new THREE.Vector3(px, sy + 1, pz); NS(k.T(5, .5, levS, px, sy + .4, pz, { rx: Math.PI / 2 })); k.B(5, 3.2, 3.2, cut, px + 7, sy + 1.6, pz);
         const col = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 4.5, 1, 14, 1, true), beamM()); col.userData.noShadow = true; col.raycast = () => {}; g.add(col); const mid = pad.clone().add(top).multiplyScalar(.5); col.position.copy(mid); col.scale.y = pad.distanceTo(top); col.lookAt(top.clone().add(new THREE.Vector3(MW[0], 0, MW[1]))); col.rotateX(Math.PI / 2);
-        const blocks = []; for (let q = 0; q < 5; q++) { const m = M(g, new THREE.BoxGeometry(5, 3.2, 3.2), cut, 0, 0, 0); m.castShadow = true; blocks.push(m); }
-        anim.push(t => blocks.forEach((m, q) => { const f = ((t * .05 + q / 5) % 1); m.position.copy(pad).lerp(top, f); m.position.y += Math.sin(f * Math.PI) * 6; m.rotation.set(Math.sin(t + q) * .3, t * .4 + q, Math.cos(t * .8 + q) * .3); m.scale.setScalar(Math.min(1, f * 8, (1 - f) * 8)); })); }
-      // 12. pennants on the island's finished towers
-      for (const [x, z, hh] of [[-14, -10, 30], [12, -14, 22]]) { M(isle, new THREE.BoxGeometry(.3, 8, .3), iron, x, 1 + hh + hh * .16 + 9, z); M(isle, new THREE.PlaneGeometry(5, 2.4), solid(0x3a7ac8, .8, { side: THREE.DoubleSide }), x + 2.6, 1 + hh + hh * .16 + 11.5, z); }
+        hoist(g,prismari,pad,top,cut); }
+
+
+
       for (const [x, z] of [[-24, 30], [36, -30], [-40, -40], [-50, 6]]) { const y = gy(x, z); k.B(.6, 10, .6, timber, x, y + 5, z); NS(k.S(.9, fire, x, y + 10.6, z)); lanternPts.push([MW[0] + x, y + 11, MW[1] + z, { c: [2.6, 1.4, .4], size: 9, drift: .3, speed: .5 }]); }   // work lamps on the summit
-    }, { y: 0, hexes: HX, top: my + 110, view: 700 }); }
+    }, { y: 0, hexes: HX, top: my + 110, view:385 }); summit.vantage={offset:[40,229,25],angle:1.88,tilt:0.375}; }
 
   campusSection='Witherbloom';
   // The Thornbriar (five hexes in the south-west corner of Witherbloom): one enormous thorn briar, black and barbed. The Thornbriar Den - an old lecture hall the briar has swallowed - is inside it
@@ -3192,7 +3225,9 @@ function buildProps() {
           ' vec3 w = vec3(c.x + nr.x * lat + hd.x * p.x - hd.y * p.z, c.y + hop * step(0.01, sc) + p.y, c.z + nr.y * lat + hd.y * p.x + hd.x * p.z); vec3 nn = vec3(hd.x * normal.x - hd.y * normal.z, normal.y, hd.y * normal.x + hd.x * normal.z);' +
           ' vL = 0.5 + 0.7 * max(dot(nn, vec3(-0.59, 0.66, -0.45)), 0.0); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }',
         fragmentShader: 'uniform vec3 uCol; varying float vL; void main(){ gl_FragColor = vec4(uCol * vL, 1.0); }' });
-      const swOld = new THREE.Mesh(ig, swM); swOld.frustumCulled = false; swOld.raycast = () => {}; scene.add(swOld);   // the plain swarm, until the crawlers below have loaded
+      const crawlerRange=new THREE.Box3().setFromPoints(PTS).expandByScalar(45);
+      ig.boundingSphere=crawlerRange.getBoundingSphere(new THREE.Sphere());
+      const swOld=new THREE.Mesh(ig,swM);swOld.name='White Scar • first swarm'; swOld.raycast = () => {}; scene.add(swOld);   // the plain swarm, until the crawlers below have loaded
       {
       // the swarm (Oct 24): Brandon's crypt crawlers, hundreds of them, of many sizes, scuttling down the bed - low and quick on all fours, legs working in diagonal pairs,
       // surging and slowing, swaying as they go. All of them are one light model (250 triangles) placed and moved on the graphics card; the few nearest the eye are swapped
@@ -3205,6 +3240,12 @@ function buildProps() {
       // the ground under the bed as a small height map, so each one runs on the ground where it is, not at the height of the bed's middle
       let gx0 = 1e9, gz0 = 1e9, gx1 = -1e9, gz1 = -1e9; for (const p of PTS) { gx0 = Math.min(gx0, p.x - 45); gz0 = Math.min(gz0, p.z - 45); gx1 = Math.max(gx1, p.x + 45); gz1 = Math.max(gz1, p.z + 45); }
       const HN = 160, hd = new Uint16Array(HN * HN); for (let j = 0; j < HN; j++) for (let i = 0; i < HN; i++) hd[j * HN + i] = THREE.DataUtils.toHalfFloat(heightAt(gx0 + (i + .5) / HN * (gx1 - gx0), gz0 + (j + .5) / HN * (gz1 - gz0)));
+      // Include the terrain heights the final swarm actually samples.
+      for(let k=0;k<hd.length;k++){
+        const y=THREE.DataUtils.fromHalfFloat(hd[k]);
+        crawlerRange.min.y=Math.min(crawlerRange.min.y,y-9);
+        crawlerRange.max.y=Math.max(crawlerRange.max.y,y+9);
+      }
       const hTex = new THREE.DataTexture(hd, HN, HN, THREE.RedFormat, THREE.HalfFloatType); hTex.magFilter = hTex.minFilter = THREE.LinearFilter; hTex.needsUpdate = true; const U_HB = { value: new THREE.Vector4(gx0, gz0, gx1 - gx0, gz1 - gz0) };
       // the motion, written once for the card and once for here: where it is, which way it heads, how big it is now, and where its stride is
       const motionGLSL = 'uniform vec3 uP[40]; uniform float uTime, uLen, uNearD; uniform sampler2D uH; uniform vec4 uHB; attribute vec4 aI; attribute vec3 aJ;' +
@@ -3236,7 +3277,8 @@ function buildProps() {
             ' vL = 0.55 + 0.75 * max(dot(nn, vec3(-0.59, 0.66, -0.45)), 0.0);' + String.fromCharCode(10) + '#if defined( USE_COLOR_ALPHA )' + String.fromCharCode(10) + ' vC = color.rgb;' + String.fromCharCode(10) + '#else' + String.fromCharCode(10) + ' vC = color;' + String.fromCharCode(10) + '#endif' + String.fromCharCode(10) +
             ' gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }',
           fragmentShader: 'varying float vL; varying vec3 vC; void main(){ gl_FragColor = vec4(vC * vL * 1.15, 1.0); }' });
-        const sw = new THREE.Mesh(ig, swM); sw.frustumCulled = false; sw.raycast = () => {}; scene.add(sw); scene.remove(swOld); });
+        ig.boundingSphere=crawlerRange.getBoundingSphere(new THREE.Sphere());
+        const sw=new THREE.Mesh(ig,swM);sw.name='White Scar • crawlers'; sw.raycast = () => {}; scene.add(sw); scene.remove(swOld); });
       // the near ones: a 4,000-triangle copy within 70 of the eye, and for the dozen closest when zoomed right in, a textured 10,000-triangle copy
       const HI_D = 30, HIMAX = 12, nearSet = { mid: null, hi: null };
       const mkNear = (gltf, n, textured) => { const geo = prep(gltf), H = geo.boundingBox.max.y, gpA = new THREE.InstancedBufferAttribute(new Float32Array(n), 1); gpA.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aGp', gpA);
@@ -3246,7 +3288,7 @@ function buildProps() {
         const m = new THREE.InstancedMesh(geo, mat, n); m.count = 0; m.frustumCulled = false; m.raycast = () => {}; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return { m, gpA }; };
       laterGL.load('models/crawler.glb', gltf => { nearSet.mid = mkNear(gltf, NEARMAX, false); U_NEAR.value = NEAR_D;
         const o = {}, m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), near = [];
-        anim.push(() => { const t = U.uTime.value, cp = camera.position, mid = nearSet.mid, hi = nearSet.hi; near.length = 0; if (Math.hypot(cp.x - c[0], cp.z - c[1]) > 900) { mid.m.count = 0; if (hi) hi.m.count = 0; return; }
+        anim.push(() => { const t = U.uTime.value, cp = camera.position, mid = nearSet.mid, hi = nearSet.hi; near.length = 0; if (crawlerRange.distanceToPoint(cp)>NEAR_D+20) { mid.m.count = 0; if (hi) hi.m.count = 0; return; }
           for (let i = 0; i < NSW; i++) { crawlJS(i, t, o); if (o.sc <= 0) continue; const d = Math.hypot(o.x - cp.x, o.y - cp.y, o.z - cp.z); if (d < NEAR_D) near.push([d, i, o.x, heightAt(o.x, o.z) + .05 + o.bob, o.z, o.hx, o.hz, o.sc, o.gp]); }
           near.sort((a, b) => a[0] - b[0]); let nm = 0, nh = 0;
           for (let k = 0; k < near.length; k++) { const [d, , x, y, z, hx, hz, sc, gp] = near[k], useHi = hi && nh < HIMAX && d < HI_D * Math.max(.7, sc), set = useHi ? hi : mid, j = useHi ? nh++ : nm++; if (!useHi && j >= NEARMAX) break;
@@ -4760,70 +4802,15 @@ function buildProps() {
   }
   const marble = new THREE.MeshStandardMaterial({ roughness: .22, metalness: 0, envMapIntensity: 1 });
   instanced(new THREE.BoxGeometry(1, 1, 1), marble, L.box); instanced(new THREE.ConeGeometry(1, 1, 4), marble, L.spire);
-  const spireMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .42, metalness: 0, flatShading: true, envMapIntensity: .9, side: THREE.DoubleSide });
+  const spireMat = applyTex(new THREE.MeshStandardMaterial({vertexColors:true, roughness:.56, flatShading:true,envMapIntensity:.9,side:THREE.DoubleSide}),'rock');
   const spires = [spireGeo(1.15, 11), spireGeo(1.75, 23), spireGeo(.75, 37)];
   spires.forEach((g, i) => instanced(g, spireMat, L.sp[i]));
 
-  // Conjurot Hall (3 hexes): a tall blue column, its stone streaked and swept, with ribbons of fire, ice and storm winding up it; on top a broad red disc on a ring of struts,
-  // and on the disc a drum, a smaller disc, and a crown of flame. Two smaller towers of the same make stand beside it, between the wind-swept spires
-  addThing('Conjurot Hall', '🎨', PH, 2.2, 95, g => {
-    const streak = canvasTex(256, 512, (c, w, h) => { c.fillStyle = '#22306c'; c.fillRect(0, 0, w, h); const r = mulberry32(41); c.lineCap = 'round';
-      for (let i = 0; i < 80; i++) { const x = r() * w, y = r() * h, len = 60 + r() * 170; c.strokeStyle = ['#3b4fa8', '#5a3c9a', '#161c48', '#7a3a8a', '#2f5fb8'][i % 5]; c.globalAlpha = .3 + r() * .45; c.lineWidth = 4 + r() * 16;
-        for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) { c.beginPath(); c.moveTo(x + ox, y + oy); c.quadraticCurveTo(x + ox + len * .5, y + oy - len * .2, x + ox + len, y + oy - len * .55); c.stroke(); } } c.globalAlpha = 1; }, 2, 1);
-    const colM = new THREE.MeshStandardMaterial({ map: streak, roughness: .42 }), red = solid(0x92200f, .55), redD = solid(0x5a140e, .6), dark = solid(0x221a2e, .5);
-    const flameM = new THREE.MeshStandardMaterial({ color: 0xc8381c, emissive: 0xff4a12, emissiveIntensity: .9, roughness: .45, flatShading: true }), heart = glowM(0xffb040, 3);
-    const tongue = (hgt, curl, wd) => { const sh = new THREE.Shape(); sh.moveTo(-wd, 0); sh.bezierCurveTo(-wd * 1.2, hgt * .35, -wd * .3 + curl * .3, hgt * .7, curl, hgt); sh.bezierCurveTo(wd * .45 + curl * .2, hgt * .65, wd * 1.1, hgt * .3, wd, 0); sh.closePath();
-      return new THREE.ExtrudeGeometry(sh, { depth: wd * .35, bevelEnabled: true, bevelThickness: wd * .15, bevelSize: wd * .15, bevelSegments: 1, curveSegments: 8 }).translate(0, 0, -wd * .17); };
-    // one tower: column, collar, struts flaring out under the disc, the disc and its lip, the drum, the upper disc, the crown of flame. sc scales the whole, H is the column's height
-    const tower = (x0, z0, sc, H, seed) => { const P = (v) => v * sc, Y = H * sc;
-      const prof = [[20, 0], [17, 10], [15, 30], [14, H - 14], [14.6, H - 4], [17, H]].map(p => new THREE.Vector2(p[0] * sc, p[1] * sc)); M(g, new THREE.LatheGeometry(prof, 24), colM, x0, 0, z0);
-      M(g, new THREE.CylinderGeometry(P(17.5), P(17), P(3), 24), redD, x0, Y + P(1.5), z0);
-      for (let i = 0; i < 18; i++) { const a = i / 18 * 6.2832; M(g, new THREE.BoxGeometry(P(19.9), P(.9), P(.9)), redD, x0 + Math.cos(a) * P(25), Y + P(4.5), z0 + Math.sin(a) * P(25), { ry: -a, rz: .47 }); }
-      M(g, new THREE.TorusGeometry(P(34), P(.9), 6, 40), redD, x0, Y + P(9), z0, { rx: Math.PI / 2 });
-      M(g, new THREE.CylinderGeometry(P(41.5), P(41.5), P(.8), 32), redD, x0, Y + P(8.6), z0); M(g, new THREE.ConeGeometry(P(42), P(15), 32), red, x0, Y + P(16.5), z0); M(g, new THREE.TorusGeometry(P(42), P(1.3), 6, 48), red, x0, Y + P(9), z0, { rx: Math.PI / 2 });
-      M(g, new THREE.CylinderGeometry(P(8.5), P(10), P(6), 16), redD, x0, Y + P(22), z0); M(g, new THREE.ConeGeometry(P(17), P(5), 24), red, x0, Y + P(27.5), z0);
-      const hs = [27, 18, 31, 16, 23, 19], r = mulberry32(seed);
-      for (let i = 0; i < 6; i++) { const a = i / 6 * 6.2832 + r() * .5, m = M(g, tongue(P(hs[i] * (.85 + r() * .3)), P((i % 2 ? 5 : -5) * (.6 + r() * .6)), P(3.2)), flameM, x0 + Math.cos(a) * P(4.5), Y + P(28), z0 + Math.sin(a) * P(4.5));
-        m.rotation.order = 'YXZ'; m.rotation.set(.22 + r() * .12, Math.PI / 2 - a, 0); }
-      NS(M(g, new THREE.ConeGeometry(P(3.6), P(19), 8), heart, x0, Y + P(37.5), z0)); };
-    M(g, new THREE.CylinderGeometry(27, 31, 6, 14), dark, 0, 3, 0);
-    tower(0, 0, 1, 86, 7); tower(Math.cos(2.5) * 47, Math.sin(2.5) * 47, .42, 86, 11); tower(Math.cos(5.0) * 46, Math.sin(5.0) * 46, .36, 86, 13);
-    for (const a of [2.5, 5.0]) M(g, new THREE.CylinderGeometry(9, 11, 3, 12), dark, Math.cos(a) * 46.5, 1.5, Math.sin(a) * 46.5);
-    // the ribbons winding up the main column, flaring out round its foot like the swept rock below it, and turning slowly: two of living fire, flames licking up off them
-    // and running up their length; two of clear ice, frosted and cracked, with shards of crystal growing off their edges; and one thin band of violet storm
-    const rib = new THREE.Group(), ribbon = (seed, phase, dir, mat, wide, along) => { const N = 140, v = [], uv = [], ix = [];
-      for (let i = 0; i <= N; i++) { const t = i / N, ang = phase + dir * t * 6.2832 * 1.6 + .4 * Math.sin(t * 7 + seed), rr = 17.5 + 5 * Math.sin(t * 3.1 + seed) + (t < .15 ? (.15 - t) * 60 : 0), y = 4 + t * 82;
-        const w = wide * (2.2 + 3.5 * Math.sin(t * Math.PI)) * Math.min(1, t / .06, (1 - t) / .06), tw = 1.1 + .7 * Math.sin(t * 5 + seed), cx = Math.cos(ang), cz = Math.sin(ang);
-        const ux = cx * Math.sin(tw) * w, uy = Math.cos(tw) * w, uz = cz * Math.sin(tw) * w; v.push(cx * rr - ux, y - uy, cz * rr - uz, cx * rr + ux, y + uy, cz * rr + uz); uv.push(t * 5, 0, t * 5, 1);
-        if (along) along(i, [cx * rr, y, cz * rr], [ux, uy, uz], w);
-        if (i < N) { const k = i * 2; ix.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); } }
-      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(ix); geo.computeVertexNormals();
-      const m = new THREE.Mesh(geo, mat); m.userData.noShadow = true; m.raycast = () => {}; rib.add(m); };
-    const fireT = canvasTex(512, 128, (c, w, h) => { c.clearRect(0, 0, w, h); const r = mulberry32(61); c.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < 46; i++) { const x = r() * w, ht = h * (.45 + r() * .55), wd = 10 + r() * 22, lean = (r() - .5) * 26;
-        for (const ox of [-w, 0, w]) { const gr = c.createLinearGradient(0, h, 0, h - ht); gr.addColorStop(0, 'rgba(255,240,170,.95)'); gr.addColorStop(.3, 'rgba(255,170,40,.85)'); gr.addColorStop(.7, 'rgba(230,60,10,.6)'); gr.addColorStop(1, 'rgba(160,20,0,0)'); c.fillStyle = gr;
-          c.beginPath(); c.moveTo(x + ox - wd, h); c.bezierCurveTo(x + ox - wd, h - ht * .5, x + ox + lean - wd * .2, h - ht * .8, x + ox + lean, h - ht); c.bezierCurveTo(x + ox + lean + wd * .2, h - ht * .7, x + ox + wd, h - ht * .45, x + ox + wd, h); c.closePath(); c.fill(); } } });
-    const iceT = canvasTex(512, 128, (c, w, h) => { const r = mulberry32(62); const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(235,250,255,.95)'); gr.addColorStop(.12, 'rgba(170,225,250,.6)'); gr.addColorStop(.5, 'rgba(120,195,240,.42)'); gr.addColorStop(.88, 'rgba(170,225,250,.6)'); gr.addColorStop(1, 'rgba(235,250,255,.95)'); c.fillStyle = gr; c.fillRect(0, 0, w, h);
-      c.lineCap = 'round'; for (let i = 0; i < 60; i++) { const x = r() * w, y = r() * h, len = 14 + r() * 50, an = (r() - .5) * 1.6; c.strokeStyle = 'rgba(255,255,255,' + (.25 + r() * .5) + ')'; c.lineWidth = .8 + r() * 2.2;
-        for (const ox of [-w, 0, w]) { c.beginPath(); c.moveTo(x + ox, y); c.lineTo(x + ox + Math.cos(an) * len, y + Math.sin(an) * len); c.lineTo(x + ox + Math.cos(an + .7) * len * 1.3, y + Math.sin(an + .7) * len * 1.3); c.stroke(); } } });
-    const fireR = new THREE.MeshBasicMaterial({ map: fireT, color: new THREE.Color(2.2, 1.7, 1.4), transparent: true, depthWrite: false, side: THREE.DoubleSide });
-    const iceR = new THREE.MeshStandardMaterial({ map: iceT, transparent: true, depthWrite: false, roughness: .06, metalness: .2, envMapIntensity: 2.4, emissive: 0x3a8ad8, emissiveIntensity: .3, side: THREE.DoubleSide });
-    const stormR = new THREE.MeshStandardMaterial({ color: 0x6a4ab8, emissive: 0x9a6aff, emissiveIntensity: .7, roughness: .4, side: THREE.DoubleSide });
-    const shardM = new THREE.MeshStandardMaterial({ color: 0xd2f4ff, roughness: .05, metalness: .15, envMapIntensity: 2.4, emissive: 0x5ab0ff, emissiveIntensity: .35, transparent: true, opacity: .88, flatShading: true }), shardG = new THREE.OctahedronGeometry(1, 0), sr = mulberry32(63);
-    const shards = (i, p, u, w) => { if (i % 6 !== 3 || w < 2) return; for (const sd of [-1, 1]) { if (sr() < .35) continue; const len = 2.5 + sr() * 4.5, ul = Math.hypot(u[0], u[1], u[2]), d = [u[0] / ul * sd, u[1] / ul * sd, u[2] / ul * sd];
-        const m = new THREE.Mesh(shardG, shardM); m.position.set(p[0] + u[0] * sd + d[0] * len * .45, p[1] + u[1] * sd + d[1] * len * .45, p[2] + u[2] * sd + d[2] * len * .45); m.scale.set(.7 + sr() * .5, len, .7 + sr() * .5);
-        m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(d[0] + (sr() - .5) * .5, d[1], d[2] + (sr() - .5) * .5).normalize()); m.userData.noShadow = true; m.raycast = () => {}; rib.add(m); } };
-    ribbon(1, 0, 1, fireR, 1.35); ribbon(2.4, 3.1, 1, fireR, 1.1); ribbon(4, 1.6, -1, iceR, 1, shards); ribbon(5.5, 4.7, -1, iceR, .8, shards); ribbon(7, 2.3, 1, stormR, .45);
-    anim.push((t, dt) => { fireT.offset.x -= dt * .55; fireT.offset.y = Math.sin(t * 9) * .015; iceT.offset.x += dt * .05; });
-    g.add(rib); spin.push({ o: rib, speed: .1, bolt: false });
-    for (let i = 0; i < 5; i++) { const a = i / 5 * 6.283 + .6, sz = 78 + (i % 3) * 20, tw = [0, -.55, 0, -.45, 0][i]; M(g, spires[i % 3], spireMat, Math.cos(a) * 40, -3, Math.sin(a) * 40, { ry: -(a + 1.25 + tw), sx: sz, sy: sz, sz }); }   // two of them turned a little, so they sweep past the smaller towers instead of through their discs
-  }, { hexes: [[10, 41], [11, 40], [11, 41]], top: 150, view: 640 });
-  { const py = heightAt(PH[0], PH[1]);
-    for (const o of [{ n: 280, seed: 201, arms: 2, jit: .2, r0: 70, r1: 34, y0: 14, y1: 198, spin: .55, rise: .2, twist: 5, size: 4.6, alpha: .85, col: [2.6, 1.0, .25], add: true },      // fire: two ropes of embers winding up it
-                     { n: 90, seed: 202, arms: 2, jit: .5, r0: 66, r1: 36, y0: 18, y1: 192, spin: .55, rise: .26, twist: 5, size: 12, alpha: .14, col: [2.4, .6, .1], add: true },          // and the glow that goes with them
-                     { n: 260, seed: 203, arms: 2, jit: .2, r0: 44, r1: 80, y0: 196, y1: 16, spin: -.4, rise: .18, twist: 4, size: 4, alpha: .8, col: [.5, 1.3, 2.6], add: true },         // water: spray winding down the other way and flaring out at the foot
-                     { n: 140, seed: 204, arms: 3, jit: .5, r0: 92, r1: 56, y0: 10, y1: 205, spin: .8, rise: .3, twist: 3, size: 17, alpha: .09, col: [.85, .9, 1] }, { n: 70, seed: 205, arms: 3, jit: .6, r0: 6, r1: 26, y0: 250, y1: 340, spin: .3, rise: .5, twist: 1, size: 5, alpha: .8, col: [2.6, 1.1, .3], add: true }]) { const m = mist(o); m.position.set(PH[0], py, PH[1]); scene.add(m); }   // wind: pale streamers round all of it
-    lightning([[PH[0], py + 146 * 2.2, PH[1]]], 8, 1.3, 420); }                                                                                                                             // and now and then a bolt to the spire
+  // Conjurot Hall. All three towers share a single campus landmark.
+  const conjurotPlace=addThing('Conjurot Hall','🎨',PH,1,95,g=>conjurot(g,prismari),
+    {hexes:[[10,41],[11,40],[11,41]],top:271,view:537});
+  conjurotPlace.vantage={offset:[0,107,8],angle:0.457,tilt:0.331};
+  lightning([[PH[0],conjurotPlace.group.position.y+242,PH[1]]],8,1.3,280,new THREE.Vector3());
 
   // the black bridge where the Prismari walkway crosses the mountain river: an arched span of obsidian, with the same wind-swept spires as the rest of Prismari growing from its flanks and its abutments
   { const mid = Wp(BR2.p), dir = BR2.dir, len = 150, half = len / 2, ry = -Math.atan2(dir[1], dir[0]), br = mulberry32(77), HL = half + 16;
@@ -4831,6 +4818,7 @@ function buildProps() {
     const y = Math.max(heightAt(eA[0], eA[1]), heightAt(eB[0], eB[1]), 4) + 2, obsM = solid(0x16121c, .32, { flatShading: true });
     const deckY = x => y + 8 * (1 - (x / HL) * (x / HL)), toW = (x, z) => [mid[0] + x * dir[0] - z * dir[1], mid[1] + x * dir[1] + z * dir[0]];                 // the deck rises gently to the middle
     const brT = addThing('Prismari Bridge', '🌉', mid, 1, HEX_R * .78, g => { const paveM = solid(0x4a4258, .6), seam = glowM(0xb070ff, 2.2);
+      obsidianBridge(g,prismari,HL,y,deckY);
       const side = new THREE.Shape(); side.moveTo(-HL, y - 40); side.lineTo(-HL, y); side.quadraticCurveTo(0, y + 16, HL, y); side.lineTo(HL, y - 40); side.lineTo(HL - 24, y - 40); side.quadraticCurveTo(0, y + 26, -HL + 24, y - 40); side.closePath();
       M(g, new THREE.ExtrudeGeometry(side, { depth: 22, bevelEnabled: false, curveSegments: 20 }), obsM, 0, 0, -11);                                             // the span and its arch, cut from one piece
       for (let i = -8; i < 8; i++) { const x0 = i * HL / 8, x1 = (i + 1) * HL / 8, xm = (x0 + x1) / 2, ym = (deckY(x0) + deckY(x1)) / 2, sl2 = Math.atan2(deckY(x1) - deckY(x0), x1 - x0), L = Math.hypot(x1 - x0, deckY(x1) - deckY(x0)) + .5;
@@ -4847,15 +4835,15 @@ function buildProps() {
       g.add(new THREE.Mesh(mergeGeometries(sg), spireMat));
     }, { y: 0, ry, top: y + 60, seg: [eA[0], eA[1], eB[0], eB[1]], view: 480 });
     if (reefThing) { for (const h of brT.hexes) hexOwner.delete(hexKey(h.q, h.r)); brT.group.userData.thing = reefThing; things.splice(things.indexOf(brT), 1);
-      for (const d of [-50, 0, 50]) reefTips.push([mid[0] + dir[0] * d, y + 40, mid[1] + dir[1] * d]); lightning(reefTips, 4.6, 2.2); lightning(reefTips, 7.3, 5.1); } }
+      for(const x of [-75,75])for(const side of [-1,1]){
+        const p=toW(x,side*14);reefTips.push([p[0],deckY(x)+24.41,p[1]]);
+      }
+      lightning(reefTips,4.6,2.2,480,tides[0]);lightning(reefTips,7.3,5.1,440,tides[1]);
+    }
+  }
 
-  // Furygale: gales of wind, fire and ice turning among the spires - funnels of whirling mist, not drawn lines
-  for (const [dx, dz, kinds, sc2, sd] of [[-40, 30, ['wind', 'ice'], 1.5, 61], [70, -60, ['wind', 'fire'], 1.3, 62], [55, 75, ['ice', 'wind'], 1.1, 63]]) {
-    const gg = new THREE.Group(), x = FW[0] + dx * S, z = FW[1] + dz * S, H = 150 * sc2; gg.position.set(x, heightAt(x, z), z); scene.add(gg);
-    kinds.forEach((kd, i) => { const fire = kd === 'fire', ice = kd === 'ice', col = fire ? [1.5, .42, .07] : ice ? [.6, .85, 1.05] : [.8, .84, .92];
-      gg.add(mist({ n: 300, seed: sd + i * 7, arms: 3, r0: 4 + 4 * i, r1: (24 + 9 * i) * sc2, y0: 2, y1: H, spin: 1.5 - .5 * i, rise: .2, twist: 7, pow: 1.5, size: (fire ? 12 : 14) * sc2, alpha: fire ? .09 : ice ? .15 : .13, col, add: fire }));
-      if (ice || fire) gg.add(mist({ n: 60, seed: sd + i * 7 + 3, arms: 3, r0: 6, r1: 30 * sc2, y0: 2, y1: H, spin: 1.9, rise: .3, twist: 7, pow: 1.5, size: 3.5, alpha: .6, col: fire ? [2.2, 1, .2] : [.9, 1.3, 1.7], add: true })); });   // sparks, or glittering ice
-    gg.add(mist({ n: 60, seed: sd + 5, r0: 12 * sc2, r1: 40 * sc2, y0: 3, y1: 16, spin: .8, rise: 0, size: 18, alpha: .1, col: [.5, .45, .6] })); }                // dust dragged round the foot
+  // Furygale takes its three footholds from the existing wind field.
+  furygale(scene,prismari,FW);
 
   // ================= the Wanderer: a vast, long-legged beast of stone plate and moss with elemental fire and ice in its seams, walking a slow round of Prismari =================
   // Its feet are planted on the ground where they fall and stay there until they lift; the body rides level above them, so on a slope the uphill legs fold and step higher instead of the whole beast tipping.
@@ -5050,6 +5038,7 @@ function buildProps() {
       const b = PP(POOL_IN * S + (bw - 14) / 2 - 3, pl.mid); k.B(bw - 8, 1.2, 7, marble, b[0], GY + .1, b[1], { ry: -pl.mid }); }
     pd.traverse(m => { if (m.isMesh) { m.castShadow = m.material !== jet; m.receiveShadow = true; } }); }
 
+  blanks.clear();
   return { trees: L.conifer.length + L.broad.length + L.mangrove.length + L.dead.length, spires: L.sp[0].length + L.sp[1].length + L.sp[2].length, things: things.length };
 }
 
@@ -5061,7 +5050,7 @@ function buildGrade() {
     let r = 0, g = 0, b = 0; for (let k = 0; k < 9; k++) { r += WT[k] * G[k][0]; g += WT[k] * G[k][1]; b += WT[k] * G[k][2]; }
     { const x = ((i + .5) / N - .5) * MAP_W / S, z = ((j + .5) / N - .5) * MAP_D / S, kb = sstep(200, 70, Math.hypot(x - X(.872), z - Z(.312))), kd = sstep(175, 60, Math.hypot(x - X(.772), z - Z(.248)));
       r = lerp(r, 1.6, kb * .9); g = lerp(g, 1.5, kb * .9); b = lerp(b, 1.25, kb * .9); r *= 1 - .5 * kd; g *= 1 - .6 * kd; b *= 1 - .32 * kd; }
-    const o = (j * N + i) * 4; d[o] = Math.min(255, r * 127.5); d[o + 1] = Math.min(255, g * 127.5); d[o + 2] = Math.min(255, b * 127.5); d[o + 3] = 255; }
+    const o = (j * N + i) * 4; d[o] = Math.min(255, r * 127.5); d[o + 1] = Math.min(255, g * 127.5); d[o + 2] = Math.min(255, b * 127.5); d[o + 3] = Math.round(Math.min(1,WT[PRIS]+WT[VOLCB])*255); }
   GRADE.needsUpdate = true;
 }
 let fxMat;
@@ -5203,7 +5192,9 @@ function setHover(t) {
   hover = t; hoverKey = k;
   if (!t) { U.uHovN.value = 0; tip.style.display = 'none'; canvas.style.cursor = ''; return; }
   if(t.scroll){U.uHovN.value=0;tip.style.display='none';canvas.style.cursor='pointer';return;}
-  setList(U.uHov, U.uHovN, hexesOf(t)); if (t.thing) glow(t.thing, true);
+  const house=t.thing&&t.thing===workshopCutaway?.site;
+  if(house&&selected?.thing===t.thing)U.uHovN.value=0;
+  else {setList(U.uHov,U.uHovN,hexesOf(t));if(t.thing)glow(t.thing,true);}
   const hoverHex = t.mapHex || t.thing?.hexes[0];
   tip.textContent = t.thing ? (role.gm ? t.thing.name : `Hex ${hoverHex.q},${hoverHex.r}`) : t.label && (role.gm || t.hex.q > 50) ? (role.gm ? t.label : '') : `Hex ${t.hex.q},${t.hex.r}`; tip.style.visibility = tip.textContent ? '' : 'hidden';
   tip.style.display = 'block'; canvas.style.cursor = 'pointer';
@@ -5217,11 +5208,15 @@ function setAerialFocus(place, height) {
 }
 // Keep the orbit centre on the aerial destination during inspection. Panning
 // well away or zooming back out hands height control back to terrain smoothly.
+function surfaceHeight(x,z){
+  const base=heightAt(x,z);
+  return workshopCutaway && x < -1600 && z>100 && z<440 ? workshopCutaway.floor(x,z,base) : base;
+}
 function surfaceFocus(target, distance) {
-  const floor=Math.max(heightAt(target.x,target.z),0);
+  const floor=Math.max(surfaceHeight(target.x,target.z),0);
   if(!aerialFocus)return floor;
   const radial=Math.hypot(target.x-aerialFocus.x,target.z-aerialFocus.z);
-  const k=sstep(225,112,radial)*sstep(1220,610,distance);
+  const k=sstep(225,112,radial)*sstep(1220,610,distance/Math.max(1,1.15/camera.aspect));
   if(!k)setAerialFocus(null);
   return k ? lerp(floor,aerialFocus.y,k) : floor;
 }
@@ -5280,7 +5275,31 @@ function render() { const d = cur.data || {}, pl = d.player || {}, gm = d.gm || 
 const release = c => { if (c && c.lock) { c.lock = false; hexApi('unlock_edit', { q: c.q, r: c.r }).catch(() => {}); } };
 const claim = async () => { if (!cur || cur.lock || cur.blocked || cur.claiming || !role.ok) return; const mine = cur; mine.claiming = true; try { const d = await hexApi('lock_edit', { q: mine.q, r: mine.r, section: role.gm ? 'gm' : 'player' }); mine.claiming = false;
     if (cur !== mine) { if (d.success) hexApi('unlock_edit', { q: mine.q, r: mine.r }).catch(() => {}); return; } if (d.success) mine.lock = true; else { mine.blocked = true; mine.dirty = false; $('pStatus').textContent = d.error || 'Somebody else is editing this'; render(); } } catch (e) { mine.claiming = false; } };
-async function select(t) { $('pBelow').style.display = t.thing && UNDER_AT[t.thing.name] ? '' : 'none'; release(cur); selected = t; setList(U.uSelA, U.uSelN, hexesOf(t)); const list = candidates(t), mine = cur = { t, q: list[0][0], r: list[0][1], data: null, dirty: false, i: null }; $('pStatus').textContent = ''; render(); panel.style.display = 'block';
+function workshopPanel(compact){
+  const active=!!workshopCutaway&&selected?.thing===workshopCutaway.site&&!UNDER.on;
+  $('pSection').hidden=!active;
+  panel.classList.toggle('section-view',active&&compact);
+  if(!active)return;
+  if(compact)U.uSelN.value=0;else setList(U.uSelA,U.uSelN,hexesOf(selected));
+  if(hover?.thing===workshopCutaway.site)setHover(null);
+  panel.scrollTop=0;
+  $('pDetails').textContent=compact?'Notes':'Hide notes';
+  $('pDetails').setAttribute('aria-expanded',String(!compact));
+  $('pMountain').textContent=workshopCutaway.open?'Close mountain':'Open mountain';
+  $('pMountain').setAttribute('aria-expanded',String(workshopCutaway.open));
+}
+$('pMountain').onclick=()=>{
+  if(!workshopCutaway||selected?.thing!==workshopCutaway.site||UNDER.on)return;
+  const immediate=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  workshopCutaway.setOpen(!workshopCutaway.open,immediate);
+  workshopPanel(true);
+  frameLandmark(workshopCutaway.site);
+  if(immediate&&fly) {
+    camera.position.copy(fly.p1);controls.target.copy(fly.t1);fly=null;controls.enabled=true;controls.update();
+  }
+};
+$('pDetails').onclick=()=>workshopPanel(!panel.classList.contains('section-view'));
+async function select(t) { $('pBelow').style.display = t.thing && UNDER_AT[t.thing.name] ? '' : 'none'; release(cur); selected = t; setList(U.uSelA, U.uSelN, hexesOf(t)); workshopPanel(true); const list = candidates(t), mine = cur = { t, q: list[0][0], r: list[0][1], data: null, dirty: false, i: null }; $('pStatus').textContent = ''; render(); panel.style.display = 'block';
   try { const res = await Promise.all(list.slice(0, 16).map(([q, r]) => hexApi('load', { q, r }).catch(() => null))); if (cur !== mine) return; let k = res.findIndex(x => x && x.success && filled(x.data)); if (k < 0) k = 0; if (res[k] && res[k].success) { cur.q = list[k][0]; cur.r = list[k][1]; cur.data = res[k].data; cur.i = null; role.ok = true; } render(); } catch (e) {} }
 const reload = async (mine = cur) => { if (!mine || cur !== mine) return; const request = mine.reloadRequest = (mine.reloadRequest || 0) + 1; const d = await hexApi('load', { q: mine.q, r: mine.r }); if (cur !== mine || mine.reloadRequest !== request) return; if (d.success) mine.data = d.data; render(); };
 for (const id of FIELDS) { $(id).addEventListener('focus', claim); $(id).addEventListener('input', () => { if (cur && !cur.blocked) { cur.editRevision = (cur.editRevision || 0) + 1; cur.dirty = true; $('pStatus').textContent = 'Not saved yet'; claim(); } }); }
@@ -7890,6 +7909,10 @@ function beastShape(file, opt) {
     gltf.scene.traverse(o => { if (o.isMesh && !geo) { geo = o.geometry.clone(); src = o.material; for (const k of Object.keys(geo.attributes)) { const a = geo.attributes[k]; if (a.array instanceof Float32Array) continue; const f = new Float32Array(a.count * a.itemSize); for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) f[i * a.itemSize + c] = c === 0 ? a.getX(i) : c === 1 ? a.getY(i) : c === 2 ? a.getZ(i) : a.getW(i); geo.setAttribute(k, new THREE.BufferAttribute(f, a.itemSize)); } geo.applyMatrix4(o.matrixWorld); } });
     geo.rotateY(opt.yaw ?? Math.PI / 2); geo.computeBoundingBox(); let bb = geo.boundingBox; const s = 1 / (bb.max.x - bb.min.x); geo.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2).scale(s, s, s); geo.computeBoundingBox(); bb = geo.boundingBox;
     if (opt.plate && geo.index) { const ix = geo.index.array, pa = geo.attributes.position, keep = []; for (let i = 0; i < ix.length; i += 3) { if (Math.max(pa.getY(ix[i]), pa.getY(ix[i + 1]), pa.getY(ix[i + 2])) < bb.max.y * opt.plate) continue; keep.push(ix[i], ix[i + 1], ix[i + 2]); } geo.setIndex(keep); }   // the ground plate it was modelled on, cut away
+      geo.computeBoundingSphere();
+      // Models are one unit long, a generous envelope for a kicking leg,
+      // the head movement and full stretch. The holder handles the jumps.
+      geo.boundingSphere.radius+=1.25+bb.max.y;
       return { geo, src, h: bb.max.y };
     }).catch(error => { beastShapes.delete(key); throw error; });
     beastShapes.set(key, task);
@@ -7931,7 +7954,7 @@ function beastLoad(file, len, kind, place, opt = {}) { beastShape(file, opt).the
         '  q = bRot(vec2(p.x, p.y - ' + f(h * .5) + '), 0.08 * sin(uPh + 1.0)); p.x = q.x; p.y = q.y + ' + f(h * .5) + '; p.y += max(0.0, sin(uPh + 0.5)) * ' + f(h * .1) + '; return p; }'].join(NL)].join(NL);
     const mat = new THREE.MeshStandardMaterial({ map: src.map || null, normalMap: src.normalMap || null, roughness: .8, vertexColors: !src.map });
     mat.onBeforeCompile = sh => { Object.assign(sh.uniforms, uni); sh.vertexShader = gal + NL + sh.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(normal); vec3 bP = bMove(vec3(position), objectNormal);' + NL + '#ifdef USE_TANGENT' + NL + 'vec3 objectTangent = vec3(tangent.xyz);' + NL + '#endif').replace('#include <begin_vertex>', 'vec3 transformed = bP;'); }; mat.customProgramCacheKey = () => 'beast-' + file + kind;
-    const m = new THREE.Mesh(geo, mat), holder = new THREE.Group(); m.scale.setScalar(len); m.castShadow = true; m.frustumCulled = false; m.raycast = () => {}; holder.add(m); scene.add(holder); const o = {};
+    const m = new THREE.Mesh(geo, mat), holder = new THREE.Group(); m.scale.setScalar(len); m.name=file; m.castShadow=true; m.raycast=()=>{}; holder.add(m); scene.add(holder); const o = {};
     anim.push(t => { place(t, o); holder.position.set(o.x, o.y, o.z); holder.rotation.y = Math.atan2(-o.fz, o.fx); uni.uPh.value = o.ph || 0; uni.uAir.value = o.air === undefined ? -1 : o.air; uni.uT.value = t; }); }).catch(() => console.warn('beast not loaded: ' + file)); }
 // round a ring at angle speed w (negative for the other way), galloping at hz strides a second
 function ringRun(cx, cz, R, y, w, a0, hz) { return (t, o) => { const a = a0 + t * w, sg = Math.sign(w); o.x = cx + Math.cos(a) * R; o.z = cz + Math.sin(a) * R; o.y = y; o.fx = -Math.sin(a) * sg; o.fz = Math.cos(a) * sg; o.ph = t * hz * 6.2832 + a0 * 3; }; }
@@ -7953,7 +7976,15 @@ function mooseHerds(c, list) { laterGL.load('models/beast-moose-tiny.glb', gltf 
         ' vec2 q = mRot(vec2(p.x - 0.8, p.y - ' + f(h * .5) + '), sin(gp) * 0.55 * fr); p.x = mix(p.x, q.x + 0.8, fr); p.y = mix(p.y, q.y + ' + f(h * .5) + ', fr); q = mRot(vec2(p.x + 0.8, p.y - ' + f(h * .5) + '), sin(gp + 2.6) * 0.6 * bk); p.x = mix(p.x, q.x - 0.8, bk); p.y = mix(p.y, q.y + ' + f(h * .5) + ', bk);' +
         ' p.y *= 0.9; p *= aG.x; vec3 w = vec3(uC.x + rd.x * rr + hd.x * p.x - hd.y * p.z, aH.w + 0.35 + max(0.0, sin(gp + 0.5)) * 0.25 * aG.x + p.y, uC.z + rd.y * rr + hd.y * p.x + hd.x * p.z); vec3 nn = vec3(hd.x * normal.x - hd.y * normal.z, normal.y, hd.y * normal.x + hd.x * normal.z);' +
         ' vL = 0.55 + 0.75 * max(dot(nn, vec3(-0.59, 0.66, -0.45)), 0.0);' + NL + '#if defined( USE_COLOR_ALPHA )' + NL + ' vC = color.rgb;' + NL + '#else' + NL + ' vC = color;' + NL + '#endif' + NL + ' gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }',
-      fragmentShader: 'varying float vL; varying vec3 vC; void main(){ gl_FragColor = vec4(vC * vL * 1.2, 1.0); }' })); m.frustumCulled = false; m.raycast = () => {}; scene.add(m); }, undefined, () => console.warn('moose not loaded')); }
+      fragmentShader: 'varying float vL; varying vec3 vC; void main(){ gl_FragColor = vec4(vC * vL * 1.2, 1.0); }' }));
+    // These instances orbit at different heights and have a world-space
+    // vertex shader, so the undeformed source mesh has the wrong centre.
+    const lowY=Math.min(...list.map(l=>l.y)),highY=Math.max(...list.map(l=>l.y));
+    const radius=Math.max(...list.map(l=>l.R+.5*l.w+1.5));
+    ig.boundingSphere=new THREE.Sphere(new THREE.Vector3(c[0],(highY+lowY)/2,c[1]),
+      Math.hypot(radius,(highY-lowY)/2)+10);
+    m.name='Terraced Beastward herds';m.raycast=()=>{};scene.add(m);
+  }, undefined, () => console.warn('moose not loaded')); }
 // how each kind looks: body, head, legs colours; build (width, height); and how it moves (pace, stride, arms)
 const CREW = { person: { cols: [[0x7a3a2a, 0xc89870, 0x3a2c22], [0x3a5a6a, 0xb08060, 0x2a2420], [0x6a6a3a, 0xd0a080, 0x3a2c22], [0x8a6a4a, 0x9a6a48, 0x2a2018], [0x4a3a5a, 0xc89870, 0x2a2420]], w: .55, h: 1.2, pace: 1, stride: .55, arms: 'swing' },
   skeleton: { cols: [[0xd8d0bc, 0xe8e0cc, 0xcfc6b0]], w: .26, h: 1.15, pace: 1.15, stride: .7, arms: 'swing' },
@@ -8183,7 +8214,13 @@ const glide = (p1, t1, dur = 1.8) => { setAerialFocus(null); fly = { t: 0, dur, 
 document.getElementById('bOver').onclick = () => glide(HOME_POS.clone(), HOME_TGT.clone());
 document.getElementById('bVolc').onclick = () => glide(new THREE.Vector3((LAKE[0] + 190) * S, 330 * S, (LAKE[1] + 640) * S), new THREE.Vector3((LAKE[0] - 20) * S, 60 * S, (LAKE[1] - 120) * S), 2);
 document.getElementById('bVolc').onclick = () => glide(new THREE.Vector3((LAKE[0] + 150) * S, 420 * S, (LAKE[1] + 760) * S), new THREE.Vector3(LAKE[0] * S, 50 * S, (LAKE[1] - 60) * S), 2);
-document.getElementById('bPris').onclick = () => glide(new THREE.Vector3((FURY[0] + 330) * S, 190 * S, (FURY[1] + 360) * S), new THREE.Vector3(FURY[0] * S, 40 * S, FURY[1] * S), 2);
+function furygaleView(){
+  const [x,z]=Wp(FURY);
+  return {x,z,group:{position:new THREE.Vector3(x,heightAt(x,z),z)},view:651,vantage:{offset:[8,110,17],angle:0.532,tilt:0.534}};
+}
+document.getElementById('bPris').onclick = () => frameLandmark(furygaleView());
+
+
 document.getElementById('bCen').onclick = () => glide(new THREE.Vector3(CEN[0] * S + 120, 760, CEN[1] * S + 1150), new THREE.Vector3(CEN[0] * S, 30, CEN[1] * S + 120), 2);
 document.getElementById('bConj').onclick = () => glide(new THREE.Vector3((PRISHALL[0] + 260) * S, 190 * S, (PRISHALL[1] + 330) * S), new THREE.Vector3(PRISHALL[0] * S, 90 * S, PRISHALL[1] * S), 2);
 
@@ -8191,7 +8228,10 @@ document.getElementById('bConj').onclick = () => glide(new THREE.Vector3((PRISHA
 const loading = document.getElementById('loading');
 loading.textContent = 'Sculpting terrain…';
 setTimeout(async () => {
-  const local = await terrainCache.get();
+  const lookup=terrainCache.get();
+  import('./river-pack.js').then(({loadRiverMap})=>loadRiverMap(terrainCache.key,paintRiverMap))
+    .then(map=>{if(riverPending)riverMap=map}).catch(()=>{ /* buildWater uses the procedural recipe */ });
+  const local = await lookup;
   let packed = null;
   if (!local) {
     try { const {loadPackedTerrain} = await import('./terrain-pack.js?v=3'); packed = await loadPackedTerrain(terrainCache.key,NX,NZ,DX,DZ); }
@@ -8239,6 +8279,22 @@ setTimeout(async () => {
     veil.rotation.x = -Math.PI / 2; veil.position.y = 40; veil.renderOrder = 9999; veil.frustumCulled = false; veil.raycast = () => {}; scene.add(veil); const lb = document.getElementById('labels'); if (lb) lb.style.opacity = 0;
     const tv = performance.now(), DUR = 3200; anim.push(() => { if (!veil.parent) return; const f = Math.min((performance.now() - tv) / DUR, 1); veil.material.uniforms.uR.value = -400 + 6400 * f * f * (3 - 2 * f); if (f >= 1) { scene.remove(veil); veil.geometry.dispose(); veil.material.dispose(); if (lb) { lb.style.transition = 'opacity .6s'; lb.style.opacity = 1; } } }); }
   const inspectionViews = {
+    '#furygale': ["Furygale",[8,110,17],[284.2504,331.3463,482.9206]],
+    '#penta-falls': ["Penta Falls",[54,75,-20],[233.2608,119.6172,-225.8255]],
+    '#conjurot-hall': ["Conjurot Hall",[0,107,8],[224.0931,174.519,455.735]],
+    '#rainspires': ["Rainspires",[0,116,56],[-391.619,227.5888,-402.584]],
+    '#black-coral-copper-reef': ["Black Coral Copper Reef",[-36,14,-52],[355.8254,237.6372,-98.1726]],
+    '#draftfire-house': ["Draftfire House",[-3,32,3],[24.136,42.6133,184.6146]],
+    '#ring-of-the-draftcoil': ["Ring of the DraftCoil",[0,12,0],[64.915,123.2434,137.888]],
+    '#archive-of-unfinished-spells': ["Archive of Unfinished Spells",[-5,28,0],[158.686,48.04,-27.1095]],
+    '#gravity-orchard': ["Gravity Orchard",[0,19,0],[156.0469,249.0754,35.0256]],
+    '#cinder-halo': ["Cinder Halo",[0,351,0],[-392.0512,286.203,-310.0963]],
+    '#oathiron-foundry': ["Oathiron Foundry",[-7,45,-3],[-272.8312,144.2675,-198.5927]],
+    '#kiln-cathedral': ["Kiln-Cathedral",[-8,24,5],[-356.7494,176.1525,168.2978]],
+    '#emberstamp-mint': ["Emberstamp Mint",[0,52,-9],[-70.7366,93.954,-247.4772]],
+    '#brinewhale-oathpool': ["Brinewhale Oathpool",[5,62,0],[-309.3466,279.3739,31.287]],
+    '#theo-s-workshop': ["Theo's Workshop",[0,30,-2],[-49.9839,61.3645,-189.1058]],
+    '#losheal-s-construction-site': ["Losheal's Construction Site",[40,229,25],[341.2561,141.0149,-109.0141]],
     '#stasis-vault': ["Stasis Vault", [0, 0, 0], [-132.46, 103.03, -84.75]],
     '#cronoline-scriptorium': ["Cronoline Scriptorium", [-7, 0, -10], [-15.17, 118.99, 189.18]],
     '#glass-cofferdam': ["Glass Cofferdam", [-15, 22, -20], [-66.02, 129.36, 37.52]],
@@ -8270,15 +8326,26 @@ setTimeout(async () => {
     '#annex-of-addenda': ['Annex of Addenda', [21,42,15], [-91,310,198]]
   };
   function inspectLandmark() {
+    if(workshopCutaway && ['#players-workshop','#stormforge-inn'].includes(location.hash)){
+      const t=workshopCutaway.site;
+      workshopCutaway.setOpen(location.hash==='#stormforge-inn',true);
+      fly=null;controls.enabled=true;
+      const {offset,angle,tilt}=t.vantage;
+      setAerialFocus(t);
+      controls.target.copy(t.group.position).add(new THREE.Vector3(...offset));
+      camera.position.copy(controls.target).addScaledVector(new THREE.Vector3(Math.sin(angle)*Math.cos(tilt),Math.sin(tilt),Math.cos(angle)*Math.cos(tilt)),t.view*Math.max(1,1.15/camera.aspect));
+      controls.update();select({thing:t});workshopPanel(true);return;
+    }
     const view = inspectionViews[location.hash];
     if (!view) return;
     const [name, targetOffset, cameraOffset] = view;
-    const place = things.find(t => t.name === name);
+    const place = name==='Furygale' ? furygaleView() : things.find(t => t.name === name);
     if(!place)return;
-    setAerialFocus(place,targetOffset[1]);
+    fly=null;controls.enabled=true;
+    setAerialFocus({...place,x:place.group.position.x+targetOffset[0],z:place.group.position.z+targetOffset[2],vantage:{offset:targetOffset}},targetOffset[1]);
     controls.target.copy(place.group.position).add(new THREE.Vector3(...targetOffset));
     camera.position.copy(controls.target).add(new THREE.Vector3(...cameraOffset)
-      .multiplyScalar(place.aerial ? Math.max(1,.99/camera.aspect) : 1));
+      .multiplyScalar(place.aerial ? Math.max(1,.99/camera.aspect) : place.vantage ? Math.max(1,1.15/camera.aspect) : 1));
     controls.update();
   }
   inspectLandmark();
@@ -8340,7 +8407,7 @@ setTimeout(async () => {
       const dy = ((UNDER.on ? (UNDER.shaft ? controls.target.y : underY(controls.target.x, controls.target.z)) : surfaceFocus(controls.target, dist)) - controls.target.y) * Math.min(1, dt * 5); controls.target.y += dy; camera.position.y += dy;
       controls.update();
     }
-    const floor = (UNDER.on ? (UNDER.shaft ? -1e9 : underY(camera.position.x, camera.position.z)) : heightAt(camera.position.x, camera.position.z)) + 12; if (camera.position.y < floor) camera.position.y = floor;
+    const floor = (UNDER.on ? (UNDER.shaft ? -1e9 : underY(camera.position.x, camera.position.z)) : surfaceHeight(camera.position.x, camera.position.z)) + 12; if (camera.position.y < floor) camera.position.y = floor;
     camera.updateMatrixWorld();
     // hover follows the cursor every frame, so it stays right while the camera moves under a still mouse
     if (!mouse.inside) { setHover(null); hvX = -1; } else if (!mouse.buttons && !fly && !tour.on) { const nowH = performance.now();
