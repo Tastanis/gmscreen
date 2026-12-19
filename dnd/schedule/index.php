@@ -80,7 +80,12 @@ $blockName = static fn ($block) => SCHEDULE_LABELS[$block] . ($block === 'block3
             <button id="nextWeekBtn" aria-label="Next week" title="Next week"><?= $icon('right') ?></button>
         </div>
         <button id="goNow" title="Return to the current block"><?= $icon('now') ?>Now</button>
-        <button id="toggleCalendar" aria-expanded="true" aria-controls="calendar">Party calendar <span aria-hidden="true">⌄</span></button>
+        <span id="hint"><span class="dot"></span> Project roll</span>
+        <div class="sync">
+            <button type="button" class="save-status" id="saveStatus" aria-live="polite" title="Save pending edits or retry">Loading…</button>
+            <button type="button" id="useSaved" hidden>Keep saved version</button>
+        </div>
+        <button id="toggleCalendar" aria-expanded="true" aria-controls="calendar" aria-label="Party calendar"><span>Party</span> Calendar <?= $icon('left') ?></button>
     </nav>
     <p id="rollStatus" class="notice" role="status" hidden></p>
     <div id="compact" hidden></div>
@@ -93,7 +98,7 @@ $blockName = static fn ($block) => SCHEDULE_LABELS[$block] . ($block === 'block3
         </div>
         <?php foreach (SCHEDULE_BLOCKS as $block): ?>
         <section class="plan-row" data-block="<?= $block ?>">
-            <h3><?= $icon($block) ?><?= $blockName($block) ?></h3>
+            <h3 title="<?= $blockName($block) ?>"><?= $icon($block) ?><?= $blockName($block) ?></h3>
             <?php foreach (SCHEDULE_DAYS as $day): ?>
             <button class="cell" data-day="<?= $day ?>" aria-expanded="false" aria-controls="editor"
                 data-label="<?= ucfirst($day) ?> · <?= $blockName($block) ?>">
@@ -119,7 +124,7 @@ $blockName = static fn ($block) => SCHEDULE_LABELS[$block] . ($block === 'block3
                             rows="1" maxlength="500" disabled <?= !$isGm && $hero['id'] !== $user ? 'readonly' : '' ?>
                             data-character="<?= $escape($hero['id']) ?>" data-day="<?= $day ?>" data-block="<?= $block ?>"
                             aria-label="<?= $escape($hero['name']) ?>, <?= ucfirst($day) ?>, <?= $blockName($block) ?>"
-                            placeholder="<?= $hero['id'] === '_party' ? 'Add a party event…' : 'Add a plan…' ?>"></textarea>
+                            placeholder="<?= $hero['id'] === '_party' ? 'Add event…' : 'Add a plan…' ?>"></textarea>
                     </div>
                     <?php endforeach; ?>
                 <?php endforeach; ?>
@@ -128,11 +133,6 @@ $blockName = static fn ($block) => SCHEDULE_LABELS[$block] . ($block === 'block3
             <div id="rollList"></div>
         </section>
     </div>
-    <footer>
-        <span id="hint">Choose a block to add a plan. <span class="dot"></span> Project roll</span>
-        <button type="button" class="save-status" id="saveStatus" aria-live="polite" title="Save pending edits or retry">Loading…</button>
-        <button type="button" id="useSaved" hidden>Keep saved version</button>
-    </footer>
 </main>
 <?php if ($isGm): ?>
 <dialog id="timeDialog" aria-labelledby="setHeading">

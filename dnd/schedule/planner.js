@@ -13,13 +13,16 @@
     // A single disclosure shows all entries for a cell, including read-only plans.
     const cells = [];
     const names = new Map();
+    // The shared event and a player's own plan come first in a crowded preview.
+    const priority = field => field.dataset.character === '_party' ? 0 : field.readOnly ? 2 : 1;
     for (const row of rows) {
         const block = row.dataset.block;
         for (const button of row.querySelectorAll('.cell')) {
             const day = button.dataset.day;
             const fields = [...editor.querySelectorAll(`textarea[data-day="${day}"][data-block="${block}"]`)];
             for (const field of fields) names.set(field.dataset.character, field.labels[0].textContent);
-            const cell = { day, block, row, button, fields, summary: button.querySelector('.summary') };
+            const preview = [...fields].sort((a, b) => priority(a) - priority(b));
+            const cell = { day, block, row, button, fields, preview, summary: button.querySelector('.summary') };
             cells.push(cell);
             button.onclick = () => select(selected === cell ? null : cell, true);
         }
@@ -36,21 +39,26 @@
     }
     function summary(cell, target) {
         target.replaceChildren();
-        for (const field of cell.fields) {
+        for (const field of cell.preview) {
             const value = field.value.trim();
             if (!value) continue;
             const id = field.dataset.character;
             const item = line(target, 'plan', '');
             item.style.setProperty('--hero', field.parentElement.style.getPropertyValue('--hero'));
-            line(item, 'who', names.get(id));
+            line(item, 'who', id === '_party' ? 'Party' : names.get(id));
             line(item, 'what', value);
             item.title = names.get(id) + ' · ' + value;
+        }
+        if (target === cell.summary && target.childElementCount > 2) {
+            const extra = [...target.children].slice(2);
+            line(target, 'more-plans', '+' + extra.length + ' more').title = extra.map(item => item.title).join('\n');
         }
         const rolls = rollsFor(cell);
         if (rolls.length) {
             const label = rolls.map(r => actor(r) + ' · ' + r.project).join('\n');
             const detail = line(target, 'roll-badge', rolls.length === 1 ? label : rolls.length + ' project rolls');
             detail.title = label;
+            detail.dataset.count = rolls.length;
         }
         if (!target.childElementCount) line(target, 'plus', '+');
     }
@@ -89,8 +97,8 @@
             button.setAttribute('aria-expanded', String(selected === cell));
             summary(cell, cell.summary);
             button.setAttribute('aria-label', button.dataset.label + (active ? ', current block' : '') + ', ' +
-                [...cell.summary.children].map(item => item.children.length
-                    ? [...item.children].map(child => child.textContent).join(' · ') : item.textContent).join(', ').replace(/^\+$/, 'Add plan'));
+                [...cell.summary.children].filter(item => !item.classList.contains('more-plans'))
+                    .map(item => item.title || 'Add plan').join(', '));
         }
         now.disabled = !live;
         now.classList.toggle('away', !sameWeek || !!selected && !isLive(selected));
@@ -144,10 +152,10 @@
     editor.onkeydown = e => { if (e.key === 'Escape') select(null, true); };
     editor.oninput = () => { if (selected) summary(selected, selected.summary); };
 
-    function goToCurrent(reveal = true) {
+    function goToCurrent(reveal = !calendar.hidden) {
         if (!live) return;
         following = true;
-        if (reveal) { expand(true); select(null); }
+        if (reveal) select(null);
         if (currentWeek !== live.week) navigateToWeek(live.week, false);
         render();
         if (reveal) $('.cell.active')?.scrollIntoView({ block: 'nearest' });

@@ -133,6 +133,8 @@ body.map-docked #rail [data-group="Campaign"]:not([data-k="rules"]), body.map-do
 .win .grip.w { left: 0; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
 .win .grip.se { right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; }
 .win.max .grip { display: none; }
+.win.folded-schedule:not(.max, .docked) { max-height: var(--schedule-height); }
+.win.folded-schedule:not(.docked) .grip:is(.s, .se) { display: none; }
 @media (max-width: 735px) {
   .win.app-map:not(.drawer) .grip { display: none; }
   .win .bar { gap: 3px; }

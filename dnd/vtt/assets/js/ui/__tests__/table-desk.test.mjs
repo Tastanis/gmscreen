@@ -68,6 +68,21 @@ test('calendar shortcuts reuse an existing project window and cannot open unrela
   } finally { w.close(); }
 });
 
+test('the compact Schedule replaces its old default size and preserves customized layouts', async () => {
+  for (const [width, height, expected] of [[850, 628, [640, 352]], [730, 460, [730, 460]]]) {
+    const dom = openTable([], w => {
+      installClock(w);
+      const windows = [{ app: 'page', arg: 'Schedule', x: 45, y: 38, w: width, h: height }];
+      w.localStorage.setItem('table-proto-layout-v1:alice:desktop', JSON.stringify({ windows }));
+    });
+    try {
+      const { state } = dom.window.Table.windows.get('page-Schedule');
+      assert.deepEqual([state.x, state.y, state.w, state.h], [45, 38, ...expected]);
+      await settle();
+    } finally { dom.window.close(); }
+  }
+});
+
 test('the GM eye sends a one-shot launcher, including the same window twice, and Schedule collapses to the rail', async () => {
   const dom = openTable([], w => {
     w.TABLE_CONFIG.isGM = true;
@@ -85,6 +100,7 @@ test('the GM eye sends a one-shot launcher, including the same window twice, and
     assert.match(w.document.querySelector('#tip').textContent, /Tuesday · Evening \(half block\)/);
     clock.click();
     const schedule = w.Table.windows.get('page-Schedule');
+    assert.deepEqual([schedule.state.w, schedule.state.h], [640, 352]);
     const eye = schedule.node.querySelector('[data-b=share]');
     eye.click();
     await settle();

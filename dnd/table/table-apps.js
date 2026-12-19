@@ -319,7 +319,8 @@
   // close/logout/back buttons, version line and its private dice and chat left out (the Table has those).
   const PAGES = {
     'Students': ['/dnd/strixhaven/students/', 'people', [760, 580]], 'Staff': ['/dnd/strixhaven/staff/', 'people', [760, 580]], 'Other NPCs': ['/dnd/strixhaven/othernpcs/', 'people', [760, 580]],
-    'Campus map': ['/dnd/strixhaven/map3d/index.php', 'campus', [820, 600]], 'Locations': ['/dnd/strixhaven/locations/', 'campus', [700, 560]], 'Schedule': ['/dnd/schedule/', 'clock', [850, 628]],
+    'Campus map': ['/dnd/strixhaven/map3d/index.php', 'campus', [820, 600]], 'Locations': ['/dnd/strixhaven/locations/', 'campus', [700, 560]],
+    'Schedule': ['/dnd/schedule/', 'clock', [640, 352]],
     'Character builder': ['/dnd/character_sheet/builder/', 'heroes', [1020, 720]], 'My Characters': ['/dnd/character_sheet/builder/library.php', 'heroes', [980, 700]],
     'Submitted PCs': ['/dnd/character_sheet/builder/library.php?scope=pcs', 'heroes', [980, 700]],
     'Monster Creator': ['/dnd/strixhaven/monster-creator/', 'workshop', [960, 660]], 'Templates': ['/dnd/strixhaven/templates/', 'workshop', [800, 600]],
@@ -329,12 +330,32 @@
     'Falling & Jumping': ['/dnd/rules/fall-jump/index.html'], 'Breakthrough': ['/dnd/rules/breakthrough/index.html'], 'Respites': ['/dnd/rules/respites/index.html'], 'Negotiation': ['/dnd/rules/negotiation/index.html'], 'Universal Actions': ['/dnd/rules/universal-actions/index.html'],
   };
   const PAGE_CHROME = '.nav-btn,.logout-btn,.version-footer,.back-btn,.dice-roller-launch,#chat-panel,#chat-panel-toggle,.chat-panel-toggle,#chat-whisper-popouts,button.close-btn[onclick*="window.close"]{display:none!important}body{padding-top:0!important}';
+  // Folding the calendar only limits the visible window height. Its open
+  // dimensions stay in the layout, including after a drag, dock or reload.
+  function fitSchedule(frame) {
+    const host = frame.closest('.win'), doc = frame.contentDocument;
+    const planner = doc.querySelector('.planner'), calendar = doc.getElementById('calendar');
+    const dialog = doc.getElementById('timeDialog');
+    if (!host || !planner || !calendar || !frame.contentWindow.ResizeObserver) return;
+    const sizing = new frame.contentWindow.ResizeObserver(() => {
+      const folded = calendar.hidden && !dialog?.open;
+      host.classList.toggle('folded-schedule', folded);
+      if (folded && planner.offsetHeight && frame.offsetHeight) {
+        const chrome = host.offsetHeight - frame.offsetHeight;
+        host.style.setProperty('--schedule-height', Math.ceil(planner.getBoundingClientRect().height + chrome) + 'px');
+      }
+    });
+    sizing.observe(planner);
+    sizing.observe(calendar);
+    if (dialog) sizing.observe(dialog);
+  }
   function framePage(c, url) {
     c.innerHTML = `<iframe src="${url}" class="page-frame" style="opacity:0"></iframe><div class="loading">Opening…</div>`;
     const f = $('iframe', c);
     f.addEventListener('load', () => {
       try {
         const d = f.contentDocument;
+        if (f.title === 'Schedule') fitSchedule(f);
         if (!/\/dnd\/table\/(chat|test|dice|scenes)\.php/.test(url)) { const st = d.createElement('style'); st.textContent = PAGE_CHROME; d.head.append(st); }
         // Older site pages get the compact window look (dnd/table/pages-embed.css/js), in the sheet's theme.
         if (!/\/dnd\/(table\/(chat|test|dice|scenes)\.php|campaign\/|character_sheet\/|schedule\/)/.test(url)) {
@@ -1259,7 +1280,10 @@
     if (!Object.hasOwn(apps, s.app)) return;
     const w = apps[s.app](s.arg);
     if (!w) return;
-    place(w, s.x, s.y, s.w, s.h);
+    // Retire only the previous standard Schedule size. Keep hand-sized layouts.
+    const originalSchedule = w.id === 'page-Schedule' && s.w === 850 && s.h === 628;
+    const [width, height] = originalSchedule ? w.spec.size : [s.w, s.h];
+    place(w, s.x, s.y, width, height);
     if (s.dock) T.dock(w, s.dock, !!s.open, s.dockSize, s.dockSpan);
     else if (s.max) T.maximize(w, true);
   }
