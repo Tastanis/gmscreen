@@ -180,6 +180,7 @@ class DashboardDiceRoller {
         const downBtn = document.createElement('button');
         downBtn.type = 'button';
         downBtn.className = 'dice-day-counter__btn dice-day-counter__btn--down';
+        downBtn.setAttribute('aria-label', 'One fewer day');
         downBtn.textContent = '▼';
         downBtn.addEventListener('click', () => this.changeDayCounter(-1));
         controls.appendChild(downBtn);
@@ -192,6 +193,7 @@ class DashboardDiceRoller {
         const upBtn = document.createElement('button');
         upBtn.type = 'button';
         upBtn.className = 'dice-day-counter__btn dice-day-counter__btn--up';
+        upBtn.setAttribute('aria-label', 'One more day');
         upBtn.textContent = '▲';
         upBtn.addEventListener('click', () => this.changeDayCounter(1));
         controls.appendChild(upBtn);
@@ -627,6 +629,8 @@ class DashboardDiceRoller {
     createProjectReadyView() {
         const container = document.createElement('div');
         container.className = 'dice-view dice-view--project-ready';
+        // Projects opens this view directly, skipping the normal roller's counter.
+        container.appendChild(this.createDayCounterControl());
 
         // ── Calculator Screen (result + queue at top) ──
         const screen = document.createElement('div');
@@ -1561,7 +1565,7 @@ class DashboardDiceRoller {
         });
     }
 
-    publishRollToChat(type, rollResult, extraPayload = {}) {
+    publishRollToChat(type, rollResult, extraPayload = {}, callbacks = {}) {
         if (!rollResult || !window.dashboardChat || typeof window.dashboardChat.sendMessage !== 'function') {
             return null;
         }
@@ -1584,7 +1588,8 @@ class DashboardDiceRoller {
         const maybePromise = window.dashboardChat.sendMessage({
             message: fallbackMessage,
             type,
-            payload
+            payload,
+            onError: callbacks.onError
         });
 
         if (maybePromise && typeof maybePromise.then === 'function') {

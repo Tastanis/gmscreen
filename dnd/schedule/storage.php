@@ -60,7 +60,7 @@ function scheduleChange(callable $change, bool $backup = false, string $dir = __
     return scheduleTransaction('schedules', $change, $dir, $backup);
 }
 
-// Keep the small Table clock and its transient requests independent of private plans.
+// Keep the Table clock and its transient requests independent of plans and browsing preferences.
 function scheduleTransaction(string $name, callable $change, string $dir, bool $backup = false): array
 {
     if (!in_array($name, ['schedules', 'party'], true)) throw new InvalidArgumentException('Unknown schedule file.');

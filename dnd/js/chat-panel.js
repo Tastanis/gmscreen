@@ -1540,6 +1540,17 @@
             name.textContent = payload.projectName || 'Project Roll';
             card.appendChild(name);
 
+            if (payload.slot) {
+                const { actor, followerName, week, day, block } = payload.slot;
+                const phase = { block1: 'Morning', block2: 'Afternoon', block3: 'Evening ½', block4: 'Night' }[block];
+                const details = document.createElement('div');
+                details.className = 'chat-roll-card__block';
+                const who = getParticipantLabel(actor) + (followerName ? ' · ' + followerName : '');
+                const recipient = actor !== payload.characterId ? ' → ' + getParticipantLabel(payload.characterId) : '';
+                details.textContent = `Week ${week} · ${day[0].toUpperCase() + day.slice(1)} · ${phase}`;
+                details.append(document.createElement('br'), who + recipient);
+                card.appendChild(details);
+            }
             appendRollSummary(card, payload);
 
             const statusLabel = document.createElement('div');
@@ -2489,7 +2500,11 @@
                     body.append('clip', media.clip, 'clip');
                     body.append('preview', media.preview, 'preview.jpg');
                 }
-                const response = await sentInOrder(() => fetch(CHAT_ENDPOINT, { method: 'POST', body }));
+                const response = await sentInOrder(() => fetch(CHAT_ENDPOINT, {
+                    method: 'POST', body,
+                    // Dated rolls can be retried by request ID without rolling twice.
+                    signal: payloadObject?.slot ? window.AbortSignal?.timeout?.(15000) : undefined,
+                }));
 
                 if (!response.ok) {
                     throw new Error('Network response was not ok');
@@ -2508,6 +2523,7 @@
                         }
                     } else {
                         resolvePendingMessage(tempId, data.message);
+                        if (data.message.payload?.slot) broadcastChatMessageUpdate(data.message);
                     }
                     return true;
                 }
@@ -2519,6 +2535,7 @@
                     markWhisperMessageError(normalizedTarget, tempId);
                 } else {
                     markMessageError(tempId);
+                    if (typeof onError === 'function') onError(data?.error, data);
                 }
                 showChatToast(data && data.error ? data.error : 'Failed to send message', 'error');
             } catch (error) {
@@ -2529,6 +2546,7 @@
                     markWhisperMessageError(normalizedTarget, tempId);
                 } else {
                     markMessageError(tempId);
+                    if (typeof onError === 'function') onError(error);
                 }
                 showChatToast('Failed to send message', 'error');
             }

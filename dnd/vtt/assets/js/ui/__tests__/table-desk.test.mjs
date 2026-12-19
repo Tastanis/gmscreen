@@ -37,12 +37,36 @@ const savedLayout = (w) => JSON.parse(w.localStorage.getItem('table-proto-layout
 function installClock(w) {
   const sent = [];
   w.PartyTime = {
+    changes: [], async change(command) { this.changes.push(command.action); },
+    selection: query => query.has('week') ? Object.fromEntries(query) : null,
+    icon: b => `<svg data-phase="${b}"></svg>`,
     targets: ['map', 'sheet', 'Schedule', 'dice'], sent, clock: { week: 2, day: 'tuesday', block: 'block3' },
     labels: { block3: 'Evening' }, describe: () => 'Week 2 · Tuesday · Evening (half block)',
     status: '', subscribe: fn => fn(), open: async target => sent.push(target),
     start(receive) { this.receive = receive; },
   };
 }
+
+test('calendar shortcuts reuse an existing project window and cannot open unrelated pages', async () => {
+  const dom = openTable([], installClock);
+  const w = dom.window;
+  try {
+    const date = { week: '5', day: 'thursday', block: 'block3' };
+    assert.equal(w.TableApps.openBlock('Players', date), false);
+    assert.equal(w.TableApps.openBlock('Projects', {}), false);
+    assert.equal(w.TableApps.openBlock('Projects', date), true);
+    const projects = w.Table.windows.get('page-Projects');
+    const frame = projects.node.querySelector('iframe');
+    const dates = [];
+    frame.contentWindow.showPartyBlock = at => dates.push(at);
+    frame.dispatchEvent(new w.Event('load'));
+    assert.equal(w.TableApps.openBlock('Projects', { ...date, block: 'block4' }), true);
+    assert.equal(w.Table.windows.get('page-Projects'), projects);
+    assert.deepEqual(dates, [date, { ...date, block: 'block4' }]);
+    assert.deepEqual(w.PartyTime.changes, []);
+    await settle(); // Let the initial roster request finish before closing the Table.
+  } finally { w.close(); }
+});
 
 test('the GM eye sends a one-shot launcher, including the same window twice, and Schedule collapses to the rail', async () => {
   const dom = openTable([], w => {
@@ -53,6 +77,10 @@ test('the GM eye sends a one-shot launcher, including the same window twice, and
   try {
     const clock = w.document.querySelector('#rail .rail-clock');
     assert.match(clock.textContent, /Evening ½/);
+    assert.equal(clock.querySelector('svg').dataset.phase, 'block3');
+    w.document.querySelector('#rail .rail-next').click();
+    assert.deepEqual(w.PartyTime.changes, ['next']);
+    assert.ok(!w.Table.windows.has('page-Schedule'));
     clock.dispatchEvent(new w.MouseEvent('mouseenter'));
     assert.match(w.document.querySelector('#tip').textContent, /Tuesday · Evening \(half block\)/);
     clock.click();
@@ -74,6 +102,7 @@ test('the GM eye sends a one-shot launcher, including the same window twice, and
 
 test('an incoming player request restores one local window and can only open the owner’s sheet', async () => {
   const dom = openTable([{ id: 'other', name: 'Other', own: false }, { id: 'alice', name: 'Alice', own: true }], installClock);
+  assert.equal(dom.window.document.querySelector('.rail-next'), null);
   const w = dom.window;
   try {
     await w.PartyTime.receive('sheet');

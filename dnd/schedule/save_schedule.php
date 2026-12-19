@@ -48,6 +48,7 @@ if ($week < 1) {
 
 // Validate character name (any player on the site's list, on or off)
 $valid_characters = players_ids();
+if ($is_gm) $valid_characters[] = '_party';
 if (!in_array($character, $valid_characters, true)) {
     echo json_encode(array('success' => false, 'error' => 'Invalid character'));
     exit;

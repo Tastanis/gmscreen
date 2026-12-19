@@ -1,6 +1,6 @@
 /* Projects and Relationships (campaign/index.php): loads the heroes from api/campaign.php, draws them with
    campaign-views.js, and handles the clicks. Project rolls use the site's dice roller (dice-roller/dice-roller.js)
-   exactly as the dashboard did; the result goes to chat and the Director accepts or denies it there. The screen
+   and shared party time. The result goes to chat for the Director to accept or deny. The screen
    then refreshes by itself: a light revision check every few seconds and the chat's own sync channel. */
 (function () {
   'use strict';
@@ -48,6 +48,11 @@
 
   let syncChannel = null;
   try { syncChannel = new BroadcastChannel('campaign-sync-v1'); } catch (_) { syncChannel = null; }
+  const blocks = window.ProjectBlocks?.(state, {
+    api, flash,
+    changed() { syncChannel?.postMessage({ type: 'changed' }); load(); },
+    showProjects() { state.view = 'projects'; remember(); render(); },
+  });
 
   let reloadWanted = false;
   async function refreshHeroes() {
@@ -117,6 +122,7 @@
     const focused = s && document.activeElement === s;
     const pos = focused ? s.selectionStart : 0;
     $('#app').innerHTML = V.page(state);
+    blocks?.mount();
     document.title = state.view === 'relationships' ? 'Relationships' : 'Projects';
     if (focused) { const n = $('.search'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }
   }
@@ -230,14 +236,12 @@
     change(req, `Set back to ${req.to}`);
   }
 
-  /** The dashboard's project roll: School/Normal, retainers, the day counter, manual number; result to chat. */
   function roll(key) {
     const [h, p] = find(key, 'projects'); if (!h || !p) return;
     const roller = window.dashboardDiceRoller;
     if (!roller || !window.dashboardChat) { flash('The dice roller is still starting; try again in a moment.', true); return; }
-    window.currentCharacter = h.id;     // the roll's chat card and award go to this hero
-    window.currentUser = h.id;          // the dice roller gives Zepha 6d10 a day by this name
-    roller.startProjectRollForProject(p.index, p.project_name, p.projectId);
+    if (!blocks) { flash('Reload Projects to reconnect to the party calendar.', true); return; }
+    blocks.roll(h, p, roller);
   }
 
   // ---------------------------------------------------------------- relationships
@@ -347,7 +351,9 @@
     const chatSync = new BroadcastChannel('dnd-chat-sync-v1');
     chatSync.addEventListener('message', (e) => {
       const m = e.data && e.data.message;
-      if (e.data && e.data.type === 'chat-message-updated' && m && m.type === 'project_roll') { reloadSoon(); setTimeout(refreshPending, 400); }
+      if (e.data && e.data.type === 'chat-message-updated' && m && m.type === 'project_roll') {
+        reloadSoon(); blocks?.refresh(); setTimeout(refreshPending, 400);
+      }
     });
   } catch (_) { /* polling covers it */ }
   if (syncChannel) syncChannel.addEventListener('message', reloadSoon);

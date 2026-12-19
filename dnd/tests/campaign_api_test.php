@@ -165,6 +165,29 @@ check($r['success'] && $r['rev'] !== '0', 'revision answers');
 $r = $api('character', array(), '');
 check($r['success'] === false, 'no user, no data');
 
+$r = $api('follower_save', ['name' => 'Rune', 'role' => 'Sage', 'Reason' => '4', 'skills' => 'History, Sailing'], 'cal');
+$id = $r['follower']['id'];
+$version = $r['follower']['version'];
+check($r['success'] && $api('followers', [], 'cal')['followers'][0]['Reason'] === 4, 'follower accepts a house rule and persists');
+$publicHero = $api('character', ['character' => 'cal'], 'zepha')['heroes'][0];
+check(!isset($publicHero['followers']), 'other heroes can read project bars without receiving private rosters');
+$ownHero = $api('character', ['character' => 'cal'], 'cal')['heroes'][0];
+check($ownHero['followers'][0]['name'] === 'Rune' && !isset($ownHero['followers'][0]['photo']), 'roll picker gets lightweight follower choices');
+$other = $api('project_add', ['character' => 'zepha', 'project_name' => 'Compass', 'total_points' => 100], 'GM');
+$help = ['characterId' => 'zepha', 'projectName' => 'Compass', 'total' => 10,
+    'slot' => ['actor' => 'cal', 'week' => 1, 'day' => 'monday', 'block' => 'block3', 'followerId' => $id,
+        'followerName' => 'Wrong', 'requestId' => str_repeat('e', 32)]];
+$sent = bindProjectRoll($help);
+check($other['success'] && $sent['characterId'] === 'zepha' && $sent['slot']['followerName'] === 'Rune',
+    'chat uses the contributor’s saved follower name while crediting a different project owner');
+$help['slot']['actor'] = 'zepha';
+check(isset(bindProjectRoll($help)['error']), 'cannot borrow someone else’s follower ID');
+check(!$api('follower_delete', ['id' => $id], 'zepha')['success'] && !$api('followers', ['character' => 'cal'], 'zepha')['success'], 'playing on another hero’s project cannot expose or delete their followers');
+check(!$api('follower_save', ['name' => 'Bad', 'photo' => 'javascript:invalid'], 'cal')['success'], 'invalid portrait rejected');
+check(!$api('follower_delete', ['id' => $id, 'version' => 'stale'], 'cal')['success'], 'a stale tab cannot remove a changed follower');
+check($api('follower_delete', ['id' => $id, 'version' => $version], 'cal')['success'] && !$api('followers', [], 'cal')['followers'], 'owner removes follower');
+check(applyProjectRollAward($sent)['newPoints'] === 10, 'deleting a follower after posting does not break the award');
+
 // A project keeps its identity through rename/reorder and after a partial chat write.
 $payload = ['characterId'=>'cal', 'projectName'=>'Lantern', 'total'=>7, 'projectIndex'=>0];
 $api('project_add', ['character'=>'cal', 'project_name'=>'Lantern', 'points_earned'=>'10'], 'GM');

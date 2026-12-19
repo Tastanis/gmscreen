@@ -18,6 +18,7 @@ async function setup(t, isGM = false) {
   w.TABLE_CONFIG = {
     currentUser: user, isGM,
     party: { user, targets: ['map', 'Schedule', 'sheet'], snapshot: { clock: clock(2), sequence: 4 },
+      days: ['monday', 'tuesday', 'thursday', 'friday', 'saturday', 'sunday'],
       labels: { block1: 'Morning', block2: 'Afternoon', block3: 'Evening', block4: 'Night' } },
   };
   w.fetch = (url, options) => {
@@ -28,6 +29,21 @@ async function setup(t, isGM = false) {
   w.eval(script);
   return { time: w.PartyTime, calls, w };
 }
+
+test('browsing project slots crosses weeks, skips Wednesday and never writes or advances party time', async t => {
+  const { time, calls } = await setup(t);
+  const start = { week: 1, day: 'monday', block: 'block1' };
+  const date = at => JSON.parse(JSON.stringify(at));
+  assert.equal(time.shift(start, -1), null);
+  assert.equal(time.shift(start, 8).day, 'thursday');
+  assert.deepEqual(date(time.shift(start, 23)), { week: 1, day: 'sunday', block: 'block4' });
+  assert.deepEqual(date(time.shift(start, 24)), { ...start, week: 2 });
+  assert.deepEqual(date(time.shift(time.shift(start, 24), -4)), { ...start, day: 'sunday' });
+  assert.equal(time.selection('?week=1&day=wednesday&block=block2'), null);
+  assert.deepEqual(date(time.selection('?week=1&day=monday&block=block1')), start);
+  assert.equal(time.clock.revision, 2);
+  assert.equal(calls.length, 0);
+});
 
 test('player consumes named windows once from the page cursor, even across failed reads and duplicates', async t => {
   const { time, calls } = await setup(t);

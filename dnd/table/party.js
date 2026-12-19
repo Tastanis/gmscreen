@@ -3,12 +3,12 @@
 (function () {
   'use strict';
   const table = window.TABLE_CONFIG;
-  const config = table?.party || window.SCHEDULE_CONFIG?.party;
+  const config = table?.party || window.SCHEDULE_CONFIG?.party || window.CAMPAIGN_CONFIG?.party;
   if (!config || /[?&]mock\b/.test(location.search)) return;
   if (!table && window.parent !== window) {
     try {
       const parentClock = window.parent.PartyTime;
-      if (parentClock?.user === config.user) {
+      if (parentClock?.user === config.user && parentClock.selection) {
         window.PartyTime = parentClock;
         return;
       }
@@ -16,6 +16,22 @@
   }
 
   const { days, labels, targets, user, snapshot } = config;
+  const blocks = Object.keys(labels);
+  // Browsing dates must never publish a clock change.
+  function shift(at, offset) {
+    const index = blocks.indexOf(at.block) + offset;
+    const day = days.indexOf(at.day) + Math.floor(index / blocks.length);
+    const week = at.week + Math.floor(day / days.length);
+    if (week < 1 || !Number.isSafeInteger(week)) return null;
+    return { week, day: days[(day % days.length + days.length) % days.length],
+      block: blocks[(index % blocks.length + blocks.length) % blocks.length] };
+  }
+  function selection(query) {
+    const params = new URLSearchParams(query);
+    const week = Number(params.get('week')), day = params.get('day'), block = params.get('block');
+    return Number.isSafeInteger(week) && week > 0 && days.includes(day) && blocks.includes(block)
+      ? { week, day, block } : null;
+  }
   let clock = snapshot?.clock || null, sequence = snapshot?.sequence ?? null;
   let status = clock ? '' : 'Connecting to party time…';
   let receiver, timer, polling, failures = 0, started = false, pending = false;
@@ -98,7 +114,8 @@
     }
   }
   window.PartyTime = {
-    user, days, labels, targets, describe, refresh,
+    user, days, blocks, labels, targets, describe, refresh, shift, selection,
+    icon(block) { return `<svg aria-hidden="true" viewBox="0 0 24 24">${config.icons?.[block] || ''}</svg>`; },
     get clock() { return clock; },
     get status() { return status; },
     get pending() { return pending; },

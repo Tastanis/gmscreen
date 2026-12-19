@@ -1484,7 +1484,7 @@ uses disposable actors in `shared-elementalist-hooks.test.mjs`.
 - The shared time starts at Week 1, Monday morning. Preserve the ignored
   dnd/schedule/data/party.json on deploy. Use the party lock and expected
   clock revision for changes. A dropped response triggers a fresh read.
-  Keep private plans and browsing preferences in schedules.json.
+  Keep shared plans and individual browsing preferences in schedules.json.
 - The GM eye requests a named window once for connected player Tables. Use
   the allowlist in dnd/schedule/party.php and the normal player launcher.
   Never send a frame URL, private sheet data, or a GM scene. New Tables skip
@@ -1495,3 +1495,22 @@ uses disposable actors in `shared-elementalist-hooks.test.mjs`.
 - Check dnd/tests/party_time_test.php and dnd/tests/schedule_storage_test.php
   alongside the schedule and Table tests in npm test. Use disposable campaign
   data for browser checks with multiple sessions.
+
+### Shared calendar and dated project rolls - 1.20.16, build 673
+
+- The GM rail button steps one block. Next day skips to the next morning.
+  Sunday rolls into the following Monday. Browsing the calendar or choosing
+  a roll date never changes party time. Active players share their existing
+  plans, edit their own entries, and see GM events stored under _party.
+- A dated project roll follows the contributor, independently of the project
+  owner. Evening adds one separate slot for each saved follower ID. Keep
+  project_followers on the contributing hero in characters.json. The project
+  ID and the GM decision still control the points awarded to the owner.
+- A posted roll marks its block while pending or accepted. Denying it reopens
+  the slot. The extra-roll confirmation names the most recent saved roll.
+  Preserve dnd/data/project-rolls-*.json on deploy. Those files retain only
+  calendar records after chat pruning. Older undated and grouped rolls do
+  not create or consume individual block marks.
+- Run dnd/tests/project_calendar_test.php and dnd/tests/campaign_api_test.php
+  alongside the schedule and campaign JavaScript tests. Keep test changes
+  to the clock, follower roster, chat and project points in disposable data.

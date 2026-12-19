@@ -319,7 +319,7 @@
   // close/logout/back buttons, version line and its private dice and chat left out (the Table has those).
   const PAGES = {
     'Students': ['/dnd/strixhaven/students/', 'people', [760, 580]], 'Staff': ['/dnd/strixhaven/staff/', 'people', [760, 580]], 'Other NPCs': ['/dnd/strixhaven/othernpcs/', 'people', [760, 580]],
-    'Campus map': ['/dnd/strixhaven/map3d/index.php', 'campus', [820, 600]], 'Locations': ['/dnd/strixhaven/locations/', 'campus', [700, 560]], 'Schedule': ['/dnd/schedule/', 'clock', [850, 580]],
+    'Campus map': ['/dnd/strixhaven/map3d/index.php', 'campus', [820, 600]], 'Locations': ['/dnd/strixhaven/locations/', 'campus', [700, 560]], 'Schedule': ['/dnd/schedule/', 'clock', [850, 628]],
     'Character builder': ['/dnd/character_sheet/builder/', 'heroes', [1020, 720]], 'My Characters': ['/dnd/character_sheet/builder/library.php', 'heroes', [980, 700]],
     'Submitted PCs': ['/dnd/character_sheet/builder/library.php?scope=pcs', 'heroes', [980, 700]],
     'Monster Creator': ['/dnd/strixhaven/monster-creator/', 'workshop', [960, 660]], 'Templates': ['/dnd/strixhaven/templates/', 'workshop', [800, 600]],
@@ -860,9 +860,21 @@
     { label: 'Prep', gm: true },
     { k: 'workshop', t: 'Workshop', gm: true, d: 'Monster Creator, templates, players and more.', open: flyWorkshop },
   ];
+  // Only a connected Table can reuse a window for a specific calendar block.
+  if (party) window.TableApps.openBlock = (title, at) => {
+    if (!['Schedule', 'Projects'].includes(title)) return false;
+    const slot = party.selection(new URLSearchParams(at));
+    if (!slot) return false;
+    const frame = apps.page(title)?.node.querySelector('iframe');
+    if (!frame) return false;
+    const select = () => frame.contentWindow?.showPartyBlock?.(slot);
+    if (frame.contentWindow?.showPartyBlock) select();
+    else frame.addEventListener('load', select, { once: true });
+    return true;
+  };
   function timeTip(button) {
     const time = esc(party.describe(party.clock));
-    const tip = playerView ? 'Open your schedule' : 'Click for the schedule. Right-click to change blocks.';
+    const tip = playerView ? 'Open the party calendar' : 'Open the party calendar. Right-click for time controls.';
     T.showTip(button, `<b>Schedule</b><span class="now">${time}</span><span class="how">${esc(party.status || tip)}</span>`);
   }
   function quickTime(button, event) {
@@ -875,7 +887,7 @@
       fly.classList.add('clock-menu');
       fly.append(el('header', '', esc(party.describe(at))));
       const actions = el('div', 'body');
-      for (const [action, label] of [['previous', 'Previous block'], ['next', 'Next block']]) {
+      for (const [action, label] of [['previous', 'Previous block'], ['next', 'Next block'], ['nextDay', 'Next day']]) {
         const step = el('button', 'chip-btn', label);
         step.disabled = party.pending || (action === 'previous' && party.isStart(at));
         step.onclick = async () => {
@@ -894,7 +906,14 @@
     if (!button || !party) return;
     const clock = party.clock;
     const block = clock?.block;
+    if (button.dataset.block !== block && block && party.icon) $('svg', button).outerHTML = party.icon(block);
     button.dataset.block = block || '';
+    const advance = $('#rail .rail-next');
+    if (advance) {
+      advance.disabled = !!party.pending || !clock || !!party.status;
+      const next = clock && party.shift?.(clock, 1);
+      advance.title = next ? `Next block · ${party.describe(next)}` : 'Next block';
+    }
     button.classList.toggle('stale', !!party.status);
     $('span', button).textContent = !clock ? 'Time' : block === 'block3' ? 'Evening ½' : party.labels[block];
     button.setAttribute('aria-label', `Schedule · ${party.describe(clock)} ${party.status}`.trim());
@@ -916,7 +935,20 @@
       button.addEventListener('blur', T.hideTip);
       button.addEventListener('click', () => { T.hideTip(); T.closeFlyout(); apps.page('Schedule'); });
       button.addEventListener('contextmenu', event => quickTime(button, event));
-      rail.append(button);
+      const time = el('div', 'rail-time');
+      time.append(button);
+      if (me.gm && !playerView) {
+        const next = el('button', 'rail-next', 'Next ›');
+        next.setAttribute('aria-label', 'Next block');
+        next.onclick = async () => {
+          T.hideTip();
+          T.closeFlyout();
+          try { await party.change({ action: 'next' }); }
+          catch (error) { T.toast(esc(error.message)); }
+        };
+        time.append(next);
+      }
+      rail.append(time);
       paintClock();
     }
     let group = '';

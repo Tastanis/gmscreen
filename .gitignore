@@ -46,6 +46,7 @@ pnpm-lock.yaml
 /dnd/vtt/storage/compiled-parts/
 
 # Schedule data
+/dnd/data/project-rolls-*.json
 /dnd/schedule/data/schedules.json
 /dnd/schedule/data/party.json
 /dnd/schedule/data/party.lock

@@ -139,8 +139,8 @@
     if (state.filter !== 'done') shown = shown.slice().sort((a, b) => progress(b[1]) - progress(a[1]));
     const canAdd = state.isGM || state.heroes.length > 0;
     // The counts per filter are on the filter chips; the summary says only what the chips do not: how many are close.
-    const summary = ready ? `<b>${ready}</b> nearly done <small>(75% or more)</small>` : counts.active ? 'None nearly done yet' : '';
-    return `${summary ? `<div class="summary">${summary}</div>` : ''}
+    const summary = ready ? `<b>${ready}</b> nearly done <small>(75% or more)</small>` : '';
+    return `<section id="projectBlocks" aria-label="Project rolls by block"></section>${summary ? `<div class="summary">${summary}</div>` : ''}
       <div class="filters"><div class="subtabs">${[['active', 'In progress'], ['done', 'Complete'], ['all', 'All']].map(([k, l]) => `<button data-filter="${k}" class="${state.filter === k ? 'on' : ''}">${l}<i>${counts[k]}</i></button>`).join('')}</div>
         <input class="search" type="search" placeholder="Search projects…" value="${esc(state.query || '')}">${canAdd ? '<button class="add-btn" data-newproj>+ New project</button>' : ''}</div>
       <div class="pj-grid">${shown.map(([h, p]) => projectCard(state, h, p)).join('') || '<p class="placeholder">No projects here.</p>'}</div>`;
@@ -223,7 +223,7 @@
   function pendingRolls(messages, heroes) {
     const out = {};
     (messages || []).forEach((m) => {
-      if (!m || m.type !== 'project_roll' || !m.payload) return;
+      if (!m || m.pending || m.error || m.type !== 'project_roll' || !m.payload) return;
       const pl = m.payload;
       if (String(pl.status || 'pending').toLowerCase() !== 'pending') return;
       const hero = (heroes || []).find((h) => h.id === pl.characterId);

@@ -8,6 +8,7 @@
  */
 session_start();
 require_once __DIR__ . '/../includes/players.php';
+require_once __DIR__ . '/../schedule/party.php';
 players_gate(); // a player turned off is logged out
 
 if (!isset($_SESSION['logged_in']) || $_SESSION['logged_in'] !== true) {
@@ -46,6 +47,7 @@ $config = array(
     'character' => $character,
     'api' => '../api/campaign.php',
     'base' => '../',
+    'party' => partyInitial($user),
 );
 $json = static function ($value) {
     return json_encode($value, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
@@ -66,6 +68,7 @@ $json = static function ($value) {
   <link rel="stylesheet" href="../dice-roller/dice-roller.css?v=<?php echo $v('../dice-roller/dice-roller.css'); ?>">
   <link rel="stylesheet" href="../dice-roller/diablo-dice.css?v=<?php echo $v('../dice-roller/diablo-dice.css'); ?>">
   <link rel="stylesheet" href="campaign.css?v=<?php echo $v('campaign.css'); ?>">
+  <link rel="stylesheet" href="project-blocks.css?v=<?php echo $v('project-blocks.css'); ?>">
 </head>
 <body>
   <div id="app"><p class="placeholder">Loading…</p></div>
@@ -104,6 +107,10 @@ $json = static function ($value) {
     window.initChatPanel(<?php echo $isGM ? 'true' : 'false'; ?>, <?php echo $json($user); ?>, { headless: true });
   </script>
   <script src="campaign-views.js?v=<?php echo $v('campaign-views.js'); ?>"></script>
+  <script src="../table/party.js?v=<?php echo $v('../table/party.js'); ?>"></script>
+  <script src="followers.js?v=<?php echo $v('followers.js'); ?>"></script>
+  <script src="block-roll.js?v=<?php echo $v('block-roll.js'); ?>"></script>
+  <script src="project-blocks.js?v=<?php echo $v('project-blocks.js'); ?>"></script>
   <script src="campaign.js?v=<?php echo $v('campaign.js'); ?>"></script>
 </body>
 </html>

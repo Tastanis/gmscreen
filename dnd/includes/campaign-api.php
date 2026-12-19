@@ -5,7 +5,7 @@
  *
  * Who may do what:
  *   Director (user "GM"): everything, for every hero.
- *   A player: reads their own hero only; projects come with their points (x / y) but no history, source or notes;
+ *   A player: sees other heroes' project bars but no history, source, notes, followers or relationships;
  *             may add a project to their own hero with a title only (it waits for the Director to set the total).
  *
  * Projects and relationships are addressed by their stored index plus the name they had when shown ("name");
@@ -434,7 +434,18 @@ function campaign_api_handle(string $action, array $params, string $user): array
                 $data = loadCharacterData($readRevision);
                 $heroes = array();
                 foreach ($heroIds as $id) {
-                    $heroes[] = campaign_hero_view($data, $id, $isGm, $isGm || $id === $user);
+                    $hero = campaign_hero_view($data, $id, $isGm, $isGm || $id === $user);
+                    // Only the contributor needs these choices. Larger portraits,
+                    // bios and retainer details stay out of the project list.
+                    if ($isGm || $id === $user) {
+                        $hero['followers'] = [];
+                        foreach ($data[$id]['project_followers'] ?? [] as $follower) {
+                            $hero['followers'][] = array_intersect_key($follower, array_flip([
+                                'id', 'name', 'skills', 'Might', 'Agility', 'Reason', 'Intuition', 'Presence'
+                            ]));
+                        }
+                    }
+                    $heroes[] = $hero;
                 }
                 return array('success' => true, 'is_gm' => $isGm, 'rev' => $readRevision, 'heroes' => $heroes);
 
@@ -472,6 +483,56 @@ function campaign_api_handle(string $action, array $params, string $user): array
                 });
                 $view = campaign_hero_view(loadCharacterData(), $hero, true);
                 return array('success' => true, 'info' => $view['info']);
+
+            case 'followers':
+            case 'follower_save':
+            case 'follower_delete':
+                $hero = campaign_hero_param($params, $user);
+                if (!in_array($hero, players_ids(true), true)) campaign_fail('Hero unavailable.');
+                if ($action === 'followers') {
+                    $record = loadCharacterData()[$hero] ?? [];
+                    return ['success' => true, 'followers' => array_values($record['project_followers'] ?? []),
+                        'renown' => $record['character']['renown'] ?? ''];
+                }
+                $id = $params['id'] ?? '';
+                if (!is_string($id) || ($id !== '' && !preg_match('/^[0-9a-f]{24}$/D', $id))
+                    || ($action === 'follower_delete' && $id === '')) campaign_fail('Choose a saved follower.');
+                $entry = [];
+                if ($action === 'follower_save') {
+                    foreach (['name', 'ancestry', 'role', 'skills', 'languages', 'bio', 'combat',
+                        'Level', 'Combatrole', 'Size', 'Speed', 'Stamina', 'Stability', 'Freestrike', 'Movement', 'Immunity', 'Weakness', 'Keywords'] as $key) {
+                        $entry[$key] = campaign_text($params[$key] ?? '', in_array($key, ['name','ancestry','role']) ? 100 : 4000);
+                    }
+                    if ($entry['name'] === '') campaign_fail('Give your follower a name.');
+                    foreach (['Might','Agility','Reason','Intuition','Presence'] as $stat) {
+                        $entry[$stat] = campaign_int($params[$stat] ?? 0, -999, 999, $stat);
+                    }
+                    $photo = $params['photo'] ?? '';
+                    if ($photo !== '') {
+                        if (!is_string($photo) || strlen($photo) > 200000 || !preg_match('~^data:image/jpeg;base64,[a-zA-Z0-9+/=]+$~D', $photo)) campaign_fail('Invalid portrait.');
+                        $size = @getimagesizefromstring(base64_decode(substr($photo, 23), true) ?: '');
+                        if (!$size || $size[2] !== IMAGETYPE_JPEG || max($size[0],$size[1]) > 512) campaign_fail('Invalid portrait size.');
+                    }
+                    $entry['photo'] = $photo;
+                }
+                $saved = campaign_modify(function (&$data) use ($hero, $id, $entry, $action, $params) {
+                    if (!isset($data[$hero])) $data[$hero] = character_data_blank_hero();
+                    $list = $data[$hero]['project_followers'] ?? [];
+                    if ($id !== '' && !isset($list[$id])) campaign_fail('Follower no longer exists.');
+                    if ($id !== '' && ($params['version'] ?? '') !== ($list[$id]['version'] ?? '')) {
+                        campaign_fail('Follower changed elsewhere. Reopen Followers to see the saved version.');
+                    }
+                    if ($action === 'follower_delete') {
+                        unset($list[$id]);
+                    } else {
+                        $entry['id'] = $id ?: bin2hex(random_bytes(12));
+                        $entry['version'] = bin2hex(random_bytes(8));
+                        $list[$entry['id']] = $entry;
+                    }
+                    $data[$hero]['project_followers'] = $list;
+                    return $entry;
+                });
+                return ['success' => true, 'follower' => $saved];
 
             // ---------------- projects
             case 'project_add':

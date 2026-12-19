@@ -111,6 +111,16 @@ function loadChatMessages($dataFile, $forWrite = false) {
 function saveChatMessages($dataFile, array $messages, array $previous = []) {
     $json = json_encode($messages, JSON_PRETTY_PRINT);
     if ($json === false) return false;
+    if ($previous && count($messages) <= count($previous)
+        && array_filter($previous, static fn ($item) => isset($item['payload']['slot']))) {
+        try {
+            require_once __DIR__ . '/schedule/project-rolls.php';
+            archiveProjectRolls($dataFile, $previous, $messages);
+        } catch (Throwable $error) {
+            // Preserve the original chat if a roll cannot be retained.
+            return false;
+        }
+    }
     // All chat writers hold the history lock. Publish only a complete file so
     // a failed save cannot strand the old messages or their attachments.
     $pending = $dataFile . '.pending';
@@ -418,6 +428,7 @@ function sanitizeRollPayload($type, $payload)
             ];
 
         case 'project_roll':
+            if (isset($payload['slot'])) require_once __DIR__ . '/schedule/project-rolls.php';
             $status = strtolower(trim($payload['status'] ?? 'pending'));
             if (!in_array($status, ['pending', 'accepted', 'denied'], true)) {
                 $status = 'pending';
@@ -433,7 +444,7 @@ function sanitizeRollPayload($type, $payload)
                 'projectIndex' => isset($payload['projectIndex']) ? max(0, intval($payload['projectIndex'])) : 0,
                 'characterId' => sanitizeProjectIdentifier($payload['characterId'] ?? ''),
                 'status' => $status
-            ];
+            ] + (isset($payload['slot']) ? ['slot' => projectRollSlot($payload['slot'])] : []);
 
         default:
             return [];
@@ -448,6 +459,12 @@ function bindProjectRoll(array $payload): array
     $hero = $payload['characterId'] ?? '';
     if ($hero === '' || !is_file(character_data_file())) return ['error' => 'Character data not found'];
     $result = character_data_modify(function (&$data) use ($hero, $payload) {
+        if (!empty($payload['slot']['followerId'])) {
+            $slot = $payload['slot'];
+            $follower = $data[$slot['actor']]['project_followers'][$slot['followerId']] ?? null;
+            if (empty($follower['name'])) return ['error' => 'That follower is unavailable. Choose another.'];
+            $payload['slot']['followerName'] = $follower['name'];
+        }
         $index = character_project_index($data[$hero]['projects'] ?? [], $payload['projectId'] ?? '', $payload['projectName'] ?? '');
         if ($index === null) return ['error' => 'Project missing or ambiguous. Reload the projects and choose again.'];
         $project = &$data[$hero]['projects'][$index];
@@ -617,6 +634,22 @@ function handleChatSend($dataFile, $maxMessages, array $validParticipants) {
     $lock = lockChatHistory($dataFile);
     $previous = $messages = loadChatMessages($dataFile, true);
     if ($messageType === 'project_roll') {
+        if (isset($decoded) && is_array($decoded) && array_key_exists('slot', $decoded)) {
+            if (empty($payload['slot'])) {
+                echo json_encode(['success' => false, 'error' => 'Choose a valid project block.']);
+                exit;
+            }
+            try {
+                $check = checkProjectSlot($dataFile, $messages, $payload['slot'], $currentUser,
+                    $payload['characterId'], $decoded['extraAfter'] ?? null);
+            } catch (Throwable $error) {
+                $check = ['error' => 'Could not verify this block. Please retry.'];
+            }
+            if ($check) {
+                echo json_encode(['success' => isset($check['message'])] + $check);
+                exit;
+            }
+        }
         $payload = bindProjectRoll($payload ?? []);
         if (isset($payload['error'])) {
             echo json_encode(['success' => false, 'error' => $payload['error']]);

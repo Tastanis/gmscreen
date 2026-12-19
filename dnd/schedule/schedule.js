@@ -5,6 +5,7 @@ const inputs = () => document.querySelectorAll('.schedule-input');
 const keyFor = ({ character, week, day, block }) => JSON.stringify([character, week, day, block]);
 let currentWeek = typeof initialWeek !== 'undefined' ? initialWeek : 1;
 let lastScheduleData = {};
+let weekRolls = [];
 let loadGeneration = 0, loading = false, loadError = false;
 let navigation = Promise.resolve(), navigationError = false;
 let writes = 0;
@@ -71,7 +72,7 @@ function paint(input, draft) {
 }
 
 function offerPunctuationReview(input, week, suggestion) {
-    if (typeof suggestion !== 'string' || input.value === suggestion) return;
+    if (input.readOnly || typeof suggestion !== 'string' || input.value === suggestion) return;
     const button = document.createElement('button');
     button.className = 'schedule-punctuation';
     button.type = 'button';
@@ -96,12 +97,15 @@ async function loadScheduleData() {
     planStamp = '';
     document.querySelectorAll('.schedule-punctuation').forEach(button => button.remove());
     inputs().forEach(input => { input.disabled = true; input.value = ''; paint(input, null); });
+    weekRolls = [];
+    document.dispatchEvent(new Event('schedule:loaded'));
     paintScheduleStatus();
     try {
         const data = await request('get_schedule.php', { action: 'load', week });
         if (generation !== loadGeneration) return;
         if (Number(data.week) !== week || !data.schedules) throw new Error('Wrong schedule response');
         lastScheduleData = data.schedules;
+        weekRolls = data.rolls;
         planStamp = data.stamp || '';
         inputs().forEach(input => {
             const { character, day, block } = input.dataset;
@@ -153,7 +157,9 @@ async function checkPlans() {
             offerPunctuationReview(input, week, data.suggestions?.[character]?.[day]?.[block]);
         });
         lastScheduleData = data.schedules;
+        weekRolls = data.rolls;
         planStamp = skipped ? '' : data.stamp || '';
+        document.dispatchEvent(new Event('schedule:loaded'));
     } catch {
         if (generation === loadGeneration) checkFailed = true;
     } finally {
@@ -163,7 +169,7 @@ async function checkPlans() {
 }
 
 function edit(input) {
-    if (input.disabled) return;
+    if (input.disabled || input.readOnly) return;
     if (input.nextElementSibling?.classList.contains('schedule-punctuation')) input.nextElementSibling.remove();
     const { character, day, block } = input.dataset;
     const cell = { character, week: currentWeek, day, block };
@@ -248,6 +254,7 @@ function keepSavedVersion() {
         input.value = input.dataset.original = current;
         paint(input, null);
         autoResize(input);
+        document.dispatchEvent(new Event('schedule:loaded'));
     }
     paintScheduleStatus();
     checkPlans();
@@ -275,7 +282,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
     updateWeekDisplay();
-    loadScheduleData();
+    if (!loadGeneration) loadScheduleData();
 });
 
 document.addEventListener('keydown', e => {

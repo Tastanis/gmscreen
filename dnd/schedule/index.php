@@ -13,16 +13,12 @@ if (($_SESSION['logged_in'] ?? false) !== true || $user === '') {
 session_write_close();
 header('Cache-Control: private, no-store');
 $isGm = $user === 'GM';
-$heroes = array_filter(players_active(), static fn ($hero) => $isGm || $hero['id'] === $user);
+$heroes = array_merge([['id' => '_party', 'name' => 'Whole party', 'color' => '#e2bc77']], players_active());
 $party = partyInitial($user);
 $now = $party['snapshot']['clock'] ?? PARTY_START;
 $escape = static fn ($text) => htmlspecialchars($text, ENT_QUOTES, 'UTF-8');
 $config = ['isGM' => $isGm, 'party' => $party];
-$icons = [
-    'block1' => '<path d="M2 17h20M5 20h14M6 17a6 6 0 1 1 12 0M12 3v5M9.5 5.5 12 3l2.5 2.5M3 10l2 2M21 10l-2 2"/>',
-    'block2' => '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>',
-    'block3' => '<path d="M2 16h20M5 19h14M9 22h6M6 16a6 6 0 0 1 12 0M12 2v5M9.5 4.5 12 7l2.5-2.5M3 9l2 2m16-2-2 2"/>',
-    'block4' => '<path d="M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11ZM17 3v6m-3-3h6"/>',
+$icons = PARTY_ICONS + [
     'left' => '<path d="m15 6-6 6 6 6"/>', 'right' => '<path d="m9 6 6 6-6 6"/>',
     'next' => '<path d="M4 12h16m-6-6 6 6-6 6"/>',
     'clock' => '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
@@ -53,7 +49,7 @@ $blockName = static fn ($block) => SCHEDULE_LABELS[$block] . ($block === 'block3
     <script defer src="planner.js?v=<?= filemtime(__DIR__ . '/planner.js') ?>"></script>
 </head>
 <body>
-<main class="planner" data-view="<?= $isGm ? 'day' : 'week' ?>">
+<main class="planner">
     <header class="mast"><h1>Strixhaven Schedule</h1><a class="back-btn" href="/dnd/table/">Back to Table</a></header>
     <section class="banner" aria-label="Party time" data-block="<?= $now['block'] ?>">
         <div class="dial" aria-hidden="true">
@@ -68,6 +64,7 @@ $blockName = static fn ($block) => SCHEDULE_LABELS[$block] . ($block === 'block3
         <?php if ($isGm): ?>
         <div class="clock-actions">
             <button id="setTimeBtn" aria-haspopup="dialog" disabled><?= $icon('clock') ?>Set time</button>
+            <button id="nextDay" title="Skip to the next morning" disabled>Next day</button>
             <button id="previousBlock" aria-label="Previous block" title="Previous block" disabled><?= $icon('left') ?></button>
             <button id="nextBlock" class="gold" disabled>Next block <?= $icon('next') ?></button>
         </div>
@@ -83,63 +80,57 @@ $blockName = static fn ($block) => SCHEDULE_LABELS[$block] . ($block === 'block3
             <button id="nextWeekBtn" aria-label="Next week" title="Next week"><?= $icon('right') ?></button>
         </div>
         <button id="goNow" title="Return to the current block"><?= $icon('now') ?>Now</button>
-        <?php if ($isGm): ?>
-            <div class="views" role="group" aria-label="Schedule view">
-                <button id="dayView" aria-pressed="true">Party day</button>
-                <button id="weekView" aria-pressed="false">Hero week</button>
-            </div>
-            <select id="hero" aria-label="Hero to view" hidden>
-                <?php foreach ($heroes as $hero): ?>
-                    <option value="<?= $escape($hero['id']) ?>"><?= $escape($hero['name']) ?></option>
-                <?php endforeach; ?>
-            </select>
-        <?php else: ?>
-            <?php foreach ($heroes as $hero): ?>
-                <strong class="player-name"><?= $escape($hero['name']) ?> <span>· My week</span></strong>
-            <?php endforeach; ?>
-        <?php endif; ?>
+        <button id="toggleCalendar" aria-expanded="true" aria-controls="calendar">Party calendar <span aria-hidden="true">⌄</span></button>
     </nav>
-    <?php if ($isGm): ?>
-    <nav class="days" aria-label="Day to view">
-        <?php foreach (SCHEDULE_DAYS as $day): ?>
-            <button data-day="<?= $day ?>" aria-label="<?= ucfirst($day) ?>" aria-pressed="false"><?= ucfirst(substr($day, 0, 3)) ?><span><?= substr($day, 3) ?></span></button>
-        <?php endforeach; ?>
-    </nav>
-    <?php endif; ?>
-
-    <div class="plans" aria-label="Plans" role="region">
+    <p id="rollStatus" class="notice" role="status" hidden></p>
+    <div id="compact" hidden></div>
+    <div class="plans" id="calendar" aria-label="Party calendar" role="region">
         <div class="plan-head">
-            <span id="rowHeading"><?= $isGm ? 'Hero' : 'Day' ?></span>
+            <span>Day</span>
             <?php foreach (SCHEDULE_BLOCKS as $block): ?>
                 <span data-block="<?= $block ?>"><?= $icon($block) ?><?= $blockName($block) ?></span>
             <?php endforeach; ?>
         </div>
-        <?php foreach ($heroes as $hero): ?>
-            <?php foreach (SCHEDULE_DAYS as $day): ?>
-            <section class="plan-row" data-day="<?= $day ?>" data-character="<?= $escape($hero['id']) ?>"
-                style="--hero: <?= $escape($hero['color']) ?>" <?= $isGm && $day !== $now['day'] ? 'hidden' : '' ?>>
-                <h3>
-                    <?php if ($isGm): ?>
-                        <button class="hero-name" title="Open this hero’s week"><?= $escape($hero['name']) ?></button>
-                    <?php endif; ?>
-                    <span class="weekday"><?= ucfirst($day) ?></span>
-                </h3>
-                <?php foreach (SCHEDULE_BLOCKS as $block): ?>
-                <div class="cell" data-block="<?= $block ?>">
-                    <span class="small-label" aria-hidden="true"><?= $icon($block) ?><?= $blockName($block) ?></span>
-                    <textarea class="schedule-input" rows="2" maxlength="500" disabled
-                        data-character="<?= $escape($hero['id']) ?>" data-day="<?= $day ?>" data-block="<?= $block ?>"
-                        aria-label="<?= $escape($hero['name']) ?>, <?= ucfirst($day) ?>, <?= $blockName($block) ?>"
-                        placeholder="Add plan"></textarea>
-                </div>
-                <?php endforeach; ?>
-            </section>
+        <?php foreach (SCHEDULE_DAYS as $day): ?>
+        <section class="plan-row" data-day="<?= $day ?>">
+            <h3><?= ucfirst($day) ?></h3>
+            <?php foreach (SCHEDULE_BLOCKS as $block): ?>
+            <button class="cell" data-block="<?= $block ?>" aria-expanded="false" aria-controls="editor"
+                data-label="<?= ucfirst($day) ?> · <?= $blockName($block) ?>">
+                <span class="small-label" aria-hidden="true"><?= $icon($block) ?><?= $blockName($block) ?></span>
+                <span class="summary"></span>
+            </button>
             <?php endforeach; ?>
+        </section>
         <?php endforeach; ?>
-        <?php if (!$heroes): ?><p class="empty">No active heroes.</p><?php endif; ?>
+        <section id="editor" hidden aria-labelledby="editTitle">
+            <div class="edit-head">
+                <h3 id="editTitle"></h3>
+                <?php if ($isGm): ?><button id="setHere" title="Set the party clock to this block">Set party time here</button><?php endif; ?>
+                <a id="openProjects" href="../campaign/?view=projects" target="_blank" rel="noopener">Projects →</a>
+                <button id="closeEditor" class="gold">Done</button>
+            </div>
+            <div class="entries">
+            <?php foreach ($heroes as $hero): ?>
+                <?php foreach (SCHEDULE_DAYS as $day): ?>
+                    <?php foreach (SCHEDULE_BLOCKS as $block): ?>
+                    <div class="entry" hidden style="--hero: <?= $escape($hero['color']) ?>">
+                        <label for="<?= $escape($hero['id']) ?>-<?= $day ?>-<?= $block ?>"><?= $escape($hero['name']) ?></label>
+                        <textarea class="schedule-input" id="<?= $escape($hero['id']) ?>-<?= $day ?>-<?= $block ?>"
+                            rows="1" maxlength="500" disabled <?= !$isGm && $hero['id'] !== $user ? 'readonly' : '' ?>
+                            data-character="<?= $escape($hero['id']) ?>" data-day="<?= $day ?>" data-block="<?= $block ?>"
+                            aria-label="<?= $escape($hero['name']) ?>, <?= ucfirst($day) ?>, <?= $blockName($block) ?>"
+                            placeholder="<?= $hero['id'] === '_party' ? 'Add a party event…' : 'Add a plan…' ?>"></textarea>
+                    </div>
+                    <?php endforeach; ?>
+                <?php endforeach; ?>
+            <?php endforeach; ?>
+            </div>
+            <div id="rollList"></div>
+        </section>
     </div>
     <footer>
-        <span id="hint">Click a block to add a plan. Changes save automatically.</span>
+        <span id="hint">Choose a block to add a plan. <span class="dot"></span> Project roll</span>
         <button type="button" class="save-status" id="saveStatus" aria-live="polite" title="Save pending edits or retry">Loading…</button>
         <button type="button" id="useSaved" hidden>Keep saved version</button>
     </footer>

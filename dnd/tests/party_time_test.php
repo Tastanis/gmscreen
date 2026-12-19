@@ -23,6 +23,17 @@ foreach (['monday', 'tuesday', 'thursday', 'friday', 'saturday', 'sunday'] as $d
     }
 }
 $sequence[] = [2, 'monday', 'block1'];
+foreach ([['tuesday', 'thursday', 4], ['sunday', 'monday', 5]] as [$from, $to, $expectedWeek]) {
+    foreach (SCHEDULE_BLOCKS as $block) {
+        $trial = ['clock' => ['week' => 4, 'day' => $from, 'block' => $block, 'revision' => 8]];
+        $result = partyApply($trial, ['action' => 'nextDay', 'revision' => 8]);
+        checkParty($result['success'] && $trial['clock'] === [
+            'week' => $expectedWeek, 'day' => $to, 'block' => 'block1', 'revision' => 9,
+        ], 'Next day must move to the next school morning from any block.');
+        checkParty(partyApply($trial, ['action' => 'nextDay', 'revision' => 8])['conflict'], 'Repeated day advance not rejected.');
+    }
+}
+checkParty(array_keys(PARTY_ICONS) === SCHEDULE_BLOCKS && count(array_unique(PARTY_ICONS)) === 4, 'Each phase has a distinct icon.');
 foreach (['next' => $sequence, 'previous' => array_reverse($sequence)] as $action => $times) {
     foreach ($times as $index => [$week, $day, $block]) {
         $clock = partyClock($state);
@@ -80,4 +91,4 @@ try {
     }
     if (is_dir($dir)) rmdir($dir);
 }
-echo "Party clock, concurrent revisions, private plans and window requests passed.\n";
+echo "Party clock, concurrent revisions, shared plans and window requests passed.\n";
