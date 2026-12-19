@@ -54,14 +54,14 @@ test('the estate model ships with all three cutaways, scenery and embedded image
 
 // Isolate asynchronous loading from WebGL. The real decoder can finish well
 // after the player leaves the shaft and the fetch has already completed.
-function portal(fetch, decode) {
+function portal(fetch, decode, three = {}) {
   let installs = 0;
   const source = read('deep-house.js').slice(read('deep-house.js').indexOf('export function estatePortal'))
     .replace('export function', 'function')
     .replace("import('./medpilis.js')", 'moduleStub')
     .replace('import.meta.url', "'https://example.invalid/map3d/deep-house.js'");
   const make = vm.runInNewContext(source + '\nestatePortal', {
-    T: { Fog: class {} }, moduleStub: { install() { installs++; } }, fetch, URL, AbortController,
+    T: { Fog: class {}, ...three }, moduleStub: { install() { installs++; } }, fetch, URL, AbortController,
     console: { warn() {} }
   });
   const group = {
@@ -105,4 +105,30 @@ test('leaving during decode releases late geometry without installing a hidden w
   assert.equal(installs(), 0);
   assert.equal(released, 1);
   assert.equal(world.grp.nodes.length, 0);
+});
+
+test('the estate shadow sampler is local to one visit and disposed once when leaving', async () => {
+  let released = 0, closed = 0;
+  const three = {
+    RGBADepthPacking: 3201,
+    MeshDepthMaterial: class {
+      constructor({ depthPacking }) { assert.equal(depthPacking, 3201); }
+      dispose() { released++; }
+    }
+  };
+  const map = { isTexture: true, image: { close() { closed++; } }, dispose() {} };
+  const mesh = alphaTest => ({
+    isMesh: true, castShadow: true, layers: { set() {} },
+    material: { map, alphaTest, dispose() {} }
+  });
+  const { world } = portal(async () => response, () => ({}), three);
+  const a = mesh(0), b = mesh(0), cutout = mesh(.5);
+  world.grp.nodes.push(a, b, cutout);
+  assert.equal(await world.pending, true);
+  assert.ok(a.customDepthMaterial instanceof three.MeshDepthMaterial);
+  assert.equal(b.customDepthMaterial, a.customDepthMaterial);
+  assert.equal(cutout.customDepthMaterial, undefined);
+  world.close();
+  assert.equal(released, 1);
+  assert.equal(closed, 1);
 });

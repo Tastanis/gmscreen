@@ -14,6 +14,7 @@ export function estatePortal(w,ctx){
     const all=new Set();
     w.grp.traverse(o=>{
       if(o.geometry)all.add(o.geometry);
+      if(o.customDepthMaterial)all.add(o.customDepthMaterial);
       if(o.isLight&&o.shadow)all.add(o.shadow);
       if(o.isInstancedMesh)all.add(o);
       for(const m of Array.isArray(o.material)?o.material:[o.material]){
@@ -40,7 +41,18 @@ export function estatePortal(w,ctx){
       // images and geometry without registering a hidden animation loop.
       if(w.closed){w.grp.add(asset.scene);w.close();return false}
       estate.install(w,asset.scene,ctx);
-      w.grp.traverse(m=>m.layers.set(4));w.grp.updateMatrixWorld(true);
+      // The renderer normally shares one directional shadow material across
+      // scenes. Keep the estate's maps out of its cached sampler because
+      // their ImageBitmaps are closed when the player leaves the shaft.
+      let depth;
+      w.grp.traverse(m=>{
+        m.layers.set(4);
+        if(m.isMesh&&m.castShadow&&m.material?.map&&!m.material.alphaTest&&!m.customDepthMaterial){
+          depth??=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking});
+          m.customDepthMaterial=depth;
+        }
+      });
+      w.grp.updateMatrixWorld(true);
       w.ready=true;return true;
     }).catch(error=>{
       if(!w.closed){
