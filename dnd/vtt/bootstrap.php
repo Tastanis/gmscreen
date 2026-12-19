@@ -388,7 +388,14 @@ function getVttBootstrapConfig(?array $authContext = null): array
     $isGm = (bool) ($context['isGM'] ?? false);
 
     $scenes = loadVttScenes();
-    $tokens = loadVttTokens($isGm);
+    $tokenLibraryUnavailable = false;
+    try {
+        $tokens = loadVttTokens($isGm);
+    } catch (Throwable $error) {
+        error_log('[VTT] Token library unavailable at startup: ' . $error->getMessage());
+        $tokenLibraryUnavailable = true;
+        $tokens = ['items' => [], 'folders' => []];
+    }
     $boardState = overlaySyncV2Placements([], $context);
 
     // Normalize fogOfWar revealedCells to ensure they're always JSON objects, not arrays.
@@ -494,6 +501,7 @@ function getVttBootstrapConfig(?array $authContext = null): array
         'playerNames' => PlayerRoster::names(),
         'scenes' => $scenes,
         'tokens' => $tokens,
+        'tokenLibraryUnavailable' => $tokenLibraryUnavailable,
         'boardState' => $boardState,
         // Keep asset URLs stable between deploys so browser caching works.
         // The repository version build is incremented when assets change.
@@ -578,11 +586,35 @@ function normalizeVttTokenLibrary($data): array
 /** @return array{folders:array<int,array>,items:array<int,array>} */
 function loadVttTokens(bool $includeMonsters = false): array
 {
-    $stored = normalizeVttTokenLibrary(loadVttJson('tokens.json'));
+    $stored = readVttTokenLibrary();
     $tokens = ['folders' => $stored['folders'], 'items' => $stored['items']];
     if (!$includeMonsters) return $tokens;
     require_once __DIR__ . '/lib/MonsterTokens.php';
     return MonsterTokens::merge($tokens, $stored['monsterTokens']);
+}
+
+// A missing file is a first visit. A broken file must not become the starting
+// point of a new save. Both GET and the write handlers use this reader.
+class VttTokenLibraryUnavailable extends RuntimeException {}
+
+function readVttTokenLibrary(string $path = __DIR__ . '/storage/tokens.json'): array
+{
+    if (!file_exists($path)) return normalizeVttTokenLibrary([]);
+    $contents = is_file($path) ? @file_get_contents($path) : false;
+    $data = is_string($contents) ? json_decode($contents, true) : null;
+    if (!is_array($data)) {
+        throw new VttTokenLibraryUnavailable('Token file could not be read as JSON.');
+    }
+    if (!array_is_list($data)) {
+        $collections = array_intersect_key($data, array_flip(['items', 'tokens', 'folders', 'monsterTokens']));
+        if (!$collections) throw new VttTokenLibraryUnavailable('Unrecognized token library format.');
+        foreach ($collections as $entries) {
+            if ($entries !== null && $entries !== false && !is_array($entries)) {
+                throw new VttTokenLibraryUnavailable('Invalid token collection.');
+            }
+        }
+    }
+    return normalizeVttTokenLibrary($data);
 }
 
 /**

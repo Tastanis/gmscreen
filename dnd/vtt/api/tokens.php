@@ -42,47 +42,27 @@ try {
         $payload = readJsonInput();
         $action = $payload['action'] ?? 'create-token';
 
-        if ($action === 'create-folder') {
-            $folder = createTokenFolder($payload);
-            respondJson(200, [
-                'success' => true,
-                'data' => $folder,
-            ]);
-        }
-
-        if ($action === 'create-token') {
-            $token = createToken($payload);
-            respondJson(200, [
-                'success' => true,
-                'data' => $token,
-            ]);
-        }
-
-        if ($action === 'update-token') {
-            $token = updateToken($payload);
-            respondJson(200, [
-                'success' => true,
-                'data' => $token,
-            ]);
-        }
-
-        if ($action === 'delete-token') {
-            $result = deleteToken($payload);
-            respondJson(200, [
-                'success' => true,
-                'data' => $result,
-            ]);
-        }
-
-        respondJson(400, [
-            'success' => false,
-            'error' => 'Unsupported action.',
-        ]);
+        // Different sessions can edit the same library. Take the storage lock
+        // before reading it and keep it through the backup and atomic rename.
+        $result = withVttBoardStateLock(static fn(): array => match ($action) {
+            'create-folder' => createTokenFolder($payload),
+            'create-token' => createToken($payload),
+            'update-token' => updateToken($payload),
+            'delete-token' => deleteToken($payload),
+            default => respondJson(400, ['success' => false, 'error' => 'Unsupported action.']),
+        });
+        respondJson(200, ['success' => true, 'data' => $result]);
     }
 
     respondJson(405, [
         'success' => false,
         'error' => 'Method not allowed.',
+    ]);
+} catch (VttTokenLibraryUnavailable $exception) {
+    error_log('[VTT] ' . $exception->getMessage());
+    respondJson(503, [
+        'success' => false,
+        'error' => 'Token library unavailable. No changes were saved.',
     ]);
 } catch (Throwable $exception) {
     error_log('[VTT] Token API error: ' . $exception->getMessage());
@@ -105,7 +85,7 @@ function readJsonInput(): array
 
 function loadTokensPayload(): array
 {
-    return normalizeVttTokenLibrary(loadVttJson('tokens.json'));
+    return readVttTokenLibrary();
 }
 
 function createTokenFolder(array $payload): array

@@ -5,6 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { fetchTokens } from '../../services/token-service.js';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const board = read('../board-interactions.js');
@@ -12,6 +13,38 @@ const library = read('../token-library.js');
 const apps = read('../../../../../table/table-apps.js');
 const embed = read('../../../../../table/vtt-embed.js');
 const monsterTokens = read('../../../../lib/MonsterTokens.php');
+
+test('a valid empty token list is different from a failed refresh', async (t) => {
+  const endpoint = '/dnd/vtt/api/tokens.php';
+  const reply = t.mock.method(globalThis, 'fetch', async () => Response.json({ success: true, data: [] }));
+  for (const data of [[], { items: [], folders: [] }, { tokens: [{ id: 'pilot' }] }]) {
+    reply.mock.mockImplementation(async () => Response.json({ success: true, data }));
+    assert.deepEqual(await fetchTokens(endpoint), data);
+  }
+  for (const body of [{ success: false, data: [] }, { success: true }, { success: true, data: { items: 'invalid' } }]) {
+    reply.mock.mockImplementation(async () => Response.json(body));
+    await assert.rejects(fetchTokens(endpoint), /Invalid token library response/);
+  }
+  reply.mock.mockImplementation(async () => new Response(null, { status: 503 }));
+  await assert.rejects(fetchTokens(endpoint), /Unable to load tokens/);
+});
+
+test('an older token refresh cannot undo a folder saved during the read', async (t) => {
+  let revision = 0;
+  const folder = { id: 'f', name: 'New folder' };
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push(options);
+    const folders = revision ? [folder] : [];
+    revision = 1;
+    return Response.json({ success: true, data: { items: [], folders } });
+  });
+  const { folders } = await fetchTokens('/dnd/vtt/api/tokens.php', () => revision);
+  assert.deepEqual(folders, [folder]);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].signal, calls[1].signal);
+  assert.ok(calls.every(call => !call.method || call.method === 'GET'));
+});
 
 test('the board places a library token at a point, the same way a drop on the map does', () => {
   assert.match(board, /placeTokenTemplate\(template, event\);\r?\n  \};/, 'the drop hands over to the one placing function');

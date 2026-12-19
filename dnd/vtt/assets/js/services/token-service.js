@@ -1,13 +1,24 @@
-export async function fetchTokens(endpoint) {
-  const response = await fetch(endpoint);
-  if (!response.ok) {
-    throw new Error('Unable to load tokens');
+export async function fetchTokens(endpoint, revision = () => 0) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    let before, library;
+    // A folder or token save can finish while the initial read is in flight.
+    // Read again under the same deadline. Never replay a save.
+    do {
+      before = revision();
+      const response = await fetch(endpoint, { cache: 'no-store', signal: controller.signal });
+      if (!response.ok) throw new Error('Unable to load tokens');
+      const payload = await response.json();
+      library = payload?.data;
+      if (!payload?.success || !(Array.isArray(library) || Array.isArray(library?.items) || Array.isArray(library?.tokens))) {
+        throw new Error('Invalid token library response');
+      }
+    } while (before !== revision());
+    return library;
+  } finally {
+    clearTimeout(timer);
   }
-  const payload = await response.json();
-  if (!payload.success) {
-    throw new Error(payload.error || 'Unable to load tokens');
-  }
-  return payload.data ?? { folders: [], items: [] };
 }
 
 export async function createToken(endpoint, payload) {

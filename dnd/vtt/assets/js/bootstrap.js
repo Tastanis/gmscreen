@@ -51,11 +51,13 @@ async function bootstrap() {
   initializeState({
     scenes: config.scenes,
     tokens: config.tokens,
+    tokenLibraryUnavailable: config.tokenLibraryUnavailable,
     boardState: initialBoardState,
     user: userContext,
   });
 
   const storeApi = {
+    refreshTokens: tokenLibraryReader(routes.tokens, config),
     getState,
     getIsGm,
     getUserName,
@@ -98,37 +100,42 @@ async function bootstrap() {
   // a page whose start-up throws part-way never gets here.
   document.documentElement.dataset.vttStarted = '1';
 
-  await hydrateFromServer(routes, userContext);
+  await Promise.all([storeApi.refreshTokens(), refreshScenes(routes, userContext)]);
 }
 
-async function hydrateFromServer(routes, userContext) {
-  const isGM = Boolean(userContext?.isGM);
+// Scene and token refreshes are independent. Keep the last usable library
+// through an outage, including on the first API read after PHP startup.
+function tokenLibraryReader(endpoint, config) {
+  let pending = null;
+  return function refreshTokens() {
+    if (!endpoint) return Promise.resolve(false);
+    if (pending) return pending;
+    pending = fetchTokens(endpoint, () => getState().tokenLibraryRevision).then(raw => {
+      const normalized = normalizeTokenState(raw);
+      const tokens = getIsGm() ? normalized : restrictTokensToPlayerView(normalized);
+      config.tokens = tokens;
+      updateState(draft => {
+        draft.tokens = tokens;
+        draft.tokenLibraryRevision += 1;
+        draft.tokenLibraryUnavailable = false;
+      });
+      return true;
+    }).catch(error => {
+      console.warn('[VTT] Token library unavailable', error);
+      updateState(draft => { draft.tokenLibraryUnavailable = true; });
+      return false;
+    }).finally(() => { pending = null; });
+    return pending;
+  };
+}
 
+async function refreshScenes(routes, userContext) {
+  if (!userContext?.isGM || !routes.scenes) return;
   try {
-    // Only GM can access scenes.php directly - players get scene data from state.php
-    const [scenesResult, tokensResult] = await Promise.all([
-      isGM && routes.scenes ? fetchScenes(routes.scenes) : Promise.resolve([]),
-      routes.tokens ? fetchTokens(routes.tokens) : Promise.resolve([]),
-    ]);
-
-    const scenes = isGM ? scenesResult : null;
-    const tokens = tokensResult;
-    const currentState = getState();
-    // Use the fresh isGM value from the current state (which may have been updated)
-    // instead of the initial userContext value. Renamed to avoid TDZ shadowing issue.
-    const currentIsGM = Boolean(currentState?.user?.isGM);
-
-    updateState((draft) => {
-      if (scenes) {
-        draft.scenes = normalizeSceneState(scenes);
-      }
-      if (tokens) {
-        const normalized = normalizeTokenState(tokens);
-        draft.tokens = currentIsGM ? normalized : restrictTokensToPlayerView(normalized);
-      }
-    });
+    const scenes = await fetchScenes(routes.scenes);
+    updateState(draft => { draft.scenes = normalizeSceneState(scenes); });
   } catch (error) {
-    console.warn('[VTT] Failed to hydrate data', error);
+    console.warn('[VTT] Failed to refresh scenes', error);
   }
 }
 

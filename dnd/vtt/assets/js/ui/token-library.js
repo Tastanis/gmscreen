@@ -68,6 +68,13 @@ export function renderTokenLibrary(routes, store, options = {}) {
   }
 
   const stateApi = store ?? {};
+  const warning = moduleRoot.querySelector('[data-token-library-warning]');
+  const retry = warning?.querySelector('[data-retry-tokens]');
+  retry?.addEventListener('click', async () => {
+    retry.disabled = true;
+    try { await stateApi.refreshTokens?.(); }
+    finally { retry.disabled = false; }
+  });
   const endpoints = routes ?? {};
   const initialState = typeof stateApi.getState === 'function' ? stateApi.getState() : {};
   const isGM = Boolean(options?.isGM ?? initialState?.user?.isGM);
@@ -262,6 +269,7 @@ export function renderTokenLibrary(routes, store, options = {}) {
   const tokenIndex = new Map();
   // The library as last drawn, and who else wants to hear it changed (the Table's Creatures window, below).
   let shownLibrary = { folders: [], items: [] };
+  let shownRevision;
   const libraryWatchers = new Set();
   const contextMenu = isGM ? createTokenContextMenu(moduleRoot) : null;
   let contextTokenId = null;
@@ -538,10 +546,19 @@ export function renderTokenLibrary(routes, store, options = {}) {
       }
     });
     shownLibrary = tokensState;
-    libraryWatchers.forEach((watcher) => { try { watcher(); } catch (error) { console.warn('[VTT] token library watcher', error); } });
+    const unavailable = Boolean(state?.tokenLibraryUnavailable);
+    if (warning) {
+      warning.hidden = !unavailable;
+      warning.querySelector('span').textContent = tokensState.items.length
+        ? 'Could not refresh the token library. Showing the last loaded tokens.'
+        : 'Token library unavailable.';
+    }
+    const libraryChanged = state?.tokenLibraryRevision !== shownRevision;
+    shownRevision = state?.tokenLibraryRevision;
+    libraryWatchers.forEach((watcher) => { try { watcher(libraryChanged); } catch (error) { console.warn('[VTT] token library watcher', error); } });
 
     if (!tokensState.items.length) {
-      listContainer.innerHTML = '<li class="token-template-list__empty">No tokens saved yet.</li>';
+      listContainer.innerHTML = unavailable ? '' : '<li class="token-template-list__empty">No tokens saved yet.</li>';
       updateStaminaPrefetchNames();
       return;
     }
@@ -723,7 +740,8 @@ export function renderTokenLibrary(routes, store, options = {}) {
 
         stateApi.updateState?.((draft) => {
           ensureTokenDraft(draft);
-          draft.tokens.items.push(enrichedToken);
+          // A refresh may have seen the new item before the save reply arrived.
+          if (!draft.tokens.items.some(item => item.id === enrichedToken.id)) draft.tokens.items.push(enrichedToken);
           if (enrichedToken.folderId) {
             const hasFolder = draft.tokens.folders.some((item) => item.id === enrichedToken.folderId);
             if (!hasFolder && enrichedToken.folder) {
@@ -758,6 +776,8 @@ export function renderTokenLibrary(routes, store, options = {}) {
   if (isGM && typeof window !== 'undefined') {
     const folderNameOf = (token) => String(shownLibrary.folders.find((folder) => folder?.id === token?.folderId)?.name || token?.folder?.name || '');
     window.vttTokenLibrary = {
+      unavailable: () => Boolean(stateApi.getState?.().tokenLibraryUnavailable),
+      retry: () => stateApi.refreshTokens?.(),
       /** { folders, items }: each item with its folder's name. */
       tokens: () => ({ folders: shownLibrary.folders.slice(), items: shownLibrary.items.map((token) => ({ ...token, folderName: folderNameOf(token) })) }),
       /** What the board places for this token (as a drag from the panel gives it); a hero as a test dummy on request. */
@@ -784,7 +804,7 @@ export function renderTokenLibrary(routes, store, options = {}) {
         openContextMenu(token, clientX, clientY, null);
         return true;
       },
-      /** Tells `watcher` whenever the library is drawn again. Returns how to stop. */
+      /** A redraw can change map highlights. Pass true only for a new library or saved edit. */
       onChange(watcher) { libraryWatchers.add(watcher); return () => libraryWatchers.delete(watcher); },
     };
   }
@@ -1474,6 +1494,8 @@ function setContextMenuPending(menu, pending) {
 }
 
 function ensureTokenDraft(draft) {
+  // Only called after a successful library mutation, never for a board repaint.
+  draft.tokenLibraryRevision = (draft.tokenLibraryRevision || 0) + 1;
   if (!draft.tokens || typeof draft.tokens !== 'object') {
     draft.tokens = { folders: [], items: [] };
   } else {

@@ -1462,3 +1462,15 @@ uses disposable actors in `shared-elementalist-hooks.test.mjs`.
 - npm test discovers D&D test and spec files, checks startup responses and
   runs two browser windows against a disposable store. The browser checks for
   primary tokens and group undo use projected 3D squares and real input.
+
+### Token library follow-up - 1.20.14, build 671
+
+- A missing file, an empty list, a legacy list and grouped tokens all load.
+  An unreadable library keeps its last usable view with Retry on the board
+  and in Creatures. Check the player projection again after every read.
+- Use readVttTokenLibrary before a save. Hold the existing storage lock
+  through the whole edit so different Directors cannot replace each other's
+  work. Never start a save from an unavailable file.
+- The browser's library revision is local. It guards against an older read
+  arriving after a successful edit and lets Creatures update map highlights
+  without downloading the catalog again. It has no authority over Sync V2.

@@ -20,6 +20,10 @@ function renderVttTokenLibrary(bool $isGm = false): string
             </div>
         </header>
         <div class="vtt-token-library__content">
+            <div role="status" data-token-library-warning hidden>
+                <span>Token library unavailable.</span>
+                <button type="button" class="btn" data-retry-tokens>Retry</button>
+            </div>
             <?php if ($isGm): ?>
                 <button class="btn" type="button" data-action="import-monster">Import Monster</button>
                 <p class="token-maker__feedback" data-token-feedback hidden></p>

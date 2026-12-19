@@ -11,6 +11,25 @@ function checkLibrary(bool $ok, string $message): void
 
 $token = ['id' => 'book', 'name' => 'Animated Book', 'size' => '1x1', 'imageUrl' => '/assets/book.png'];
 $monster = ['id' => 'bat', 'name' => 'Bat', 'imageUrl' => '/assets/bat.png', 'stamina' => 7];
+$path = sys_get_temp_dir() . '/token-library-' . bin2hex(random_bytes(10)) . '.json';
+try {
+    checkLibrary(readVttTokenLibrary($path)['items'] === [] && !file_exists($path), 'First visit needs no token file.');
+    foreach (['', 'null', '{"tokens":[', '{"tokens":"bad"}', '{"other":1}'] as $broken) {
+        file_put_contents($path, $broken);
+        try {
+            readVttTokenLibrary($path);
+            throw new RuntimeException('A broken library was mistaken for an empty one.');
+        } catch (VttTokenLibraryUnavailable $error) {
+            checkLibrary(file_get_contents($path) === $broken, 'Preserve the existing file for repair.');
+        }
+    }
+    foreach ([[], [$token], ['tokens' => [$token]], ['items' => [$token]]] as $data) {
+        file_put_contents($path, json_encode($data, JSON_THROW_ON_ERROR));
+        checkLibrary(readVttTokenLibrary($path)['items'] === ($data ? [$token] : []), 'A repaired library loads on retry.');
+    }
+} finally {
+    if (is_file($path)) unlink($path);
+}
 foreach ([null, [], [$token], ['items' => [$token]], ['tokens' => [null, $token, []], 'folders' => false]] as $input) {
     $stored = normalizeVttTokenLibrary($input);
     checkLibrary($stored['monsterTokens'] === [] && $stored['folders'] === [], 'Missing overrides and folders are empty lists.');

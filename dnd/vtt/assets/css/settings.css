@@ -1529,6 +1529,15 @@ body.vtt-body {
   display: none;
 }
 
+[data-token-library-warning]:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+  color: var(--vtt-text-primary);
+}
+
 .token-library-hint {
   color: var(--vtt-text-primary);
   font-size: 0.85rem;

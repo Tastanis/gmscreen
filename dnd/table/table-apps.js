@@ -479,12 +479,23 @@
   function paintDockState() { const f = vttFrame(); if (!f) return; document.querySelectorAll('[data-rtool]').forEach((b) => b.classList.toggle('open', Boolean(f.contentWindow.vttEmbed.isActive(b.dataset.rtool)))); }
 
   // Creatures: the Monster Creator's own list as pictures. Drag one onto the map: it is placed there.
-  let monsters = null;
+  let monsters = null, readingMonsters = null, monstersUnavailable = false;
   async function loadMonsters() {
     if (monsters) return monsters;
     if (!SERVED) { monsters = MOCK_MONSTERS; return monsters; }
-    try { const r = await fetch('/dnd/vtt/api/monsters.php', { credentials: 'same-origin' }); const j = await r.json(); monsters = Array.isArray(j.data) ? j.data : []; } catch (_) { monsters = []; }
-    return monsters;
+    if (readingMonsters) return readingMonsters;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    readingMonsters = fetch('/dnd/vtt/api/monsters.php', { credentials: 'same-origin', signal: controller.signal, cache: 'no-store' })
+      .then(r => r.ok ? r.json() : null)
+      .then(result => {
+        if (!result?.success || !Array.isArray(result.data)) throw Error('Creature details unavailable');
+        monstersUnavailable = false;
+        return monsters = result.data;
+      })
+      .catch(() => { monstersUnavailable = true; return monsters = []; })
+      .finally(() => { clearTimeout(timeout); readingMonsters = null; });
+    return readingMonsters;
   }
   const ORGS = ['Minion', 'Horde', 'Platoon', 'Elite', 'Leader', 'Solo'];
   const orgOf = (m) => ORGS.find((o) => new RegExp('\\b' + o + '\\b', 'i').test(m.role || '')) || '';
@@ -533,6 +544,10 @@
           + '<div class="chips"><span class="chip-label">Show</span><span data-row="kind"></span><span class="chip-gap"></span><button class="chip-btn" data-hidden title="Whether a monster or a token of your own is hidden from the players when you place it. Heroes are always placed in sight.">Place hidden: on</button><button class="chip-btn" data-dummy title="A hero dragged out while this is on is a test copy: hidden from the players, never touching the hero">Test dummy: off</button><button class="chip-btn" data-make title="Make a token from a picture of your own, or a folder for your tokens">New token…</button></div>'
           + '<div class="chips"><span class="chip-label">Group</span><span data-row="org"></span></div><div class="chips"><span class="chip-label">Folder</span><span data-row="folder"></span></div></div><div class="grid"><p class="pad muted">Loading the creatures…</p></div>';
         const grid = $('.grid', c), input = $('input', c);
+        const warning = el('div', 'library-warning', '<span role="status"></span> <button class="chip-btn on">Retry</button>');
+        warning.hidden = true;
+        $('.gallery-top', c).prepend(warning);
+        const retryLibrary = $('button', warning);
         let all = [], stopWatching = null, tries = 0;
         const list = () => {
           let l = all;
@@ -556,6 +571,14 @@
           const hid = $('[data-hidden]', c); hid.classList.toggle('on', st.hidden); hid.textContent = st.hidden ? 'Place hidden: on' : 'Place hidden: off';
           grid.classList.toggle('list', st.list);
           const l = list(), on = onMapNow();
+          const unavailable = libraryOf()?.unavailable?.();
+          warning.hidden = !unavailable && !monstersUnavailable;
+          if (!warning.hidden) {
+            $('span', warning).textContent = unavailable
+              ? (all.length ? 'Token refresh failed. Showing the last loaded tokens.' : 'Token library unavailable.')
+              : 'Creature details unavailable.';
+            if (!l.length) { grid.replaceChildren(); return; }
+          }
           const sub = (e) => [e.role, e.kind === 'own' && e.ally ? 'ally' : '', e.size && e.size !== '1x1' ? e.size : '', e.folder].filter(Boolean).map(esc).join(' · ');
           grid.innerHTML = l.length ? l.slice(0, 300).map((e) => `<div class="tile${on.has(String(e.name).toLowerCase()) ? ' onmap' : ''}" data-id="${esc(e.id)}"><div class="art" style="background:${art(e)}">${e.imageUrl ? '' : initials(e.name)}${e.level != null ? `<span class="lv">L${esc(e.level)}</span>` : ''}${Number(e.stamina) > 0 ? `<span class="st">♥ ${Number(e.stamina)}</span>` : e.kind === 'monster' ? '<span class="st none" title="No stamina in its stat block">♥ ?</span>' : ''}<span class="fav${isFav(e) ? ' on' : ''}" title="Favourite">★</span></div><b>${esc(e.name)}</b><i>${sub(e)}</i></div>`).join('')
             : `<div class="empty"><p>${st.tab === 'map' ? 'Nothing from here is on this map yet.' : st.tab === 'fav' ? 'No favourites yet: click ★ on a picture.' : st.tab === 'recent' ? 'Nothing placed yet.' : 'Nothing matches these filters.'}</p><button class="chip-btn on" data-all>Show everything</button></div>`;
@@ -610,7 +633,13 @@
           // The library changing (a token edited here, a monster made or imported) is drawn at once. While the map is
           // still opening there is no library yet: looked for again a few times, then left as the monsters alone.
           const lib = libraryOf();
-          if (lib && !stopWatching) stopWatching = lib.onChange(() => { if (!c.isConnected) { stopWatching?.(); stopWatching = null; return; } monsters = null; fill(false); });
+          if (lib && !stopWatching) stopWatching = lib.onChange((libraryChanged = true) => {
+            if (!c.isConnected) { stopWatching?.(); stopWatching = null; return; }
+            // Map highlights and recent choices change without changing the catalog.
+            if (!libraryChanged) { paint(); return; }
+            if (!monstersUnavailable) monsters = null;
+            fill(false);
+          });
           else if (!lib && SERVED && tries < 20) { tries += 1; setTimeout(() => { if (c.isConnected && !stopWatching) fill(false); }, 1500); }
         };
         $('[data-row="tabs"]', c).innerHTML = [['all', 'All'], ['map', 'On this map'], ['fav', '★ Favourites'], ['recent', 'Recent']].map(([k, t]) => `<button class="chip-btn" data-tab="${k}">${t}</button>`).join('');
@@ -623,6 +652,15 @@
         $('[data-dummy]', c).onclick = () => { st.dummy = !st.dummy; if (st.dummy) { st.kind = 'hero'; T.toast('Drag a hero onto the map: you get a test copy that never touches the hero'); } paint(); };
         // Making a token from a picture, and folders, are the map's own token panel (token-maker.js).
         $('[data-make]', c).onclick = () => withVtt((v) => v.run('tokenMaker'));
+        retryLibrary.onclick = async () => {
+          retryLibrary.disabled = true;
+          try {
+            const lib = libraryOf();
+            if (monstersUnavailable) monsters = null;
+            if (lib?.unavailable?.()) await lib.retry();
+            await fill(false);
+          } finally { retryLibrary.disabled = false; }
+        };
         fill(true);
       } });
     // It opens beside the map (on the left), not on top of where you will drop.
@@ -688,7 +726,8 @@
       const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
       const already = (ctx.placements || []).find((p) => norm(p.profileId || p.metadata?.profileId) === h.id || norm(p.name) === norm(h.name));
       if (already) { T.toast(`${h.name} is already on this map`); return false; }
-      const lib = v.vttConfig?.tokens || {}, folders = lib.folders || [], items = lib.items || [];
+      if (v.vttTokenLibrary?.unavailable?.()) { T.toast('Token library unavailable. Open Creatures to retry.'); return false; }
+      const lib = v.vttTokenLibrary?.tokens?.() || v.vttConfig?.tokens || {}, folders = lib.folders || [], items = lib.items || [];
       const pcFolders = folders.filter((x) => /^pc'?s$/i.test(String(x.name || '').trim())).map((x) => x.id);
       const tok = items.find((t) => pcFolders.includes(t.folderId) && norm(t.name) === norm(h.name)) || items.find((t) => norm(t.name) === norm(h.name));
       if (!tok) { T.toast(`${h.name} has no token in the PC's folder yet`); return false; }

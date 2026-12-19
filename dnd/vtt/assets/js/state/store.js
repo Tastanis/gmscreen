@@ -51,6 +51,8 @@ const state = {
 export function initializeState(snapshot = {}) {
   state.scenes = normalizeScenes(snapshot.scenes);
   state.tokens = normalizeTokens(snapshot.tokens);
+  state.tokenLibraryRevision = 0;
+  state.tokenLibraryUnavailable = Boolean(snapshot.tokenLibraryUnavailable);
   const boardSnapshot = snapshot.boardState && typeof snapshot.boardState === 'object' ? snapshot.boardState : {};
   state.boardState = {
     ...state.boardState,
