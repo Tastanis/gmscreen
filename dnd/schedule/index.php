@@ -86,18 +86,17 @@ $blockName = static fn ($block) => SCHEDULE_LABELS[$block] . ($block === 'block3
     <div id="compact" hidden></div>
     <div class="plans" id="calendar" aria-label="Party calendar" role="region">
         <div class="plan-head">
-            <span>Day</span>
-            <?php foreach (SCHEDULE_BLOCKS as $block): ?>
-                <span data-block="<?= $block ?>"><?= $icon($block) ?><?= $blockName($block) ?></span>
+            <span>Block</span>
+            <?php foreach (SCHEDULE_DAYS as $day): ?>
+                <span data-day="<?= $day ?>" title="<?= ucfirst($day) ?>"><?= ucfirst(substr($day, 0, 3)) ?><span class="day-ending"><?= substr($day, 3) ?></span></span>
             <?php endforeach; ?>
         </div>
-        <?php foreach (SCHEDULE_DAYS as $day): ?>
-        <section class="plan-row" data-day="<?= $day ?>">
-            <h3><?= ucfirst($day) ?></h3>
-            <?php foreach (SCHEDULE_BLOCKS as $block): ?>
-            <button class="cell" data-block="<?= $block ?>" aria-expanded="false" aria-controls="editor"
+        <?php foreach (SCHEDULE_BLOCKS as $block): ?>
+        <section class="plan-row" data-block="<?= $block ?>">
+            <h3><?= $icon($block) ?><?= $blockName($block) ?></h3>
+            <?php foreach (SCHEDULE_DAYS as $day): ?>
+            <button class="cell" data-day="<?= $day ?>" aria-expanded="false" aria-controls="editor"
                 data-label="<?= ucfirst($day) ?> · <?= $blockName($block) ?>">
-                <span class="small-label" aria-hidden="true"><?= $icon($block) ?><?= $blockName($block) ?></span>
                 <span class="summary"></span>
             </button>
             <?php endforeach; ?>

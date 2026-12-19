@@ -14,9 +14,9 @@
     const cells = [];
     const names = new Map();
     for (const row of rows) {
-        const day = row.dataset.day;
+        const block = row.dataset.block;
         for (const button of row.querySelectorAll('.cell')) {
-            const block = button.dataset.block;
+            const day = button.dataset.day;
             const fields = [...editor.querySelectorAll(`textarea[data-day="${day}"][data-block="${block}"]`)];
             for (const field of fields) names.set(field.dataset.character, field.labels[0].textContent);
             const cell = { day, block, row, button, fields, summary: button.querySelector('.summary') };
@@ -77,10 +77,10 @@
     }
     function render() {
         const sameWeek = live && currentWeek === live.week;
-        document.querySelectorAll('.plan-head [data-block]').forEach(head => {
-            head.classList.toggle('active', !!sameWeek && head.dataset.block === live.block);
+        document.querySelectorAll('.plan-head [data-day]').forEach(head => {
+            head.classList.toggle('active', !!sameWeek && head.dataset.day === live.day);
         });
-        for (const row of rows) row.classList.toggle('today', !!sameWeek && row.dataset.day === live.day);
+        for (const row of rows) row.classList.toggle('current-block', !!sameWeek && row.dataset.block === live.block);
         for (const cell of cells) {
             const { button } = cell, active = isLive(cell);
             button.classList.toggle('active', active);

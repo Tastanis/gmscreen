@@ -17,7 +17,8 @@
     --success: #9fce99;
     --error: #ffad96;
     --title: 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
-    --columns: minmax(90px, .65fr) repeat(4, minmax(0, 1fr));
+    --block-width: clamp(88px, 12vw, 116px);
+    --columns: var(--block-width) repeat(6, minmax(0, 1fr));
 }
 :root.parchment {
     color-scheme: light;
@@ -139,35 +140,38 @@ button.gold:hover:enabled { background: #ffe2a0; color: #211608; border-color: #
     position: sticky; top: 0; z-index: 2; background: var(--header); border-radius: 5px 5px 0 0;
     box-shadow: 0 1px var(--edge); overflow: hidden;
 }
-.plan-head span, .small-label {
+.plan-head > span {
     font: 600 14px/1.2 var(--title); display: flex; align-items: center; justify-content: center;
-    gap: 6px; min-height: 38px; color: var(--dim);
+    min-height: 38px; color: var(--dim);
 }
-.plan-head span:first-child { justify-content: start; padding-left: 14px; }
+.plan-head [data-day] { border-left: 1px solid var(--edge); }
 .plan-head .active { color: var(--on); background: var(--accent); box-shadow: inset 0 -2px var(--brass); }
-.plan-head .active svg, .active .small-label { color: var(--on); }
-.plan-head svg, .small-label svg { color: var(--brass); }
 .plan-row { border-top: 1px solid var(--edge); }
 .plan-row h3 {
-    align-self: center; font-weight: 600; font-size: 14px; padding: 8px 5px 8px 14px;
-    min-width: 0; overflow-wrap: anywhere;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    font-weight: 600; font-size: 14px; line-height: 1.2; padding: 6px 2px;
+    background: var(--header); color: var(--dim);
 }
-.today h3 { color: var(--on); }
-.today h3::after { content: 'Now'; display: block; font: 600 10px/1.6 system-ui; text-transform: uppercase; letter-spacing: .12em; }
+.plan-row h3 svg { width: 20px; height: 20px; color: var(--brass); }
+.current-block h3 { color: var(--on); background: var(--accent); box-shadow: inset -2px 0 var(--brass); }
+.current-block h3::after { content: 'Now'; font: 600 10px/1.2 system-ui; text-transform: uppercase; letter-spacing: .12em; }
 .cell {
-    min-height: 55px; padding: 5px; border: 1px solid transparent; border-left-color: var(--edge);
+    min-height: clamp(76px, (100dvh - 254px) / 4, 104px); padding: 5px; border: 1px solid transparent; border-left-color: var(--edge);
     border-radius: 0; flex-direction: column; gap: 3px; scroll-margin-top: 44px;
 }
 .cell.active, .cell[aria-expanded=true] { background: var(--accent); }
 .cell.active { box-shadow: inset 0 0 0 1px var(--trim); }
 .cell[aria-expanded=true] { border-color: var(--brass); }
 .cell:focus-visible { outline-offset: -3px; }
-.small-label { display: none; }
 .summary { display: grid; width: 100%; min-width: 0; gap: 3px; text-align: left; }
 .plus { display: block; color: var(--faint); opacity: .55; text-align: center; font: 400 17px/1.3 system-ui; }
 .cell:hover .plus, .cell.active .plus { opacity: 1; color: var(--on); }
 .plan { min-width: 0; border-left: 3px solid var(--hero); padding: 2px 5px; color: var(--ink); background: var(--field); border-radius: 3px; }
 .who, .what, .summary .roll-badge { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cell .who, .cell .what, .cell .roll-badge {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+    white-space: normal; overflow-wrap: anywhere;
+}
 .who { color: var(--brass); font-size: 11px; }
 .what { font-weight: 400; }
 .dot, .roll-badge::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #e8675b; margin-right: 5px; }
@@ -229,47 +233,43 @@ fieldset input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 fieldset input:focus-visible + span { outline: 2px solid var(--brass); outline-offset: 2px; }
 fieldset input:checked + span { color: var(--on); border-color: var(--brass); background: var(--accent); }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
-/* Keep all six days visible in the default Table window. Each disclosure
-   still shows the full text, regardless of the size of a summary. */
+/* Keep all four blocks in the default Table window. The editor always
+   shows the full plan, including when a narrow summary is truncated. */
 @media (min-width: 661px) and (max-height: 680px) {
     .planner { padding: 9px 12px 0; }
     .banner { padding-block: 10px; }
     .browse { margin-block: 8px; }
-    .cell { min-height: clamp(43px, (100dvh - 232px) / 6, 66px); padding: 4px; }
+    .cell { min-height: clamp(58px, (100dvh - 232px) / 4, 100px); padding: 4px; }
     .plan-row h3 { padding-block: 4px; }
-    .plan-head span { min-height: 32px; }
-    .plan:not(:only-child) { display: flex; gap: 4px; align-items: baseline; }
-    .plan:not(:only-child) .who { flex: none; max-width: 48%; }
-    .plan:not(:only-child) .who::after { content: " ·"; }
+    .plan-head > span { min-height: 32px; }
     .summary { gap: 2px; }
 }
 @media (max-width: 740px) {
-    .plan-head span { font-size: 13px; gap: 4px; }
+    .plan-head > span { font-size: 13px; }
     .banner { gap: 11px; padding-inline: 12px; }
     .clock-actions button { padding-inline: 7px; }
 }
 @media (max-width: 660px) {
+    :root { --block-width: 72px; }
     .banner { flex-wrap: wrap; }
     .banner::after { background-position: right bottom; mask-image: linear-gradient(90deg, transparent 46%, #000 93%); }
     .clock-actions { width: 100%; margin: 0; flex-wrap: wrap; }
     #setTimeBtn { margin-right: auto; }
     .browse { gap: 6px; margin-block: 9px; }
     .week-picker { gap: 4px; }
-    .plan-head { display: none; }
-    .plans { border: 0; background: none; box-shadow: none; }
-    .plan-row {
-        grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 4px;
-        border: 1px solid var(--edge); background: var(--board); border-radius: 6px; margin-bottom: 10px;
-    }
-    .plan-row h3 { grid-column: 1 / -1; padding: 4px 6px; font-size: 15px; }
-    .today h3::after { display: inline-block; margin-left: 8px; }
-    .small-label { display: flex; justify-content: start; min-height: 24px; font-size: 13px; }
-    .cell { border: 1px solid var(--edge); border-radius: 4px; justify-content: start; }
-    #editor { scroll-margin-top: 0; padding: 9px; border-radius: 5px; margin-bottom: 12px; }
+    .plan-head .day-ending { display: none; }
+    .plan-row h3 { font-size: 13px; }
+    .cell { padding: 3px 2px; min-height: clamp(64px, (100dvh - 320px) / 4, 94px); }
+    .cell .plan { padding-inline: 3px; border-left-width: 2px; }
+    .cell .what, .cell .roll-badge { font-size: 11px; line-height: 1.25; }
+    #editor { padding: 9px; }
     .edit-head h3 { width: 100%; }
     .schedule-input { font-size: 16px; line-height: 19px; min-height: 42px; }
 }
 @media (max-width: 399px) {
+    :root { --block-width: 64px; }
+    .plan-row h3, .plan-head > span { font-size: 12px; }
+    .cell .plan { padding-inline: 1px; }
     #nextBlock svg, #setTimeBtn svg, #goNow svg { display: none; }
     .clock-actions { gap: 4px; }
     .clock-actions button, #goNow, #toggleCalendar { padding-inline: 5px; }
@@ -277,7 +277,7 @@ fieldset input:checked + span { color: var(--on); border-color: var(--brass); ba
 }
 @media (max-width: 305px) {
     .dial { display: none; }
-    .plan-row, .fields, fieldset { grid-template-columns: minmax(0, 1fr); }
+    .fields, fieldset { grid-template-columns: minmax(0, 1fr); }
     .clock-actions { display: grid; grid-template-columns: auto 1fr; }
     .dialog-actions { display: grid; }
 }

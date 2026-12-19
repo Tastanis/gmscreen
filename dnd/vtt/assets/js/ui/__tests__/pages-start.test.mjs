@@ -360,7 +360,34 @@ async function checkBuilderWindow(table) {
   }
 }
 
+async function checkPartyCalendar(page) {
+  const days = ['monday', 'tuesday', 'thursday', 'friday', 'saturday', 'sunday'];
+  const heads = page.locator('.plan-head [data-day]');
+  const rows = page.locator('.plan-row');
+  assert.deepEqual(await heads.evaluateAll(items => items.map(el => el.dataset.day)), days);
+  assert.deepEqual(await rows.evaluateAll(items => items.map(el => el.dataset.block)), ['block1', 'block2', 'block3', 'block4']);
+  for (const width of [850, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    const columns = await heads.evaluateAll(items => items.map(el => el.getBoundingClientRect().left));
+    assert.ok(columns.every((x, i) => x > (columns[i - 1] ?? 0) && x < width), 'Days run across the top');
+    for (const row of await rows.all()) {
+      const cells = row.locator('.cell');
+      assert.deepEqual(await cells.evaluateAll(items => items.map(el => el.dataset.day)), days);
+      assert.deepEqual(await cells.evaluateAll(items => items.map(el => el.getBoundingClientRect().left)), columns);
+    }
+  }
+  assert.equal(await page.locator('.clock-actions, #timeDialog, #setHere').count(), 0);
+  const url = new URL('/dnd/table/party.php', page.url()).href;
+  const denied = await page.request.post(url, { headers: { 'X-Table-User': 'cal' }, data: { action: 'next', revision: 0 } });
+  assert.equal(denied.status(), 403, 'Players may only read party time');
+  await page.locator('.plan-row[data-block="block3"] .cell[data-day="thursday"]').click();
+  assert.equal(await page.locator('#cal-thursday-block3').isEditable(), true);
+  assert.equal(await page.locator('.cell[aria-current="time"]').getAttribute('data-label'), 'Monday · Morning');
+}
+
 const PAGES = [
+  { name: 'the shared calendar as a player', as: 'cal', path: '/dnd/schedule/', check: checkPartyCalendar,
+    started: () => !!document.querySelector('#saveStatus.ready') },
   { name: 'the map, as the Director', as: 'GM', path: '/dnd/vtt/', started: () => document.documentElement.dataset.vttStarted === '1' },
   { name: 'the map, as a player', as: 'cal', path: '/dnd/vtt/', started: () => document.documentElement.dataset.vttStarted === '1' },
   // Changed on purpose (October 2026): the sheet was rebuilt (app.js draws it from parts/); its status bar is drawn
@@ -374,7 +401,7 @@ const PAGES = [
 ];
 
 const skip = process.env.SKIP_PAGE_START_CHECK === '1' ? 'SKIP_PAGE_START_CHECK=1' : false;
-test('every page starts: the map as Director and as a player, the character sheet, the Table and standalone character builder',
+test('every page starts: the party calendar, map as Director and as a player, character sheet, Table and standalone character builder',
   { timeout: 240000, skip }, () => runPages(PAGES));
 test('two map windows save both hits and surface a failed write', { timeout: 180000, skip }, () => runPages([
   { name: 'two map windows saving at once', as: 'GM', path: '/dnd/vtt/', check: checkConcurrentSaves,
