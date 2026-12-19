@@ -214,7 +214,7 @@ import { foundry, snarl, courseStone, deathfall } from './quandrix-rigs.js';
 import { origami, riverTraffic } from './quandrix-gorge.js';
 import { chalkfall, beastward, highlandSoil } from './quandrix-heights.js';
 import { crucible, monument } from './lorehold-bronze.js';
-import { breach, heapworks, boneMill, spiritStream, receivingYard } from './lorehold-industry.js';
+import { breach, heapworks, boneMill, spiritStream, receivingYard } from './lorehold-industry.js?v=casting-hall-1';
 import { wall as keystoneWall, fresco } from './lorehold-wall.js';
 import { battlefield } from './lorehold-trenches.js';
 import * as THREE from 'three';
@@ -242,7 +242,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { weldParts, useThornOutline, bakeStatic } from './static-mesh.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { configureArbitrationSteps, footprintHexes, markSilverquillLot, reserveSilverquill, courtyardRoads, isReserved, registerSilverquillHexes, installSilverquill, installSilverquillHouses } from './silverquill.js?city=13';
-import { installVellumGuard } from './vellum-guard.js?motion=9';
+import { installVellumGuard } from './vellum-guard.js?motion=11';
 import { movingShadow } from './shadow-region.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';   // models are packed with meshoptimizer (gltfpack): far smaller to download, unpacked here
@@ -2721,52 +2721,181 @@ function buildProps() {
         fragmentShader: 'varying vec3 vC; void main(){ float a = smoothstep(0.5, 0.0, length(gl_PointCoord - 0.5)); gl_FragColor = vec4(vC * a * a * 0.34, 1.0); }' });
       const fire = new THREE.Points(fge, fmat); fire.frustumCulled = false; fire.raycast = () => {}; fire.visible = false;
       let rig = null;
-      laterGL.load('models/valthrex.glb', gltf => { const m = gltf.scene; m.scale.setScalar(K); m.rotation.y = Math.PI / 2; d.add(m); m.updateMatrixWorld(true);   // his +Z front turned to the circle's +x
+      laterGL.load('models/valthrex.glb', gltf => { const m = gltf.scene; m.scale.setScalar(K); m.rotation.y = Math.PI / 2; m.updateMatrixWorld(true);   // his +Z front turned to the circle's +x
         const mq = m.getWorldQuaternion(new THREE.Quaternion()).invert(), mats = [];
         m.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = false; o.computeBoundingSphere(); o.boundingSphere.radius *= 1.4; o.raycast = () => {}; o.material.envMapIntensity = 1.6; mats.push(o.material); } });   // clicked through the movers box, like the old one
         // each moving bone keeps its rest turn and the model's three axes as seen from its parent, so a joint turns about the dragon's own axes
         const J = {}; for (const n of ['body', 'arm_L', 'arm_R', 'leg_L', 'leg_R', 'wing1_L', 'wing2_L', 'wing1_R', 'wing2_R', 'tail1', 'tail2', 'tail3', 'tail4', 'tail5', 'neck1', 'neck2', 'head', 'jaw']) { const b = m.getObjectByName(n); if (!b) continue;
           const pq = b.parent.getWorldQuaternion(new THREE.Quaternion()).premultiply(mq).invert(); J[n] = { b, q0: b.quaternion.clone(), x: new THREE.Vector3(1, 0, 0).applyQuaternion(pq), y: new THREE.Vector3(0, 1, 0).applyQuaternion(pq), z: new THREE.Vector3(0, 0, 1).applyQuaternion(pq) }; }
+        // The metal casting folds the shins back against the tail. Give
+        // each one a knee in bind space, keeping the original mesh and UVs.
+        // This pass runs once at load. All subsequent deformation is skinned.
+        // Fit the joints before parenting the model to the moving orbit.
+        m.traverse(o=>{
+          if(!o.isSkinnedMesh || !J.leg_L || !J.leg_R)return;
+          const sk=o.skeleton, bones=sk.bones.slice(), inv=sk.boneInverses.slice();
+          const {position,skinIndex:ids,skinWeight:weights}=o.geometry.attributes;
+          const local=new THREE.Matrix4().copy(m.matrixWorld).invert().multiply(o.matrixWorld);
+          const v=new THREE.Vector3(), scratch=new THREE.Vector3(), toMesh=local.clone().invert();
+          // The toes and tail are almost coincident. Separate the two
+          // connected shells before painting weights. Weld UV seams by
+          // exact rest position for this search only.
+          const roots=new Int32Array(position.count).fill(-1), seams=new Map();
+          const root=i=>{while(roots[i]!==i){roots[i]=roots[roots[i]];i=roots[i];}return i;};
+          const feet=[-1,-1], sideOf=new Int8Array(position.count);
+          for(let i=0;i<position.count;i++){
+            v.fromBufferAttribute(position,i).applyMatrix4(local);
+            if(Math.abs(v.x)>.19 || v.y>-.03 || v.z<-.19 || v.z>.18)continue;
+            const key=position.getX(i)*4294967296+position.getY(i)*65536+position.getZ(i);
+            if(!seams.has(key))seams.set(key,i);
+            roots[i]=seams.get(key);
+            sideOf[i]=Number(v.x>0);
+            if(v.y<-.27)feet[sideOf[i]]=i;
+          }
+          const indices=o.geometry.index.array;
+          for(let i=0;i<indices.length;i+=3){
+            for(let e=0;e<3;e++){
+              const a=indices[i+e],b=indices[i+(e+1)%3];
+              if(roots[a]>=0 && roots[b]>=0 && sideOf[a]===sideOf[b])roots[root(a)]=root(b);
+            }
+          }
+          if(feet.includes(-1) || root(feet[0])===root(feet[1]))return;
+          const torso=bones.indexOf(J.body.b);
+          for(const sign of [-1,1]){
+            const region=root(feet[Number(sign>0)]);
+            const side=sign<0?'L':'R', hip=J['leg_'+side].b, upper=bones.indexOf(hip);
+            if(upper<0)continue;
+            const joint=new THREE.Bone(), lower=bones.length;
+            joint.name='knee_'+side;
+            joint.position.set(sign*.105,-.205,.067).applyMatrix4(hip.matrixWorld.clone().invert().multiply(m.matrixWorld));
+            hip.add(joint);joint.updateMatrix();
+            bones.push(joint);
+            inv.push(joint.matrix.clone().invert().multiply(inv[upper]));
+            const axis=J['leg_'+side].x.clone().applyQuaternion(hip.quaternion.clone().invert());
+            J[joint.name]={b:joint,q0:joint.quaternion.clone(),x:axis};
+            const ankle=new THREE.Bone(), foot=bones.length;
+            ankle.name='ankle_'+side;
+            joint.updateMatrixWorld(true);
+            ankle.position.set(sign*.087,-.145,-.024).applyMatrix4(joint.matrixWorld.clone().invert().multiply(m.matrixWorld));
+            joint.add(ankle);ankle.updateMatrix();
+            bones.push(ankle);
+            inv.push(ankle.matrix.clone().invert().multiply(inv[lower]));
+            J[ankle.name]={b:ankle,q0:ankle.quaternion.clone(),x:axis};
+            for(let i=0;i<position.count;i++){
+              if(roots[i]===-1 || root(i)!==region)continue;
+              v.fromBufferAttribute(position,i).applyMatrix4(local);
+              // The source casting has a flat bridge of metal on the instep.
+              // Taper it inside the pad without cutting a hole in the foot.
+              const web=(1-sstep(.055,.071,Math.abs(v.x)))*sstep(.084,.142,-v.y)
+                *(1-sstep(.008,.054,v.z));
+              if(web>0){
+                v.x=lerp(v.x,sign*.087,.92*web);
+                v.y=lerp(v.y,-.118,.95*web);
+                v.z=lerp(v.z,-.037,.91*web);
+                scratch.copy(v).applyMatrix4(toMesh).round();
+                position.setXYZ(i,scratch.x,scratch.y,scratch.z);
+              }
+              const toe=1-sstep(-.062,.009,v.z);
+              const flex=1-sstep(.009,.123,v.z);
+              const carry=1-sstep(.112,.179,v.z);
+              if(carry<=0)continue;
+              ids.setXYZW(i,foot,lower,upper,torso);
+              weights.setXYZW(i,toe,Math.max(0,flex-toe),Math.max(0,carry-flex),1-carry);
+            }
+          }
+          o.bind(new THREE.Skeleton(bones,inv),o.bindMatrix);
+          o.normalizeSkinWeights();
+        });
         // the fire leaves from between his jaws, along his snout
-        const mouth = new THREE.Group(); mouth.position.set(0, .16, .9); mouth.rotation.y = -Math.PI / 2; mouth.scale.setScalar(1.8 / K); m.add(mouth); m.updateMatrixWorld(true); if (J.head) J.head.b.attach(mouth); mouth.add(fire);
+        const mouth = new THREE.Group(); mouth.position.set(0, .16, .862); mouth.rotation.y = -Math.PI / 2; mouth.scale.setScalar(1.8 / K); m.add(mouth); m.updateMatrixWorld(true); if (J.head) J.head.b.attach(mouth); mouth.add(fire);
         const th = things.find(x => x.name === 'Valthrex'); for (const mt of mats) { mt.userData.e0 = mt.emissive.clone(); if (th) th.mats.push(mt); }   // lights up with the rest of the place when picked
-        rig = { J, mats }; }, undefined, () => console.warn('dragon model not loaded: ' + 'models/valthrex.glb'));
-      const q = new THREE.Quaternion(), turn = (j, ...r) => { if (!j) return; j.b.quaternion.copy(j.q0); for (let i = r.length - 2; i >= 0; i -= 2) j.b.quaternion.premultiply(q.setFromAxisAngle(j[r[i]], r[i + 1])); };
-      // Shoulder elevation, wrist elevation relative to the shoulder, and rearward sweep.
-      // Eight evenly timed poses from the flight study; interpolate through the loop seam.
-      const beats = [[.50,-.13,.07], [.32,.15,.02], [-.16,.26,-.035], [-.53,.12,-.055],
-        [-.48,-.24,.06], [-.26,-.43,.23], [.09,-.46,.30], [.39,-.32,.20]];
-      const stroke = (i, u, joint) => {
-        const a = beats[(i + 7) % 8][joint], b = beats[i][joint], c = beats[(i + 1) % 8][joint], e = beats[(i + 2) % 8][joint];
-        return b + .5 * u * ((c - a) + u * (2*a - 5*b + 4*c - e + u * (3*b - a - 3*c + e)));
-      };
-      anim.push(t => {
-        const th = t * .26, phase = t / 2, beat = (phase % 1) * 8, i = Math.floor(beat), u = beat - i;
-        // Ease out of powered flight for a few seconds on each circuit.
-        const power = sstep(-.75, .15, Math.cos(th)), heave = Math.sin(phase * 2 * Math.PI - 1.88) * power;
-        d.position.set(Math.cos(th) * FR, topY + 165 + Math.sin(t * .5) * 18 + 3 * heave, Math.sin(th) * FR);
-        d.rotation.y = -(th + Math.PI / 2); d.rotation.x = .30 + .045 * Math.sin(th);
-        d.rotation.z = .08 * Math.cos(t * .5) + .025 * heave;
-        const c = t % 11, k = c < 2.6 ? Math.sin(c / 2.6 * Math.PI) : 0; fire.visible = k > .01; fmat.uniforms.uK.value = k;
-        if (!rig) return;
-        const J = rig.J, shoulder = lerp(.08, stroke(i, u, 0), power), wrist = lerp(-.04, stroke(i, u, 1), power), sweep = lerp(.08, stroke(i, u, 2), power);
-        turn(J.wing1_L, 'y', -.26 * sweep, 'z', -shoulder); turn(J.wing1_R, 'y', .26 * sweep, 'z', shoulder);
-        turn(J.wing2_L, 'y', -sweep, 'z', -wrist); turn(J.wing2_R, 'y', sweep, 'z', wrist);
-        const cycle = phase * Math.PI * 2, recoil = power * Math.sin(cycle - 1.2);
-        turn(J.body, 'x', -.095 * recoil, 'z', .035 * Math.sin(th));
-        for (const [side, sign] of [['L', -1], ['R', 1]]) {
-          const trail = power * Math.sin(cycle - 2.0 + sign * .18);
-          turn(J['leg_' + side], 'x', .16 + .25 * trail + .055 * Math.sin(t * .8 + sign), 'z', sign * (.08 + .055 * recoil));
-          turn(J['arm_' + side], 'x', .10 + .15 * power * Math.sin(cycle - .8), 'z', sign * (.07 - .06 * recoil));
+        d.add(m); rig = { J, mats }; }, undefined, () => console.warn('dragon model not loaded: ' + 'models/valthrex.glb'));
+      // The wrists lag the shoulders, then turn the outer plates edge-on
+      // for the recovery. Angles are in the dragon's local rest frame.
+      // Shoulder, relative wrist, sweep, feathering, chest lift, nose down.
+      const poses = [
+        [.93,-.44,.22,-.17,-.93, .070],
+        [.84,-.10,.08,-.06,-1.0, .046],
+        [.57, .21,-.05,.10,-.75,-.014],
+        [.18, .32,-.12,.19,-.23,-.083],
+        [-.22,.27,-.10,.22, .39,-.128],
+        [-.49,.09,-.02,.16, .86,-.112],
+        [-.56,-.22,.13,.02, 1.0,-.049],
+        [-.43,-.62,.33,-.17,.83, .021],
+        [-.13,-.94,.48,-.33,.46, .072],
+        [.25,-1.08,.51,-.41,.05, .104],
+        [.59,-1.02,.45,-.37,-.34,.111],
+        [.82,-.79,.35,-.28,-.68,.099]
+      ];
+      const pose = new Float64Array(poses[0].length);
+      function stroke(phase) {
+        const n=poses.length, f=(phase-Math.floor(phase))*n, i=Math.floor(f), u=f-i;
+        const a=poses[(i+n-1)%n], b=poses[i], c=poses[(i+1)%n], e=poses[(i+2)%n];
+        for(let j=0;j<pose.length;j++) pose[j]=b[j]+.5*u*((c[j]-a[j])+u*(2*a[j]-5*b[j]+4*c[j]-e[j]+u*(3*b[j]-a[j]-3*c[j]+e[j])));
+      }
+      const q=new THREE.Quaternion();
+      function turn(j,x=0,y=0,z=0) {
+        if(!j)return;
+        const r=j.b.quaternion.copy(j.q0);
+        if(z)r.premultiply(q.setFromAxisAngle(j.z,z));
+        if(x)r.premultiply(q.setFromAxisAngle(j.x,x));
+        if(y)r.premultiply(q.setFromAxisAngle(j.y,y));
+      }
+      anim.push(t=>{
+        const th=t*.26, phase=t*.5, cycle=phase*2*Math.PI;
+        // A short coast over the far rim. Finish the last stroke before
+        // settling into the glide and start lifting again from the wrists.
+        const power=1-sstep(7.9,10.05,t%24)* (1-sstep(13.38,15.87,t%24));
+        const breath=t%11, k=breath<2.6?Math.sin(breath*Math.PI/2.6):0;
+        const gape=sstep(0,.47,breath)*(1-sstep(2.04,2.81,breath));
+        const pitchPath=.105*Math.cos(.5*t);
+        stroke(phase);
+        const lift=pose[4]*power, nod=pose[5]*power;
+        d.position.set(Math.cos(th)*FR,topY+165+18*Math.sin(.5*t)+8.6*lift,Math.sin(th)*FR);
+        d.rotation.set(.254+.032*Math.sin(th)+.026*lift,-(th+Math.PI/2),pitchPath,'YXZ');
+        fire.visible=k>.01;fmat.uniforms.uK.value=k;
+        if(!rig)return;
+        const J=rig.J;
+        const reach=lerp(.22+.045*Math.sin(t*1.5),pose[0],power);
+        const fold=lerp(-.20+.05*Math.cos(t*1.5),pose[1],power);
+        const sweep=lerp(.09,pose[2],power), twist=lerp(.02,pose[3],power);
+
+        // Slightly greater travel on the outer wing supports the turn.
+        turn(J.wing1_L,twist*.36,-sweep*.39,-reach*.96);
+        turn(J.wing1_R,twist*.36, sweep*.39, reach*1.04);
+        turn(J.wing2_L,twist,-sweep,-fold);
+        turn(J.wing2_R,twist, sweep, fold);
+        turn(J.body,.052+nod+.05*gape);
+        // Carry the front claws under the breast. The heavier hind feet
+        // swing later, even while the forearms are already drawing in.
+        const fore=.30+power*.183*Math.sin(cycle-.33)+.034*Math.sin(t*1.53);
+        const hind=.101+power*.061*Math.sin(cycle-1.51)+.027*Math.sin(t*1.12);
+        turn(J.arm_L,fore, .045, .095);
+        turn(J.arm_R,fore,-.045,-.095);
+        turn(J.leg_L,hind,.046,.056);
+        turn(J.leg_R,hind+.018*Math.cos(cycle)*power,-.046,-.056);
+        const bend=-1.037+.047*power*Math.sin(cycle-1.97);
+        turn(J.knee_L,bend);
+        turn(J.knee_R,bend+.018*Math.sin(cycle-.43));
+        const ankle=-.20+.138*power*Math.sin(cycle-2.89)+.035*Math.sin(t*1.19);
+        turn(J.ankle_L,ankle);
+        turn(J.ankle_R,ankle+.035*Math.sin(t*1.61));
+        // A delayed vertical wave travels aft while the tail describes
+        // the path the hips just flew through. The tip never drives the root.
+        for(let i=1;i<=5;i++){
+          const wave=cycle-.59*(i-1);
+          turn(J['tail'+i],-.026+.126*power*Math.cos(wave-.95)+.032*Math.sin(t*1.48-i*.49),
+            .084+.04*Math.sin(t*1.19-i*.55));
         }
-        for (let segment = 1; segment <= 5; segment++) {
-          turn(J['tail' + segment], 'y', .065 * Math.sin(t * 1.3 - segment * .6),
-            'x', .085 * power * Math.sin(cycle - 1.3 - segment * .48) + .025 * Math.sin(t - segment * .4));
-        }
-        turn(J.neck1, 'y', .05 * Math.sin(t * .7), 'x', .06 * recoil + .025 * Math.sin(t * 1.1));
-        turn(J.neck2, 'y', .05 * Math.sin(t * .7 - .4), 'x', .025 * recoil);
-        turn(J.head, 'x', .14 * k); turn(J.jaw, 'x', -.14 + .5 * k);                                                                                              // head dips and the jaw opens wide as he breathes
-        for (const mt of rig.mats) mt.emissiveIntensity = 1.5 + .4 * Math.sin(t * 2.2) + 2.5 * k; });                                                            // the furnace cracks pulse, and flare with the fire
+        // Steady the gaze against the motion of the chest. The fire emitter
+        // inherits the same aiming motion through its attachment to the head.
+        const brace=.15*lift-.97*nod;
+        turn(J.neck1,.156+.58*brace+.079*gape,-.045);
+        turn(J.neck2,.055+.42*brace+.047*gape,-.048+.021*Math.sin(t*1.1));
+        turn(J.head,-.175-.105*lift+.108*gape,-.041,.072);
+        turn(J.jaw,-.14+.47*gape);
+        for(const mt of rig.mats)mt.emissiveIntensity=1.5+.4*Math.sin(t*2.2)+2.5*k;
+      });
     }, { y: 0, hexes: [[10, 34]], top: topY + 60, view: 800 }); }
 
   // ---------- the east edge of Prismari ----------
@@ -3043,9 +3172,7 @@ function buildProps() {
         breach(g,fenCtx,gy,chimneys);
         for(let i=0;i<20;i++)lr();
       }, { y: y0, hexes: [[7, 34], [6, 34]], top: 70, view: 520 });
-      const PG = [c[0] - 120, c[1] - 20], py = heightAt(PG[0], PG[1]); chimneys.push([PG[0], py + 4, PG[1], 0x5a5048]);
-      const fl = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.6, .5), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); fl.position.set(PG[0], py + 4, PG[1]); fl.raycast = () => {}; fl.visible = false; scene.add(fl);
-      anim.push(t => { const q = (t + 3) % 13; fl.visible = q < .7; if (fl.visible) { fl.scale.setScalar(4 + 34 * Math.sqrt(q / .7)); fl.material.opacity = 1 - q / .7; } }); }
+    }
 
     // Bone Sorter Mill (6,24, and the two hexes below it): a mill whose great wheel is turned by a stream of spirits instead of water, bells in its tower and a wall of ossuary niches behind. Below, the stream forks into two sorting yards:
     // each has a basin where the stream ends, a bell frame over it, and bays heaped with one kind of bone apiece - skulls, long bones, ribs - with more bones lying everywhere waiting their turn
@@ -4739,7 +4866,7 @@ function buildProps() {
     "The Thornbriar":[105,0.196,0.963,[-64,11,-63]],
     "Keystone Wall":[240,-2.04,0.31,[50,44,25]],
     "Monument Heart":[146,-1.29,0.511,[-3,15,3]],
-    "Breach-knuckle Foundry":[195,2.71,0.481,[0,21,0]],
+    "Breach-knuckle Foundry":[171,-2.76,0.279,[0,22,-5]],
     "Bone Sorter Mill":[168,1.443,0.467,[8,28,4]],
     "Phalanx Crucible":[200,0.238,0.84,[0,31,0]],
     "Heapworks":[238,-0.192,0.683,[0,85,0]],
@@ -5222,8 +5349,8 @@ const candidates = t => {
   return list;
 };
 const FIELDS = ['pNotes', 'pGmNotes', 'pGmTitle', 'pPlTitle'];
-const HALL_IMG = { 'Vellum Gargoyle': 'vellum-gargoyle.webp', 'Kollema Hall': 'kollema-hall.webp', 'Torus Hall': 'torus-hall.webp', 'Conjurot Hall': 'conjurot-hall.webp', 'Grandloft Hall': 'grandloft-hall.webp', 'Widdershins Hall': 'widdershins-hall.webp' };   // the colleges' main halls: their paintings live beside this page in images/
-const imgList = () => { const d = (cur && cur.data) || {}, pl = (d.player || {}).images || [], gm = (d.gm || {}).images || [], hall = cur && cur.t && cur.t.thing && HALL_IMG[cur.t.thing.name], base = hall ? [{ f: hall, sec: 'hall', url: 'images/' + hall }] : [];
+const HALL_IMG = { 'Breach-knuckle Foundry': ['breach-knuckle-foundry.webp', 'breach-knuckle-foundry-interior.webp'], 'Vellum Gargoyle': 'vellum-gargoyle.webp', 'Kollema Hall': 'kollema-hall.webp', 'Torus Hall': 'torus-hall.webp', 'Conjurot Hall': 'conjurot-hall.webp', 'Grandloft Hall': 'grandloft-hall.webp', 'Widdershins Hall': 'widdershins-hall.webp' };   // Built-in paintings follow their landmark, independent of uploaded hex records.
+const imgList = () => { const d = (cur && cur.data) || {}, pl = (d.player || {}).images || [], gm = (d.gm || {}).images || [], hall = cur && cur.t && cur.t.thing && HALL_IMG[cur.t.thing.name], base = [].concat(hall || []).map(f => ({ f, sec: 'hall', url: 'images/' + f }));
   return base.concat(role.gm ? [...gm.map(x => ({ f: x.filename, sec: 'gm' })), ...pl.filter(x => x.shared_from !== 'gm').map(x => ({ f: x.filename, sec: 'player' }))] : pl.map(x => ({ f: x.filename, sec: 'player' }))); };
 function render() { const d = cur.data || {}, pl = d.player || {}, gm = d.gm || {}, list = imgList(), shown = cur.t.mapHex || (cur.t.thing?.recordHexes && cur.t.thing.hexes[0]) || cur, where = shown.q > 50 ? '' : `Hex ${shown.q},${shown.r}`; cur.i = clamp(cur.i == null ? (list[0] && list[0].sec === 'hall' ? 0 : list.length - 1) : cur.i, 0, Math.max(list.length - 1, 0)); const img = list[cur.i];
   $('pTitle').textContent = role.gm ? (gm.title || pl.title || (cur.t.thing ? cur.t.thing.name : cur.t.label || where)) : (pl.title || where || '\u2014');
@@ -5264,7 +5391,7 @@ $('pMountain').onclick=()=>{
 };
 $('pDetails').onclick=()=>workshopPanel(!panel.classList.contains('section-view'));
 async function select(t) { $('pBelow').style.display = t.thing && UNDER_AT[t.thing.name] ? '' : 'none'; release(cur); selected = t; setList(U.uSelA, U.uSelN, hexesOf(t)); workshopPanel(true); const list = candidates(t), mine = cur = { t, q: list[0][0], r: list[0][1], data: null, dirty: false, i: null }; $('pStatus').textContent = ''; render(); panel.style.display = 'block';
-  try { const res = await Promise.all(list.slice(0, 16).map(([q, r]) => hexApi('load', { q, r }).catch(() => null))); if (cur !== mine) return; let k = res.findIndex(x => x && x.success && filled(x.data)); if (k < 0) k = 0; if (res[k] && res[k].success) { cur.q = list[k][0]; cur.r = list[k][1]; cur.data = res[k].data; cur.i = null; role.ok = true; } render(); } catch (e) {} }
+  try { const res = await Promise.all(list.slice(0, 16).map(([q, r]) => hexApi('load', { q, r }).catch(() => null))); if (cur !== mine) return; let k = res.findIndex(x => x && x.success && filled(x.data)); if (k < 0) k = 0; if (res[k] && res[k].success) { cur.q = list[k][0]; cur.r = list[k][1]; cur.data = res[k].data; if (!HALL_IMG[t.thing?.name]) cur.i = null; role.ok = true; } render(); } catch (e) {} }
 const reload = async (mine = cur) => { if (!mine || cur !== mine) return; const request = mine.reloadRequest = (mine.reloadRequest || 0) + 1; const d = await hexApi('load', { q: mine.q, r: mine.r }); if (cur !== mine || mine.reloadRequest !== request) return; if (d.success) mine.data = d.data; render(); };
 for (const id of FIELDS) { $(id).addEventListener('focus', claim); $(id).addEventListener('input', () => { if (cur && !cur.blocked) { cur.editRevision = (cur.editRevision || 0) + 1; cur.dirty = true; $('pStatus').textContent = 'Not saved yet'; claim(); } }); }
 $('pSave').onclick = async () => { const mine = cur; if (!mine || !mine.data || mine.saving) return; if (mine.blocked) { $('pStatus').textContent = 'Somebody else is editing this'; return; } const revision = mine.editRevision || 0; mine.saving = true; mine.reloadRequest = (mine.reloadRequest || 0) + 1; $('pStatus').textContent = 'Saving…'; const f = { q: mine.q, r: mine.r, player_notes: pNotes.value }; if (role.gm) { f.gm_notes = pGm.value; f.gm_title = $('pGmTitle').value; f.player_title = $('pPlTitle').value; }
@@ -5277,7 +5404,7 @@ $('pImg').onclick = bigShow; $('imgBig').onclick = bigHide; $('imgBigPrev').oncl
 addEventListener('keydown', e => { if (!$('imgBig').classList.contains('on')) return; if (e.key === 'Escape') bigHide(); else if (e.key === 'ArrowLeft') bigStep(-1); else if (e.key === 'ArrowRight') bigStep(1); else return; e.stopImmediatePropagation(); e.preventDefault(); }, true);
 $('pPrev').onclick = () => { if (cur) { const n = imgList().length; cur.i = (cur.i - 1 + n) % Math.max(n, 1); render(); } };
 $('pNext').onclick = () => { if (cur) { const n = imgList().length; cur.i = (cur.i + 1) % Math.max(n, 1); render(); } };
-$('pDel').onclick = async () => { const mine = cur; if (!mine || !role.gm) return; const img = imgList()[mine.i]; if (!img || !confirm('Delete this image for good?')) return; try { const d = await hexApi('delete_image', { q: mine.q, r: mine.r, section: img.sec, filename: img.f }); if (cur !== mine) return; $('pStatus').textContent = d.success ? 'Image deleted' : (d.error || 'Not deleted'); mine.i = null; await reload(mine); } catch (e) { if (cur === mine) $('pStatus').textContent = 'Not deleted'; } };
+$('pDel').onclick = async () => { const mine = cur; if (!mine || !role.gm) return; const img = imgList()[mine.i]; if (!img || img.sec === 'hall' || !confirm('Delete this image for good?')) return; try { const d = await hexApi('delete_image', { q: mine.q, r: mine.r, section: img.sec, filename: img.f }); if (cur !== mine) return; $('pStatus').textContent = d.success ? 'Image deleted' : (d.error || 'Not deleted'); mine.i = null; await reload(mine); } catch (e) { if (cur === mine) $('pStatus').textContent = 'Not deleted'; } };
 $('pFile').onchange = async e => { const mine = cur, file = e.target.files[0]; if (!file || !mine) return; const fd = new FormData(); fd.append('action', 'upload_image'); fd.append('q', mine.q); fd.append('r', mine.r); fd.append('section', 'gm'); fd.append('image', file); e.target.value = ''; $('pStatus').textContent = 'Uploading…';
   try { const d = await fetch(API + 'hex-data-handler.php', { method: 'POST', body: fd, credentials: 'same-origin' }).then(r => r.json()); if (cur !== mine) return; $('pStatus').textContent = d.success ? 'Image added' : (d.error || 'Upload failed'); mine.i = null; await reload(mine); } catch (x) { if (cur === mine) $('pStatus').textContent = 'Upload failed'; } };
 $('pFly').onclick = () => selected && flyTarget(selected);
@@ -8414,8 +8541,9 @@ setTimeout(async () => {
     '#phalanx-crucible-iron': ["Phalanx Crucible",[0,42,0],[-99.249,27.4733,1.965]],
     '#monument-heart': ["Monument Heart",[-3,14,3],[-127.981,68.7894,41.1082]],
     '#monument-heart-watch': ["Monument Heart",[0,15,-3],[-93.2049,79.9633,-69.2799]],
-    '#breach-knuckle-foundry': ["Breach-knuckle Foundry",[0,19,0],[80.6064,73.4032,-149.4643]],
-    '#breach-knuckle-foundry-smelter': ["Breach-knuckle Foundry",[0,21,0],[31.7784,133.6488,122.4096]],
+    '#breach-knuckle-foundry': ["Breach-knuckle Foundry",[0,22,-5],[-60,47,-152]],
+    '#breach-knuckle-foundry-smelter': ["Breach-knuckle Foundry",[0,16,-16],[-14,6,-76]],
+    '#breach-knuckle-foundry-proving-ground': ["Breach-knuckle Foundry",[-105,9,-35],[49,64,-89]],
     '#heapworks': ["Heapworks",[0,85,0],[-35.2282,150.2073,181.2202]],
     '#heapworks-brass': ["Heapworks",[0,62,0],[-60.2313,90.9207,86.1778]],
     '#bone-sorter-mill': ["Bone Sorter Mill",[8,28,4],[145.5281,66.2369,18.8478]],

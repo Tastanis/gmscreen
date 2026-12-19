@@ -82,167 +82,732 @@ function cask(m,trim,x,y,z){
  trim.drum(l.gold,x+.73,y+4.52,z-.21,.29,.17,6);
 }
 
-function flue(brickwork,roof,d,fire,x,z,h){
- // A dark throat below the cap keeps the open stack readable from above.
- brickwork.cone(0x875039,x,h*.5-1.86,z,4.26,h-3.72,12,.739);
- roof.drum(black,x,h-1.12,z,3.43,.31,12);
- roof.patch(12,3,(u,t,i,j)=>{
-   const r=[3.97,4.02,3.28,3.26][j],y=[h-3.78,h+.51,h+.51,h-1.44][j];
-   return [...atR(u*TAU,r,y,x,z),[l.earth,coal,l.ash,black][j]];
- });
- roof.drum(coal,x,h-4.19,z,3.81,1.28,12);
- for(const y of [35.43,h-8.88,h-4.17])d.drum(copper,x,y,z,3.82,.57,12);
- d.hoop(l.bronze,x,h+.4,z,3.84,.282,0,pi/2,16);
- // Heat below the lip.
- fire.drum(0xad3c18,x,h-1.11,z,2.16,.33,12);
+// Breach-Knuckle. Local -Z faces the open shelf. The cliff starts just
+// behind the roof, and the western hex holds the magazines and test range.
+const brass=0xd99746, redCloth=0x942b29, flagstone=0xc19064, throat=0x251719;
+const castingZ=-15.7;
+function stack(m,metal,trim,fire,x,z,h,r){
+ const y=h-13;
+ m.cone(0xa55135,x,(y+23)/2,z,r,y-23,16,.885);
+ m.cone(0xa44c32,x,y+2.6,z,r*.89,5.9,16,.77);
+ m.cone(0x93442d,x,h-5.96,z,r*.72,7.49,16,.91);
+ for(const [v,radius,color,depth] of [[y,r*.946,iron,2.64],[y-1.1,r*.964,copper,.67],
+      [y+1.31,r*.957,coal,.41],[h-6.49,r*.757,brass,1.59],[h-1.33,r*.717,coal,1.36]]){
+    metal.drum(color,x,v,z,radius,depth,16);
+ }
+ for(const s of [-1,1]){
+    trim.drum(0xf1b562,x,h-6.48+s*.82,z,r*.778,.24,16);
+    trim.hoop(copper,x,h-1.34+s*.67,z,r*.708,.112,0,pi/2,16);
+ }
+ for(let j=0;j<16;j++){
+    const a=j*TAU/16,b=(j+1)*TAU/16;
+    const p=atR(a,r*.769,h-6.95,x,z),q=atR(b,r*.769,h-6.95,x,z),t=atR((a+b)*.5,r*.769,h-5.87,x,z);
+    trim.beam(0x855027,p,t,.153);trim.beam(0xffcf76,t,q,.165);
+    if(j%2===0){
+       metal.block(0x52403a,...atR(a,r*.946,y,x,z),1.08,3.48,.38,0,a);
+       for(const dy of [-1.05,1.05])trim.gem(brass,...atR(a,r*.993,y+dy,x,z),.235);
+    }
+ }
+ // Recess the throat below the rim. Keep the plume at the actual mouth.
+ metal.patch(16,2,(u,v,i,j)=>[...atR(TAU*u,r*[.716,.565,.549][j],h-[.61,.61,1.68][j],x,z),[0x97705a,coal,black][j]]);
+ metal.drum(black,x,h-1.65,z,r*.59,.19,16);
+ fire.drum(0xa23316,x,h-1.49,z,r*.437,.13,16);
 }
 
-function fireDoor(m,f,ironwork,fire,x,z,spots){
- const b=m.at(x,0,z,0),d=f.at(x,0,z,0),rail=ironwork.at(x,0,z,0);
- b.block(coal,0,4.78,.31,12.92,9.68,.94);
- b.arch(l.earth,0,9.16,1.22,5.37,2.57,2.27,13,l.sand);
- for(const s of [-1,1])for(let j=0;j<4;j++){
-   b.block(j%2?l.earth:l.ochre,s*5.48,1.29+2.23*j,1.12,2.31,2.19,2.37);
+// Tiled wings, coping and the saw-tooth bands on the stacks stay legible
+// at district scale. Louvres, flashing and individual tiles drop out first.
+function foundryRoof(m,roof,d,fire,chimneys,g){
+ for(const side of [-1,1]){
+    m.patch(2,1,(u,v)=>[side*41,22+v*13.54,12+18.41*(1-v)*(2*u-1),brick]);
+    const p=(x,t,dy=0)=>[x,35.62-t*13.81+dy,12+18.62*t*side];
+    for(let row=0;row<3;row++){
+       const start=[0,.234,.625][row],end=[.241,.635,1][row],clay=row===1;
+       roof.patch(20,2,(u,v,i,j)=>[...p(85*(u-.5),lerp(start,end,v),.25*v),shade(clay?0x924530:0x373033,clay?0xbf6944:0x615053,.5+.39*sin(13*i+j*3))]);
+       roof.block(clay?0x763621:coal,...p(0,end,.03),85,.45,.38);
+       for(let j=1;j<=3;j++){
+          const t=lerp(start,end,j/4);
+          d.block(clay?0x8e472e:0x584446,...p(0,t,.18+j*.05),84.94,.147,.16);
+       }
+    }
+    for(let j=-10;j<=10;j++){
+       const x=j*4.22;
+       const last=Math.abs(j)===10;
+       if(last)roof.beam(0x6e4129,p(x,0,-.42),p(x,1.01,-.42),1.94,.93);
+       (last?roof:d).beam(last?0xb58047:0x574138,p(x,0,.24),p(x,1.006,.25),last?.84:.135,last?.74:.21);
+    }
+    roof.block(0x372726,0,21.52,12+18.4*side,85.3,1.19,1.4);
+    roof.block(0xb57e46,0,21.91,12+18.99*side,85.65,.52,.85);
+    d.block(verdigris,0,21.53,12+19*side,85.29,.22,.27);
+    for(let j=-10;j<=10;j++)d.block(l.gold,j*4.12,21.82,12+19.1*side,.28,.89,.91);
+    for(const x of [-35,-23,23,35]){
+       const z=12+side*14.46,h=27.03;
+       roof.block(iron,x,h-.53,z-side*2.28,4.62,2.91,4.64);
+       for(const s of [-1,1]){
+          roof.block(0x715045,x+s*1.33,h+1.12,z-side*2.08,3.17,.51,5.63,0,0,-.34*s);
+          d.beam(brass,[x,h+1.71,z+.73*side],[x+2.79*s,h+.77,z+.73*side],.236);
+          d.block(copper,x+2.13*s,h-.5,z+.18*side,.29,2.51,.54);
+       }
+       for(let i=0;i<4;i++)d.block(i%2?0x8e6246:0x725548,x,h-1.49+i*.57,z+.087*side,4.04,.22,.38);
+    }
  }
- const plume=fire.at(x,0,z,0);
- plume.block(0xff541e,0,4.83,.97,8.69,8.93,.47);
- fire.patch(14,3,(u,v)=>[x+cos(pi*u)*4.28*v,9.19+sin(pi*u)*4.18*v,z+1.02,v>.84?0xb42d12:0xff6418]);
- for(let j=-3;j<=3;j++){
-    const h=9+3.68*cos(.47*j);
-    rail.block(iron,j*1.24,h*.5,1.314,.35,h,.32);
-    plume.gem(j%2?0xff9632:0xffcf52,j*1.16,3,1.61,.89,3.83+cos(j*1.79),.47);
+ roof.rod(copper,[-43,35.78,12],[43,35.78,12],.81,8);
+ for(const [x,z,h,r] of [[-26,7,50,5.45],[0,16,59,6.28],[26,7,52,5.55]]){
+    stack(m,roof,d,fire,x,z,h,r);
+    chimneys.push([g.position.x+x,g.position.y+h+.46,g.position.z+z,0x847368,-32,11.2,.73]);
  }
- for(let i=0;i<4;i++)d.block(coal,0,.94+i*.75,1.87,9.11,.39,.33);
+}
+
+// Recessed iron lights with a hotter base and a darker fan at the arch.
+function castingWindow(stone,metal,d,fire,x,z,a,bottom=6.37,h=8.66,r=2.33){
+ const frame=stone.at(x,bottom,z,a),bar=metal.at(x,bottom,z,a),sash=d.at(x,bottom,z,a);
+ frame.block(throat,0,h*.5,.12,2*r+.65,h+.47,.72);
+ fire.patch(2,3,(u,v,i,j)=>[...frame.p((2*u-1)*r,v*h,.521),[0xffb64c,0xf27d24,0xb04f19,0x9c421d][j]]);
+ fire.patch(10,1,(u,v)=>[...frame.p(cos(u*pi)*v*r,h+sin(u*pi)*v*r,.521),v?0x7c2d14:0xa9471c]);
+ frame.arch(0xc08a54,0,h,.35,r+.28,.71,1.31,9,l.sand);
  for(const s of [-1,1]){
-   rail.block(coal,0,s*1.27+7.46,1.38,8.92,.63,.61);
-   rail.block(l.iron,5.81*s,9.42,1.25,3.81,.84,3.07);
-   for(let i=0;i<3;i++)d.gem(l.gold,s*(4.72+i*1.04),9.39,2.89,.17,.19,.29);
+   frame.block(0x764332,s*(r+.21),h*.5,.27,.47,h,1.04);
+   sash.block(l.ochre,s*(r+.28),h,.49,.92,.72,1.26);
+   bar.block(coal,r*.37*s,h*.5,.66,.187,h,.32);
+   sash.beam(iron,[0,h,.66],[.74*r*s,h+.68*r,.66],.171);
  }
- b.block(l.earth,0,.42,1.94,14.34,1.17,4.61);
- gear(f,x,17.25,z+1.22,2.5,0,l.gold,10);
- spots.push([x,5.33,z+2.11,21.78,0xff661e,.91]);
+ frame.block(0xb57c4b,0,.05,.58,2*r+1.43,.72,1.45);
+ for(let j=1;j<=4;j++)(j%2?sash:bar).block(iron,0,j*h*.25,.69,r*2,.218,.32);
+ sash.block(iron,0,h+r*.5,.69,.191,r,.29);
+}
+
+function foundryHall(m,stone,metal,d,fire){
+ m.block(0xa75035,0,11.59,12,82,21.04,34);
+ stone.block(0x89573a,0,3.41,12,83.16,4.74,35.54);
+ stone.block(0xb7834c,0,5.58,12,83.89,.71,35.91);
+ metal.block(0x583e2f,0,20.7,12,83.51,1.3,35.67);
+ for(let j=-6;j<=6;j++){
+    const x=j*1.46;
+    metal.block(j%2?0x66381e:0x794928,x,9.43,29.87,1.49,15.85,2.24);
+    d.block(iron,x-.7,9.27,31,.132,15.32,.17);
+ }
+ for(const h of [3.23,9.22,15.33])metal.block(iron,0,h,31.08,19.4,.8,.37);
+ metal.block(0x51382a,0,17.39,30.82,21.43,1.09,2.85);
+ for(const s of [-1,1]){
+    stone.block(l.ochre,10.49*s,9.66,30.37,2.12,16.68,2.46);
+    d.hoop(brass,1.46*s,8.26,31.49,.62,.173,0,0,8);
+    d.beam(copper,[.71*s,3.61,31.37],[9.08*s,14.92,31.37],.42);
+    for(const i of [0,1])cask(metal,d,s*(14.65+i*4.32),1.575,32.9);
+ }
+ for(const s of [-1,1]){
+    const a=s*pi/2;
+    for(const z of [-.58,7.82,16.18,24.58])castingWindow(stone,metal,d,fire,41*s,z,a,6.48,7.62,2.16);
+    metal.block(iron,41.45*s,18.77,12,1.64,1.23,34.72);
+    gear(metal,42*s,24.17,12,6.25,a,brass,20);
+    d.hoop(0xffc769,42.72*s,24.17,12,5.45,.163,a,0,24);
+    d.drum(brass,43.41*s,24.17,12,1.27,.79,10,0,0,pi/2);
+    for(const side of [-1,1]){
+       const z=12+17*side;
+       const pier=stone.at(0,0,z,side===1?0:pi),bronze=metal.at(0,0,z,side===1?0:pi);
+       for(let i=0;i<3;i++)castingWindow(stone,metal,d,fire,s*(20.7+i*8.02),z,side===1?0:pi);
+       for(const x of [16.63,24.66,32.69,40.69]){
+          const u=s*x;
+          pier.block(0xc08b5b,u,4.19,2.25,2.59,5.43,4.78);
+          pier.block(0xba8052,u,12.89,1.42,1.91,14.33,2.93,0,-.162);
+          pier.block(0xe1b27a,u,6.6,2.1,2.7,.69,4.89);
+          bronze.block(0x715541,u,16.2,1.16,2.17,.9,3.16);
+          bronze.block(brass,u,19.83,.85,2.24,.86,2.96);
+          bronze.block(verdigris,u,4.17,2.47,2.72,.72,4.72);
+       }
+    }
+    for(const dz of [-1,1]){
+       const z=12+17*dz;
+       stone.block(l.ochre,41.16*s,10.54,z,2.14,19.83,2.43);
+       for(let i=0;i<5;i++)d.block(flagstone,41.36*s,4.58+3.56*i,z,2.38,.79,2.61);
+       metal.rod(0x825338,[s*42.66,2,z],[s*42.66,21.83,z],.32,6);
+    }
+ }
+}
+
+// An actual barrel vault. The soffit curves all the way back to the
+// workshop, leaving room for the suspension beam and the hanging pot.
+function castingPorch(stone,metal,d,fire){
+ const radius=11.75,spring=20.35,front=-22.1,back=-4.54;
+ const vault=(u,z,r=radius)=>[r*cos(u*pi),spring+r*sin(u*pi),z];
+ const eave=x=>41.64-.727*Math.abs(x);
+ stone.patch(24,2,(u,v)=>[...vault(u,lerp(front,back,v)),v===.5?0x7f4628:0x9d5b35]);
+ for(const z of [front,back]){
+    stone.patch(24,2,(u,v)=>{
+       const [x,y]=vault(u,z);return [x,lerp(y,eave(x),v),z,0xb97d49];
+    });
+ }
+ for(const s of [-1,1]){
+    const x=s*14.04;
+    stone.block(0xb27547,x,15.13,-13.34,4.59,28.98,17.66);
+    stone.patch(1,1,(u,v)=>[16.32*s,lerp(29.52,eave(16.32),v),lerp(front,back,u),0xa16a45]);
+    for(const z of [front,back])stone.patch(1,1,(u,v)=>{
+       const dx=s*lerp(radius,16.32,u);return [dx,lerp(27.47,eave(dx),v),z,0xb97d49];
+    });
+    // Inner piers, stepped shoes and flanking pilasters.
+    for(const z of [-21.33,-5.83]){
+       stone.block(0xd19c67,s*13.05,11.13,z,3.05,18.68,3.24);
+       for(const y of [4.96,18.93,20.13])stone.block(l.sand,s*13.33,y,z,4.21,1.07,3.86);
+    }
+    stone.block(0x9c623d,s*15.34,5.07,-22.18,5.63,7.31,6.02);
+    stone.block(l.sand,s*15.34,8.47,-22.16,5.81,.89,6.24);
+    stone.block(0xc28d53,s*15.48,15.62,-21.93,4.6,13.71,4.82);
+    stone.block(flagstone,s*15.54,25.32,-21.47,3.7,6.55,3.75,.151);
+    for(let j=0;j<3;j++)d.block(j%2?0xb68045:0xc99659,x+s*1.46,3.04+j*2.01,-25.18,5.37,1.96,.33);
+    for(const y of [9.56,21.92,28.6,29.28])stone.block(y===21.92?0xdba368:l.sand,s*15.48,y,-21.93,y>22?4.12:5.05,.65,y>22?4.03:5.14);
+    for(let j=0;j<5;j++)d.block(0xa96c42,s*16.4,5.75+j*4.83,-13.49,.29,.22,13.56);
+    // Copper-clad gable roof and weathered verge.
+    for(let j=0;j<3;j++){
+       const z0=[-22.99,-14.67,-5.97][j],z1=[-14.64,-5.92,10.21][j];
+       const x1=j===2?16.84:17.32;
+       metal.patch(2,6,(u,v,i,k)=>[u*s*x1,eave(u*x1)+.6,lerp(z0,z1,v),shade(0x703924,0xa55335,(k%3)*.33)]);
+    }
+    for(const z of [-23.11,-16.11,-9.11,-2.11,4.89,10]){
+       metal.beam(z<-23?brass:0x77452f,[0,42.32,z],[17.4*s,29.65,z],z<-23?1.01:.53,z<-23?1.34:.54);
+    }
+    metal.block(0x6a6d4d,16.91*s,29.45,-6.52,1.12,1.36,33.57);
+    metal.block(copper,17.16*s,29.82,-6.52,1.23,.57,33.57);
+    for(let j=0;j<7;j++)d.block(brass,17.14*s,29.57,-22.53+5.33*j,1.47,1.32,.29);
+    stone.beam(l.sand,[0,41.21,-22.51],[16.81*s,29,-22.51],1.28,1.07);
+    // A pair of grated vents and the return pipes down the flanks.
+    const vent=metal.at(16.35*s,11.12,-13.59,s*pi/2);
+    vent.block(0x3f2820,0,0,.07,6.7,8.31,.36);
+    for(const v of [-1,1]){
+       vent.block(0xac7c48,0,v*4.21,.34,7.61,.72,.96);
+       vent.block(l.bronze,3.41*v,0,.34,.58,8.09,.66);
+       metal.rod(0x765038,[17.08*s,1.59,-13.6+v*5.35],[17.08*s,29.4,-13.6+v*5.35],.39,8);
+       for(let j=0;j<5;j++)d.drum(brass,17.08*s,4.96+5.64*j,-13.6+v*5.35,.58,.54,7);
+    }
+    for(let j=-3;j<=3;j++)vent.block(0x8e6146,0,j*1.079,.54,6.48,.28,.58,0,.16);
+    vent.wheel(0x895738,0,10.76,.39,3.46,.48,16);
+    for(let j=0;j<4;j++){
+       const t=j*pi/4;
+       vent.beam(copper,[-3.24*cos(t),10.76-3.24*sin(t),.37],[3.24*cos(t),10.76+3.24*sin(t),.37],.35);
+    }
+    vent.gem(brass,0,10.76,.54,1.44,1.44,.63);
+    // A pair of split oxblood standards, held clear of the arch.
+    const pole=s*15.53;
+    metal.rod(coal,[pole-2.52,20.68,-24.89],[pole+2.52,20.68,-24.89],.212,7);
+    for(const dx of [-1.79,1.79]){
+       d.rod(iron,[pole+dx,20.68,-24.94],[pole+dx,20.68,-24.07],.26,6);
+       d.gem(brass,pole+dx,20.68,-25.09,.32);
+    }
+    const banner=(u,t)=>[pole+3.33*(u-.5),lerp(20.59,11.48+1.82*(1-Math.abs(2*u-1)),t),-24.88-.26*sin(pi*t)-.1*cos(TAU*u*2+t)];
+    metal.patch(8,4,(u,t)=>[...banner(u,t),shade(0x761822,0xc8462b,.44+.22*sin(11*u+t))]);
+    for(const dx of [0,1]){
+       const edge=(u,v)=>{const [x,y,z]=banner(u,v);return [x,y,z-.09]};
+       d.beam(brass,edge(dx,1),edge(.5,1),.11);
+       for(let j=0;j<4;j++)d.beam(0xe2a05a,edge(dx,j/4),edge(dx,(j+1)/4),.092);
+    }
+    d.gem(0xe5ad58,pole,17.81,-25.31,.75,1.46,.126);
+    d.gem(redCloth,pole,17.85,-25.42,.43,.89,.092);
+ }
+ metal.rod(0xc38c44,[0,42.42,-23.44],[0,42.42,10.46],.585,7);
+ stone.block(l.sand,0,41.63,-22.63,2.82,2.69,2.43);
+ metal.block(brass,0,43.01,-22.61,3.46,.69,3.08);
+ // Wedge-shaped voussoirs, with space for the dark mortar at each joint.
+ for(let j=0;j<19;j++){
+    const a=(j+.027)/19,b=(j+.973)/19,c=[0xd1935f,0xdba365,0xc4854c,0xe3b273][j%4];
+    const lo=j===9?10.98:11.26,hi=j===9?15.24:13.53;
+    const pt=(u,v,z)=>[...vault(lerp(a,b,u),z,lerp(lo,hi,v)),c];
+    stone.patch(2,1,(u,v)=>pt(u,v,-23.34));
+    stone.patch(2,1,(u,v)=>pt(u,0,lerp(-23.34,-20.25,v)));
+    stone.patch(2,1,(u,v)=>pt(u,1,lerp(-23.34,front,v)));
+    for(const edge of [0,1])stone.patch(1,1,(u,v)=>pt(edge,u,lerp(-23.34,front,v)));
+ }
+ for(const z of [-19.94,-12.61,-6.55]){
+    metal.hoop(0x673927,0,spring,z,11.57,.43,0,0,20,pi);
+    for(const s of [-1,1])metal.block(0x58321e,11.5*s,11.26,z,.67,18.47,.71);
+ }
+ metal.gem(0x996030,0,33.21,-23.77,2.32,4.48,1.19);
+ metal.gem(0xf8b045,0,33.18,-24.14,1.87,3.93,1.12);
+ d.gem(0x994a1d,0,33.67,-24.96,1.03,1.87,.62);
+ // The back wall and gantry are well behind the opening.
+ metal.block(0x311c18,0,16.09,-5.95,23.44,29.18,1.76);
+ for(const dx of [-9,-4.5,0,4.5,9]){
+    metal.beam(0x61412b,[dx,22.09,-7.15],[0,30.94,-7.15],.59,.67);
+    metal.block(copper,dx,23.21,-7.26,.31,2.6,.41);
+ }
+ metal.block(iron,0,22.62,-7.11,22.79,1.07,1.64);
+ for(let i=-2;i<=2;i++){
+    for(const y of [5.71,15.48])castingWindow(stone,metal,d,fire,4.48*i,-6.89,pi,y,4.23,1.43);
+    metal.block(iron,4.48*i+2.25,12.82,-7.33,.43,21.87,.77);
+ }
+ metal.block(0x422621,0,13.19,-7.11,23.12,.89,2.65);
+ metal.block(iron,0,28.07,castingZ,18.89,1.28,1.33);
+ for(const s of [-1,1]){
+    metal.beam(iron,[10.83*s,23.68,castingZ],[6.44*s,28.17,castingZ],.92,.95);
+    d.beam(copper,[0,31.78,-12.58],[10.63*s,23.96,-12.58],.37);
+ }
+}
+
+// The iron hoop is carried by two trunnions. Each link passes through
+// its neighbour, from the lugs at the rim to the underside of the beam.
+function crucible(stone,metal,d,fire,spots){
+ const z=castingZ;
+ const profile=[[2.61,12.31],[3.48,12.8],[4.79,14.04],[5.83,15.96],[6.28,18.15],[6.49,21.22]];
+ const shell=(a,j,dr=0)=>atR(a,profile[j][0]+dr,profile[j][1],0,z);
+ metal.patch(32,5,(u,v,i,j)=>[...shell(TAU*u,j),shade(0x4c3025,0xb67639,(i%2?.13:.36)+.12*cos(6*u)+.46*(1-v))]);
+ for(let i=0;i<16;i++){
+    const a=TAU*i/16;
+    for(let j=0;j<4;j++)d.beam(0x593821,shell(a,j,.063),shell(a,j+1,.063),.23,.21);
+    for(const y of [18.84,20.81])d.gem(0xe1a352,...atR(a,6.86,y,0,z),.22);
+ }
+ for(const [r,y,h,c] of [[2.47,12,.8,coal],[3.25,12.46,.49,brass],[6.77,19.59,3.11,0x3a302f],[6.92,18.11,.43,copper],[6.92,21.03,.53,brass]]){
+    metal.drum(c,0,y,z,r,h,24);
+ }
+ metal.hoop(coal,0,21.38,z,6.56,.39,0,pi/2,24);
+ fire.drum(0xf96c20,0,21.34,z,6.2,.21,24);
+ fire.drum(0xffae33,0,11.55,z,2.22,.24,16);
+ for(const s of [-1,1]){
+    const x=6.58*s;
+    metal.block(0x483128,x,20.99,z,1.45,3.2,2.76);
+    metal.drum(0x251c1c,x,20.28,z,1.22,2.61,12,pi/2);
+    d.drum(brass,x,20.28,z-1.38,.75,.46,10,pi/2);
+    d.gem(iron,x,20.28,z-1.62,.43,.41,.24);
+    metal.rod(0x251d1c,[x,22.04,z],[x,28.56,z],.237,6);
+    for(let j=0;j<6;j++){
+       const ry=j%2?.99:-.31;
+       metal.hoop(j%2?0x50403b:0x382b26,x,22.31+1.111*j,z,.713,.233,ry,0,9);
+    }
+    metal.block(copper,x,28.23,z,1.41,1.75,1.69);
+ }
+ // White-hot stream with a flared lip, a narrow middle and a splash foot.
+ fire.patch(16,14,(u,v,i,j)=>{
+    const r=.437+Math.pow(1-v,7)*1.18+Math.pow(v,9)*.923;
+    return [...atR(TAU*u,r,lerp(6.92,11.74,v),0,z),i%4===1?0xffac22:0xffed8a];
+ });
+ for(let j=0;j<5;j++)stone.block(j%2?0xc28953:0xb28053,0,1.87+.38*j,-29.3+1.17*j,25.24-.63*j,.54,1.62);
+ stone.block(0xb7814a,0,2.54,-16.47,26.36,2.37,17.11);
+ for(const [r,y,h,c] of [[10.3,4.09,1.14,0x67412f],[9.71,4.81,.56,flagstone],[8.87,5.68,1.35,0x874926],[8.92,6.49,.48,0x4b2a1c]]){
+    stone.drum(c,0,y,z,r,h,24);
+ }
+ for(let j=0;j<20;j++){
+    const a=j*TAU/20;
+    d.block(0xa87040,...atR(a,8.83,5.67,0,z),.56,1.32,.56,0,a);
+ }
+ metal.hoop(0x9e5922,0,6.88,z,8.44,.62,0,pi/2,24);
+ fire.patch(32,10,(u,v)=>[...atR(TAU*u,8.09*v,6.89+.58*(1-v)**6,0,z),shade(0xffdb41,0xf45209,v)]);
+ for(let i=0;i<15;i++){
+    const t=TAU*i/15,r=1.48+.32*cos(i*9);
+    fire.gem(i%2?0xffd330:0xff9122,...atR(t,r,7.38+.16*sin(i),0,z),.18,.42+.27*cos(i*4),.18);
+ }
+ // Three radial bands give the droplets different flight times.
+ for(let i=0;i<18;i++){
+    const angle=i*TAU/18,r=3.31+.69*(i%3);
+    fire.gem(0xff9b22,...atR(angle,r,8.5+i%2,0,z),.092,.161,.092);
+ }
+ spots.push([0,8.2,z-1.7,23.5,0xff6512,.54],[0,11.51,z-1.29,11.3,0xffb633,.49],[0,21.91,z-1.1,18,0xff6817,.26]);
+}
+
+function forgeHeat(m,ctx){
+ // Warm the inner stone, the floor and the fluting without a shadow-casting
+ // point light. Reuse the patina coordinates and the map's existing clock.
+ const mat=m.material,prior=mat.onBeforeCompile,key=mat.customProgramCacheKey();
+ mat.onBeforeCompile=function(s,renderer){
+   prior.call(this,s,renderer);s.uniforms.uPour=ctx.time;
+   s.fragmentShader='uniform float uPour;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',`
+     #include <emissivemap_fragment>
+     vec3 distToPour=(vEtch-vec3(0.,9.65,-15.7))*vec3(.89,.85,1.);
+     float heat=1.-smoothstep(1.9,15.2,length(distToPour));
+     float bounce=1.-smoothstep(2.6,16.8,length(vEtch-vec3(0.,16.,-15.7)));
+     float portal=1.-smoothstep(0.,2.,length((vEtch.xz-vec2(0.,-14.))/vec2(11.,9.)));
+     totalEmissiveRadiance+=vec3(.069,.013,.001)*portal*smoothstep(10.,21.,vEtch.y)*(1.-smoothstep(25.,30.,vEtch.y));
+     float flutter=.938+.059*sin(5.3*uPour)+.041*sin(11.7*uPour+vEtch.z);
+     totalEmissiveRadiance+=vec3(1.,.246,.018)*flutter*(heat*heat*.94+bounce*.055)*(.29+1.84*diffuseColor.r);
+   `);
+ };
+ mat.customProgramCacheKey=()=>key+'-pour-v1';
+}
+
+function movingMetal(fire,ctx){
+ const mat=fire.material;
+ mat.onBeforeCompile=s=>{
+   s.uniforms.uPour=ctx.time;
+   s.vertexShader='uniform float uPour; varying vec3 vPour;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      vec3 p=position-vec3(0.,0.,-15.7);
+      float r=length(p.xz);
+      if(r>3. && r<5. && p.y>8. && p.y<10.){
+         float group=floor((r-3.)/.69);
+         float phase=mod(floor(atan(p.x,p.z)*2.864789+.5)+18.,18.);
+         float age=fract(uPour*(1.27-.13*group)+.31*phase+.27*floor(p.y));
+         transformed.xz+=p.xz*(age*.91-.51);
+         transformed.y+=6.46-floor(p.y)+(2.65+.87*group)*4.*age*(1.-age);
+      }else if(r<2.5 && p.y>7. && p.y<11.96){
+         float phase=p.y*2.3+uPour*11.;
+         transformed.xz+=p.xz*(.054*sin(phase)+.032*sin(phase*1.7));
+         transformed.x+=.064*sin(uPour*5.+p.y*1.9);
+      }
+      vPour=p;
+   `);
+   s.fragmentShader='uniform float uPour; varying vec3 vPour;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      vec3 p=vPour;
+      float r=length(p.xz);
+      if(r<8.35 && p.y>6.77 && p.y<11.97){
+         float wave=sin(4.3*r-6.*uPour+.27*sin(2.7*p.z+uPour));
+         float run=sin(3.*p.y+13.*uPour+4.*p.x);
+         diffuseColor.rgb+=vec3(.61,.41,.097)*(.24+.19*wave+.16*run+.83*(1.-smoothstep(.6,2.4,r)));
+      }else if(r<6.4 && p.y>21.1 && p.y<21.6){
+         float swirl=sin(r*3.03-3.7*uPour+.41*sin(p.z*3.+uPour*.7)+sin(p.x*2.5-uPour*.4));
+         diffuseColor.rgb*=.73+.27*swirl+.21*(1.-smoothstep(2.6,6.4,r));
+         diffuseColor.rgb+=vec3(.34,.204,.029)*(1.-smoothstep(1.,6.11,r));
+      }else if(p.x< -104. && p.y>4.){
+         float dt=mod(uPour+3.,13.);
+         diffuseColor.rgb+=vec3(.58,.87,.93)*((1.-smoothstep(0.,.73,dt))+smoothstep(11.47,13.,dt));
+      }else if(p.x>-47. && p.z>-17.){
+         diffuseColor.rgb*=.942+.084*sin(uPour*3.7+p.x*.54)+.053*sin(uPour*5.49+p.y);
+      }
+   `);
+ };
+ mat.customProgramCacheKey=()=>'molten-bronze-v1';
 }
 
 export function breach(g,ctx,gy,chimneys){
- const near=closeWork(g,ctx,469),rnd=seed(734),spots=[];
- const m=fired(new Garden(g,'Firebrick works','stone',true)),roof=new Garden(g,'Black iron and copper','wood',true),
-   fire=new Garden(g,'Open crucibles','light'),f=new Garden(near,'Ironwork and folded tile','wood'),
-   yard=new Garden(g,'Proving ground and store','stone',true);
- yard.block(l.earth,0,-1.482,8,82,5.94,64);
- for(let j=0;j<31;j++){
-    const x=-39.72+2.643*j;
-    for(const s of [-1,1]){
-       const z=8+s*32.52;
-       const bottom=gy(x,z)-1.62;
-       if(bottom>=1.09||(s>0&&Math.abs(x-20)<9))continue;
-       const upper=1.52+.19*rnd();
-       yard.block(shade(l.ash,l.ochre,rnd()),x,(bottom+upper)*.5,z,2.66,upper-bottom,1.68);
-       for(let k=0;k<3;k++){
-          const u=x+rnd()*2.31,v=z+s*(.81+4.77*rnd()),r=.47+rnd()*1.67;
-          f.oval(shade(l.earth,l.ash,rnd()),u,gy(u,v)-.26,v,r,r*.84,r*1.23,u);
-       }
-    }
- }
- m.block(brick,0,11,0,72,22,34);
- m.block(l.earth,20,8,27,30,16,22);
- gable(m,roof,f,0,22,0,72,34,13,brick);
- gable(m,roof,f,20,16,27,30,22,9,l.earth,true);
- for(const [x,z,h]of [[-24,-8,52],[0,-8,60],[24,-8,48]]){
-    flue(m,roof,f,fire,x,z,h);
-    chimneys.push([g.position.x+x,g.position.y+h+4,g.position.z+z]);
- }
- // Recessed shutters and open mouths on the working side.
- for(const x of [-22.12,-5.21])fireDoor(m,f,roof,fire,x,17,spots);
- for(const s of [-1,1]){
-   const a=s*pi*.5;
-   for(const z of [-12.2,-4.1,4.1,12.2])archWindow(m,f,fire,s*36,5.71,z,a,2.29,7.71,0xffac51);
-   for(const z of [-16.94,16.94]){
-     m.block(l.earth,s*35.74,11,z,2.74,22.81,2.68);
-     for(let j=0;j<5;j++)f.block(l.sand,s*35.79,2.17+4.6*j,z,2.96,1.31,2.86);
-   }
-   roof.block(l.iron,36.38*s,18.63,0,1.61,1.24,34.15);
-   gear(roof,s*36.38,24.34,0,5.92,a,l.gold,16);
-   m.block(l.earth,36*s,2.83,0,2.11,3.52,35.16);
- }
- for(let j=0;j<6;j++)archWindow(m,f,fire,-29.18+j*11.74,6,-17,pi,3.21,7.92,0xf58a36,4);
- for(let i=0;i<7;i++){
-    const x=-35+i*11.67;
-    roof.block(iron,x,11,-17.88,1.27,22.23,1.94);
-    f.block(l.bronze,x,5.11,-18.76,1.87,1.31,.63);
- }
-
-
- roof.block(iron,0,19.39,-18.11,74,2.28,1.6);
- roof.block(l.ochre,0,20.38,-18.27,73,.64,1.9);
- // Loading doors on the annex. A separate lintel keeps the grilles clear.
- for(const s of [-1,1]){
-   const x=20+s*3.11;
-   roof.block(l.oak,x,6.08,38.54,6.12,10.54,1.13);
-   for(let j=-2;j<=2;j++)f.block(j%2?l.cedar:0x814634,x+j*1.15,6.13,39.13,1.08,9.61,.33);
-   for(const h of [2.91,9.83])f.block(iron,x,h,39.42,5.94,.75,.34);
-   f.drum(l.gold,20+s*.74,6.13,39.74,.43,.33,7,pi/2);
-   archWindow(m,f,fire,20+10.77*s,5,38,0,1.95,5.22,0xffc274);
-   archWindow(m,f,fire,20+15*s,5,27,s*pi/2,3.26,4.39,0xffc274);
- }
- roof.block(iron,20,11.98,39.03,14.64,1.16,2.36);
- for(let i=0;i<3;i++)m.block(l.ash,20,.56-i*.42,41.46+i*1.29,14.37,1.42,1.8);
- // A service catwalk and a vent above the ovens.
- for(let j=0;j<4;j++){
-   const x=-31.16+j*11.79;
-   roof.block(iron,x,26.91,8.83,8.32,5.92,5.61);
-   roof.block(copper,x,30.32,8.72,9.24,1.33,6.82,-.13);
-   fire.block(0xfb8527,x,28.27,11.67,7.31,1.94,.11);
-   for(let u=0;u<3;u++)f.block(iron,x,27.53+.67*u,11.93,7.65,.348,.668);
- }
- for(const x of [-35,-23.33,-11.66,0,11.66,23.33,35]){
-    f.beam(0x754e3c,[x,2,-22.91],[x,17.19,-18.12],1.06);
-    f.block(iron,x,2,-22.88,1.61,1.29,1.76);
-    f.block(l.gold,x,18.87,-19.11,1.71,1.24,.69);
- }
- // Storage, not a continuous barricade in front of the loading doors.
- for(let i=0;i<11;i++){
-    const x=-34.86+4.46*(i%6),z=32.47+4.51*Math.floor(i/6);
-    cask(roof,f,x,1.48,z);
-    if(i<4)cask(roof,f,x+2.2,5.92,z+.11);
- }
- for(let i=0;i<6;i++){
-   const x=43+(i%2)*5.96,z=-10+(i%2)*1.42,y=gy(x,z)+2.03+Math.floor(i/2)*4.08;
-   roof.block(l.oak,x,y,z,5.23,4.1,5.32);
-   for(const s of [-1,1])f.block(copper,x+1.87*s,y,z,.42,4.17,5.43);
- }
- for(let i=0;i<3;i++){
-    const x=-78-i*24,z=-72+i*10,y=gy(x,z);
-    yard.oval(0x8e5e3c,x,y-5.11,z,12.47,14.35,11.92,0,true);
-    const b=yard.at(x,y,z,pi*.5);
-    b.block(l.ochre,0,-1.58,8.59,10.83,19.73,3.31);
-    b.block(iron,0,3.4,10.32,6.84,7.21,.92);
-    b.arch(l.sand,0,6.14,10,3.98,1.71,1.44,8);
-    for(const s of [-1,1])b.block(copper,0,3.92+s*2.01,10.91,6.91,.36,.42);
- }
- const by=gy(-66,-34),d=yard.at(-66,by,-34,.15);
- d.block(l.earth,0,-5.16,0,46,28,3);
- for(let i=-2;i<=2;i++){
-   d.block(l.sand,10.64*i,-4.79,0,2.79,29.55,4.83);
-   d.block(iron,10.64*i,9.51,0,3.04,.62,5.16);
- }
- for(let i=0;i<5;i++){
-    const px=-24.61+i*5.14;
-    roof.block(iron,px,1.52,-22,4.71,.13,2.43);
-    f.block(l.bronze,px,1.64,-22,3.9,.19,.36);
- }
- fire.material.onBeforeCompile=s=>{
-    s.uniforms.clock=ctx.time;
-    s.vertexShader='uniform float clock;\n'+s.vertexShader.replace('#include <color_vertex>',`
-       #include <color_vertex>
-       float x=clock*3.73+position.x*.42;
-       vColor.rgb*=.95+.118*sin(x)+.07*sin(x*1.53+position.y*.61);
-    `);
- };
- fire.material.customProgramCacheKey=()=>'amber-oven-v1';
- finish(near,m,roof,f,fire,yard);
- halos(g,'Furnace light',spots,ctx.scale,.86);
+ const near=closeWork(g,ctx,498),spots=[];
+ const masonry=fired(new Garden(g,'Firebrick and stepped stacks','stone',true));
+ const stone=new Garden(g,'Sandstone casting vault','stone',true);
+ const metal=new Garden(g,'Bronze crucible and tiled roofs','wood',true);
+ const fire=new Garden(g,'Liquid bronze and lit windows','light');
+ const detail=new Garden(near,'Brass inlays, chains and furnace tools','wood');
+ metal.material.roughness=.57;metal.material.metalness=.23;
+ detail.material.roughness=.63;detail.material.metalness=.21;
+ for(const batch of [metal,stone,detail])forgeHeat(batch,ctx);
+ movingMetal(fire,ctx);
+ roofTiles(metal);
+ ashlar(stone);
+ worksYard(stone,metal,detail,fire,gy,spots);
+ provingGround(g,ctx,gy,chimneys,stone,metal,detail,fire);
+ foundryHall(masonry,stone,metal,detail,fire);
+ foundryRoof(masonry,metal,detail,fire,chimneys,g);
+ castingPorch(stone,metal,detail,fire);
+ crucible(stone,metal,detail,fire,spots);
+ finish(near,masonry,stone,metal,detail,fire);
+ halos(g,'Heat above the pour',spots,ctx.scale,.88);
 }
 
+// Staggered large blocks on the stone shell, flagstones on the apron.
+// Sample local coordinates so the joints stay put as the camera turns.
+function ashlar(k){
+ const mat=k.material,prior=mat.onBeforeCompile,key=mat.customProgramCacheKey();
+ mat.onBeforeCompile=function(s,renderer){
+   prior.call(this,s,renderer);
+   s.fragmentShader=s.fragmentShader.replace('vec2 uvStone=',`
+     vec3 plane=cross(dFdx(vEtch),dFdy(vEtch));
+     bool paving=abs(plane.y)>max(abs(plane.z),abs(plane.x));
+     vec2 blocks=paving?vEtch.xz/vec2(5.4,3.35):vec2((vEtch.x+vEtch.z)/3.96,vEtch.y/2.07);
+     blocks.x+=mod(floor(blocks.y),2.)*.5;
+     vec2 edge=abs(fract(blocks)-.5);
+     float seam=max(edge.x,edge.y);
+     float px=max(.007,fwidth(seam));
+     float coverage=smoothstep(.483-px,.483+px,seam);
+     float flake=texture2D(uEtch,floor(blocks)*.032).r;
+     float crisp=1.-smoothstep(.28,1.,max(fwidth(blocks.x),fwidth(blocks.y)));
+     diffuseColor.rgb*=mix(1.,.59+.68*flake-.31*coverage,crisp);
+     if(vEtch.y<1.63 && abs(vEtch.x)<44.6){
+        vec2 yard=vEtch.xz;
+        vec2 side=vec2(abs(yard.x),yard.y);
+        float shadeAt=smoothstep(-14.,-6.,yard.y);
+        shadeAt=max(shadeAt,1.-smoothstep(0.,1.,length((side-vec2(29.4,-17.4))/vec2(8.8,5.8))));
+        shadeAt=max(shadeAt,1.-smoothstep(.62,1.,length((side-vec2(40.,-15.4))/vec2(3.5,6.1))));
+        shadeAt=max(shadeAt,1.-smoothstep(.24,1.,length((yard+vec2(21.89,33.84))/vec2(6.61,4.53))));
+        shadeAt=max(shadeAt,1.-smoothstep(.37,1.,length((yard-vec2(26.,-34.))/vec2(9.61,5.53))));
+        shadeAt=max(shadeAt,1.-smoothstep(.32,1.,length((side-vec2(36.52,-28.48))/vec2(4.13,6.42))));
+        shadeAt=max(shadeAt,1.-smoothstep(.61,1.,length((yard+vec2(0.,16.))/vec2(23.,14.))));
+        diffuseColor.rgb*=1.-.5*shadeAt;
+     }
+     vec2 uvStone=`);
+ };
+ mat.customProgramCacheKey=()=>key+'-ashlar-v1';
+}
+
+// Pillardrop seals have a cold inlay. An interrupted outer ring and
+// mismatched halves on the test stone show where the seal has given way.
+function trialStone(stone,metal,d,fire,x,y,z,angle,worn=false){
+ const b=stone.at(x,y,z,angle),f=metal.at(x,y,z,angle),r=fire.at(x,y,z,angle);
+ const lit=worn?0x45949e:0x64deee;
+ b.block(0x694337,0,.42,0,12.3,1.41,5.54);
+ for(const s of [-1,1]){
+    const height=worn&&s===1?8.37:10.71;
+    b.block(worn?0x4c3d39:0x746159,s*2.45,height*.5,0,4.85,height,2.76,worn?s*.056:0);
+    b.block(flagstone,s*5.82,3.84,-.04,1.92,6.84,4.29,-.12*s);
+    f.block(brass,s*5.53,6.95,-.02,2.41,1.18,4.52);
+    for(const dx of [-.62,.62])d.gem(0x704331,...b.p(s*5.55+dx,6.95,2.31),.17);
+    b.block(l.ochre,s*6.17,1.29,0,2.54,1.39,4.95);
+ }
+ const line=(a,b,t=.094)=>r.beam(lit,[a[0],a[1],1.546],[b[0],b[1],1.546],t,.09);
+ r.wheel(lit,0,5.48,1.53,3.26,.091,20);
+ r.wheel(lit,0,5.48,1.53,2.52,.056,16);
+ for(let j=0;j<8;j++){
+    const a=j*pi/4,h=(j+1)*pi/4;
+    const q=(r,t)=>[r*cos(t),5.48+r*sin(t)];
+    line(q(4.19,a),q(2.97,a),.11);
+    line(q(1.89,a),q(.61,(a+h)*.5));
+    line(q(.61,(a+h)*.5),q(1.89,h));
+    if(j%2===0)line(q(4.19,a),q(2.52,a+.34),.085);
+ }
+ for(const s of [-1,1]){
+    const cut=[[s*4.68,10],[s*2.61,8.56],[s*3.23,7.81],[s*1.98,6.95],[s*2.27,6.61]];
+    for(let j=0;j<cut.length-1;j++)f.beam(throat,[...cut[j],1.46],[...cut[j+1],1.46],.181,.125);
+ }
+}
+
+// Oxblood canopies bow between their tie points. The potters' staves,
+// tools and little brass globes share the close-detail buffer.
+function workbench(m,d,fire,x,z){
+ const y=1.575;
+ for(const s of [-1,1]){
+    for(const t of [-1,1]){
+       m.block(0x613720,x+s*5.48,y+3.39,z+t*3.42,.37,6.97,.37);
+       d.gem(brass,x+s*5.48,y+6.91,z+t*3.42,.26,.42,.26);
+       m.block(l.oak,x+s*3.76,y+.97,z+t*1.04,.47,2.16,.46);
+    }
+    m.beam(iron,[x+s*5.48,y+6.86,z-3.42],[x+s*5.48,y+6.86,z+3.42],.23);
+    d.beam(l.oak,[x+s*3.76,y+.67,z-1.11],[x+s*3.76,y+1.54,z+1.11],.27);
+ }
+ m.patch(10,6,(u,v)=>[x+(u-.5)*11.21,y+6.97+1.81*sin(v*pi)-1.01*sin(pi*u)+.17*cos(u*TAU*4.01),z+(v-.5)*7.23,shade(redCloth,0xdd774b,.32+.21*cos(u*TAU*4))]);
+ m.block(0x8a4828,x,y+2.11,z,8.71,.44,2.73);
+ d.block(brass,x,y+2.18,z-1.42,8.71,.19,.13);
+ for(let i=0;i<4;i++){
+    const px=x-3.21+1.88*i,h=.47+.38*cos(i*.92);
+    d.drum(i%2?l.ash:0x8d5027,px,y+2.36+h,z,.64,2*h,8);
+    d.drum(l.gold,px,y+2.42+2*h,z,.682,.21,8);
+    if(i===2)fire.gem(0x57ceed,px,y+2.98+2*h,z,.33,.57,.33);
+ }
+ for(let j=0;j<3;j++)d.rod(iron,[x+3.74,y+.079,z-2.08-j*.4],[x+4.73,y+4.21+j*.57,z-1.68-j*.37],.133,5);
+}
+
+function breachCart(m,d,x,z){
+ const cart=m.at(x,1.575,z,-.48),f=d.at(x,1.575,z,-.48);
+ cart.block(l.oak,0,1.65,0,8.06,.82,4.42);
+ for(const s of [-1,1]){
+    cart.block(0x894928,0,2.35,2.2*s,8.35,1.39,.36);
+    cart.block(l.oak,4.01*s,2.35,0,.361,1.39,4.25);
+    f.block(brass,0,3.08,2.2*s,8.47,.19,.41);
+    for(const v of [-1,1]){
+       const u=v*2.72,w=s*2.71;
+       cart.wheel(iron,u,1.44,w,1.27,.211,12);
+       f.rod(brass,[u,1.44,w-.43],[u,1.44,w+.43],.34,7);
+       for(let i=0;i<4;i++){
+          const dx=1.18*cos(i*pi/4),dy=1.18*sin(i*pi/4);
+          f.beam(0xb78047,[u-dx,1.44-dy,w],[u+dx,1.44+dy,w],.147);
+       }
+       f.block(iron,3.71*v,2.37,s*2.43,.433,1.53,.17);
+    }
+    cart.beam(l.oak,[-3.38,1.35,s*1.31],[-9.02,.52,s*1.29],.38);
+    const u=s*1.87;
+    cart.post(0xae6a31,u,3.22,0,1.65,1.98,12);
+    cart.cap(0xd09440,u,4.56,0,1.65,.89,12,.43);
+    f.post(iron,u,4.26,0,1.69,.29,12);
+    cart.post(l.gold,u,5.15,0,.81,.41,10);
+    f.wheel(brass,u,5.61,0,.439,.124,9);
+    for(let i=0;i<8;i++)f.gem(l.gold,u+1.66*cos(i*pi/4),3.87,1.66*sin(i*pi/4),.138);
+ }
+}
+
+function shaman(d,x,y,z,angle,work=false){
+ const f=d.at(x,y,z,angle);
+ f.cap(0x721c20,0,1.56,0,1.06,2.84,8,.55);
+ for(let i=0;i<5;i++){
+    const t=i*TAU/5;
+    f.beam(i%2?0x9e2824:0x542225,[sin(t)*1.01,.39,cos(t)*1.01],[sin(t)*.62,2.54,cos(t)*.62],.124);
+ }
+ f.block(0xd49248,0,2.98,.685,.23,.83,.19);
+ f.cap(redCloth,0,3.06,0,.61,.87,8,1.23);
+ f.post(0x462420,0,2.64,0,.72,.238,8);
+ f.post(0xc98c43,0,.342,0,1.045,.193,8);
+ f.post(0xd99c50,0,3.41,0,.834,.147,8);
+ f.cap(0x802326,0,4.02,0,.698,1.25,8,.44);
+ f.cap(0x511927,0,4.82,0,.334,.43,7,.062);
+ f.block(0x42201c,0,4.02,.467,.85,.782,.391);
+ for(const s of [-1,1]){
+    const wrist=[s*.522,work?3.74:2.33,work?1.65:.82];
+    f.beam(redCloth,[s*.581,3.26,0],[s*.93,2.69,.51],.63);
+    f.beam(0x8b2925,[s*.93,2.69,.51],wrist,.587);
+    f.gem(l.gold,...wrist,.31);
+ }
+ if(work)f.rod(brass,[.53,3.42,1.41],[.53,4.61,2.31],.118,6);
+}
+
+function worksYard(stone,metal,d,fire,gy,spots){
+ const rng=seed(734),y=1.575;
+ stone.block(0xab7951,0,-1.16,-3,89,5.47,77);
+ for(let j=-7;j<=7;j++){
+    const x=5.67*j;
+    stone.block(j%2?0xb88961:0xd2a477,x,.31,-41.64,5.63,2.83,1.83);
+    if(Math.abs(j)<3){
+       stone.block(0xbb916b,x,-.02,-43.58,5.62,2.12,2.45);
+       stone.block(0xad845e,x,-.34,-45.88,5.62,1.71,2.26);
+    }
+ }
+ // Broken stones and slag along the exposed margins, leaving the lane open.
+ for(let i=0;i<55;i++){
+    let x=rng()*86-43,z=-42.88-rng()*2.29;
+    if(Math.abs(x)<17.1)continue;
+    if(i%2){z=32-rng()*63;x=(i%4===1?1:-1)*(44.52+rng()*3.26)}
+    const r=.41+1.23*rng(),h=gy(x,z);
+    if(h<2)d.oval(shade(0x6e5041,flagstone,rng()),x,h-.33,z,1.32*r,.84*r,r,i);
+ }
+ workbench(metal,d,fire,28.6,-17.41);
+ workbench(metal,d,fire,-30.21,-17.23);
+ trialStone(stone,metal,d,fire,26,y,-34,pi+.45);
+ spots.push([24.87,7.08,-36.32,10.16,0x2cd6ff,.41]);
+ shaman(d,21.74,y,-36.43,.46,true);
+ fire.gem(0x80eafb,23.24,y+4.59,-34.59,.273,.39,.24);
+ spots.push([23.24,y+4.59,-34.62,3.7,0x34e8ff,.69]);
+ shaman(d,10.24,y,-31.08,2.45);
+ shaman(d,-23.53,y,-22.27,-.96,true);
+ shaman(d,-9.48,3.73,-23.97,-1.22);
+ shaman(d,33.74,y,-22.7,2.23);
+ breachCart(metal,d,-21.86,-33.85);
+ for(const s of [-1,1]){
+    for(let j=0;j<3;j++)cask(metal,d,s*(39.86-(j===2?.23:0)),j===2?6:y,-13.23-4.46*(j===2?.5:j));
+    for(let j=0;j<2;j++){
+       const x=36.52*s,z=-26.61-j*3.73;
+       metal.block(l.oak,x,2.95,z,4.21,2.79,3.67);
+       for(const dir of [-1,1])d.block(0x9c6642,x+1.59*dir,3.07,z,.33,3.02,3.86);
+       d.beam(l.cedar,[x-1.63,1.94,z-1.93],[x+1.63,4.32,z-1.93],.33);
+    }
+ }
+}
+
+// The old proving-ground clock remains thirteen seconds. A charge lights
+// the fractured inlay and a low, broken wave rolls out across the scorched
+// pad. All of the sparks and both rings use one draw, only while visible.
+function sealPulse(g,ctx,x,y,z){
+ const plume=new Garden(g,'Proving ground discharge','light');
+ const rnd=seed(5761);
+ for(const r of [1.8,2.22]){
+    plume.patch(40,2,(u,v,i,j)=>[...atR(u*TAU,r+v*.31,.064+v*.04),j===1?(i%3?0xd48838:0xffcd73):0x000000]);
+ }
+ for(let j=0;j<27;j++){
+    const a=j*2.4,r=.56+rnd()*1.26,h=.57+rnd()*1.42;
+    const c=j%4?0xffb344:0xffebaa;
+    plume.beam(c,atR(a,r*.71,h*.71),atR(a,r,h),.027+rnd()*.046);
+ }
+ const {material}=plume;
+ material.transparent=true;material.blending=T.AdditiveBlending;material.depthWrite=false;
+ const mesh=plume.mount();mesh.visible=false;mesh.raycast=()=>{};
+ mesh.position.set(x,y,z);
+ ctx.anim.push(t=>{
+    const dt=(t+3)%13;
+    mesh.visible=dt<1.06&&ctx.active();
+    if(!mesh.visible)return;
+    const phase=dt/1.06,radius=1+7.18*Math.sqrt(phase);
+    mesh.scale.set(radius,.26+5.24*sin(pi*phase),radius);
+    material.opacity=(1-phase)**2*1.57;
+ });
+}
+
+function provingGround(g,ctx,gy,chimneys,stone,metal,d,fire){
+ const rnd=seed(6534);
+ // Sink the magazine backs into earth and buttress their iron doors.
+ for(let i=0;i<3;i++){
+    const x=-77-23.8*i,z=-74+i*6.26,y=gy(x,z),a=2.28;
+    metal.oval(0x9e6946,x,y-5.02,z,12.77,15.12,12.21,0,true);
+    const b=stone.at(x,y,z,a),f=metal.at(x,y,z,a),trim=d.at(x,y,z,a);
+    b.block(l.earth,0,.56,8.23,12.13,12.1,4.94);
+    b.block(l.ochre,0,4.16,9.54,11.72,6.01,3.31);
+    stone.patch(14,1,(u,v)=>[...b.p(4.92*cos(u*pi)*v,5.67+4.92*sin(u*pi)*v,11.38),0x775338]);
+    b.arch(0xb97c46,0,5.67,10.11,4.23,2.15,3.19,11,l.sand);
+    f.block(iron,0,2.36,11.27,6.52,6.89,.48);
+    f.rod(0x4f3430,[0,5.56,10.29],[0,5.56,11.6],3.28,14);
+    for(let j=-3;j<=3;j++){
+       const h=5.61+Math.sqrt(3.26**2-(.911*j)**2);
+       trim.block(j%2?0x5b3d32:0x664735,j*.911,h*.5,11.65,.883,h,.163);
+    }
+    f.block(coal,0,5.64,11.81,6.68,.44,.48);
+    f.block(brass,0,6.72,11.89,1.13,.37,.43);
+    for(const s of [-1,1]){
+       b.block(0xc99459,s*4.91,1.04,11.17,2.87,10.23,3.19);
+       b.block(l.sand,s*4.91,5.77,11.14,3.41,.88,3.52);
+       f.block(copper,0,3.59+s*2.08,11.79,6.6,.39,.54);
+       trim.block(iron,1.31*s,3.59,11.91,.43,5.27,.43);
+       for(const dx of [-2.45,-.74,.74,2.45])trim.gem(brass,dx,3.59+s*2.08,12.14,.17);
+    }
+    f.gem(brass,0,3.7,12,1.04,1.67,.21);
+    f.gem(0x802d1e,0,3.7,12.14,.67,1.08,.16);
+    b.block(l.ash,0,-.64,12.45,12.94,1.85,3.37);
+    for(let j=0;j<14;j++){
+       const p=atR(rnd()*TAU,8.54+rnd()*3.32,0,x,z);
+       if((p[0]-x)*sin(a)+(p[2]-z)*cos(a)>5.21)continue;
+       const u=.91+rnd()*2.47;
+       d.oval(shade(l.earth,l.ochre,rnd()),p[0],gy(p[0],p[2])+.27,p[2],u,u*1.07,u*.95,j);
+    }
+ }
+ // Low counterforts on the ridge and a flagstone path under their lee.
+ const a=.152,by=gy(-68,-27),wall=stone.at(-68,by,-27,a),cap=metal.at(-68,by,-27,a);
+ wall.block(0x89512d,0,-3.2,0,39,21.36,3.87);
+ wall.block(0xb8895e,0,7.56,0,39.81,.87,4.64);
+ for(let i=-2;i<=2;i++){
+    const x=i*9.35;
+    wall.block(flagstone,x,-1.39,-.51,3.27,19.71,5.88);
+    wall.block(l.ochre,x,1.51,-3.37,2.69,12.69,2.28,-.247);
+    cap.block(iron,x,8.68,-.51,3.83,.74,6.42);
+    cap.block(brass,x,8.19,-.51,3.31,.31,6.04);
+    cap.block(0xac7c47,x,9.14,-.51,2.97,.37,5.41);
+    if(i<2){
+       const mid=x+4.68;
+       wall.block(0x69412e,mid,2.62,-1.98,4.61,6.89,.44);
+       cap.block(i%2?0x802e1e:0x783024,mid,3.42,-2.26,3.46,5.11,.21);
+       cap.gem(brass,mid,3.42,-2.48,1.11,1.94,.24);
+       cap.gem(0x67291a,mid,3.42,-2.59,.64,1.31,.26);
+       wall.block(flagstone,mid,6.16,-2.28,5.28,.57,1.16);
+    }
+ }
+ const x=-120,z=-20,y=gy(x,z)+1.24;
+ // Follow the actual shelf rather than bridging the ridge with flat slabs.
+ // The two buried skirts meet both the apron and the round testing dais.
+ const lane=(t,v)=>{
+    const px=-43.92-71.86*t,pz=-34.9-8.41*sin(t*pi)+3.24*t+v;
+    const surface=gy(px,pz);
+    let h=Math.max(surface,gy(px-1,pz),gy(px+1,pz),gy(px,pz+1.3),gy(px,pz-1.3))+.71;
+    h=lerp(h,1.52,Math.max(0,1-t*11));
+    h=lerp(h,y-.07,Math.max(0,1-(1-t)*16));
+    return [px,h,pz];
+ };
+ stone.patch(42,6,(u,v,i,j)=>{
+    const [px,h,pz]=lane(u,(v-.5)*10.32),edge=Math.abs(j-3);
+    return [px,h-(edge===3?2.76:0),pz,edge===3?0x784934:edge===2?0x966342:0xb18660];
+ });
+ for(let i=1;i<24;i++){
+    const t=i/24,v=i%2?4.81:-4.91;
+    const [px,h,pz]=lane(t,v);
+    d.oval(shade(0x774332,flagstone,rnd()),px,h-1.31,pz,1+rnd(),1.37,.91,i);
+ }
+ stone.drum(0x6b4637,x,y-2.87,z,14.41,5.68,24);
+ stone.drum(0x49342a,x,y-.23,z,11.62,.48,24);
+ metal.hoop(0xb4733f,x,y+.03,z,9.87,.22,0,pi/2,24);
+ for(let i=0;i<16;i++){
+    const a=TAU*i/16;
+    d.block(l.ochre,...atR(a,12.91,y+.15,x,z),.65,.48,2.14,0,a);
+ }
+ trialStone(stone,metal,d,fire,x,y,z,2.83,true);
+ chimneys.push([g.position.x+x,g.position.y+y+3.27,g.position.z+z,0x5a5048,-20,6,.31]);
+ sealPulse(g,ctx,x+.72,y+.31,z-2.62);
+}
+
+function roofTiles(batch){
+ const mat=batch.material,prior=mat.onBeforeCompile,key=mat.customProgramCacheKey();
+ mat.onBeforeCompile=function(s,renderer){
+   prior.call(this,s,renderer);
+   s.fragmentShader=s.fragmentShader.replace('vec2 uvStone=',`
+     vec3 pTile=vEtch;
+     float roofFace=35.75-.742*abs(pTile.z-12.);
+     float gableFace=42.24-.727*abs(pTile.x);
+     float onGable=step(abs(pTile.y-gableFace),.38)*step(pTile.z,10.31)*step(-23.04,pTile.z);
+     float onWing=step(abs(pTile.y-roofFace),.32);
+     vec2 course=mix(vec2(pTile.x,abs(pTile.z-12.)),vec2(pTile.z,abs(pTile.x)),onGable)/vec2(1.11,.83);
+     course.x+=mod(floor(course.y),2.)*.5;
+     float weather=texture2D(uEtch,floor(course)*.049).r;
+     float edge=max(abs(fract(course.x)-.5),abs(fract(course.y)-.5));
+     float fs=max(fwidth(edge),.016);
+     float grout=smoothstep(.468-fs,.468+fs,edge);
+     float alpha=max(onGable,onWing)*(1.-smoothstep(.45,1.28,length(fwidth(course))));
+     diffuseColor.rgb*=mix(1.,.65+.76*weather-.34*grout,alpha);
+     vec2 uvStone=`);
+ };
+ mat.customProgramCacheKey=()=>key+'-tile-v1';
+}
 
 // Static towers are seated on four independent foundations. Only the jib
 // and its slung load pivot. The original two sweeps and fixed derrick stay.

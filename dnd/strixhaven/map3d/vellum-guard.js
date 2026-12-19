@@ -61,120 +61,252 @@ function guardRoute(heading){
   };
 }
 
-function makeLeg(upper,bend,claw,hind,side,anchor){
-  const thigh=bend.position.clone(),shin=claw.position.clone();
-  const thighDir=thigh.clone().normalize(),shinDir=shin.clone().normalize();
-  const thighLen=thigh.length(),shinLen=shin.length();
-  const knee=new T.Vector3(),axis=new T.Vector3(),pole=new T.Vector3(),direction=new T.Vector3();
-  const inverse=new T.Quaternion(),shoulderQ=new T.Quaternion(),elbowQ=new T.Quaternion(),wristQ=new T.Quaternion();
-  const feather=new T.Euler(),carry=new T.Quaternion();
-  // A fixed world-space claw anchors the compression and the extension before toe-off.
-  // Release each limb separately into the attack pose.
-  return (s,stroke,levelToChest,worldToChest)=>{
-    direction.copy(anchor);
-    if(s>flightTime-2 && s<flightTime)direction.y+=12*(1-smooth(s,flightTime-.75,flightTime));
-    direction.applyMatrix4(worldToChest).sub(upper.position);
-    const distance=T.MathUtils.clamp(direction.length(),Math.abs(thighLen-shinLen)+.00001,thighLen+shinLen-.00001);
-    axis.copy(direction).normalize();pole.copy(thigh).addScaledVector(axis,-thigh.dot(axis)).normalize();
-    const along=(thighLen*thighLen-shinLen*shinLen+distance*distance)/(2*distance);
-    knee.copy(axis).multiplyScalar(along).addScaledVector(pole,Math.sqrt(Math.max(0,thighLen*thighLen-along*along)));
-    upper.quaternion.setFromUnitVectors(thighDir,knee.normalize());
-    direction.copy(axis).multiplyScalar(distance).addScaledVector(knee,-thighLen);
-    bend.quaternion.setFromUnitVectors(shinDir,direction.normalize().applyQuaternion(inverse.copy(upper.quaternion).invert()));
-    claw.quaternion.copy(upper.quaternion).multiply(bend.quaternion).invert().multiply(levelToChest);
-
-    const released=smooth(s,hind?0:-.17,hind?.19:.24)*(1-smooth(s,flightTime-1.48,flightTime-.28));
-    if(!released)return;
-    const gather=smooth(s,.64,1.86);
-    const flare=smooth(s,flightTime-2.85,flightTime-.65);
-    const fold=smooth(s,1.28,2.68);
-    let upperPitch,lowerPitch,elbowSide,pawSide,wristPitch,wristYaw,wristRoll;
-    if(hind){
-      // Keep the knees under the hips, with the shin and talons trailing
-      // behind the rump. Let the hock yield a little on each wing stroke.
-      upperPitch=T.MathUtils.lerp(-.91,-.64,gather);
-      lowerPitch=T.MathUtils.lerp(-1.08,-1.12+.08*stroke,gather);
-      elbowSide=side*T.MathUtils.lerp(.47,-.38,gather);
-      pawSide=side*T.MathUtils.lerp(.23,.16,gather);
-      wristPitch=.34+.08*stroke*gather;
-      wristYaw=T.MathUtils.lerp(.12,1.06,gather);
-      wristRoll=T.MathUtils.lerp(.16,-.42,gather);
-    }else{
-      const lift=smooth(s,-.13,.40);
-      // After the display, lower the elbows outside the ribs. Carry the
-      // forearms forward of the sternum so the claws remain in silhouette.
-      upperPitch=T.MathUtils.lerp(.75+1.46*lift,.08,fold)+.095*stroke;
-      lowerPitch=T.MathUtils.lerp(1.06+1.08*lift,2.09,fold)+.11*stroke;
-      elbowSide=side*T.MathUtils.lerp(.77,.68+.13*stroke,fold);
-      pawSide=side*T.MathUtils.lerp(-.04,.11,fold);
-      wristPitch=T.MathUtils.lerp(-2.06,-.70,fold)+.06*stroke;
-      wristYaw=T.MathUtils.lerp(.35,.23,fold);wristRoll=T.MathUtils.lerp(.23,-.18,fold);
+// Solve contact in the stationary watchpost's frame. Once a paw leaves
+// the stone, release from the LAST planted pose; never chase a point on
+// the ground from the airborne skeleton. All poses can be sampled by time.
+const mix=T.MathUtils.lerp;
+const charge=.32;
+function makeLeg(upper,bend,claw,digits,hind,side,anchor){
+  const thigh= bend.position.clone(),shin=claw.position.clone();
+  const a=thigh.length(),b=shin.length();
+  const u0=thigh.clone().normalize(),l0=shin.clone().normalize();
+  const axis=new T.Vector3(),knee=new T.Vector3(),pole=new T.Vector3(),ankle=new T.Vector3();
+  const u=new T.Vector3(),l=new T.Vector3();
+  const inv=new T.Quaternion(),wrist=new T.Quaternion(),level=new T.Quaternion(),carry=new T.Quaternion();
+  const e=new T.Euler();
+  return (s,stroke,lag,body,rest,levelToChest)=>{
+    const t=s+side*(hind?.024:.039),launch=smooth(s,hind?0:-.21,hind?.34:.27);
+    const approach=smooth(s,flightTime-1.9,flightTime);
+    const release=launch*(1-approach);
+    if(release<1){
+      // The two link solve is only required during contact and release.
+      if(s>0 && s<flightTime){
+        const leaving=s<2;
+        level.setFromAxisAngle(xAxis,leaving?.087:0);
+        axis.copy(anchor).sub(rest);
+        if(leaving){axis.y-=.086;axis.z-=.098}
+      }else{
+        level.copy(body.quaternion).invert();
+        axis.copy(anchor).sub(body.position);
+      }
+      axis.applyQuaternion(level).sub(upper.position);
+      // Ease out of the two-link singularity near full extension.
+      const nearStraight=a+b-.068,excess=Math.max(0,axis.length()-nearStraight);
+      const len=T.MathUtils.clamp(axis.length(),Math.abs(a-b)+.001,nearStraight)
+        +.065*(1-Math.exp(-excess/.065));
+      axis.normalize();
+      pole.copy(thigh).addScaledVector(axis,-thigh.dot(axis)).normalize();
+      const along=(a*a-b*b+len*len)/(2*len);
+      knee.copy(axis).multiplyScalar(along).addScaledVector(pole,Math.sqrt(Math.max(0,a*a-along*along)));
+      ankle.copy(axis).multiplyScalar(len).sub(knee).normalize();
+      knee.normalize();
     }
-    upperPitch=T.MathUtils.lerp(upperPitch,hind?.27:.69,flare);
-    lowerPitch=T.MathUtils.lerp(lowerPitch,hind?.19:.38,flare);
-    wristPitch=T.MathUtils.lerp(wristPitch,-.12,flare);
-    // Carry the limbs with the banking chest. A little gravity compensation
-    // keeps the palm presentation readable through a bank.
-    carry.identity().slerp(levelToChest,.24+.54*flare);
-    direction.set(elbowSide,-Math.cos(upperPitch),Math.sin(upperPitch)).normalize().applyQuaternion(carry);
-    shoulderQ.setFromUnitVectors(thighDir,direction);
-    direction.set(pawSide,-Math.cos(lowerPitch),Math.sin(lowerPitch)).normalize().applyQuaternion(carry);
-    elbowQ.setFromUnitVectors(shinDir,direction.applyQuaternion(inverse.copy(shoulderQ).invert()));
-    wristQ.setFromEuler(feather.set(wristPitch,side*wristYaw*(1-flare),side*wristRoll*(1-flare),'YXZ'));
-    wristQ.premultiply(carry).premultiply(inverse.copy(shoulderQ).multiply(elbowQ).invert());
-    upper.quaternion.slerp(shoulderQ,released);
-    bend.quaternion.slerp(elbowQ,released);
-    claw.quaternion.slerp(wristQ,released);
+    if(release>0){
+      const flare=smooth(s,35.95,38.34);
+      const fold=smooth(t,.37,1.58);
+      const gather=smooth(t,.45,1.69);
+      let hip,hock,abduct,splay,rx,ry,rz;
+      if(hind){
+        // Extend first. Sweep the knee inward, fold the shin back and
+        // turn the outward-facing hind digits into the slipstream.
+        hip=mix(-.63,.19+.21*stroke,gather);
+        hock=mix(-1.05,-1.42+.24*lag,gather);
+        abduct=mix(.25,-.26+.055*lag,gather);
+        splay=.04+.09*lag;
+        rx=mix(.12,-.075+.17*lag,gather);
+        ry=mix(.38,1.73+.095*stroke,smooth(t,.26,1.36));
+        rz=mix(-.45,-.12+.18*lag,gather);
+      }else{
+        // Let the shoulders drive past the planted hands. Elbows sweep
+        // behind the ribs first, then the wrists follow into the patrol pose.
+        const sweep=smooth(t,-.12,.32);
+        const follow=smooth(t,.04,.59);
+        hip=mix(.08-.51*sweep,.16,fold)+.12*stroke;
+        hock=mix(.47+.47*follow,1.86,fold)+.17*lag;
+        abduct=mix(.65+.15*sweep,.70+.10*stroke,fold);
+        splay=mix(.03,-.16,fold);
+        rx=mix(.12-.31*follow,-.45,fold)+.10*lag;
+        ry=mix(.19,.12,fold);rz=mix(-.10,-.19,fold);
+      }
+      hip=mix(hip,hind?.47:.54,flare);hock=mix(hock,hind?-.49:.49,flare);
+      rx=mix(rx,-.04,flare);
+      carry.identity().slerp(levelToChest,.15+.56*flare);
+      u.set(side*abduct,-Math.cos(hip),Math.sin(hip)).normalize().applyQuaternion(carry);
+      l.set(side*splay,-Math.cos(hock),Math.sin(hock)).normalize().applyQuaternion(carry);
+      wrist.setFromEuler(e.set(rx,side*ry*(1-flare),side*rz*(1-flare),'YXZ')).premultiply(carry);
+      if(release<1){
+        u.lerp(knee,1-release).normalize();
+        l.lerp(ankle,1-release).normalize();
+        wrist.slerp(level,1-release);
+      }
+      const curl=(1-flare)*release;
+      if(hind)digits.rotation.z=-side*curl*(.32+.23*lag);
+      else digits.rotation.x=curl*(.33+.33*fold+.15*lag);
+    }else{
+      u.copy(knee);l.copy(ankle);wrist.copy(level);digits.quaternion.identity();
+    }
+    upper.quaternion.setFromUnitVectors(u0,u);
+    inv.copy(upper.quaternion).invert();
+    bend.quaternion.setFromUnitVectors(l0,l.applyQuaternion(inv));
+    claw.quaternion.copy(upper.quaternion).multiply(bend.quaternion).invert().multiply(wrist);
   };
 }
-
+const xAxis=new T.Vector3(1,0,0);
 function bindGuard(model,thing,ground,yaw,scale,restY){
   const bone=n=>model.getObjectByName(n),chest=bone('Chest'),head=bone('Head');
   const rest=chest.position.clone(),offset=new T.Vector3(),wings=[],legs=[];
-  const worldToChest=new T.Matrix4(),levelToChest=new T.Quaternion(),heading=new T.Quaternion();
-  const homeYaw=new T.Quaternion().setFromAxisAngle(up,yaw);
+  const levelToChest=new T.Quaternion(),heading=new T.Quaternion();
   for(const [side,sign] of [['L',-1],['R',1]]){
-    wings.push({sign,upper:bone('Wing_'+side),fan:bone('WingFan_'+side)});
+    wings.push({sign,upper:bone('Wing_'+side),fan:bone('WingFan_'+side),tip:bone('Quill_'+side)});
     for(const name of ['Arm','Haunch']){
       const hind=name==='Haunch',upper=bone(name+'_'+side),bend=bone(name+'Bend_'+side),claw=bone(name+'Claw_'+side);
-      const local=rest.clone().add(upper.position).add(bend.position).add(claw.position);
-      const anchor=local.multiplyScalar(scale).add(model.position).applyQuaternion(homeYaw).add(thing.group.position);
-      const toeX=sign*(hind?34:14),toeZ=hind?-29:37;
+      const anchor=rest.clone().add(upper.position).add(bend.position).add(claw.position);
+      const toeX=sign*(hind?39:14),toeZ=hind?-29:37;
       const wx=thing.x+toeX*Math.cos(yaw)+toeZ*Math.sin(yaw),wz=thing.z-toeX*Math.sin(yaw)+toeZ*Math.cos(yaw);
-      anchor.y+=ground(wx,wz)-restY+.55;
-      legs.push({hind,pose:makeLeg(upper,bend,claw,hind,sign,anchor)});
+      anchor.y+=(ground(wx,wz)-restY+(hind?-.67:.45))/scale;
+      legs.push({hind,pose:makeLeg(upper,bend,claw,bone((hind?'Talon_':'Finger_')+side),hind,sign,anchor)});
     }
   }
   return (t,s,open,beat,tipBeat,bank,flap,drive,actorYaw)=>{
-    const flying=smooth(s,.15,1.48)*(1-smooth(s,flightTime-1.8,flightTime-.06));
-    const crouch=smooth(s,-1.12,-.35)*(1-smooth(s,-.23,.035))+.90*smooth(s,flightTime-.10,flightTime+.24)*(1-smooth(s,flightTime+.24,flightTime+1.35));
-    const push=smooth(s,-.23,.035)*(1-smooth(s,.035,.43));
-    const idle=1-open,w=Math.sin(t*.65)+.32*Math.sin(t*1.14);
-    // In flight the wings and torso share a bank. The small vertical load
-    // follows the power stroke; all lateral weight shifting is ground-only.
-    const lift=Math.sin(flap-.73)*drive*flying;
-    offset.set(.013*w*idle,
-      -.245*crouch+.14*push+.007*Math.sin(t*1.64)*idle+.018*lift,
-      .047*crouch+.008*w*idle);
+    const flying=smooth(s,.10,1.30)*(1-smooth(s,36.77,38.94));
+    // The last quarter second accelerates through toe-off. Absorb the
+    // landing in the knees before returning to the normal breathing cycle.
+    const loading=smooth(s,-1.08,-charge)*(1-smooth(s,0,.31));
+    const thrust=Math.pow(T.MathUtils.clamp(1+s/charge,0,1),2.65)*(1-smooth(s,0,.37));
+    const settle=smooth(s,flightTime,flightTime+.29)*(1-smooth(s,flightTime+.29,flightTime+1.31));
+    const idle=1-smooth(s,-1.22,-.38)*(1-smooth(s,39.03,40.31));
+    const w=Math.sin(t*.65)+.32*Math.sin(t*1.14);
+    const lift=-Math.cos(flap-.68)*drive*flying;
+    offset.set(.011*w*idle,-.191*loading+.277*thrust-.172*settle+.007*Math.sin(t*1.64)*idle+.048*lift,
+      -.036*loading+.134*thrust+.075*settle+.008*w*idle);
     chest.position.copy(rest).add(offset);
-    chest.rotation.set(.17*crouch-.085*push+.34*flying,.016*w*idle,.023*w*idle);
-    head.rotation.set(-.13*crouch-.22*flying,.10*Math.sin(t*.39)*idle,-.035*w*idle);
-    chest.updateWorldMatrix(true,false);
-    worldToChest.copy(chest.matrixWorld).invert();
+    chest.rotation.set(.113*loading-.20*thrust+.405*flying+.108*settle-.046*lift,.016*w*idle,.022*w*idle);
+    head.rotation.set(-.13*loading-.29*flying+.031*lift-.08*settle,.106*Math.sin(t*.39)*idle,-.035*w*idle);
     chest.getWorldQuaternion(levelToChest).invert().multiply(heading.setFromAxisAngle(up,actorYaw));
     const shrug=smooth(Math.sin(t*.47),.73,1)*idle;
-    for(const {sign,upper,fan} of wings){
-      const localShrug=shrug*(sign<0?.80:1);
-      const inside=-sign*bank;
-      const shoulder=-.83+.52*beat-.12*inside,outer=.88+.46*tipBeat-.21*inside;
-      upper.rotation.order='YXZ';fan.rotation.order='YXZ';
-      upper.rotation.set(-.08*open,sign*(.10*open+.04*bank),sign*(shoulder*open-.095*localShrug));
-      fan.rotation.set(.06*open,sign*(-.18*open),sign*((outer-shoulder)*open+.14*localShrug));
+    for(const {sign,upper,fan,tip} of wings){
+      const localShrug=shrug*(sign<0?.80:1), inside=-sign*bank;
+      const shoulder=-.85+.53*beat-.12*inside,outer=.88+.56*tipBeat-.19*inside;
+      const drag=.5*(beat-tipBeat);
+      upper.rotation.set(-.077*open,sign*((.11+.28*drag)*open+.032*bank),sign*(shoulder*open-.095*localShrug),'YXZ');
+      fan.rotation.set((.066-.31*drag)*open,sign*(-.19+.24*drag)*open,sign*((outer-shoulder)*open+.14*localShrug),'YXZ');
+      tip.rotation.set(.09*drag*open,sign*.12*drag*open,sign*(-.40*drag-.07*tipBeat)*open,'YXZ');
     }
-    const hockStroke=Math.sin(flap-.46)*drive*open;
-    // Let the arms rise as the wing descends. The outer fan trails the shoulder.
-    const armLift=-T.MathUtils.lerp(beat,tipBeat,.64)*open*smooth(s,.06,.34);
-    for(const {hind,pose} of legs)pose(s,hind?hockStroke:armLift,levelToChest,worldToChest);
+    const active=flying*(.32+.68*drive),legBeat=active*Math.sin(flap-.80),footBeat=active*Math.sin(flap-1.61);
+    const hands=-active*Math.cos(flap-.46),fingers=-active*Math.cos(flap-1.05);
+    for(const {hind,pose} of legs)pose(s,hind?legBeat:hands,hind?footBeat:fingers,chest,rest,levelToChest);
+  };
+}
+
+// Folded vellum at the shoulder sockets. Both LODs use one small atlas,
+// one draw for the two mantles, and the same bind-space decoration.
+let heraldry;
+function guardMantle(){
+  if(heraldry)return heraldry;
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=512;
+  const p=canvas.getContext('2d');
+  let seed=713;function rand(){seed=seed*16807%2147483647;return seed/2147483647}
+  const ink='#332423';
+  p.fillStyle='#d2b98f';p.fillRect(0,0,512,512);
+  for(let i=0;i<3;i++){
+    const x=i*124;
+    const fade=p.createLinearGradient(x,0,x+124,0);
+    for(const [u,c] of [[0,'#473024'],[.06,'#a68860'],[.15,'#ebd9b1'],[.60,i===1?'#b49a74':'#d5bc95'],[.88,'#ceb48c'],[1,'#74583f']])fade.addColorStop(u,c);
+    p.fillStyle=fade;p.fillRect(x,0,124,512);
+    p.fillStyle=i===1?'#744433':ink;p.fillRect(x+13,0,2,512);p.fillRect(x+110,0,2,512);
+    for(let y=22;y<494;y+=21){
+      p.lineWidth=2.4;p.strokeStyle=rand()<.13?'#862d23':ink;p.beginPath();
+      for(let k=20;k<102;k+=11){
+        if(rand()<.12)continue;
+        const a=x+k+rand()*2,b=y+rand()*2;
+        p.moveTo(a+1,b-12);p.lineTo(a,b);p.lineTo(a+7,b-3);
+        p.moveTo(a,b-6);p.lineTo(a+7,b-10);p.lineTo(a+4,b-12);
+        if(rand()<.55){p.moveTo(a+7,b-11);p.lineTo(a+7,b+1)}
+        if(rand()<.45){p.moveTo(a+1,b-4);p.lineTo(a+7,b-1)}
+      }
+      p.stroke();
+    }
+  }
+  for(let i=0;i<12000;i++){p.fillStyle=rand()>.5?'#43271826':'#ffffed38';p.fillRect(rand()*372,rand()*512,rand()*2,rand()*4)}
+  p.fillStyle='#591c21';p.fillRect(376,0,136,512);
+  p.save();p.translate(444,76);
+  p.fillStyle='#53171c';p.beginPath();p.arc(0,0,63,0,tau);p.fill();
+  for(const [rad,c,w] of [[57,'#340f17',7],[51,'#b95442',6],[46,'#e1af64',2],[31,'#b96042',2]]){
+    p.strokeStyle=c;p.lineWidth=w;p.beginPath();p.arc(0,0,rad,0,tau);p.stroke()
+  }
+  p.strokeStyle='#f5d79e';p.lineWidth=3;
+  for(let i=0;i<4;i++){p.rotate(Math.PI/2);p.beginPath();p.moveTo(0,-38);p.lineTo(-7,-11);p.lineTo(0,0);p.lineTo(7,-11);p.closePath();p.stroke()}
+  p.restore();
+  const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
+  const pos=[],uv=[],idx=[];
+  for(const sign of [-1,1]){
+    for(let row=0;row<2;row++)for(let i=-2;i<=2;i++){
+      const start=pos.length/3,style=(i+row+5)%3;
+      for(let j=0;j<=8;j++)for(let k=0;k<=4;k++){
+        const u=k/4,t=j/8,f=u-.5;
+        const edge=j===8?.082*(1-Math.abs(f)*1.7)+.022*rand():0;
+        const x=.242+i*(.043+.024*t)+f*(.091-.021*t);
+        const y=.189+.013*i-.012*i*i+.012*f*i-(.343-.115*row-.025*Math.abs(i))*t-edge;
+        const z=.323-.59*Math.pow(x-.27,2)+.009*i+.017*row+.022*Math.cos(f*4)+.009*Math.sin(t*8+i)-Math.max(0,.08-y)*.57;
+        pos.push(sign*x,y+.074,z+.103);
+        uv.push((style*124+4+u*116)/512,1-(t*.78+row*.13));
+        if(j&&k){const a=start+j*5+k;idx.push(a-6,a-5,a,a-6,a,a-1)}
+      }
+    }
+    const n=36,center=pos.length/3;
+    for(const [r,z] of [[0,.411],[.048,.412],[.055,.422],[.062,.408],[.064,.370]]){
+      for(let i=0;i<n;i++){
+        const a=i*tau/n,x=r*Math.cos(a),y=r*Math.sin(a);
+        pos.push(sign*(.246+.83*x),.222+.83*y,.103+z-.024+.061*x-.21*y);
+        uv.push((444+930*x)/512,1-(76-930*y)/512);
+      }
+    }
+    for(let j=0;j<4;j++)for(let i=0;i<n;i++){
+      const a=center+j*n+i,b=center+j*n+(i+1)%n;
+      idx.push(a,a+n,b+n,a,b+n,b);
+    }
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  geo.setIndex(idx);geo.computeVertexNormals();
+  const mat=new T.MeshStandardMaterial({map:tex,side:T.DoubleSide,roughness:.81});
+  return heraldry={geo,mat};
+}
+function finishVellum(model,mesh){
+  const {geo,mat}=guardMantle();
+  const tabs=new T.Mesh(geo,mat);tabs.name='Embossed manuscript mantles';tabs.raycast=()=>{};
+  model.getObjectByName('Chest').add(tabs);
+  const m=mesh.material;
+  if(m.normalMap)m.normalScale.setScalar(1.24);
+  // Ink follows the original parchment through skinning; the tiny script
+  // breaks up blank replacement surfaces inside the elbow and hip cuts.
+  m.customProgramCacheKey=()=> 'vellum-leaves-2';
+  m.onBeforeCompile=program=>{
+    program.uniforms.pages={value:mat.map};
+    program.vertexShader='varying vec3 vBind;\n'+program.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vBind=position;');
+    program.fragmentShader='uniform sampler2D pages; varying vec3 vBind;\n'+program.fragmentShader.replace('#include <map_fragment>',`
+      #include <map_fragment>
+      vec3 q=abs(vBind);
+      vec2 paper=vec2(vBind.x*5.3+vBind.z*2.6,vBind.y*1.19+.17*vBind.z+.045*sin(vBind.x*17.));
+      vec3 script=textureGrad(pages,vec2(.02+fract(paper.x)*.218,fract(paper.y)),dFdx(paper)*vec2(.218,1.),dFdy(paper)*vec2(.218,1.)).rgb;
+      float msk=1.-smoothstep(.32,.55,vBind.y);
+      vec3 c=diffuseColor.rgb;
+      float lum=dot(c,vec3(.30,.57,.13));
+      c=mix(c,vec3(lum),.36);
+      c*=mix(vec3(.64,.56,.60),vec3(1.19,1.18,1.20),smoothstep(.04,.46,lum));
+      c*=mix(.93,1.10,smoothstep(.2,.8,q.x));
+      c*=mix(1.,clamp(.52+script.r*.88,.43,1.13),.62*msk+.15);
+      diffuseColor.rgb=c;
+    `).replace('#include <emissivemap_fragment>',`
+      #include <emissivemap_fragment>
+      // The inset eyes sit behind the brow. Limit the light to the sockets.
+      vec3 lens=vec3(abs(vBind.x),vBind.y,vBind.z)-vec3(.066,.412,.548);
+      lens.y-=lens.x*.42;
+      lens.z+=lens.x*.64;
+      float slit=length(lens/vec3(.019,.0075,.021));
+      totalEmissiveRadiance+=vec3(1.98,2.15,2.39)*(1.-smoothstep(.4,1.15,slit));
+      totalEmissiveRadiance+=diffuseColor.rgb*vec3(.079,.061,.039);
+    `);
   };
 }
 
@@ -203,13 +335,13 @@ export function installVellumGuard(thing,gate,ground,camera,renderer,anim,sun,re
     return view.intersectsSphere(shadowRegion);
   }
   async function modelFor(tier) {
-    if(tier==='far')return loader.loadAsync('models/halls/vellum-guard-lo.glb?patrol=4');
+    if(tier==='far')return loader.loadAsync('models/halls/vellum-patrol-lo.glb?patrol=4');
     const base=tiers.far?.mesh.material.map;
     if(base)try{
       // The detailed model's normals and albedo have the same UV transform.
       // Its low-detail sibling has the identical albedo pixels, with a
       // different quantized UV range. Share only the decoded image source.
-      const gltf=await loader.loadAsync('models/halls/vellum-guard-detail.glb?patrol=5');
+      const gltf=await loader.loadAsync('models/halls/vellum-patrol-detail.glb?patrol=5');
       const material=gltf.scene.getObjectByName('Vellum').material,uv=material.normalMap;
       const color=base.clone();
       color.offset.copy(uv.offset);color.repeat.copy(uv.repeat);
@@ -217,13 +349,14 @@ export function installVellumGuard(thing,gate,ground,camera,renderer,anim,sun,re
       color.channel=uv.channel;color.updateMatrix();material.map=color;
       return gltf;
     }catch(error){console.warn('Using the self-contained Vellum model',error);}
-    return loader.loadAsync('models/halls/vellum-guard.glb?patrol=4');
+    return loader.loadAsync('models/halls/vellum-patrol.glb?patrol=4');
   }
   function load(tier){
     if(tiers[tier]||pending.has(tier)||performance.now()<(retry[tier]||0))return;
     pending.add(tier);
     modelFor(tier).then(({scene:model})=>{
       const mesh=model.getObjectByName('Vellum');
+      finishVellum(model,mesh);
       mesh.geometry.computeBoundingBox();const b=mesh.geometry.boundingBox,sz=b.getSize(new T.Vector3());
       const center=b.getCenter(new T.Vector3()),scale=130/Math.max(sz.x,sz.z);
       model.scale.setScalar(scale);model.position.set(-center.x*scale,-b.min.y*scale,-center.z*scale);
@@ -248,14 +381,14 @@ export function installVellumGuard(thing,gate,ground,camera,renderer,anim,sun,re
     // Continue the landing pose across the clock wrap before returning to idle.
     const s=phase<2?flightTime+phase:phase-watchTime;
     const air=s>0&&s<flightTime;
-    const open=smooth(s,-.62,.13)*(1-smooth(s,flightTime-.05,flightTime+1.24));
+    const open=smooth(s,-.82,-.016)*(1-smooth(s,flightTime-.05,flightTime+1.24));
     const cruise=smooth(s,1.6,3.8)*(1-smooth(s,flightTime-4,flightTime-2));
     const drive=1-.87*cruise*smooth(Math.sin(s*.72-.7),-.48,.71);
     // The legs supply the impulse; the wings catch it on the next downstroke.
     const flap=tau*(.80*s+.16*(1-Math.exp(-2*Math.max(0,s)))+.052*Math.sin(1.24*s));
-    const stroking=smooth(s,.06,.34)*(1-smooth(s,flightTime-1.4,flightTime-.45));
+    const stroking=smooth(s,.008,.23)*(1-smooth(s,flightTime-1.4,flightTime-.45));
     const beat=T.MathUtils.lerp(1,Math.cos(flap)*drive,stroking);
-    const tipBeat=T.MathUtils.lerp(1,Math.cos(flap-.51)*drive,stroking);
+    const tipBeat=T.MathUtils.lerp(1,Math.cos(flap-.77)*drive,stroking);
     let bank=0;actor.position.set(0,0,0);actor.rotation.set(0,yaw,0,'YXZ');
     if(air){
       route(s,actor.position,velocity);
@@ -270,7 +403,7 @@ export function installVellumGuard(thing,gate,ground,camera,renderer,anim,sun,re
       actor.rotation.y=heading;
       actor.rotation.z=bank;
       const climb=Math.atan2(before.y+after.y,Math.hypot(before.x+after.x,before.z+after.z));
-      actor.rotation.x=-T.MathUtils.clamp(climb,-.32,.74)*smooth(s,0,.17)*(1-approach)
+      actor.rotation.x=-T.MathUtils.clamp(climb,-.29,.50)*smooth(s,0,.54)*(1-approach)
         -.24*smooth(s,flightTime-2.0,flightTime-.76)*(1-approach);
     }
     const d=camera.position.distanceTo(world.copy(home).add(actor.position));
