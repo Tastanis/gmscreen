@@ -238,6 +238,24 @@ body.map-docked #rail .rail-btn { height: 34px; }
 body.map-docked #rail .rail-label { margin: 4px 0 1px; }
 body.map-docked #rail .rail-sep { margin: 3px 0; }
 #rail .rail-btn, #rail .logo { flex: none; }
+/* Time lives inside the rail, even when the map fills the entire work area. */
+.rail-clock {
+  --light: #ffd38a;
+  position: sticky; top: 0; z-index: 2; display: grid; place-items: center; flex: none;
+  width: 50px; padding: 5px 0 6px; gap: 3px; border-radius: 9px; cursor: pointer;
+  border: 1px solid #64472a; background: linear-gradient(#392817, #251b12); color: var(--light);
+  font: 650 9.5px/1.15 var(--font); letter-spacing: -.02em; box-shadow: 0 0 0 3px #1b130d;
+}
+.rail-clock svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.rail-clock[data-block="block2"] { --light: #ffe4a9; }
+.rail-clock[data-block="block3"] { --light: #ffae87; background: linear-gradient(#49271e, #2d1916); }
+.rail-clock[data-block="block4"] { --light: #bdceff; background: linear-gradient(#28283a, #1c1b29); border-color: #484667; }
+.rail-clock:hover, .rail-clock:focus-visible { border-color: var(--light); color: white; }
+.rail-clock.stale::before { content: "!"; position: absolute; right: 2px; top: 2px; color: #24160c; background: #ffa980; width: 12px; border-radius: 50%; }
+#rail { scroll-padding-top: 52px; }
+.clock-menu .body { display: flex; gap: 6px; padding: 10px; flex-wrap: wrap; }
+.clock-menu .chip-btn { flex: 1 0 auto; }
+.clock-menu .chip-btn:disabled { opacity: .5; cursor: default; }
 
 /* ---------- Drawers: windows tucked into a side, with a tab ---------- */
 /* Pinned to a side: no × (drag it off the side and it is a window with its × again). */
@@ -339,12 +357,12 @@ body.map-docked #rail .rail-btn { height: 38px; }
 .grid { grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); }
 .tile .art { height: 96px; }
 
-/* Windows: bigger, clearer title buttons; shared windows say so; pages in frames */
+/* Windows and pages in frames */
 .win .bar { height: 32px; }
 .win .bar button { width: 26px; height: 26px; color: #b9a98c; font-size: 14px; }
 .win .bar button svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.8; }
-.win.shared { box-shadow: var(--shadow), 0 0 0 2px #5fbf7a; }
-.win.shared .bar .share { color: #5fbf7a; background: #1f3a27; }
+.win .bar .share:disabled { cursor: wait; color: var(--gold); background: #3d2b18; }
+body.player-view .win .bar .share { display: none; }
 .page-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #111; }
 .win .content .loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink-dim); font: 600 14px var(--title); pointer-events: none; }
 #emblem { transition: opacity .3s; }

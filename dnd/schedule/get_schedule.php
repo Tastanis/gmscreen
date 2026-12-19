@@ -10,6 +10,7 @@ if (!isset($_SESSION['logged_in']) || $_SESSION['logged_in'] !== true) {
 
 $user = $_SESSION['user'];
 $is_gm = ($user === 'GM');
+session_write_close();
 
 // Validate action
 if (!isset($_POST['action']) || $_POST['action'] !== 'load') {
@@ -34,6 +35,12 @@ try {
     foreach ($heroes as $hero) $clean[$hero] = scheduleWeek($data, $hero, $week, $suggestions);
     $response_data = ['success' => true, 'schedules' => $clean, 'user_type' => $is_gm ? 'gm' : 'player',
         'week' => $week, 'current_week' => $data['_current_week'][$user] ?? 1, 'timestamp' => time()];
+    $response_data['stamp'] = hash('sha256', json_encode([$clean, $suggestions], JSON_THROW_ON_ERROR));
+    if (($_POST['stamp'] ?? null) === $response_data['stamp']) {
+        unset($response_data['schedules']);
+        $response_data['unchanged'] = true;
+        $suggestions = [];
+    }
     if ($suggestions) $response_data['suggestions'] = $suggestions;
     if (!$is_gm) $response_data['character'] = $user;
     if ($is_gm && isset($data['_last_updated'])) $response_data['last_updated'] = $data['_last_updated'];
@@ -42,10 +49,12 @@ try {
     $response_data = ['success' => false, 'error' => 'Could not read the saved schedule.'];
 }
 
-// Log the access
-$log_entry = date('Y-m-d H:i:s') . " - Load request: User: $user, Type: " . ($is_gm ? 'GM' : 'Player') . ", Week: $week\n";
-require_once __DIR__ . '/log-line.php';
-scheduleLogLine('data/access_log.txt', $log_entry);
+// A background check for edits is part of the same visit.
+if (!isset($_POST['stamp'])) {
+    $log_entry = date('Y-m-d H:i:s') . " - Load request: User: $user, Type: " . ($is_gm ? 'GM' : 'Player') . ", Week: $week\n";
+    require_once __DIR__ . '/log-line.php';
+    scheduleLogLine('data/access_log.txt', $log_entry);
+}
 
 // Return the data
 header('Content-Type: application/json');

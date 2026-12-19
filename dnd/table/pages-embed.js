@@ -14,7 +14,7 @@
   var path = location.pathname.toLowerCase();
   var PAGES = [
     [/\/strixhaven\/students\//, 'students people roster'], [/\/strixhaven\/staff\//, 'staff people roster'], [/\/strixhaven\/othernpcs\//, 'npcs people roster'],
-    [/\/schedule\//, 'schedule'], [/\/rules\//, 'rules'],
+    [/\/rules\//, 'rules'],
     [/\/strixhaven\/locations\//, 'locations roster'], [/\/strixhaven\/templates\//, 'templates'], [/\/players\.php/, 'players']
   ];
   var page = '';
@@ -147,76 +147,6 @@
     });
   }
 
-  // ---------------------------------------------------------------- schedule helpers
-  // Block names too long for the narrow time column, shortened on screen (the cell's tooltip keeps the full label).
-  var SHORT_WHEN = { 'sleeping/cramming': 'Sleep/Cram' };
-  // A week with nothing in any cell says so above the grid. The page fills the cells, then sets its save status; this
-  // script may arrive after that first load, so it also checks a moment after the page has loaded.
-  function watchEmptyWeek() {
-    var status = document.getElementById('saveStatus');
-    var first = document.querySelector('.character-section');
-    if (!first || !document.querySelector('.schedule-input') || document.querySelector('.pe-empty-week')) return;
-    var note = document.createElement('div');
-    note.className = 'pe-empty-week';
-    note.setAttribute('role', 'status');
-    note.textContent = 'Nothing scheduled this week';
-    note.hidden = true;
-    first.parentNode.insertBefore(note, first);
-    var loaded = !status;
-    function check(fromLoad) {
-      if (!loaded) return;
-      var any = false;
-      document.querySelectorAll('.schedule-input').forEach(function (el) { if (!any && String(el.value || '').trim()) any = true; });
-      note.hidden = any;
-      if (fromLoad) foldEmptyHeroes();
-    }
-    if (status) {
-      try { new MutationObserver(function () { loaded = true; check(true); }).observe(status, { childList: true, characterData: true, subtree: true }); } catch (_) { loaded = true; }
-    }
-    document.addEventListener('input', function (e) { if (e.target && e.target.classList && e.target.classList.contains('schedule-input')) check(false); });
-    function settle() { setTimeout(function () { loaded = true; check(true); }, 1200); }
-    if (document.readyState === 'complete') settle(); else window.addEventListener('load', settle);
-    check(true);
-  }
-
-  // The Director's view: a hero whose whole week is blank folds into one line ("Indigo: no plans this week"); a click
-  // opens the grid to type in. Re-checked after each load or save (the page's save status changes), never while
-  // typing: a grid opened by hand stays open for that week, even emptied. Players' own single grid is left as it is.
-  var foldWeek = '';
-  function foldEmptyHeroes() {
-    var week = (document.querySelector('.week-number') || {}).textContent || '';
-    var newWeek = week !== foldWeek;
-    foldWeek = week;
-    document.querySelectorAll('.character-section').forEach(function (section) {
-      var name = section.querySelector('.character-name');
-      var inputs = section.querySelectorAll('.schedule-input');
-      if (!name || !inputs.length) return;
-      if (newWeek) section.removeAttribute('data-pe-opened');
-      var line = section.querySelector('.pe-hero-empty');
-      if (!line) {
-        line = document.createElement('button');
-        line.type = 'button';
-        line.className = 'pe-hero-empty';
-        line.setAttribute('aria-expanded', 'false');
-        line.innerHTML = '<b>' + esc(name.textContent.trim()) + '</b><span>: no plans this week</span><i>+ Add plans</i>';
-        line.title = 'Open ' + name.textContent.trim() + '’s week to type plans in';
-        line.addEventListener('click', function () {
-          section.setAttribute('data-pe-opened', '1');
-          section.classList.remove('pe-folded');
-          line.setAttribute('aria-expanded', 'true');
-          var first = section.querySelector('.schedule-input');
-          if (first) first.focus();
-        });
-        name.parentNode.insertBefore(line, name.nextSibling);
-      }
-      var blank = true;
-      inputs.forEach(function (el) { if (blank && String(el.value || '').trim()) blank = false; });
-      var fold = blank && !section.hasAttribute('data-pe-opened');
-      section.classList.toggle('pe-folded', fold);
-      line.setAttribute('aria-expanded', String(!fold));
-    });
-  }
-
   // ---------------------------------------------------------------- page-specific moves (each a no-op when its parts are missing)
   function ready(fn) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn); else fn(); }
   ready(function () {
@@ -233,32 +163,6 @@
         t.nodeValue = t.nodeValue.slice(m[0].length);
         h.insertBefore(ico, t);
       });
-    }
-    // Schedule: the save status joins the week bar, so the grid starts right under it.
-    if (page === 'schedule') {
-      var bar = document.querySelector('.week-navigation'), status = document.getElementById('saveStatus');
-      if (bar && status && !bar.contains(status)) bar.appendChild(status);
-      // "Ready" is the page's autosave light (schedule.js): Saving… / Saved / Ready / an error. Say so.
-      if (status) {
-        status.title = 'Autosave: each cell saves by itself as you type. "Ready" means everything is saved.';
-        status.setAttribute('aria-live', 'polite');
-      }
-      // No Wednesday column is by design (no Wednesday classes); say so where the missing day would be noticed.
-      if (bar && !bar.querySelector('.pe-nowed')) {
-        var note = document.createElement('span');
-        note.className = 'pe-nowed';
-        note.textContent = 'No Wednesday classes';
-        if (status && bar.contains(status)) bar.insertBefore(note, status); else bar.appendChild(note);
-      }
-      // "1st Full Block (Morning)" -> Morning, with "1st · full" under it: the part read at a glance first.
-      document.querySelectorAll('.time-label').forEach(function (td) {
-        var m = (td.textContent || '').trim().match(/^(\S+)\s+(\S+)\s+Block\s*\((.+)\)$/i);
-        if (!m || td.querySelector('.pe-when')) return;
-        td.title = td.textContent.trim();
-        var when = SHORT_WHEN[m[3].trim().toLowerCase()];
-        td.innerHTML = '<b class="pe-when">' + (when ? esc(when) : esc(m[3]).replace(/\//g, '/<wbr>')) + '</b><small>' + esc(m[1] + ' · ' + m[2].toLowerCase()) + '</small>';
-      });
-      watchEmptyWeek();
     }
   });
 })();

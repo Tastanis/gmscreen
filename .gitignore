@@ -47,6 +47,8 @@ pnpm-lock.yaml
 
 # Schedule data
 /dnd/schedule/data/schedules.json
+/dnd/schedule/data/party.json
+/dnd/schedule/data/party.lock
 /dnd/schedule/data/backups/
 /dnd/schedule/data/save_log.txt
 

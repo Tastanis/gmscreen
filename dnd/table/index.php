@@ -9,6 +9,8 @@ if ($config === null) {
     header('Location: /dnd/index.php');
     exit;
 }
+require_once __DIR__ . '/../schedule/party.php';
+$config['party'] = partyInitial($config['currentUser']);
 $build = tableBuild();
 $json = static fn ($value) => json_encode($value, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES);
 header('Cache-Control: no-store');
@@ -32,6 +34,7 @@ header('Cache-Control: no-store');
   <div id="tip" role="tooltip"></div>
   <script>window.TABLE_CONFIG = <?php echo $json($config); ?>; window.TABLE_BUILD = <?php echo $json($build); ?>;</script>
   <script src="table.js?v=<?php echo $build; ?>"></script>
+  <script src="party.js?v=<?php echo $build; ?>"></script>
   <script src="table-apps.js?v=<?php echo $build; ?>"></script>
 </body>
 </html>

@@ -34,6 +34,63 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 const pointer = (w, type, x, y) => { const e = new w.MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 }); e.pointerId = 1; return e; };
 const savedLayout = (w) => JSON.parse(w.localStorage.getItem('table-proto-layout-v1'));
 
+function installClock(w) {
+  const sent = [];
+  w.PartyTime = {
+    targets: ['map', 'sheet', 'Schedule', 'dice'], sent, clock: { week: 2, day: 'tuesday', block: 'block3' },
+    labels: { block3: 'Evening' }, describe: () => 'Week 2 · Tuesday · Evening (half block)',
+    status: '', subscribe: fn => fn(), open: async target => sent.push(target),
+    start(receive) { this.receive = receive; },
+  };
+}
+
+test('the GM eye sends a one-shot launcher, including the same window twice, and Schedule collapses to the rail', async () => {
+  const dom = openTable([], w => {
+    w.TABLE_CONFIG.isGM = true;
+    installClock(w);
+  });
+  const w = dom.window;
+  try {
+    const clock = w.document.querySelector('#rail .rail-clock');
+    assert.match(clock.textContent, /Evening ½/);
+    clock.dispatchEvent(new w.MouseEvent('mouseenter'));
+    assert.match(w.document.querySelector('#tip').textContent, /Tuesday · Evening \(half block\)/);
+    clock.click();
+    const schedule = w.Table.windows.get('page-Schedule');
+    const eye = schedule.node.querySelector('[data-b=share]');
+    eye.click();
+    await settle();
+    eye.click();
+    await settle();
+    assert.deepEqual(w.PartyTime.sent, ['Schedule', 'Schedule']);
+    schedule.node.querySelector('[data-b=min]').click();
+    assert.ok(schedule.state.min);
+    assert.equal(w.document.querySelectorAll('#tray button').length, 0);
+    clock.click();
+    assert.equal(w.Table.windows.get('page-Schedule'), schedule);
+    assert.ok(!schedule.state.min);
+  } finally { w.close(); }
+});
+
+test('an incoming player request restores one local window and can only open the owner’s sheet', async () => {
+  const dom = openTable([{ id: 'other', name: 'Other', own: false }, { id: 'alice', name: 'Alice', own: true }], installClock);
+  const w = dom.window;
+  try {
+    await w.PartyTime.receive('sheet');
+    assert.ok(w.Table.windows.has('sheet-alice'));
+    assert.ok(!w.Table.windows.has('sheet-other'));
+    await w.PartyTime.receive('Players');
+    assert.ok(!w.Table.windows.has('page-Players'));
+    await w.PartyTime.receive('Schedule');
+    const schedule = w.Table.windows.get('page-Schedule');
+    w.Table.dock(schedule, 'left', false);
+    await w.PartyTime.receive('Schedule');
+    assert.ok(schedule.state.open);
+    assert.equal(w.document.querySelectorAll('iframe[title="Schedule"]').length, 1);
+    assert.equal(w.document.querySelectorAll('[data-b=share]').length, 0);
+  } finally { w.close(); }
+});
+
 test('slow party and test reads coalesce, back off after failure, and resume from the last successful stamp', async () => {
   const ticks = new Map(), reads = [], finish = [];
   let now = 100000;

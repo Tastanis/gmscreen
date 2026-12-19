@@ -8,6 +8,7 @@ let lastScheduleData = {};
 let loadGeneration = 0, loading = false, loadError = false;
 let navigation = Promise.resolve(), navigationError = false;
 let writes = 0;
+let planStamp = '', checkingPlans = false, checkFailed = false;
 const savedDuringLoad = new Map();
 
 async function request(endpoint, fields) {
@@ -30,13 +31,16 @@ async function request(endpoint, fields) {
 
 function paintScheduleStatus() {
     const entries = [...drafts.values()];
-    if (!navigator.onLine) return updateSaveStatus(entries.length ? 'Offline. Keep this page open to save your edits.' : 'No connection', 'error');
     const failure = entries.find(d => d.error);
-    if (failure) return updateSaveStatus(`Week ${failure.week} · ${failure.day} · ${failure.block} — ${failure.error}`, 'error');
+    const keep = document.getElementById('useSaved');
+    if (keep) keep.hidden = !failure?.conflict || !navigator.onLine;
+    if (!navigator.onLine) return updateSaveStatus(entries.length ? 'Offline. Keep this page open to save your edits.' : 'No connection', 'error');
+    if (failure) return updateSaveStatus(`Week ${failure.week} · ${failure.day} · ${window.PartyTime?.labels[failure.block] || failure.block} — ${failure.error}`, 'error');
     if (loadError) return updateSaveStatus('Could not load this week. Click to reload.', 'error');
     if (loading) return updateSaveStatus('Loading week…', 'loading');
     if (navigationError) return updateSaveStatus('Week preference unsaved. Click to retry.', 'error');
     if (entries.length) return updateSaveStatus('Saving…', 'saving');
+    if (checkFailed) return updateSaveStatus('Could not check for other edits. Retry', 'error');
     updateSaveStatus(writes ? 'Saved' : 'Ready', writes ? 'saved' : 'ready');
 }
 
@@ -51,12 +55,13 @@ function rememberWeek(week) {
     });
 }
 
-function navigateToWeek(week) {
-    if (week < 1 || week === currentWeek) return;
+function navigateToWeek(week, remember = true) {
+    if (!Number.isSafeInteger(week) || week < 1 || week === currentWeek) return;
     flushDrafts();
     currentWeek = week;
     updateWeekDisplay();
-    rememberWeek(week);
+    if (remember) rememberWeek(week);
+    document.dispatchEvent(new CustomEvent('schedule:week', { detail: { remember } }));
     loadScheduleData();
 }
 
@@ -87,6 +92,8 @@ async function loadScheduleData() {
     savedDuringLoad.clear();
     loading = true;
     loadError = false;
+    checkFailed = false;
+    planStamp = '';
     document.querySelectorAll('.schedule-punctuation').forEach(button => button.remove());
     inputs().forEach(input => { input.disabled = true; input.value = ''; paint(input, null); });
     paintScheduleStatus();
@@ -95,6 +102,7 @@ async function loadScheduleData() {
         if (generation !== loadGeneration) return;
         if (Number(data.week) !== week || !data.schedules) throw new Error('Wrong schedule response');
         lastScheduleData = data.schedules;
+        planStamp = data.stamp || '';
         inputs().forEach(input => {
             const { character, day, block } = input.dataset;
             const key = keyFor({ character, week, day, block });
@@ -107,10 +115,50 @@ async function loadScheduleData() {
             paint(input, draft);
             autoResize(input);
         });
+        document.dispatchEvent(new Event('schedule:loaded'));
     } catch {
         if (generation === loadGeneration) loadError = true;
     } finally {
         if (generation === loadGeneration) { loading = false; savedDuringLoad.clear(); paintScheduleStatus(); }
+    }
+}
+
+// Compare only this user's visible week. Never replace an active editor, a
+// local draft or the result of a write completed while the read was in flight.
+async function checkPlans() {
+    if (checkingPlans || loading || loadError || document.hidden || !navigator.onLine) return;
+    if (window.frameElement && !window.frameElement.getClientRects().length) return;
+    const generation = loadGeneration, week = currentWeek, before = writes;
+    checkingPlans = true;
+    try {
+        const data = await request('get_schedule.php', { action: 'load', week, stamp: planStamp });
+        if (generation !== loadGeneration || before !== writes || Number(data.week) !== week) return;
+        checkFailed = false;
+        if (data.unchanged) return;
+        if (!data.schedules) throw new Error('Missing schedule');
+        let skipped = false;
+        inputs().forEach(input => {
+            const { character, day, block } = input.dataset;
+            const value = data.schedules[character]?.[day]?.[block];
+            if (typeof value !== 'string') return;
+            if ((input === document.activeElement && document.hasFocus()) || drafts.has(keyFor({ character, week, day, block }))) {
+                skipped = true;
+                return;
+            }
+            if (input.nextElementSibling?.classList.contains('schedule-punctuation')) input.nextElementSibling.remove();
+            if (value !== input.dataset.original) {
+                input.value = input.dataset.original = value;
+                autoResize(input);
+            }
+            offerPunctuationReview(input, week, data.suggestions?.[character]?.[day]?.[block]);
+        });
+        lastScheduleData = data.schedules;
+        planStamp = skipped ? '' : data.stamp || '';
+    } catch {
+        if (generation === loadGeneration) checkFailed = true;
+    } finally {
+        checkingPlans = false;
+        paintScheduleStatus();
     }
 }
 
@@ -161,6 +209,7 @@ async function saveDraft(draft, explicit = false) {
             draft.error = 'Changed elsewhere. Click here to compare.';
         } else {
             writes++;
+            planStamp = '';
             draft.original = value;
             draft.uncertain = false;
             draft.attempts = 0;
@@ -188,7 +237,24 @@ function flushDrafts(explicit = false) {
     for (const draft of drafts.values()) saveDraft(draft, explicit);
 }
 
+function keepSavedVersion() {
+    const draft = [...drafts.values()].find(d => d.error);
+    if (!draft?.conflict) return;
+    const { input, week, current, key } = draft;
+    if (!confirm(`Week ${week}, ${draft.character}, ${draft.day}, ${draft.block}\nSaved elsewhere: ${current}\nYour draft: ${draft.value}\n\nDiscard this draft and keep the saved version?`)) return;
+    drafts.delete(key);
+    planStamp = '';
+    if (currentWeek === week && !loading) {
+        input.value = input.dataset.original = current;
+        paint(input, null);
+        autoResize(input);
+    }
+    paintScheduleStatus();
+    checkPlans();
+}
+
 function retry() {
+    if (checkFailed) checkPlans();
     if (loadError) loadScheduleData();
     if (navigationError) rememberWeek(currentWeek);
     flushDrafts(true);
@@ -199,9 +265,10 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('nextWeekBtn')?.addEventListener('click', () => navigateToWeek(currentWeek + 1));
     const progress = document.getElementById('saveStatus');
     progress?.addEventListener('click', retry);
+    document.getElementById('useSaved')?.addEventListener('click', keepSavedVersion);
     inputs().forEach(input => {
         const { character, day, block } = input.dataset;
-        input.setAttribute('aria-label', `${character}, ${day}, ${block}`);
+        if (!input.hasAttribute('aria-label')) input.setAttribute('aria-label', `${character}, ${day}, ${block}`);
         input.addEventListener('input', () => { edit(input); autoResize(input); });
         input.addEventListener('blur', () => {
             if (!input.disabled) saveDraft(drafts.get(keyFor({ ...input.dataset, week: currentWeek })));
@@ -212,6 +279,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 document.addEventListener('keydown', e => {
+    if (document.getElementById('timeDialog')?.open) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
         retry();
@@ -227,6 +295,10 @@ window.addEventListener('online', () => {
     if (navigationError) rememberWeek(currentWeek);
     paintScheduleStatus();
 });
+window.scheduleCanLeave = () => {
+    flushDrafts();
+    return drafts.size === 0;
+};
 window.addEventListener('beforeunload', event => {
     if (!drafts.size) return;
     flushDrafts();
@@ -248,14 +320,9 @@ function updateWeekDisplay() {
 }
 
 function autoResize(textarea) {
-    // Reset height to allow shrinking
+    if (!textarea.getClientRects().length) return;
     textarea.style.height = 'auto';
-    
-    // Set height based on scroll height
-    const minHeight = 60; // Minimum height in pixels
-    const newHeight = Math.max(textarea.scrollHeight, minHeight);
-    
-    textarea.style.height = newHeight + 'px';
+    textarea.style.height = Math.ceil(textarea.scrollHeight + 2) + 'px';
 }
 
 function updateSaveStatus(message, type) {

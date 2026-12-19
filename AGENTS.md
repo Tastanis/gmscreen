@@ -1474,3 +1474,24 @@ uses disposable actors in `shared-elementalist-hooks.test.mjs`.
 - The browser's library revision is local. It guards against an older read
   arriving after a successful edit and lets Creatures update map highlights
   without downloading the catalog again. It has no authority over Sync V2.
+
+### Table clock and player windows - 1.20.15, build 672
+
+- The clock on the Table rail opens Schedule. A GM can right-click the clock
+  for one step or use Set time in Schedule. Keep the order Monday, Tuesday,
+  Thursday, Friday, Saturday, Sunday. Evening is a half block before Night.
+  Browsing another day or week never moves party time.
+- The shared time starts at Week 1, Monday morning. Preserve the ignored
+  dnd/schedule/data/party.json on deploy. Use the party lock and expected
+  clock revision for changes. A dropped response triggers a fresh read.
+  Keep private plans and browsing preferences in schedules.json.
+- The GM eye requests a named window once for connected player Tables. Use
+  the allowlist in dnd/schedule/party.php and the normal player launcher.
+  Never send a frame URL, private sheet data, or a GM scene. New Tables skip
+  old requests. Show players remains the explicit scene switch.
+- The embedded scheduler shares the Table clock. A separate window follows
+  the same time independently. Preserve the prior text comparison on edits
+  and do not replace local drafts during a background refresh.
+- Check dnd/tests/party_time_test.php and dnd/tests/schedule_storage_test.php
+  alongside the schedule and Table tests in npm test. Use disposable campaign
+  data for browser checks with multiple sessions.

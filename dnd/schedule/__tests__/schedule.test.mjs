@@ -9,7 +9,7 @@ const week = (n, text) => ({ success: true, week: n, schedules: { cal: { monday:
 
 async function open(t, initial = week(1, 'one')) {
   const dom = new JSDOM(`<button id="nextWeekBtn"></button><button id="prevWeekBtn"></button>
-    <button id="saveStatus"></button><textarea class="schedule-input"
+    <button id="saveStatus"></button><button id="useSaved" hidden></button><textarea class="schedule-input"
     data-character="cal" data-day="monday" data-block="block1"></textarea>`, {
     url: 'https://example.invalid/dnd/schedule/', runScripts: 'outside-only',
   });
@@ -84,4 +84,23 @@ test('opening, blurring, or cancelling the punctuation preview preserves literal
   blur();
   assert.deepEqual(saves.map(s => s.body.value), ['A & B']);
   await saves[0].answer({ success: true });
+});
+
+test('a player can keep a concurrent edit and close without writing over it', async t => {
+  const { w, input, saves, click, edit, blur } = await open(t);
+  edit('draft');
+  blur();
+  await saves[0].answer({ conflict: true, current: 'saved elsewhere' });
+  assert.equal(w.scheduleCanLeave(), false);
+  assert.equal(w.document.getElementById('useSaved').hidden, false);
+  w.confirm = () => false;
+  click('useSaved');
+  assert.equal(input.value, 'draft');
+  w.confirm = () => true;
+  click('useSaved');
+  assert.equal(input.value, 'saved elsewhere');
+  assert.equal(input.dataset.original, input.value);
+  assert.equal(w.scheduleCanLeave(), true);
+  assert.equal(w.document.getElementById('useSaved').hidden, true);
+  assert.equal(saves.length, 1);
 });

@@ -96,10 +96,10 @@
     const node = el('div', 'win' + (spec.app ? ' app-' + spec.app : ''));
     node.innerHTML = `<div class="bar"><svg class="ico" viewBox="0 0 24 24">${spec.icon || ''}</svg><div class="title">${spec.title}<em>${spec.sub || ''}</em></div>
       <span class="badge" hidden></span>
-      ${spec.share ? '<button title="Show this window to the players (click again to stop)" data-b="share" class="share"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>' : ''}
+      ${spec.share ? '<button data-b="share" class="share"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>' : ''}
       <button title="Slide back into the side" data-b="tuck" class="tuck">›</button>
       <button title="Pop out to its own window (second screen)" data-b="pop">⧉</button>
-      <button title="Minimise to the tray" data-b="min">–</button>
+      <button title="${spec.minToRail ? 'Collapse to the clock' : 'Minimise to the tray'}" data-b="min">–</button>
       <button title="Fill the table (double-click the bar)" data-b="max">▢</button>
       <button class="x" title="Close (frees its memory)" data-b="close">×</button></div>
       <div class="content"></div><div class="grip e"></div><div class="grip s"></div><div class="grip w"></div><div class="grip se"></div><div class="grip dockgrip"></div><div class="grip spangrip sa" title="Drag to narrow"></div><div class="grip spangrip sb" title="Drag to narrow"></div>`;
@@ -139,6 +139,21 @@
 
   function wireWindow(w) {
     const { node } = w, bar = $('.bar', node);
+    const eye = $('.share', bar);
+    if (eye) {
+      eye.title = w.spec.share.label;
+      eye.setAttribute('aria-label', eye.title);
+      eye.onclick = async () => {
+        if (eye.disabled) return;
+        eye.disabled = true;
+        try {
+          await w.spec.share.open();
+          toast('Window request sent to connected players.');
+        } catch (_) {
+          toast('Could not confirm the window request. Check your connection.');
+        } finally { eye.disabled = false; }
+      };
+    }
     node.addEventListener('pointerdown', () => focusWin(w), true);
     bar.addEventListener('dblclick', (e) => { if (!e.target.closest('button')) maximize(w, !w.state.max); });
     bar.addEventListener('click', (e) => {
@@ -148,7 +163,6 @@
       if (b === 'min') minimize(w);
       if (b === 'max') maximize(w, !w.state.max);
       if (b === 'pop') popOut(w);
-      if (b === 'share') { const on = !w.node.classList.contains('shared'); w.node.classList.toggle('shared', on); toast(on ? `Players can see “${w.spec.title}”` : `“${w.spec.title}” is private again`); }
     });
     // Drag by the bar. At an edge: let go at once = snap (left/right half, top fill); hold there a moment = tuck the
     // window into that side as a slide-out drawer with a tab (Brandon, October 2026).
@@ -345,10 +359,12 @@
   }
   function minimize(w) {
     w.state.min = true; w.node.classList.add('min');
-    const chip = el('button', '', `<svg viewBox="0 0 24 24">${w.spec.icon || ''}</svg>${w.spec.title}`);
-    chip.title = 'Bring it back';
-    chip.onclick = () => restore(w);
-    w.chip = chip; tray.append(chip);
+    if (!w.spec.minToRail) {
+      const chip = el('button', '', `<svg viewBox="0 0 24 24">${w.spec.icon || ''}</svg>${w.spec.title}`);
+      chip.title = 'Bring it back';
+      chip.onclick = () => restore(w);
+      w.chip = chip; tray.append(chip);
+    }
     if (w.state.max) w.spec.onMax?.(w, false);
     refreshWork(); saveLayout();
   }
@@ -358,6 +374,7 @@
     focusWin(w); saveLayout();
   }
   function closeWindow(w) {
+    if (w.spec.canLeave?.(w) === false) return;
     w.spec.onClose?.(w);
     w.chip?.remove(); w.tab?.remove(); w.node.remove(); windows.delete(w.id);   // gone, not hidden: its memory is freed
     ['left', 'right', 'top', 'bottom'].forEach((edge) => { if (![...windows.values()].some((o) => o.state.dock === edge)) table.classList.remove('has-' + edge); placeTabs(edge); });
@@ -368,6 +385,7 @@
   // running twice. Windows that are part of the table itself (the creature gallery...) stay on the table.
   const popped = new Map();   // window id → its own browser window, while open
   function popOut(w) {
+    if (w.spec.canLeave?.(w) === false) return;
     const f = w.node.querySelector('iframe');
     let url = w.spec.popUrl ? new URL(w.spec.popUrl, location.href).href : '';   // a window may name its own pop-out page
     if (!url) try { url = f?.contentWindow?.location?.href || ''; } catch (_) { url = ''; }
@@ -556,6 +574,7 @@
   }
   function deferLayout(windows = [], cards = []) { deferred = { windows, cards }; }
   function clearLayout() {
+    if ([...windows.values()].some(w => w.spec.canLeave?.(w) === false)) return;
     deferLayout();
     const before = localStorage.getItem(LAYOUT_KEY);
     [...windows.values()].forEach(closeWindow); [...cards.values()].forEach((c) => c.node.remove()); cards.clear();

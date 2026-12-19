@@ -7,6 +7,7 @@
   const T = window.Table, { $, el } = T;
   const SERVED = /^https?:$/.test(location.protocol) && !/[?&]mock\b/.test(location.search);
   const me = { user: window.TABLE_CONFIG?.currentUser || '', gm: !SERVED || window.TABLE_CONFIG?.isGM === true };
+  const party = SERVED && window.PartyTime;
   let playerView = !me.gm;
   let rosterState = SERVED ? 'loading' : 'ready', rosterPromise = null, retryRoster = null;
   // Map quality (board3d/quality.mjs, shared with the board through this browser's storage).
@@ -21,6 +22,7 @@
   // itemized lines"; Arcane Construction "a hammer forge"; tokens "a circle around like a monster"; map edits "just
   // show the broken wall".
   const I = {
+    clock: '<circle cx="12" cy="12" r="9.25"/><path d="M12 6v6l4 2.5"/>',
     heroes: '<text x="12" y="16.6" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="800" font-size="13" fill="currentColor" stroke="none">PC</text>',
     scenes: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 12l9 5 9-5M3 16l9 5 9-5"/>',
     map: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/><circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"/>',
@@ -287,12 +289,37 @@
 
   // ---------------------------------------------------------------- windows ("apps")
   const apps = {};
+  function share(target) {
+    if (!me.gm || !party || !party.targets.includes(target)) return null;
+    const label = target === 'sheet' ? 'Open each player’s own sheet'
+      : target === 'map' ? 'Open the map for all players on their current scene'
+        : 'Open this window for all players';
+    return { label, open: () => party.open(target) };
+  }
+
+  // A request has exactly the effect of the matching local launcher. Never
+  // navigate a frame supplied by another client or copy the GM's selection.
+  async function openForPlayer(target) {
+    if (me.gm || !party.targets.includes(target)) return;
+    T.closeFlyout();
+    T.hideTip();
+    if (target === 'sheet') {
+      if (rosterState !== 'ready') await requestRoster();
+      const hero = HEROES.find(h => h.own && h.id === me.user) || HEROES.find(h => h.own);
+      if (hero) apps.sheet(hero.id);
+      else T.toast('The GM requested your sheet. Open Heroes to retry.');
+    } else if (['map', 'chat', 'dice'].includes(target)) {
+      apps[target]();
+    } else if (Object.hasOwn(PAGES, target)) {
+      apps.page(target);
+    }
+  }
 
   // A site page in a window: its own frame (own code and memory, freed on close), with the page's own top bar,
   // close/logout/back buttons, version line and its private dice and chat left out (the Table has those).
   const PAGES = {
     'Students': ['/dnd/strixhaven/students/', 'people', [760, 580]], 'Staff': ['/dnd/strixhaven/staff/', 'people', [760, 580]], 'Other NPCs': ['/dnd/strixhaven/othernpcs/', 'people', [760, 580]],
-    'Campus map': ['/dnd/strixhaven/map3d/index.php', 'campus', [820, 600]], 'Locations': ['/dnd/strixhaven/locations/', 'campus', [700, 560]], 'Schedule': ['/dnd/schedule/', 'campus', [820, 600]],
+    'Campus map': ['/dnd/strixhaven/map3d/index.php', 'campus', [820, 600]], 'Locations': ['/dnd/strixhaven/locations/', 'campus', [700, 560]], 'Schedule': ['/dnd/schedule/', 'clock', [850, 580]],
     'Character builder': ['/dnd/character_sheet/builder/', 'heroes', [1020, 720]], 'My Characters': ['/dnd/character_sheet/builder/library.php', 'heroes', [980, 700]],
     'Submitted PCs': ['/dnd/character_sheet/builder/library.php?scope=pcs', 'heroes', [980, 700]],
     'Monster Creator': ['/dnd/strixhaven/monster-creator/', 'workshop', [960, 660]], 'Templates': ['/dnd/strixhaven/templates/', 'workshop', [800, 600]],
@@ -310,7 +337,7 @@
         const d = f.contentDocument;
         if (!/\/dnd\/table\/(chat|test|dice|scenes)\.php/.test(url)) { const st = d.createElement('style'); st.textContent = PAGE_CHROME; d.head.append(st); }
         // Older site pages get the compact window look (dnd/table/pages-embed.css/js), in the sheet's theme.
-        if (!/\/dnd\/(table\/(chat|test|dice|scenes)\.php|campaign\/|character_sheet\/)/.test(url)) {
+        if (!/\/dnd\/(table\/(chat|test|dice|scenes)\.php|campaign\/|character_sheet\/|schedule\/)/.test(url)) {
           let theme = 'diablo'; try { theme = localStorage.getItem('sheet-theme') === 'parchment' ? 'parchment' : 'diablo'; } catch (_) { /* no storage */ }
           d.documentElement.classList.add('in-table', theme);
           const css = d.createElement('link'); css.rel = 'stylesheet'; css.href = vers('/dnd/table/pages-embed.css'); d.head.append(css);
@@ -336,19 +363,25 @@
     if (!Object.hasOwn(PAGES, title)) return null;
     const known = PAGES[title], url = SERVED && known?.[0];
     return T.openWindow({ id: 'page-' + title, app: 'page', arg: title, title, icon: I[known?.[1] || 'rules'], size: known?.[2] || [600, 560],
+      share: share(title), minToRail: title === 'Schedule' && !!party,
+      canLeave(w) {
+        if (title !== 'Schedule' || w.node.querySelector('iframe')?.contentWindow?.scheduleCanLeave?.() !== false) return true;
+        T.toast('Schedule has unsaved changes. Check the save status or collapse it to the clock.');
+        return false;
+      },
       heavy: HEAVY_PAGES.has(title), onWork: HEAVY_PAGES.has(title) ? pageWork : undefined,
       onReopen(w) {
         if (!url || !['Character builder', 'My Characters', 'Submitted PCs'].includes(title)) return;
         const frame = w.node.querySelector('iframe');
         if (frame && (title !== 'Character builder' || frame.contentWindow.location.pathname.endsWith('/library.php'))) frame.src = url;
       },
-      build(c) { if (url) { framePage(c, url); return; } c.innerHTML = `<div class="pad"><h3 style="margin:0 0 6px;font-family:Georgia">${esc(title)}</h3><p class="muted">The real page opens here when the Table is served by the site.</p></div>`; } });
+      build(c) { if (url) { framePage(c, url); c.querySelector('iframe').title = title; return; } c.innerHTML = `<div class="pad"><h3 style="margin:0 0 6px;font-family:Georgia">${esc(title)}</h3><p class="muted">The real page opens here when the Table is served by the site.</p></div>`; } });
   };
 
   apps.sheet = (id) => {
     const h = HEROES.find((x) => x.id === id && (me.gm || x.own));
     if (!h) return null;
-    return T.openWindow({ id: 'sheet-' + h.id, app: 'sheet', arg: h.id, title: h.name, sub: 'Sheet', icon: I.heroes, size: SERVED ? [860, 640] : [380, 470], share: true,
+    return T.openWindow({ id: 'sheet-' + h.id, app: 'sheet', arg: h.id, title: h.name, sub: 'Sheet', icon: I.heroes, size: SERVED ? [860, 640] : [380, 470], share: share('sheet'),
       build(c) {
         if (SERVED) { framePage(c, '/dnd/character_sheet/index.php?character=' + encodeURIComponent(h.id)); return; }
         const [a, m] = heroHp(h);
@@ -414,7 +447,7 @@
 
   // The map: one window, one board. Its tools sit on its own strip and move onto the rail when it fills the table.
   let mockTokens = [{ n: 'Indigo', x: 22, y: 30 }, { n: 'Cal', x: 35, y: 55 }, { n: 'Orchard Tender', x: 62, y: 28, enemy: true }];
-  apps.map = () => T.openWindow({ id: 'map', app: 'map', title: 'Map', sub: SERVED ? '' : 'The Gravity Orchard v4', icon: I.map, size: [700, 500], heavy: true, share: true, popUrl: '/dnd/vtt/index.php?table=1',
+  apps.map = () => T.openWindow({ id: 'map', app: 'map', title: 'Map', sub: SERVED ? '' : 'The Gravity Orchard v4', icon: I.map, size: [700, 500], heavy: true, share: share('map'), popUrl: '/dnd/vtt/index.php?table=1',
     build(c) {
       if (SERVED) {
         c.innerHTML = `<div class="vtt real" data-drop="map"><iframe src="/dnd/vtt/index.php" title="Map" allow="fullscreen" style="opacity:0"></iframe><div class="loading">Opening the board…</div><div class="sleep-cover"><div><b>Map paused</b><br>Tucked away, covered or minimised: not drawing.<br>Open it again to wake it.</div></div></div>`;
@@ -751,7 +784,7 @@
   }
 
   // Chat: the site's own chat, always open, in a window or tucked into a side.
-  apps.chat = () => T.openWindow({ id: 'chat', app: 'chat', title: 'Chat', icon: I.chat, size: [340, 520],
+  apps.chat = () => T.openWindow({ id: 'chat', app: 'chat', title: 'Chat', icon: I.chat, size: [340, 520], share: share('chat'),
     build(c) {
       if (!SERVED) { c.innerHTML = '<div class="chat-log"><p><b>Director:</b> The orchard trembles.</p><p><b>Indigo:</b> I read the Tender\'s mind.</p></div><input class="chat-in" placeholder="Message…">'; return; }
       framePage(c, vers('/dnd/table/chat.php'));
@@ -803,7 +836,7 @@
   }
 
   // Dice is a window of its own (Brandon, October 27, 2026: it opened the map): the sheet's roller, rolls to chat (dice.php).
-  apps.dice = () => T.openWindow({ id: 'dice', app: 'dice', title: 'Dice', icon: I.dice, size: [400, 470],
+  apps.dice = () => T.openWindow({ id: 'dice', app: 'dice', title: 'Dice', icon: I.dice, size: [400, 470], share: share('dice'),
     build(c) { if (SERVED) { framePage(c, vers('/dnd/table/dice.php')); return; } c.innerHTML ='<div class="dice"><div class="pr">POWER ROLL</div><div class="row"><div class="d">3</div><div class="d">6</div></div></div>'; } });
 
   // ---------------------------------------------------------------- the rail
@@ -827,12 +860,65 @@
     { label: 'Prep', gm: true },
     { k: 'workshop', t: 'Workshop', gm: true, d: 'Monster Creator, templates, players and more.', open: flyWorkshop },
   ];
+  function timeTip(button) {
+    const time = esc(party.describe(party.clock));
+    const tip = playerView ? 'Open your schedule' : 'Click for the schedule. Right-click to change blocks.';
+    T.showTip(button, `<b>Schedule</b><span class="now">${time}</span><span class="how">${esc(party.status || tip)}</span>`);
+  }
+  function quickTime(button, event) {
+    if (playerView || !me.gm) return;
+    event.preventDefault();
+    T.hideTip();
+    const at = party.clock;
+    if (!at || party.status) { party.refresh(); T.toast('Waiting for party time to reconnect.'); return; }
+    T.openFlyout(button, fly => {
+      fly.classList.add('clock-menu');
+      fly.append(el('header', '', esc(party.describe(at))));
+      const actions = el('div', 'body');
+      for (const [action, label] of [['previous', 'Previous block'], ['next', 'Next block']]) {
+        const step = el('button', 'chip-btn', label);
+        step.disabled = party.pending || (action === 'previous' && party.isStart(at));
+        step.onclick = async () => {
+          T.closeFlyout();
+          try { await party.change({ action, revision: at.revision }); }
+          catch (error) { T.toast(esc(error.message)); }
+        };
+        actions.append(step);
+      }
+      fly.append(actions);
+      if (!event.clientX && !event.clientY) actions.querySelector('button:enabled')?.focus();
+    });
+  }
+  function paintClock() {
+    const button = $('#rail [data-k="clock"]');
+    if (!button || !party) return;
+    const clock = party.clock;
+    const block = clock?.block;
+    button.dataset.block = block || '';
+    button.classList.toggle('stale', !!party.status);
+    $('span', button).textContent = !clock ? 'Time' : block === 'block3' ? 'Evening ½' : party.labels[block];
+    button.setAttribute('aria-label', `Schedule · ${party.describe(clock)} ${party.status}`.trim());
+    if (button.matches(':hover, :focus-visible') && $('#tip')?.classList.contains('show')) timeTip(button);
+  }
   function buildRail() {
     const rail = $('#rail'); rail.innerHTML = '';
+    document.body.classList.toggle('player-view', playerView);
     const logo = el('button', 'logo', 'S'); logo.setAttribute('aria-label', 'Table menu');
     logo.addEventListener('mouseenter', () => T.showTip(logo, '<b>Table menu</b><span class="how">Layouts, background, see as a player, log out.</span>')); logo.addEventListener('mouseleave', T.hideTip);
     logo.addEventListener('click', () => { T.hideTip(); flyTable(logo); });
     rail.append(logo);
+    if (party) {
+      const button = el('button', 'rail-clock', svg('clock') + '<span aria-live="polite"></span>');
+      button.dataset.k = 'clock';
+      button.addEventListener('mouseenter', () => timeTip(button));
+      button.addEventListener('focus', () => timeTip(button));
+      button.addEventListener('mouseleave', T.hideTip);
+      button.addEventListener('blur', T.hideTip);
+      button.addEventListener('click', () => { T.hideTip(); T.closeFlyout(); apps.page('Schedule'); });
+      button.addEventListener('contextmenu', event => quickTime(button, event));
+      rail.append(button);
+      paintClock();
+    }
     let group = '';
     RAIL.forEach((r) => {
       if (r.label) group = r.label;
@@ -1027,7 +1113,7 @@
   function flyCampus(btn) {
     menuFly(btn, 'Campus', [
       { t: 'Campus map', icon: 'campus', note: '3D hexes', go: () => apps.page('Campus map') },
-      { t: 'Schedule', icon: 'layouts', note: 'this week', go: () => apps.page('Schedule') },
+      { t: 'Schedule', icon: 'clock', note: 'party time', go: () => apps.page('Schedule') },
     ]);
   }
   function flyRules(btn) {
@@ -1179,6 +1265,10 @@
     if (SERVED) T.dock(apps.chat(), 'right', false, .24);
   }
   requestRoster();
+  if (party) {
+    party.subscribe(paintClock);
+    party.start(openForPlayer);
+  }
 
   function openLinkedBuilder() {
     if (location.hash !== '#character-builder') return;

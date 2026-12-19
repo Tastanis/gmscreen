@@ -264,68 +264,6 @@ html.in-table.pe-roster .directors-notes-toggle { cursor: pointer; margin: 0 !im
 html.in-table.pe-roster .directors-notes-toggle:hover { color: var(--pe-accent) !important; }
 html.in-table.pe-roster #export-data { height: 50vh !important; }
 
-/* ================================================================ 2. Schedule: the week grid readable in a window */
-html.in-table.pe-schedule {
-  --bg: var(--pe-bg); --panel: var(--pe-card); --panel-alt: var(--pe-card2); --border: var(--pe-line2); --accent: var(--pe-gold);
-  --accent-strong: var(--pe-head); --text: var(--pe-ink); --muted: var(--pe-faint); --chip: var(--pe-bg2);
-}
-html.in-table.pe-schedule .container { padding: 0 8px 10px !important; min-height: 0 !important; }
-html.in-table.pe-schedule header { display: none !important; }
-html.in-table.pe-schedule .week-navigation {
-  position: sticky; top: 0; z-index: 30; margin: 0 -8px 8px !important; padding: 5px 8px !important; gap: 6px !important; border-radius: 0 !important;
-  flex-direction: row !important; justify-content: flex-start !important; flex-wrap: nowrap;
-  background: var(--pe-bg) !important; border: 0 !important; border-bottom: 1px solid var(--pe-line2) !important; box-shadow: 0 4px 10px -6px rgba(0, 0, 0, .35) !important;
-}
-html.in-table.pe-schedule .week-navigation::before, html.in-table.pe-schedule .schedule-container::before { display: none !important; }
-html.in-table.pe-schedule .week-nav-btn {
-  min-width: 0 !important; width: auto !important; max-width: none !important; padding: 3px 10px !important; font-size: 12px !important; gap: 4px !important; border-radius: 7px !important;
-  background: var(--pe-bg2) !important; color: var(--pe-dim) !important; border: 1px solid var(--pe-line2) !important; box-shadow: none !important; transform: none !important; height: 28px;
-}
-html.in-table.pe-schedule .week-nav-btn:hover:not(:disabled) { color: var(--pe-accent) !important; box-shadow: var(--pe-ring) !important; }
-html.in-table.pe-schedule .week-nav-btn:disabled { opacity: .45; }
-html.in-table.pe-schedule .current-week-display {
-  order: 0 !important; display: flex !important; flex-direction: row !important; align-items: baseline; gap: 6px; padding: 0 6px !important;
-  min-width: 0 !important; width: auto !important; max-width: none !important; background: none !important; border: 0 !important; box-shadow: none !important;
-}
-html.in-table.pe-schedule .week-label { font-size: 10px !important; letter-spacing: .1em; text-transform: uppercase; color: var(--pe-faint) !important; margin: 0 !important; }
-html.in-table.pe-schedule .week-number { font: 700 17px/1 var(--pe-font) !important; color: var(--pe-head) !important; text-shadow: none !important; }
-html.in-table.pe-schedule .week-navigation .save-status { margin-left: auto; }
-html.in-table.pe-schedule .save-status { padding: 1px 8px !important; font-size: 11px !important; border-radius: 9px !important; }
-@media (max-width: 560px) { html.in-table.pe-schedule .nav-text { display: none; } }
-html.in-table.pe-schedule .schedule-container { padding: 0 !important; background: none !important; border: 0 !important; box-shadow: none !important; border-radius: 0 !important; }
-html.in-table.pe-schedule .view-info { display: none !important; }
-html.in-table.pe-schedule .view-info:has(.save-status) { display: flex !important; margin: 0 0 6px !important; padding: 0 !important; background: none !important; border: 0 !important; flex-direction: row !important; justify-content: flex-start !important; gap: 8px !important; }
-html.in-table.pe-schedule .view-label { font-size: 11px !important; color: var(--pe-faint) !important; }
-html.in-table.pe-schedule .character-section { margin: 0 0 10px !important; padding: 0 !important; background: none !important; border: 0 !important; box-shadow: none !important; }
-html.in-table.pe-schedule .character-name {
-  margin: 0 0 4px !important; padding: 2px 8px !important; text-align: left !important; font: 700 13px/1.4 var(--pe-title) !important; letter-spacing: .06em !important;
-  background: none !important; border: 0 !important; border-left: 3px solid var(--player-color, var(--pe-gold)) !important; border-radius: 0 !important; color: var(--pe-head) !important;
-}
-html.in-table.pe-schedule .table-wrapper { border-radius: 7px !important; border: 1px solid var(--pe-line); }
-html.in-table.pe-schedule .schedule-table { min-width: 560px !important; table-layout: fixed; border: 0 !important; border-radius: 0 !important; background: var(--pe-card) !important; }
-html.in-table.pe-schedule .schedule-table thead { background: var(--pe-card2) !important; }
-html.in-table.pe-schedule .schedule-table th { padding: 3px 4px !important; font-size: 10.5px !important; letter-spacing: .08em !important; color: var(--pe-dim) !important; border-right: 1px solid var(--pe-line) !important; border-bottom: 1px solid var(--pe-line2); }
-html.in-table.pe-schedule .time-header, html.in-table.pe-schedule .time-label { width: 80px !important; min-width: 80px !important; }
-html.in-table.pe-schedule .time-header { background: var(--pe-card2) !important; color: var(--pe-faint) !important; }
-html.in-table.pe-schedule .time-label {
-  padding: 3px 5px !important; font-size: 10px !important; line-height: 1.25 !important; text-align: left !important; letter-spacing: 0 !important;
-  background: var(--pe-card2) !important; color: var(--pe-dim) !important; border-right: 1px solid var(--pe-line2) !important;
-}
-html.in-table.pe-schedule .schedule-table tbody tr:nth-child(even) { background: transparent !important; }
-html.in-table.pe-schedule .schedule-table tbody tr:hover { background: rgba(200, 169, 94, .05) !important; }
-html.in-table.pe-schedule .schedule-cell { padding: 2px !important; min-width: 0 !important; border: 1px solid var(--pe-line) !important; }
-html.in-table.pe-schedule .schedule-input {
-  min-height: 34px !important; height: auto !important; field-sizing: content; padding: 3px 5px !important; font-size: 12px !important; line-height: 1.3 !important;
-  border-radius: 4px !important; border: 1px solid transparent !important; background: transparent !important; color: var(--pe-ink) !important;
-}
-html.in-table.pe-schedule .schedule-input:hover { border-color: var(--pe-line2) !important; }
-html.in-table.pe-schedule .schedule-input:focus { outline: none !important; border-color: var(--pe-gold) !important; box-shadow: var(--pe-ring); background: var(--pe-input) !important; }
-html.in-table.pe-schedule .schedule-input::placeholder { color: transparent !important; }
-html.in-table.pe-schedule .schedule-input:focus::placeholder { color: var(--pe-faint) !important; }
-html.in-table.pe-schedule .schedule-input.saving { border-color: var(--pe-gold) !important; }
-html.in-table.pe-schedule .schedule-input.saved { border-color: #3f8a52 !important; }
-html.in-table.pe-schedule footer { display: none !important; }
-
 /* ================================================================ shared: rich text editors (people details, templates) */
 html.in-table .rich-text-container { background: var(--pe-input) !important; border: 1px solid var(--pe-line2) !important; border-radius: 6px !important; box-shadow: none !important; }
 html.in-table .rich-text-toolbar { background: var(--pe-card2) !important; border-bottom: 1px solid var(--pe-line) !important; padding: 2px 4px !important; gap: 2px !important; min-height: 0 !important; }
@@ -527,27 +465,3 @@ html.in-table.pe-players form.bar { margin-bottom: 8px !important; }
 @media (max-width: 560px) {
   html.in-table.pe-players .player { grid-template-columns: 46px minmax(0, 1fr) minmax(0, 1fr) !important; }
 }
-html.in-table.pe-schedule .time-label .pe-when { display: block; font-size: 12px; color: var(--pe-ink); overflow-wrap: anywhere; }
-html.in-table.pe-schedule .time-label small { display: block; font-size: 11px; line-height: 1.25; margin-top: 1px; color: var(--pe-faint); }
-/* Strixhaven has no Wednesday classes: the schedule has no Wed column by design (the page's footer, hidden here, said so). */
-html.in-table.pe-schedule .pe-nowed { font-size: 11px; color: var(--pe-faint); font-style: italic; white-space: nowrap; }
-html.in-table.pe-schedule .time-label { overflow-wrap: anywhere; }
-/* "Sleep/Cram" (shortened by pages-embed.js; the full block name is the tooltip) stays on one line. */
-html.in-table.pe-schedule .time-label .pe-when { white-space: nowrap; overflow-wrap: normal; letter-spacing: -.01em; }
-/* A week with nothing in any cell says so above the grids (cells stay editable). */
-html.in-table.pe-schedule .pe-empty-week { margin: 0 0 8px; padding: 6px 10px; border: 1px dashed var(--pe-line2); border-radius: 7px; color: var(--pe-faint); font-size: 12px; font-style: italic; text-align: center; background: var(--pe-bg2); }
-html.in-table.pe-schedule .pe-empty-week[hidden] { display: none !important; }
-/* A hero with a blank week, folded to one line (pages-embed.js): "Indigo: no plans this week  + Add plans". The line is
-   a button; it opens the grid for typing. Unfolded heroes show their name heading and grid as before. */
-html.in-table.pe-schedule .pe-hero-empty { display: none; }
-html.in-table.pe-schedule .character-section.pe-folded { margin-bottom: 4px !important; }
-html.in-table.pe-schedule .pe-folded .character-name, html.in-table.pe-schedule .pe-folded .table-wrapper { display: none !important; }
-html.in-table.pe-schedule .pe-folded .pe-hero-empty {
-  display: flex; align-items: baseline; gap: 0; width: 100%; padding: 5px 10px; margin: 0; text-align: left; cursor: pointer;
-  background: var(--pe-card); color: var(--pe-faint); border: 1px solid var(--pe-line); border-left: 3px solid var(--player-color, var(--pe-gold)); border-radius: 0 7px 7px 0;
-  font: italic 12px/1.4 var(--pe-font, inherit);
-}
-html.in-table.pe-schedule .pe-hero-empty b { font: 700 12.5px/1.4 var(--pe-title, inherit); font-style: normal; letter-spacing: .06em; color: var(--pe-head); text-transform: uppercase; }
-html.in-table.pe-schedule .pe-hero-empty i { margin-left: auto; font-style: normal; font-weight: 600; color: var(--pe-gold); }
-html.in-table.pe-schedule .pe-hero-empty:hover, html.in-table.pe-schedule .pe-hero-empty:focus-visible { outline: none; box-shadow: var(--pe-ring); color: var(--pe-dim); }
-html.in-table.pe-schedule .save-status { cursor: help; }

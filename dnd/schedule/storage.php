@@ -5,6 +5,7 @@ require_once __DIR__ . '/../character_sheet/AtomicJsonFile.php';
 
 const SCHEDULE_DAYS = ['monday', 'tuesday', 'thursday', 'friday', 'saturday', 'sunday'];
 const SCHEDULE_BLOCKS = ['block1', 'block2', 'block3', 'block4'];
+const SCHEDULE_LABELS = ['block1' => 'Morning', 'block2' => 'Afternoon', 'block3' => 'Evening', 'block4' => 'Night'];
 
 function scheduleRead(string $file = __DIR__ . '/data/schedules.json'): array
 {
@@ -56,9 +57,16 @@ function scheduleEnsureDirectory(string $dir): void
 
 function scheduleChange(callable $change, bool $backup = false, string $dir = __DIR__ . '/data'): array
 {
+    return scheduleTransaction('schedules', $change, $dir, $backup);
+}
+
+// Keep the small Table clock and its transient requests independent of private plans.
+function scheduleTransaction(string $name, callable $change, string $dir, bool $backup = false): array
+{
+    if (!in_array($name, ['schedules', 'party'], true)) throw new InvalidArgumentException('Unknown schedule file.');
     scheduleEnsureDirectory($dir);
-    $file = $dir . '/schedules.json';
-    $lock = fopen($dir . '/schedules.lock', 'c');
+    $file = $dir . '/' . $name . '.json';
+    $lock = fopen($dir . '/' . $name . '.lock', 'c');
     if (!$lock) throw new RuntimeException('Could not open schedule lock.');
     try {
         if (!flock($lock, LOCK_EX)) throw new RuntimeException('The schedule is busy.');
@@ -66,7 +74,7 @@ function scheduleChange(callable $change, bool $backup = false, string $dir = __
         $result = $change($data);
         if (empty($result['success']) || !empty($result['unchanged'])) return $result;
         AtomicJsonFile::write($file, $data);
-        if ($backup) {
+        if ($backup && $name === 'schedules') {
             $folder = $dir . '/backups';
             if (!is_dir($folder)) mkdir($folder, 0755, true);
             $name = $folder . '/schedules_backup_' . date('Y-m-d_H-i-s') . '_' . uniqid() . '.json';
