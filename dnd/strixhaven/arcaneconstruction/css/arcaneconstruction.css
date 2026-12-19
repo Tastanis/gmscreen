@@ -248,6 +248,7 @@ button {
     inset: 0;
     overflow: hidden;
     cursor: grab;
+    touch-action: none;
 }
 
 .grid-viewport.dragging {
@@ -833,6 +834,9 @@ button {
     right: 12px;
     z-index: 60;
     width: 320px;
+    max-width: calc(100% - 24px);
+    max-height: calc(100% - 24px);
+    overflow: auto;
     padding: 12px 14px;
     font-size: 12.5px;
     line-height: 1.45;
@@ -1293,6 +1297,40 @@ button {
 @media (max-width: 900px) {
     .side-panel { width: 230px; }
     .links-btn { display: none; }
+}
+
+@media (max-width: 900px) {
+    body, .arcane-container { height: 100dvh; }
+    .arcane-header { flex-wrap: wrap; padding: 6px 8px; gap: 6px; }
+    .arcane-header h1 { font-size: 16px; }
+    .header-controls { max-width: 100%; flex-wrap: wrap; gap: 4px; }
+    .header-controls button { padding: 6px; font-size: 12px; }
+    .section-tabs { order: 1; flex-basis: 100%; gap: 4px; }
+    .section-tab { padding: 6px; }
+    .mode-banner.on { overflow-y: auto; }
+    .version-footer { display: none; }
+}
+
+@media (max-width: 560px), (max-height: 540px) {
+    .side-panel { overflow-y: auto; }
+    .side-panel .side-section { flex: none; max-height: none; overflow: visible; padding: 8px 12px; }
+    .save-container { order: -1; padding: 5px 12px; background: var(--panel); }
+    .save-btn { padding: 7px; }
+    .save-status { margin-top: 3px; }
+}
+
+@media (max-width: 560px) {
+    .arcane-main { flex-direction: column; }
+    .board-wrap { min-height: 0; }
+    .side-panel { width: 100%; max-height: 40%; border-left: 0; }
+}
+
+@media (max-width: 560px) and (min-height: 540px) {
+    .save-container { position: sticky; top: 0; z-index: 1; }
+}
+
+@media (max-height: 440px) {
+    .arcane-header { max-height: 32vh; overflow-y: auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {

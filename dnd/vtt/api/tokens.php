@@ -21,11 +21,8 @@ try {
     $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
 
     if ($method === 'GET') {
-        $stored = loadTokensPayload();
-        $payload = ['folders' => $stored['folders'], 'items' => $stored['items']];
-        if ($isGm) {
-            $payload = MonsterTokens::merge($payload, $stored['monsterTokens']);
-        } else {
+        $payload = loadVttTokens($isGm);
+        if (!$isGm) {
             $payload = filterTokensForPlayerView($payload);
         }
         respondJson(200, [
@@ -108,23 +105,7 @@ function readJsonInput(): array
 
 function loadTokensPayload(): array
 {
-    $data = loadVttJson('tokens.json');
-    if (!is_array($data)) {
-        return ['folders' => [], 'items' => []];
-    }
-
-    if (array_values($data) === $data) {
-        return [
-            'folders' => [],
-            'items' => normalizeCollection($data),
-        ];
-    }
-
-    return [
-        'folders' => normalizeCollection($data['folders'] ?? []),
-        'items' => normalizeCollection($data['tokens'] ?? $data['items'] ?? []),
-        'monsterTokens' => is_array($data['monsterTokens'] ?? null) ? $data['monsterTokens'] : [],
-    ];
+    return normalizeVttTokenLibrary(loadVttJson('tokens.json'));
 }
 
 function createTokenFolder(array $payload): array
@@ -494,8 +475,8 @@ function decodeTokenImage(string $dataUrl): ?array
 function persistTokens(array $storage): void
 {
     $payload = [
-        'folders' => normalizeCollection($storage['folders'] ?? []),
-        'tokens' => normalizeCollection($storage['items'] ?? []),
+        'folders' => vttTokenEntries($storage['folders'] ?? []),
+        'tokens' => vttTokenEntries($storage['items'] ?? []),
     ];
     // The Director's changes to the Monster Creator's tokens (MonsterTokens.php), kept per monster.
     if (!empty($storage['monsterTokens']) && is_array($storage['monsterTokens'])) {
@@ -583,18 +564,6 @@ function normalizeTokenCombatTeam($value): string
     }
 
     return 'enemy';
-}
-
-function normalizeCollection($collection): array
-{
-    if (!is_array($collection)) {
-        return [];
-    }
-
-    return array_values(array_filter(
-        $collection,
-        static fn ($item) => is_array($item) && isset($item['id'])
-    ));
 }
 
 function generateId(string $prefix): string

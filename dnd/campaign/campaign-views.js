@@ -88,7 +88,7 @@
   function setBackRequest(heroId, p, pos) {
     const hist = (p.points_history || []).map(num);
     if (!(pos >= 0 && pos < hist.length - 1)) return null;
-    return { action: 'project_set_back', character: heroId, index: String(p.index), name: p.project_name, to_index: String(pos), to: String(hist[pos]) };
+    return { action: 'project_set_back', character: heroId, index: String(p.index), name: p.project_name, ...(p.projectId ? { projectId: p.projectId } : {}), to_index: String(pos), to: String(hist[pos]) };
   }
 
   function projectCard(state, h, p) {
@@ -229,9 +229,10 @@
       const hero = (heroes || []).find((h) => h.id === pl.characterId);
       if (!hero) return;
       const name = String(pl.projectName || '').trim().toLowerCase();
-      let p = (hero.projects || []).find((x) => x.index === Number(pl.projectIndex));
-      if (p && name && String(p.project_name).trim().toLowerCase() !== name) p = null;
-      if (!p && name) p = (hero.projects || []).find((x) => String(x.project_name).trim().toLowerCase() === name);
+      const matches = (hero.projects || []).filter(x => pl.projectId ? x.projectId === pl.projectId
+        : name && String(x.project_name).trim().toLowerCase() === name);
+      const p = matches.length === 1 ? matches[0] : null;
+      if (!pl.projectId && p?.projectId && !p.projectId.startsWith('legacy_')) return;
       if (p) out[`${hero.id}:${p.index}`] = pl.total;
     });
     return out;

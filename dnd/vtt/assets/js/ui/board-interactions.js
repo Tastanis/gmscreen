@@ -122,9 +122,12 @@ import {
   normalizeMapLevelsState,
   resolveActiveLevelIdForUser,
   resolvePcTokenForUser,
+  resolvePlacementLinkedProfileId,
   resolvePlacementLevelId,
 } from '../state/normalize/map-levels.js';
 import { recordSyncDiagnostic } from '../services/sync-diagnostics.js';
+import { combineStaminaChanges, mirrorDecision, mirrorState } from '../services/hero-stamina-sync.js';
+import { createStaminaReview } from './stamina-review.js';
 import {
   PLAYER_VISIBLE_TOKEN_FOLDER,
   normalizeMonsterSnapshot,
@@ -141,6 +144,7 @@ import { createConditionTooltips } from './condition-tooltips.js';
 import { createMapPings } from './map-pings.js';
 import { createTokenInteractions } from './token-interactions.js';
 import { createTokenMovementRuntime } from '../sync-v2/token-movement-runtime.js';
+import { changedRoutePrompt, moveOriginChanged } from '../sync-v2/movement-review.js';
 import { canReachFloor, placementSquareDistance } from './floor-geometry.js';
 import { distanceWithFloorHeight } from '../state/normalize/floor-elevation.js';
 import { mountSaveFeedback, describeSaveFailure } from './save-feedback.js';
@@ -214,7 +218,7 @@ import {
   writeSheetStamina,
   subscribeToStaminaSync,
 } from '../services/stamina-sync-service.js';
-import { staminaState, damageStamina, healStamina, gainTempStamina } from '../../../../character_sheet/parts/stamina-math.js';
+import { placementStaminaChange } from '../sync-v2/placement-stamina.js';
 import {
   cloneArraySimple,
   mergeArrayByIdWithTimestamp,
@@ -1182,7 +1186,15 @@ export function mountBoardInteractions(store, routes = {}) {
   // changed this recently is read again next time instead.
   const PARTY_VITALS_SETTLE_MS = 3000;
   let partyVitalsStamp = '', partyVitalsBusy = false;
-  const partyVitalsSeen = new Map();     // hero -> where its sheet stood at the last party read
+  const partyVitalsSeen = new Map();     // last observed sheet, including unconfirmed mirrors
+  const failedMirrors = new Map();       // token and sheet as seen before the failed write
+  const mirrorWarnings = new Map();      // one save notice per hero, scene and placement
+  const staminaReview = new Set();       // a conflicting edit or an uncertain sheet write
+  const mirrorBusy = new Set();
+  const pendingStaminaChecks = new Map();
+  const renderStaminaReview = createStaminaReview(document.querySelector('[data-stamina-review]'), {
+    confirm: confirmBoardAction, repair: repairHeroStamina,
+  });
   // A hero token's conditions: this page sends the sheet what a real change did, a delta (services/
   // condition-sync-service.js). The tracker is what this page last saw of each token: snapshots only record.
   const heroConditionMirror = createConditionMirror({ endpoint: typeof routes?.sheet === 'string' ? routes.sheet : null });
@@ -1558,7 +1570,11 @@ export function mountBoardInteractions(store, routes = {}) {
     onError: (error) => { if (!error?.syncRecovery) reportSyncFailure(error, 'token movement'); },
     onDiagnostic: (name, details) => {
       connectionStatus.update(name, details);
-      if (name === 'commandState') saveFeedback.update(details);
+      if (name === 'commandState') {
+        // Expected wall refusals have a separate prompt with movement choices.
+        const wall = details.status === 'rejected' && isWallRefusal(details.reason || '');
+        saveFeedback.update(wall ? { ...details, status: 'superseded' } : details);
+      }
       if (name === 'revisionGap') {
         recordSyncDiagnostic('revisionGaps', details);
       } else if (name === 'recoveryStarted') {
@@ -1998,7 +2014,7 @@ export function mountBoardInteractions(store, routes = {}) {
       const points = [{ column: origin.column, row: origin.row }, ...(move.path || []).slice(1), { column: move.column, row: move.row }];
       return window.terrainZones.routeCost(points, { kind: 'shift', actor: origin }).shiftInDifficult;
     });
-    return tokenMovementRuntime.submitMoves(sceneId, intendedMoves)
+    return tokenMovementRuntime.submitMoves(sceneId, intendedMoves, canonical)
       .then(async (results) => {
         movementAccepted = true;
         if (source === 'drag' && ['teleport','forced'].includes(movementKind)) {
@@ -2063,6 +2079,34 @@ export function mountBoardInteractions(store, routes = {}) {
         return { accepted: true, operationIds: results.map(result => result?.event?.operationId).filter(Boolean) };
       })
       .catch(async (error) => {
+        if (!movementAccepted && (error?.moveCancelled || error?.status === 409)
+          && (movementKind === 'walk' || movementKind === 'shift') && sceneId === getActiveSceneId()) {
+          const currentPlacements = () => tokenMovementRuntime.getConfirmedSnapshot()?.state?.placements?.[sceneId] ?? {};
+          const reviewed = currentPlacements();
+          const prompt = changedRoutePrompt(intendedMoves, canonical, reviewed, (points, actor) =>
+            window.terrainZones?.routeCost?.(points, { kind: movementKind, actor })?.cost);
+          if (prompt) {
+            const accepted = await confirmBoardAction(prompt, {
+              title: 'Token position changed', confirmText: 'Move from here', cancelText: 'Keep latest position',
+            });
+            const latest = currentPlacements();
+            if (!accepted || sceneId !== getActiveSceneId()
+              || moves.some(m => !latest[m.placementId] || moveOriginChanged(reviewed[m.placementId], latest[m.placementId]))) {
+              updateStatus('Kept the latest token position.');
+              return false;
+            }
+            // Re-enter the normal movement questions after releasing the
+            // network queue. Old wall answers, paths, drop and grab origins
+            // belong to the previous move. The destination remains the same.
+            const destinations = moves.map(({ placementId, column, row }) => ({ placementId, column, row }));
+            return commitCanonicalTokenMovesNow({ sceneId, moves: destinations, source, movementKind,
+              originalPositions: null, drawnRuler: [], inTurn: true, announce });
+          }
+        }
+        if (error?.moveCancelled) {
+          updateStatus(error.message);
+          return false;
+        }
         // A walk refused by a wall is not a fault of the connection: show which wall piece it met and say how
         // to go round (wall-flash.mjs), in the line and in a plain notice, and raise no error.
         if (!movementAccepted && isWallRefusal(error?.message)) {
@@ -2249,7 +2293,7 @@ export function mountBoardInteractions(store, routes = {}) {
   // Local state can be overwritten by a server reply before the save runs; this cannot.
   const routingIntent = createRoutingIntent();
   // Board saves run one at a time, so one scene switch sends one scene command.
-  const enqueueBoardDomainSave = createSerialQueue();
+  const enqueueBoardDomainSave = createSerialQueue({ stallMs: 0 });
 
   tokenMovementController = createTokenMovementController({
     // The 3D view draws its own movement guides. Only the ruler and movement accounting run here.
@@ -8516,7 +8560,7 @@ export function mountBoardInteractions(store, routes = {}) {
         } else if (current && next) {
           const patch = buildPlacementUpdatePatch(current, next);
           if (patch) {
-            ops.push({ type: 'placement.update', sceneId, placementId, patch });
+            ops.push({ type: 'placement.update', sceneId, placementId, patch, staminaIntent: { mode: 'set' } });
           }
         }
       }
@@ -8533,6 +8577,7 @@ export function mountBoardInteractions(store, routes = {}) {
         success: true,
         mode: 'live',
         event: result?.event ?? null,
+        staminaChanges: result?.staminaChanges ?? [],
       };
     }).catch((error) => {
       reportSyncFailure(error, 'placement');
@@ -10150,16 +10195,9 @@ export function mountBoardInteractions(store, routes = {}) {
       return { characterId: null, token: null };
     }
 
-    const metadata = extractPlacementMetadata(placement);
-    const inPlayerFolder = isPlacementInPlayerFolder(placement, metadata);
-    const isPlayerOwned = isPlacementPlayerOwned(placement, metadata);
     // A test dummy has the hero's panel, under its own id: what it spends and takes stays on the dummy.
     const dummy = isTestDummy(placement) && isGmUser();
-    if (!dummy && !inPlayerFolder && !isPlayerOwned) {
-      return { characterId: null, token: null };
-    }
-
-    const characterId = dummy ? dummyIdFor(placement) : getCharacterSheetProfileIdForPlacement(placement);
+    const characterId = dummy ? dummyIdFor(placement) : heroProfileOf(placement);
     if (!characterId || !isHeroSheetId(characterId)) {
       return { characterId: null, token: null };
     }
@@ -16294,6 +16332,32 @@ export function mountBoardInteractions(store, routes = {}) {
     getActiveScenePlacements: function () {
       return getPlacementsForActiveScene().map((placement) => JSON.parse(JSON.stringify(placement)));
     },
+    getHeroPlacementsForScene(sceneId = getActiveSceneId()) {
+      const board = boardApi.getState?.()?.boardState ?? {};
+      const placements = board.placements?.[sceneId];
+      // Only return the selected, visible token. Resolve before filtering so
+      // a hidden primary or ambiguous pair can never promote a visible copy.
+      const scene = { activeSceneId: sceneId, placements: board.placements, sceneState: board.sceneState };
+      const profileOf = p => {
+        const profile = heroProfileOf(p);
+        if (profile || extractProfileIdFromPlacement(p, false)) return profile;
+        // The Table may show a legacy ally with an exact unique name. This
+        // read-only fallback never grants permission to write to a sheet.
+        if (String(p.combatTeam ?? p.team).toLowerCase() !== 'ally') return '';
+        const id = resolvePlacementLinkedProfileId(p);
+        const name = normalizeCombatantName(p.name);
+        return id && PLAYER_PROFILE_ALIASES[id]?.some(alias => normalizeCombatantName(alias) === name) ? id : '';
+      };
+      if (!placements) return [];
+      const profiles = new Map(Object.values(placements).filter(Boolean).map(p => [p, profileOf(p)]));
+      return PLAYER_CHARACTER_USER_IDS.flatMap(profileId => {
+        const chosen = findHeroToken(scene, profileId, p => profiles.get(p))?.placement;
+        if (!chosen) return [];
+        const hp = chosen.hp ?? chosen.hitPoints;
+        return [{ id: chosen.id, name: chosen.name, profileId, primaryPc: chosen.primaryPc === true,
+          hp: Number(hp?.current), max: Number(hp?.max), temp: Math.max(0, Number(chosen.tempStamina) || 0) }];
+      });
+    },
     getStandFirmState: function (placementId, context) {
       return resolveStandFirmForPlacement(placementId, context && typeof context === 'object' ? context : {});
     },
@@ -17029,7 +17093,7 @@ export function mountBoardInteractions(store, routes = {}) {
     return null;
   }
 
-  function extractProfileIdFromPlacement(placement) {
+  function extractProfileIdFromPlacement(placement, allowAlias = true) {
     if (!placement || typeof placement !== 'object' || isTestDummy(placement)) {
       return null;
     }
@@ -17056,7 +17120,7 @@ export function mountBoardInteractions(store, routes = {}) {
       }
     }
 
-    return matchProfileByName(placement?.name ?? '');
+    return allowAlias ? matchProfileByName(placement?.name ?? '') : null;
   }
 
   function inferPlayerProfileFromPlacement(placement, context = {}) {
@@ -17204,31 +17268,13 @@ export function mountBoardInteractions(store, routes = {}) {
   }
 
   function matchProfileByName(name) {
-    const normalizedName = normalizeCombatantName(name);
-    if (!normalizedName) {
-      return null;
-    }
-    for (const [profileId, aliases] of Object.entries(PLAYER_PROFILE_ALIASES)) {
-      if (!Array.isArray(aliases)) {
-        continue;
-      }
-      const matches = aliases.some((alias) => matchesProfileAlias(normalizedName, alias));
-      if (matches) {
-        return profileId;
-      }
-    }
-    return null;
+    return resolvePlacementLinkedProfileId({ name });
   }
 
   function getCharacterSheetProfileIdForPlacement(placement) {
     // A test dummy is never its hero's token: nothing written through this link reaches the hero (test-dummy.mjs).
     if (isTestDummy(placement)) return '';
-    const explicitProfile = normalizeProfileId(extractProfileIdFromPlacement(placement));
-    if (explicitProfile && PLAYER_CHARACTER_USER_IDS.includes(explicitProfile)) {
-      return explicitProfile;
-    }
-    const aliasProfile = normalizeProfileId(matchProfileByName(placement?.name ?? ''));
-    return aliasProfile && PLAYER_CHARACTER_USER_IDS.includes(aliasProfile) ? aliasProfile : '';
+    return resolvePlacementLinkedProfileId(placement) || '';
   }
 
   // The sheet a token reads: its hero's, or a test dummy's own id ("dummy:<token>", answered on this page by
@@ -17245,22 +17291,6 @@ export function mountBoardInteractions(store, routes = {}) {
       return '';
     }
     return name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  }
-
-  function matchesProfileAlias(normalizedName, alias) {
-    if (!normalizedName || typeof alias !== 'string') {
-      return false;
-    }
-    const normalizedAlias = normalizeCombatantName(alias);
-    if (!normalizedAlias) {
-      return false;
-    }
-    const pattern = new RegExp(`(^|\s)${escapeRegExp(normalizedAlias)}(\s|$)`);
-    return pattern.test(normalizedName);
-  }
-
-  function escapeRegExp(value) {
-    return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
 
   function clearHesitationBanner() {
@@ -24145,12 +24175,7 @@ export function mountBoardInteractions(store, routes = {}) {
       (target) => {
       const hp = ensurePlacementHitPoints(target.hp);
       const maxValue = parseHitPointNumber(hp.max);
-      const before = staminaState({ current: parseHitPointNumber(hp.current) ?? 0, max: maxValue }, target.tempStamina);
-      const after = mode === 'damage'
-        ? damageStamina(before, normalizedAmount)
-        : mode === 'temp'
-          ? gainTempStamina(before, normalizedAmount)
-          : healStamina(before, normalizedAmount);
+      const { before, after } = placementStaminaChange({ ...target, hp }, { mode, amount: normalizedAmount, ignoreFloor });
 
       const finalValue = Math.trunc(after.current);
       const finalString = String(finalValue);
@@ -24179,7 +24204,7 @@ export function mountBoardInteractions(store, routes = {}) {
         absorbed: mode === 'damage' ? Math.min(before.temp, normalizedAmount) : 0,
       };
       },
-      { returnSavePromise: true }
+      { returnSavePromise: true, staminaIntent: { mode, amount: normalizedAmount, ignoreFloor } }
     );
 
     if (!updateResult?.updated || !result) {
@@ -24325,7 +24350,7 @@ export function mountBoardInteractions(store, routes = {}) {
   function updatePlacementById(
     placementId,
     mutator,
-    { syncBoard = true, returnSavePromise = false, movementKind = 'forced', forcedDestination = null, teleportChoice = null, collisionDamageType = '', sceneId = null } = {}
+    { syncBoard = true, returnSavePromise = false, movementKind = 'forced', forcedDestination = null, teleportChoice = null, collisionDamageType = '', sceneId = null, staminaIntent = { mode: 'set' } } = {}
   ) {
     if (!placementId || typeof mutator !== 'function' || typeof boardApi.updateState !== 'function') {
       return false;
@@ -24389,6 +24414,7 @@ export function mountBoardInteractions(store, routes = {}) {
               sceneId: activeSceneId,
               placementId,
               movementKind,
+              staminaIntent,
               ...(forcedDestination ? {forcedDestination,collisionDamageType} : {}),
               ...(teleportChoice ? {teleportChoice} : {}),
               patch,
@@ -24802,89 +24828,116 @@ export function mountBoardInteractions(store, routes = {}) {
           currentStamina: stands.currentStamina,
           staminaMax: stands.staminaMax,
           tempStamina: stands.tempStamina,
+          fromToken: true,
         });
       }
 
       return response;
     } catch (error) {
       console.warn('[VTT] Failed to sync hit points to sheet', error);
+      reportSyncFailure(new Error('Check the sheet before changing Stamina again.'), 'Sheet Stamina');
       return null;
     }
   }
 
   function scheduleSheetHitPointSync(payload = {}, { savePromise = null, sceneId = null } = {}) {
-    const endpoint = typeof routes?.sheet === 'string' ? routes.sheet : null;
-    const name = typeof payload.character === 'string' ? payload.character.trim() : '';
-    if (!endpoint || !name) return;
-    const key = `${sceneId || ''}::${name.toLowerCase()}`;
+    const name = payload.character?.trim();
+    if (!routes?.sheet || !name) return;
+    const key = name.toLowerCase();
     const existing = sheetSyncQueue.get(key);
-    if (existing?.timerId) clearTimeout(existing.timerId);
-    // What is sent is how much the token's Stamina changed by (sheetStaminaWrite, below): the server adds it to
-    // the sheet's own number. Changes not yet sent are added together; a change after one that was not confirmed
-    // sends the token's number instead, so the two cannot drift apart for good.
-    const waiting = existing && !existing.promise ? existing.write : null;
-    let write = sheetStaminaWrite(waiting, { now: payload.currentStamina, before: payload.before }, existing?.failed === true);
-    // Temporary Stamina is sent as the token now reads it, with the Stamina change or by itself (a hit that only
-    // took temporary Stamina changes no Stamina).
-    if (payload.tempStamina !== undefined && (write || payload.tempChanged || waiting)) {
-      write = { ...(write || waiting || {}), tempStamina: payload.tempStamina };
-    }
-    if (!write) return;
-    const entry = {
-      write,
-      payload: { character: name, ...write },
-      promise:null,timerId:null,failed:false,
-      dispatch:()=>{
+    // Serialize by hero, including when the players change maps mid-save.
+    // Each hit retains its own board acknowledgement through the debounce.
+    const entry = existing && !existing.promise ? existing : {
+      changes: [], timerId: null, promise: null,
+      dispatch() {
         if (entry.promise) return entry.promise;
         clearTimeout(entry.timerId);
-        entry.promise=Promise.resolve(existing?.promise).catch(()=>null).then(async()=>{
-          const saved=await (savePromise ?? existing?.savePromise);
-          if(saved?.success===false) return null;
-          return postHitPointsToSheet(entry.payload);
-        }).then(async response=>{
-          if(!response?.ok){ entry.failed=true; return response; }
-          if(sheetSyncQueue.get(key)===entry){
-            sheetSyncQueue.delete(key);
-            // Nothing newer is waiting: the token takes where the sheet now stands.
-            const stands=await response.clone().json().catch(()=>null);
-            if(stands?.success===true && stands.hasStamina!==false) applySheetStaminaToTokens(name,stands.currentStamina,stands.staminaMax,stands.tempStamina);
+        entry.promise = Promise.resolve(existing?.promise).then(async () => {
+          const changes = (await Promise.all(entry.changes)).filter(Boolean);
+          const write = combineStaminaChanges(changes);
+          if (!write) return true;
+          const response = await postHitPointsToSheet({ character: name, ...write });
+          if (!response?.ok) {
+            // The original operation may have committed. Never send it again
+            // or turn the next hit into a replacement of the whole sheet.
+            staminaReview.add(key);
+            partyVitalsStamp = '';
+            return false;
           }
-          return response;
+          if (sheetSyncQueue.get(key) !== entry || staminaReview.has(key)) return true;
+          const stands = await response.clone().json().catch(() => null);
+          if (sheetSyncQueue.get(key) !== entry || !stands?.success || stands.hasStamina === false) return true;
+          const last = changes[changes.length - 1];
+          const selected = currentHeroToken(key);
+          if (selected?.sceneId !== last.sceneId || selected.placement.id !== last.placementId) return true;
+          if (String(selected.placement.hp?.current) !== String(last.now)
+            || (last.temp !== undefined && (Number(selected.placement.tempStamina) || 0) !== last.temp)) return true;
+          // A different browser can still be posting an earlier accepted hit
+          // to the sheet. Never paint an intermediate total back on the board.
+          const state = mirrorState(selected, stands);
+          if (state && !state.same) checkSettledStamina(key, state);
+          return true;
+        }).catch(error => {
+          staminaReview.add(key);
+          partyVitalsStamp = '';
+          reportSyncFailure(error, 'Sheet Stamina');
+          return false;
+        }).finally(() => {
+          if (sheetSyncQueue.get(key) === entry) sheetSyncQueue.delete(key);
         });
         return entry.promise;
       },
-      savePromise:savePromise ?? existing?.savePromise,
     };
-    sheetSyncQueue.set(key,entry);
-    entry.timerId=setTimeout(()=>{entry.dispatch().catch(()=>{});},SHEET_SYNC_DEBOUNCE_MS);
+    clearTimeout(pendingStaminaChecks.get(key));
+    pendingStaminaChecks.delete(key);
+    clearTimeout(entry.timerId);
+    entry.changes.push(Promise.resolve(savePromise).then(saved => {
+      if (saved?.success === false) return null;
+      if (Array.isArray(saved?.staminaChanges)) {
+        return saved.staminaChanges.find(c => c.placementId === payload.placementId && c.sceneId === sceneId) ?? null;
+      }
+      // Undo already has a server receipt and therefore no new board save.
+      return { sceneId, placementId: payload.placementId, now: payload.currentStamina, before: payload.before,
+        temp: payload.tempStamina, ...(payload.tempChanged ? { tempSet: payload.tempStamina } : {}) };
+    }, () => null));
+    sheetSyncQueue.set(key, entry);
+    entry.timerId = setTimeout(entry.dispatch, SHEET_SYNC_DEBOUNCE_MS);
   }
 
-  async function flushPendingPlacementSheetSync(placementId,sceneId) {
-    if(getActiveSceneId()!==sceneId)throw new Error('Scene changed during zone resource synchronization.');
-    const placement=getPlacementFromStore(placementId);
-    const profile=placement?getCharacterSheetProfileIdForPlacement(placement):null;
-    if(!profile)return;
-    const key=`${sceneId}::${profile.toLowerCase()}`;
-    let entry;
-    while((entry=sheetSyncQueue.get(key))) {
-      const response=await entry.dispatch();
-      if(!response?.ok)throw new Error('Zone damage reached the board but character stamina synchronization was not confirmed.');
+  function checkSettledStamina(key, expected) {
+    const timer = setTimeout(async () => {
+      try {
+        await tokenMovementRuntime?.recover?.();
+        const answer = await fetchPartyVitals(routes.sheet, '', true);
+        if (!answer?.success || pendingStaminaChecks.get(key) !== timer || sheetSyncQueue.has(key)
+          || mirrorBusy.has(key) || staminaReview.has(key) || failedMirrors.has(key)) return;
+        const latest = mirrorState(currentHeroToken(key), answer.party?.[key]);
+        if (!latest || latest.same || latest.placementId !== expected.placementId || latest.sceneId !== expected.sceneId
+          || latest.board.some((value, i) => value !== expected.board[i])) return;
+        await applySheetStaminaToTokens(key, ...latest.sheet);
+      } catch (error) {
+        // The board and the sheet already accepted the change. Only a read
+        // failed, so let the next Director poll check for a remaining mismatch.
+        console.warn('[VTT] Could not recheck Stamina', error);
+      } finally {
+        if (pendingStaminaChecks.get(key) === timer) {
+          pendingStaminaChecks.delete(key);
+          partyVitalsStamp = '';
+        }
+      }
+    }, PARTY_VITALS_SETTLE_MS);
+    pendingStaminaChecks.set(key, timer);
+  }
+
+  async function flushPendingPlacementSheetSync(placementId, sceneId) {
+    if (getActiveSceneId() !== sceneId) throw new Error('Scene changed during zone resource synchronization.');
+    const key = heroProfileOf(getPlacementFromStore(placementId));
+    if (!key) return;
+    while (sheetSyncQueue.has(key)) {
+      if (!await sheetSyncQueue.get(key).dispatch()) {
+        throw new Error('Zone damage reached the board but character stamina synchronization was not confirmed.');
+      }
     }
-  }
-
-  /**
-   * What a token's change of Stamina sends to its sheet. `change` is {now, before}: what the token reads and what
-   * it read before the change. `waiting` is a write of the same token not yet sent. The result is {delta} (an
-   * amount for the server to add), {currentStamina} (a token that had no number before, or one whose last write
-   * was not confirmed), or null (nothing to say: no number now, or no change). Never a maximum: a token's is a
-   * copy of the sheet's.
-   */
-  function sheetStaminaWrite(waiting, change, lastFailed = false) {
-    const now = parseHitPointsNumber(change?.now), before = parseHitPointsNumber(change?.before);
-    if (now === null) return waiting ?? null;
-    if (before === null || lastFailed || Number.isFinite(waiting?.currentStamina)) return { currentStamina: now };
-    const delta = (waiting?.delta ?? 0) + (now - before);
-    return delta === 0 && !waiting ? null : { delta };
   }
 
   function syncPlacementHitPointsToSheet(placementId, hitPoints, { savePromise = null, before = null, temp = undefined, tempChanged = false } = {}) {
@@ -24897,24 +24950,20 @@ export function mountBoardInteractions(store, routes = {}) {
       return;
     }
 
-    // Only sync stamina for PC folder tokens (player characters)
-    const metadata = extractPlacementMetadata(placement);
-    const inPlayerFolder = isPlacementInPlayerFolder(placement, metadata);
-    const isPlayerOwned = isPlacementPlayerOwned(placement, metadata);
-    if (!inPlayerFolder && !isPlayerOwned) {
-      return;
-    }
-    const profileId = getCharacterSheetProfileIdForPlacement(placement);
+    const profileId = heroProfileOf(placement);
     if (!profileId) {
       return;
     }
 
     const activeSceneId = getActiveSceneId();
+    const selected = findHeroToken(boardApi.getState?.()?.boardState ?? {}, profileId, heroProfileOf);
+    if (selected?.sceneId !== activeSceneId || selected.placement.id !== placementId) return;
     const snapshot = ensurePlacementHitPoints(hitPoints);
 
     scheduleSheetHitPointSync(
       {
         character: profileId,
+        placementId,
         currentStamina: snapshot.current,
         before,
         ...(Number.isFinite(Number(temp)) ? { tempStamina: Math.max(0, Math.trunc(Number(temp))), tempChanged: Boolean(tempChanged) } : {}),
@@ -24950,7 +24999,11 @@ export function mountBoardInteractions(store, routes = {}) {
 
   /** The hero a token stands for (a player's token linked to a sheet), or ''. */
   function heroProfileOf(placement) {
-    if (!placement || typeof placement !== 'object') return '';
+    if (!placement || typeof placement !== 'object' || (placement.metadata ?? placement.meta)?.testDummy) return '';
+    // Match SyncV2Store's first explicit profile. An invalid link never falls
+    // through to a similarly named player. Legacy names need a PC marker.
+    const explicit = extractProfileIdFromPlacement(placement, false);
+    if (explicit) return PLAYER_CHARACTER_USER_IDS.includes(explicit) ? explicit : '';
     const metadata = extractPlacementMetadata(placement);
     if (!isPlacementInPlayerFolder(placement, metadata) && !isPlacementPlayerOwned(placement, metadata)) return '';
     return getCharacterSheetProfileIdForPlacement(placement) || '';
@@ -25005,14 +25058,7 @@ export function mountBoardInteractions(store, routes = {}) {
       return;
     }
 
-    // Check if this is a PC folder token
-    const metadata = extractPlacementMetadata(placement);
-    const inPlayerFolder = isPlacementInPlayerFolder(placement, metadata);
-    const isPlayerOwned = isPlacementPlayerOwned(placement, metadata);
-    if (!inPlayerFolder && !isPlayerOwned) {
-      return;
-    }
-    const profileId = getCharacterSheetProfileIdForPlacement(placement);
+    const profileId = heroProfileOf(placement);
     if (!profileId) {
       return;
     }
@@ -25105,14 +25151,8 @@ export function mountBoardInteractions(store, routes = {}) {
       return;
     }
 
-    const pcPlacements = placements.filter((placement) => {
-      if (!placement?.id) return false;
-      const metadata = extractPlacementMetadata(placement);
-      if (!isPlacementInPlayerFolder(placement, metadata) && !isPlacementPlayerOwned(placement, metadata)) {
-        return false;
-      }
-      return Boolean(getCharacterSheetProfileIdForPlacement(placement));
-    });
+    const pcPlacements = placements.filter(placement => placement?.id && heroProfileOf(placement)
+      && !placement.hidden && !placement.isHidden && !placement.flags?.hidden);
 
     await Promise.all(
       pcPlacements.map((placement) => fetchAndApplyCharacterStamina(placement.id, sceneId))
@@ -25137,7 +25177,7 @@ export function mountBoardInteractions(store, routes = {}) {
   /**
    * Handles stamina-sync broadcasts originating from the character sheet or
    * the VTT character summary panel.
-   * Finds all PC placements matching the character name and updates their HP
+   * Finds the current hero token by profile and updates its HP
    * without re-syncing back to the sheet (prevents oscillation loops).
    */
   function handleSheetStaminaBroadcast(event) {
@@ -25151,6 +25191,10 @@ export function mountBoardInteractions(store, routes = {}) {
       return;
     }
 
+    // Other VTTs receive the token change through the board stream. An older
+    // sheet acknowledgement must never undo a second hit on another page.
+    if (payload.fromToken || sheetSyncQueue.has(characterId) || mirrorBusy.has(characterId)
+      || failedMirrors.has(characterId) || staminaReview.has(characterId)) return;
     applySheetStaminaToTokens(characterId, payload.currentStamina, payload.staminaMax, payload.tempStamina);
   }
 
@@ -25161,111 +25205,208 @@ export function mountBoardInteractions(store, routes = {}) {
    * broadcast), from the sheet's answer to a token's own write, and, on the Director's page, from the party read
    * that catches changes made on other devices.
    */
-  function applySheetStaminaToTokens(character, currentStamina, staminaMax, tempStamina = undefined) {
+  async function applySheetStaminaToTokens(character, currentStamina, staminaMax, tempStamina = undefined) {
     const characterId = normalizeProfileId(character);
-    if (!characterId || (currentStamina === undefined && staminaMax === undefined && tempStamina === undefined)) {
-      return;
-    }
-    const nextTemp = tempStamina === undefined || tempStamina === null ? undefined : Math.max(0, Number.parseInt(tempStamina, 10) || 0);
-
-    // Only the hero's own token (a player's token, not a monster with the same name).
+    if (!characterId || mirrorBusy.has(characterId)) return false;
     const heroToken = findHeroToken(boardApi.getState?.()?.boardState ?? {}, characterId, heroProfileOf);
-    const placements = heroToken ? [heroToken.placement] : [];
-    const tokenSceneId = heroToken?.sceneId ?? null;
-    const onActiveScene = tokenSceneId === getActiveSceneId();
-    let anyUpdated = false;
-
-    for (const placement of placements) {
-
-      const currentHp = placement.hp && typeof placement.hp === 'object'
-        ? placement.hp
-        : { current: '', max: '' };
-
-      const nextCurrent = currentStamina !== undefined ? String(currentStamina) : currentHp.current;
-      const nextMax = staminaMax !== undefined ? String(staminaMax) : currentHp.max;
-      const previousCurrent = currentHp.current;
-
-      const heldTemp = Math.max(0, Number.parseInt(placement.tempStamina, 10) || 0);
-      const tempSame = nextTemp === undefined || nextTemp === heldTemp;
-
-      // Skip if values haven't actually changed (prevents unnecessary saves)
-      if (nextCurrent === currentHp.current && nextMax === currentHp.max && tempSame) {
-        continue;
-      }
-
-      updatePlacementById(placement.id, (target) => {
-        target.hp = { current: nextCurrent, max: nextMax };
-        if (nextTemp !== undefined) {
-          if (nextTemp > 0) target.tempStamina = nextTemp;
-          else delete target.tempStamina;
-        }
-
+    if (!heroToken) return true;
+    const { placement, sceneId } = heroToken;
+    const state = mirrorState(heroToken, {
+      hasStamina: true,
+      currentStamina: currentStamina ?? placement.hp?.current,
+      staminaMax: staminaMax ?? placement.hp?.max,
+      tempStamina: tempStamina ?? placement.tempStamina,
+    });
+    if (!state) return false;
+    if (state.same) return true;
+    const [current, max, temp] = state.sheet;
+    const hp = { current: String(current), max: String(max) };
+    mirrorBusy.add(characterId);
+    try {
+      const update = updatePlacementById(placement.id, target => {
+        target.hp = hp;
+        if (temp) target.tempStamina = temp;
+        else delete target.tempStamina;
         if (target.overlays && typeof target.overlays === 'object') {
-          if (!target.overlays.hitPoints || typeof target.overlays.hitPoints !== 'object') {
-            target.overlays.hitPoints = {};
-          }
-          target.overlays.hitPoints.value = { current: nextCurrent, max: nextMax };
+          target.overlays.hitPoints = { ...target.overlays.hitPoints, value: { ...hp } };
         }
-      }, { sceneId: tokenSceneId });
-      if (onActiveScene) fireManualStaminaTriggers({
-        placementId: placement.id,
-        before: previousCurrent,
-        after: nextCurrent,
-        kind: 'sheetSync',
-        source: 'Character sheet stamina sync',
+      }, { sceneId, returnSavePromise: true, staminaIntent: { mode: 'set' } });
+      const saved = await update?.savePromise;
+      if (!update?.updated || saved?.success !== true) {
+        if (isGmUser()) rememberFailedMirror(characterId, state, saved?.error);
+        return false;
+      }
+      failedMirrors.delete(characterId);
+      updateMirrorWarning(characterId, state);
+      if (sceneId === getActiveSceneId()) fireManualStaminaTriggers({
+        placementId: placement.id, before: state.board[0], after: current,
+        kind: 'sheetSync', source: 'Character sheet stamina sync',
       });
-      anyUpdated = true;
-    }
-
-    if (anyUpdated) {
-      persistBoardStateSnapshot();
+      return true;
+    } catch (error) {
+      if (isGmUser()) rememberFailedMirror(characterId, state, error);
+      reportSyncFailure(error, 'Token Stamina');
+      return false;
+    } finally {
+      mirrorBusy.delete(characterId);
     }
   }
 
+  function updateMirrorWarning(key, state, operationId) {
+    // A confirmed retry or a matching fresh read resolves only this placement.
+    const id = JSON.stringify([key, state.sceneId, state.placementId]);
+    const previous = mirrorWarnings.get(id);
+    if (previous && previous !== operationId) saveFeedback.update({ operationId: previous, status: 'superseded' });
+    if (operationId) mirrorWarnings.set(id, operationId);
+    else mirrorWarnings.delete(id);
+  }
 
-  // A sheet changed on another device (a player's phone) reaches no page here by itself: the broadcast above
-  // stays inside one browser. So the Director's page asks for the party's Stamina every few seconds. While no
-  // sheet has been written the answer is one word. A hero with a write of this page's still on its way is left
-  // alone until it is answered.
+  function rememberFailedMirror(key, state, error) {
+    if (error?.operationId) updateMirrorWarning(key, state, error.operationId);
+    const delay = Math.min(30000, (failedMirrors.get(key)?.delay || 2000) * 2);
+    failedMirrors.set(key, { ...state, delay, retryAt: Date.now() + delay });
+    partyVitalsStamp = '';
+  }
+
+  function currentHeroToken(key) {
+    return findHeroToken(boardApi.getState?.()?.boardState ?? {}, key, heroProfileOf);
+  }
+
+  function showStaminaDifferences() {
+    if (!isGmUser()) return;
+    const scenes = normalizeSceneState(boardApi.getState?.()?.scenes).items;
+    const rows = [];
+    for (const [profileId, vitals] of partyVitalsSeen) {
+      if (sheetSyncQueue.has(profileId) || pendingStaminaChecks.has(profileId) || mirrorBusy.has(profileId)
+        || (!staminaReview.has(profileId) && heroTokenJustChanged(profileId))) continue;
+      const token = currentHeroToken(profileId);
+      const state = mirrorState(token, vitals);
+      if (!state || state.same) continue;
+      const hero = window.vttConfig?.playerNames?.[profileId] || formatProfileDisplayName(profileId);
+      const label = token.placement.name;
+      const name = label && label.toLowerCase() !== hero.toLowerCase() ? `${label} (${hero})` : hero;
+      const activeLabel = sceneName?.textContent?.trim();
+      const scene = scenes.find(s => s.id === state.sceneId)?.name
+        || (state.sceneId === getActiveSceneId() && activeLabel !== 'No Active Scene' && activeLabel) || state.sceneId;
+      const note = staminaReview.has(profileId) ? 'Sync paused. Check both values before replacing the token’s Stamina.'
+        : failedMirrors.has(profileId) ? 'Save unconfirmed. Checking both values before retrying.' : '';
+      rows.push({ ...state, profileId, name, scene, note });
+    }
+    renderStaminaReview(rows);
+  }
+
+  async function fetchPartyVitals(endpoint, since = '', fresh = false) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12000);
+    try {
+      const url = new URL(endpoint, window.location.href);
+      url.searchParams.set('action', 'party-vitals');
+      if (since) url.searchParams.set('since', since);
+      const read = async () => {
+        const response = await fetch(url.toString(), { method: 'GET', credentials: 'same-origin', cache: 'no-store', signal: controller.signal });
+        return response.ok ? response.json() : null;
+      };
+      let shared;
+      try { shared = window.parent?.Table?.sharedRead; } catch { /* standalone or cross-origin */ }
+      return await (shared && !fresh ? shared(window, getCurrentUserId(), 'party', url.href, read) : read());
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  async function repairHeroStamina(row) {
+    if (!isGmUser() || !routes?.sheet) return 'Only the Director can update this token.';
+    if (partyVitalsBusy) return 'A refresh is in progress. Try again shortly.';
+    const key = row.profileId;
+    partyVitalsBusy = true;
+    try {
+      // Read both sides after confirmation. Nothing may carry over to a new
+      // primary, another map, or a value that was not in the confirmation.
+      await tokenMovementRuntime?.recover?.();
+      const answer = await fetchPartyVitals(routes.sheet, '', true);
+      if (!answer?.success || !answer.party) return 'The sheet could not be checked. No change was made.';
+      const vitals = answer.party[key];
+      const state = mirrorState(currentHeroToken(key), vitals);
+      partyVitalsSeen.set(key, vitals);
+      if (sheetSyncQueue.has(key) || mirrorBusy.has(key) || pendingStaminaChecks.has(key) || state?.key !== row.key) {
+        if (state && !state.same) staminaReview.add(key);
+        failedMirrors.delete(key);
+        return 'The token or sheet changed. Review the latest values and try again.';
+      }
+      if (!await applySheetStaminaToTokens(key, ...state.sheet)) {
+        staminaReview.add(key);
+        return 'The update was not confirmed. Check the values again.';
+      }
+      staminaReview.delete(key);
+      failedMirrors.delete(key);
+      return 'Updated the selected token.';
+    } finally {
+      partyVitalsStamp = '';
+      partyVitalsBusy = false;
+      showStaminaDifferences();
+    }
+  }
+
+  // A sheet edit made on another device has no local broadcast. Observe each
+  // hero on first read without touching a map. Only a later real change, a
+  // checked retry, or explicit Director confirmation can write a token.
   async function readPartyVitals() {
     const endpoint = typeof routes?.sheet === 'string' ? routes.sheet : null;
     if (!endpoint || !isGmUser() || partyVitalsBusy || document.visibilityState === 'hidden') return;
     partyVitalsBusy = true;
     try {
-      const url = new URL(endpoint, window.location.href);
-      url.searchParams.set('action', 'party-vitals');
-      if (partyVitalsStamp) url.searchParams.set('since', partyVitalsStamp);
-      const response = await fetch(url.toString(), { method: 'GET', credentials: 'same-origin', cache: 'no-store' });
-      const answer = response.ok ? await response.json() : null;
+      const due = [...failedMirrors.values()].some(failure => failure.retryAt <= Date.now());
+      if (due) await tokenMovementRuntime?.recover?.();
+      const answer = await fetchPartyVitals(endpoint, due ? '' : partyVitalsStamp, due);
       if (answer?.success !== true || answer.unchanged === true || !answer.party) return;
-      const sending = new Set([...sheetSyncQueue.keys()].map((key) => key.slice(key.indexOf('::') + 2)));
       let held = false;
-      // The page's first read only records where each sheet stands; later reads put on a token only a sheet that
-      // changed since (late October 2026: a page loading, or a map opened, writes no token).
-      const firstRead = !partyVitalsSeen.size;
       for (const [character, vitals] of Object.entries(answer.party)) {
-        if (vitals?.hasStamina !== true) continue;
         const key = character.toLowerCase();
-        const stands = JSON.stringify([vitals.currentStamina, vitals.staminaMax, vitals.tempStamina ?? null]);
-        if (firstRead || partyVitalsSeen.get(key) === stands) { partyVitalsSeen.set(key, stands); continue; }
-        if (sending.has(key) || heroTokenJustChanged(character)) { held = true; continue; }
-        partyVitalsSeen.set(key, stands);
-        applySheetStaminaToTokens(character, vitals.currentStamina, vitals.staminaMax, vitals.tempStamina);
+        if (vitals?.hasStamina !== true) {
+          partyVitalsSeen.delete(key);
+          failedMirrors.delete(key);
+          continue;
+        }
+        const token = currentHeroToken(key);
+        const state = mirrorState(token, vitals);
+        const previous = partyVitalsSeen.get(key);
+        const failed = failedMirrors.get(key);
+        const decision = mirrorDecision({
+          state, failed, blocked: staminaReview.has(key),
+          previousSheet: previous && JSON.stringify([previous.currentStamina, previous.staminaMax, previous.tempStamina ?? 0].map(Number)),
+          busy: sheetSyncQueue.has(key) || mirrorBusy.has(key) || pendingStaminaChecks.has(key) || !!heroTokenJustChanged(key),
+        });
+        if (decision === 'wait') { held = true; continue; }
+        partyVitalsSeen.set(key, vitals);
+        if (decision === 'review') {
+          failedMirrors.delete(key);
+          staminaReview.add(key);
+          continue;
+        }
+        if (decision === 'observe') {
+          failedMirrors.delete(key);
+          if (state?.same) {
+            staminaReview.delete(key);
+            updateMirrorWarning(key, state);
+          }
+          continue;
+        }
+        if (decision === 'retry' && (!due || failed.retryAt > Date.now())) continue;
+        if (!await applySheetStaminaToTokens(key, ...state.sheet)) held = true;
       }
-      // A hero that was held is read again next time, whether or not a sheet is written in between.
       partyVitalsStamp = held ? '' : String(answer.stamp || '');
     } catch (error) {
       console.warn('[VTT] Failed to read the party\'s Stamina', error);
     } finally {
       partyVitalsBusy = false;
+      showStaminaDifferences();
     }
   }
 
   function heroTokenJustChanged(character) {
     const characterId = normalizeProfileId(character);
-    const now = Date.now();
-    return getPlacementsForActiveScene().some((placement) => now - (tokenStaminaChangedAt.get(placement?.id) || 0) < PARTY_VITALS_SETTLE_MS
-      && getCharacterSheetProfileIdForPlacement(placement) === characterId);
+    const token = findHeroToken(boardApi.getState?.()?.boardState ?? {}, characterId, heroProfileOf);
+    return token && Date.now() - (tokenStaminaChangedAt.get(token.placement.id) || 0) < PARTY_VITALS_SETTLE_MS;
   }
 
   function startListeningForSheetSync() {

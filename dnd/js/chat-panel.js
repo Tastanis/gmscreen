@@ -163,6 +163,10 @@
         let isOpen = false;
         let fetchTimer = null;
         let fetchInProgress = false;
+        let clearGeneration = 0, refreshRequested = false;
+        function parentTable() {
+            try { return window.parent !== window ? window.parent?.Table : null; } catch { return null; }
+        }
         let fetchIntervalMs = FETCH_INTERVAL_FALLBACK_MS;
         let chatPusherClient = null;
         let chatPusherChannel = null;
@@ -1322,6 +1326,12 @@
         document.addEventListener('visibilitychange', () => {
             observePreviewsAfterVisibilityChange(messageList);
             whisperPopouts.forEach(popout => observePreviewsAfterVisibilityChange(popout.messageContainer));
+            // Retain background notification checks and catch up immediately
+            // on return, including when an older request is still in flight.
+            window.clearInterval(fetchTimer);
+            fetchTimer = null;
+            ensureInterval();
+            if (!document.hidden) fetchMessages(true);
         });
 
         function observePreviewsAfterVisibilityChange(container) {
@@ -1729,6 +1739,49 @@
             });
         }
 
+        // A deleted project or two older projects with one title require an
+        // explicit choice. Never preselect the old array position.
+        function chooseProjectTarget(message, result) {
+            const host = getWhisperPopoutHost()?.ownerDocument || document;
+            const dialog = host.createElement('dialog');
+            dialog.setAttribute('aria-label', 'Choose a project');
+            dialog.style.cssText = 'margin:auto;background:#17110d;border:1px solid #826436;border-radius:10px;padding:16px;width:min(26rem,90vw);box-sizing:border-box;color:#ffe3ac;overflow-wrap:anywhere;line-height:1.4';
+            const reason = host.createElement('p');
+            reason.style.marginBottom = '12px';
+            reason.textContent = result.error;
+            const label = host.createElement('label');
+            label.textContent = `Which project should receive the points for “${message.payload.projectName}” (${message.payload.characterId})?`;
+            const select = host.createElement('select');
+            select.style.cssText = 'display:block;width:100%;margin:12px 0;padding:8px;border-radius:5px;color:#fce5bb;background:#2a211a;border:1px solid #826436;font:inherit';
+            select.append(new Option('Choose a project…', ''));
+            result.choices.forEach(({ key, index, name, points, total }) => {
+                select.append(new Option(`#${Number(index) + 1} ${name} (${points}${total ? '/' + total : ''} points)`, key));
+            });
+            label.appendChild(select);
+            const cancel = host.createElement('button'), award = host.createElement('button');
+            cancel.textContent = 'Keep pending';
+            award.textContent = `Award ${message.payload.total} points`;
+            for (const button of [cancel, award]) {
+                button.type = 'button';
+                button.style.cssText = 'min-height:38px;padding:6px 9px;margin:3px;cursor:pointer;background:#2b2019;color:#ffe3ac;border-radius:5px;border:1px solid #826436';
+            }
+            select.onchange = () => {
+                award.disabled = !select.value;
+                award.style.background = select.value ? '#d5a955' : '#342c26';
+                award.style.color = select.value ? '#21150c' : '#c5b6a1';
+                award.style.cursor = select.value ? 'pointer' : 'default';
+            };
+            select.onchange();
+            cancel.onclick = () => dialog.close();
+            award.onclick = () => dialog.close(select.value);
+            dialog.append(reason, label, cancel, award);
+            host.body.appendChild(dialog);
+            return new Promise(resolve => {
+                dialog.addEventListener('close', () => { dialog.remove(); resolve(dialog.returnValue); }, { once: true });
+                dialog.showModal();
+            });
+        }
+
         async function handleProjectRollDecision(message, status, buttons) {
             if (!message || !message.id) {
                 return;
@@ -1746,59 +1799,32 @@
                 }
             });
 
-            const deriveAwardFromPayload = (payload) => {
-                if (!payload || typeof payload !== 'object') {
-                    return null;
-                }
-
-                const characterId = typeof payload.characterId === 'string' ? payload.characterId : '';
-                const projectIndexRaw = payload.projectIndex;
-                const totalRaw = payload.total;
-                const projectIndex = Number.isInteger(projectIndexRaw) ? projectIndexRaw : parseInt(projectIndexRaw, 10);
-                const delta = Number.isInteger(totalRaw) ? totalRaw : parseInt(totalRaw, 10);
-
-                if (!characterId || Number.isNaN(projectIndex) || Number.isNaN(delta)) {
-                    return null;
-                }
-
-                let newPoints = delta;
-                if (typeof window.currentCharacter === 'string'
-                    && characterId === window.currentCharacter
-                    && window.characterData
-                    && Array.isArray(window.characterData.projects)
-                    && window.characterData.projects[projectIndex]) {
-                    const project = window.characterData.projects[projectIndex];
-                    const currentValue = parseInt(project.points_earned, 10) || 0;
-                    newPoints = currentValue + delta;
-                }
-
-                return {
-                    character: characterId,
-                    projectIndex,
-                    delta,
-                    newPoints
-                };
-            };
-
             try {
                 const params = new URLSearchParams();
                 params.append('action', 'chat_update_roll');
                 params.append('messageId', message.id);
                 params.append('status', status);
-
-                const response = await fetch(CHAT_ENDPOINT, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/x-www-form-urlencoded'
-                    },
-                    body: params.toString()
-                });
-
-                if (!response.ok) {
-                    throw new Error('Failed to update roll');
+                let data;
+                for (;;) {
+                    const controller = new AbortController();
+                    const timer = setTimeout(() => controller.abort(), 15000);
+                    try {
+                        const response = await fetch(CHAT_ENDPOINT, {
+                            method: 'POST', signal: controller.signal,
+                            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                            body: params.toString()
+                        });
+                        if (!response.ok) throw new Error('Failed to update roll');
+                        data = await response.json();
+                    } finally { clearTimeout(timer); }
+                    if (data?.success || !data?.choices?.length || status !== 'accepted') break;
+                    const choice = await chooseProjectTarget(message, data);
+                    if (!choice) {
+                        controls.forEach(button => { if (button) button.disabled = false; });
+                        return;
+                    }
+                    params.set('targetProject', choice);
                 }
-
-                const data = await response.json();
                 if (!data || !data.success || !data.message) {
                     throw new Error(data && data.error ? data.error : 'Failed to update roll');
                 }
@@ -1811,17 +1837,10 @@
                     : status;
                 if (resolvedStatus === 'accepted'
                     && data.changed !== false
+                    && !data.award?.replayed
                     && typeof window.handleAcceptedProjectRoll === 'function') {
-                    let awardPayload = null;
-                    if (data.award && typeof data.award === 'object') {
-                        awardPayload = data.award;
-                    } else if (data.message && data.message.payload) {
-                        awardPayload = deriveAwardFromPayload(data.message.payload);
-                    }
-
-                    if (awardPayload) {
-                        window.handleAcceptedProjectRoll(awardPayload);
-                    }
+                    // The server selects the stable project and returns its confirmed total.
+                    window.handleAcceptedProjectRoll(data.award ?? null);
                 }
 
                 const toastMessage = resolvedStatus === 'accepted' ? 'Project roll accepted' : resolvedStatus === 'denied' ? 'Project roll denied' : 'Project roll updated';
@@ -1952,7 +1971,8 @@
 
         function ensureInterval() {
             if (fetchTimer === null) {
-                fetchTimer = window.setInterval(fetchMessages, fetchIntervalMs);
+                const interval = document.hidden ? Math.max(fetchIntervalMs, 15000) : fetchIntervalMs;
+                fetchTimer = window.setInterval(fetchMessages, interval);
             }
         }
 
@@ -1988,7 +2008,7 @@
 
                 chatPusherChannel = chatPusherClient.subscribe(config.channel);
                 chatPusherChannel.bind('chat-updated', () => {
-                    fetchMessages();
+                    fetchMessages(true);
                 });
 
                 chatPusherClient.connection.bind('connected', () => {
@@ -1998,7 +2018,7 @@
                     // On *re*-connect (not the initial connect), catch up
                     // on any messages that landed during the gap.
                     if (chatPusherWasConnected) {
-                        fetchMessages();
+                        fetchMessages(true);
                     }
                     chatPusherWasConnected = true;
                 });
@@ -2090,9 +2110,12 @@
 
         // A different window may have cleared chat, or private lines may have
         // pushed a clip out of the server's 100-message window.
-        function expireClips(oldest, knownThrough) {
-            const cutoff = oldest ? Date.parse(oldest) : Date.parse(knownThrough) + 1;
-            const keep = message => !isClip(message) || !(Date.parse(message.timestamp) < cutoff);
+        function reconcileHistory(oldest, knownIds) {
+            const cutoff = Date.parse(oldest);
+            // Only expire confirmed entries that predate this request. An
+            // optimistic message or a later send may already be on screen.
+            const keep = message => message.pending || message.error || !knownIds.has(message.id)
+                || (oldest && !(Date.parse(message.timestamp) < cutoff));
             const kept = messages.filter(keep);
             if (kept.length !== messages.length) {
                 messages = kept;
@@ -2104,15 +2127,23 @@
                 whisperMessages.set(id, recent);
                 renderWhisperMessages(id);
             });
+            if (!oldest) {
+                latestServerTimestamp = '';
+                chatNotificationQueue.length = 0;
+                toggleButton.classList.remove('chat-panel-toggle--unread');
+            }
         }
 
-        async function fetchMessages() {
+        async function fetchMessages(fresh = false) {
             if (fetchInProgress) {
+                if (fresh) refreshRequested = true;
                 return;
             }
 
             fetchInProgress = true;
-            const knownThrough = latestServerTimestamp;
+            const generation = clearGeneration;
+            const knownIds = new Set(messages.map(m => m.id));
+            whisperMessages.forEach(history => history.forEach(m => knownIds.add(m.id)));
             try {
                 const params = new URLSearchParams();
                 params.append('action', 'chat_fetch');
@@ -2131,21 +2162,25 @@
                 });
                 params.append('knownRollStatuses', JSON.stringify(knownRollStatuses));
 
-                const response = await fetch(CHAT_ENDPOINT, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/x-www-form-urlencoded'
-                    },
-                    body: params.toString()
-                });
-
-                if (!response.ok) {
-                    return;
-                }
-
-                const data = await response.json();
+                const read = async () => {
+                    const controller = new AbortController();
+                    const timer = setTimeout(() => controller.abort(), 12000);
+                    try {
+                        const response = await fetch(CHAT_ENDPOINT, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                            body: params.toString(), signal: controller.signal
+                        });
+                        return response.ok ? await response.json() : null;
+                    } finally { clearTimeout(timer); }
+                };
+                const table = parentTable();
+                const cursor = new URL(CHAT_ENDPOINT, location.href).href + '?' + params.toString();
+                if (fresh) table?.invalidateRead?.('chat');
+                const data = table?.sharedRead ? await table.sharedRead(window, currentUser, 'chat', cursor, read) : await read();
+                if (generation !== clearGeneration) return;
                 if (data && data.success) {
-                    if (data.oldest !== undefined) expireClips(data.oldest, knownThrough);
+                    if (data.oldest !== undefined) reconcileHistory(data.oldest, knownIds);
                     mergeMessages(data.messages || []);
                     updateLatestTimestamp(data.latest);
                     if (window.AskTest && typeof window.AskTest.noticed === 'function') {
@@ -2156,6 +2191,7 @@
                 // Swallow errors to keep polling running
             } finally {
                 fetchInProgress = false;
+                if (refreshRequested) { refreshRequested = false; fetchMessages(true); }
             }
         }
 
@@ -2184,6 +2220,8 @@
                 throw new Error((data && data.error) || 'Failed to clear chat history.');
             }
 
+            clearGeneration++;
+            parentTable()?.invalidateRead?.('chat');
             messages = [];
             whisperMessages.clear();
             whisperPopouts.forEach((_, id) => renderWhisperMessages(id));
@@ -2459,7 +2497,9 @@
 
                 const data = await response.json();
                 if (data && data.success && data.message) {
-                    updateLatestTimestamp(data.message.timestamp);
+                    // Only a complete history poll advances the cursor. An
+                    // acknowledgement can overtake another participant's line.
+                    parentTable()?.invalidateRead?.('chat');
                     if (isWhisper) {
                         if (typeof onSuccess === 'function') {
                             onSuccess(data.message);
@@ -2863,6 +2903,12 @@
             updateFromServer: updateMessageFromServer,
             isGM,
             clearHistory: requestChatClear,
+            historyCursor() {
+                if (!hasCompletedInitialFetch) return null;
+                return messages.filter(m => m.id && !m.pending && !m.error)
+                    .map(m => ({ id: m.id, time: Date.parse(m.timestamp) || 0 }))
+                    .sort((a, b) => a.time - b.time);
+            },
             getMessages() {
                 return [...messages];
             }

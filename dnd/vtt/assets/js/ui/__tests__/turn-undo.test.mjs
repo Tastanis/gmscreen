@@ -53,8 +53,30 @@ test('one action is one group; commands carry it; an inner action belongs to the
   const runtime = (await readFile(new URL('../../sync-v2/token-movement-runtime.js', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
   // The group is read when the change is made, not when its turn in the queue comes (December 2, 2026: what an
   // ability does is not waited for one change at a time, so a later change can be sent after the ability is over).
-  assert.match(runtime, /const undoTag = Object\.keys\(undoNotes\)\.length \? \{ \.\.\.currentUndoTag\(\), undoNotes \} : currentUndoTag\(\);\s+return enqueueTokenChange\(\(\) => sendPlacementOps\(ops, retry, undoTag\)\);/);
-  assert.match(runtime, /submit\('placement\.batch', \{ actions, \.\.\.undoTag \}\)/);
+  const { createTokenMovementRuntime } = await import('../../sync-v2/token-movement-runtime.js');
+  let ready, request, pending, expected;
+  const bootstrap = new Promise(resolve => { ready = resolve; });
+  const client = createTokenMovementRuntime({
+    enabled: true, placementsEnabled: true, commandsEndpoint: '/command', eventsEndpoint: '/sync', snapshotEndpoint: '/snapshot',
+    windowRef: {}, fetchImpl: async (url, options) => {
+      if (url === '/snapshot') return bootstrap;
+      request = JSON.parse(options.body);
+      return { ok: true, status: 200, json: async () => ({ success: true, event: {
+        type: 'placement.batchApplied', operationId: request.operationId, revision: 1, serverTime: 1, payload: { mutations: [] },
+      } }) };
+    },
+  });
+  await inUndoGroup('Second action', async () => {
+    expected = currentUndoTag();
+    pending = client.submitPlacementOps([{ type: 'placement.update', sceneId: 's', placementId: 'a', patch: { hp: { current: '15' } } }]);
+  });
+  ready({ status: 200, ok: true, json: async () => ({ success: true, snapshot: {
+    revision: 0, state: { placements: { s: { a: { id: 'a', _entityRevision: 0 } } } },
+  } }) });
+  await pending;
+  assert.equal(request.payload.undoGroup, expected.undoGroup);
+  assert.equal(request.payload.undoLabel, 'Second action');
+  client.stop();
   assert.match(runtime, /\.\.\.\(move\.undoRevision === undefined \? \{ \.\.\.currentUndoTag\(\), \.\.\.\(turnWhenMade\.get\(move\) \|\| \{\}\) \} : \{\}\)/);
 });
 

@@ -55,8 +55,12 @@ test('an ability\'s cost or gain is sent as the amount of the change, and the sh
 // damage and stuff to be basically instant."
 test('a change by an amount is not waited for: it is true at once, sent in order, and read back only after it has arrived', async () => {
   const originalFetch = globalThis.fetch, originalChannel = globalThis.BroadcastChannel, originalDocument = globalThis.document;
-  const sent = [], answers = [], told = [];
-  globalThis.fetch = (endpoint, options = {}) => new Promise((resolve) => { sent.push(options.body?.get?.('delta') ?? 'read'); answers.push(resolve); });
+  const sent = [], answers = [], told = [], started = Array.from({ length: 3 }, () => Promise.withResolvers());
+  globalThis.fetch = (endpoint, options = {}) => new Promise((resolve) => {
+    started[sent.length]?.resolve({ endpoint, options });
+    sent.push(options.body?.get?.('delta') ?? 'read');
+    answers.push(resolve);
+  });
   globalThis.BroadcastChannel = class { postMessage() {} close() {} };
   globalThis.document = { dispatchEvent: (event) => told.push(event.detail?.change) };
   globalThis.CustomEvent ??= class { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
@@ -65,18 +69,26 @@ test('a change by an amount is not waited for: it is true at once, sent in order
     assert.equal(await __testing.saveCharacterHeroicResource(sheet, { characterId: 'sharon', before: 7 }), true, 'true before the server has answered');
     sheet.hero.resource.value = 6;
     assert.equal(await __testing.saveCharacterHeroicResource(sheet, { characterId: 'sharon', before: 4 }), true);
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    await started[0].promise;
     assert.deepEqual(sent, ['-3'], 'the second waits for the first');
     let settled = false;
-    __testing.sheetWritesSettled('sharon').then(() => { settled = true; });
+    const writes = __testing.sheetWritesSettled('sharon').then(() => { settled = true; });
     answers[0]({ ok: true, json: async () => ({ success: true, resource: 4 }) });
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    const second = await started[1].promise;
     assert.deepEqual(sent, ['-3', '2']);
     assert.equal(sheet.hero.resource.value, 6, 'an earlier answer does not put the copy back behind a later change');
     assert.equal(settled, false, 'a read of the sheet still waits');
     // The server does not take the second: it is put back on the copy, and the ability is not stopped for it.
     answers[1]({ ok: false, status: 500, json: async () => ({ success: false, error: 'no' }) });
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    const check = await started[2].promise;
+    const id = second.options.body.get('operationId');
+    assert.ok(id);
+    assert.equal(check.options.method, 'GET');
+    assert.equal(new URL(check.endpoint).searchParams.get('operationId'), id);
+    assert.equal(settled, false, 'the current total waits for the receipt check');
+    answers[2]({ ok: true, json: async () => ({ success: true, recorded: false, operationId: id }) });
+    await writes;
+    assert.deepEqual(sent, ['-3', '2', 'read'], 'an ambiguous error never repeats the gain');
     assert.equal(settled, true);
     assert.equal(sheet.hero.resource.value, 4);
     assert.deepEqual(told, ['resource', 'resource'], 'whatever shows the sheet reads it again after each answer');

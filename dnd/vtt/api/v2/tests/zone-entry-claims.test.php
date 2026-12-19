@@ -87,4 +87,7 @@ try {
     $from=['column'=>0,'row'=>0,'width'=>1,'height'=>1,'levelId'=>'level-0'];
     checkClaim(!ZoneEntryClaims::enters(['squares'=>[['column'=>3,'row'=>3]]],[...$from,'row'=>4],[...$from,'column'=>4]),'Tangent corner does not enter.');
     echo "Zone claims: trusted actor/movement, durable round uniqueness, cross-client dedupe, stale/forced rejection and no effects passed.\n";
-} finally {unset($store);foreach(['','-wal','-shm']as$suffix)if(is_file($path.$suffix))unlink($path.$suffix);}
+} finally {
+    unset($move, $store);
+    foreach (['', '-wal', '-shm'] as $suffix) if (is_file($path . $suffix)) unlink($path . $suffix);
+}

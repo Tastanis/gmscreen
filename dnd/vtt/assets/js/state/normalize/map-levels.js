@@ -506,14 +506,21 @@ export function resolvePlacementLinkedProfileId(placement) {
       : null;
   }
 
+  // A monster bearing a hero's name is still a monster. An explicit link
+  // above is allowed for a transformed hero with a monster stat block.
+  if (placement.monsterId || placement.monster || metadata.monsterId || metadata.monster || metadata.monsterSnapshot) return null;
   const rawName = typeof placement.name === 'string' ? placement.name : '';
   const normalizedName = rawName.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   if (!normalizedName) {
     return null;
   }
-  const matches = PLAYER_CHARACTER_USER_IDS.filter((profileId) => (
-    new RegExp(`(^|\\s)${profileId.replace(/[^a-z0-9]+/g, ' ')}(\\s|$)`).test(normalizedName)
-  ));
+  const matches = PLAYER_CHARACTER_USER_IDS.filter((profileId) => {
+    const aliases = globalThis.vttConfig?.playerAliases?.[profileId];
+    return (Array.isArray(aliases) ? aliases : [profileId]).some(value => {
+      const alias = String(value).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      return alias && ` ${normalizedName} `.includes(` ${alias} `);
+    });
+  });
   return matches.length === 1 ? matches[0] : null;
 }
 

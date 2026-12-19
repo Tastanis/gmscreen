@@ -14,6 +14,8 @@ function openTable(roster, setup) {
   const html = read('index.php').replace(/^<\?php[\s\S]*?\?>/, '').replace(/<script[^>]*>[\s\S]*?<\/script>/g, '');
   const dom = new JSDOM(html, { url: 'http://localhost/dnd/table/' + (roster ? '' : '?mock'), runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window;
+  // index.php supplies the signed-in account before the roster request.
+  if (roster) w.TABLE_CONFIG = { currentUser: 'alice', isGM: false };
   if (roster) w.fetch = async (url) => ({
     status: 200,
     json: async () => url.includes('action=heroes') ? { success: true, heroes: roster, user: 'alice', is_gm: false } : {},
@@ -40,6 +42,7 @@ test('slow party and test reads coalesce, back off after failure, and resume fro
     w.Date.now = () => now;
     w.setInterval = (fn, ms) => ticks.set(ms, fn);
     w.fetch = (url, options) => {
+      url = String(url);
       if (!url.includes('party-vitals') && !options?.body?.includes('chat_test_state')) return original(url);
       reads.push(url.includes('party-vitals') ? url : options.body);
       return new Promise(resolve => finish.push(resolve));
@@ -58,6 +61,57 @@ test('slow party and test reads coalesce, back off after failure, and resume fro
     assert.equal(reads.length, 4);
     now += 4000; tick(); await settle();
     assert.deepEqual(reads.slice(4), reads.slice(2, 4));
+  } finally { dom.window.close(); }
+});
+
+test('a full chat history still counts arrivals, read messages and a clear in the Table', async () => {
+  const ticks = new Map();
+  const dom = openTable([{ id: 'alice', name: 'Alice', own: true }], w => {
+    w.setInterval = (fn, ms) => ticks.set(ms, fn);
+  });
+  const w = dom.window;
+  try {
+    await settle();
+    const chat = w.Table.windows.get('chat');
+    const history = Array.from({ length: 100 }, (_, i) => ({ id: String(i + 1), time: i + 1 }));
+    chat.node.querySelector('iframe').contentWindow.dashboardChat = { historyCursor: () => history };
+    const update = () => {
+      ticks.get(1000)();
+      return w.document.querySelector('#rail [data-k="chat"] .count')?.textContent || '';
+    };
+    assert.equal(update(), '');
+    history.shift();
+    history.push({ id: '101', time: 101 });
+    assert.equal(update(), '1');
+    w.Table.setOpen(chat, true);
+    assert.equal(update(), '');
+    w.Table.setOpen(chat, false);
+    history.shift();
+    history.push({ id: '102', time: 102 });
+    assert.equal(update(), '1');
+    history.length = 0;
+    assert.equal(update(), '');
+    history.push({ id: 'new', time: 103 });
+    assert.equal(update(), '1');
+  } finally { w.close(); }
+});
+
+test('a shared Table read covers only the same account, channel and cursor. Each frame gets its own data', async () => {
+  const dom = openTable([{ id: 'alice', name: 'Alice', own: true }]);
+  const read = dom.window.Table.sharedRead;
+  const caller = {}, frame = {};
+  let count = 0;
+  const load = async () => ({ items: [++count] });
+  try {
+    const a = read(caller, 'alice', 'chat', 'abc', load);
+    const b = read(frame, 'alice', 'chat', 'abc', load);
+    (await a).items.push(99);
+    assert.deepEqual(Array.from((await b).items), [1]);
+    assert.equal((await read(frame, 'bob', 'chat', 'abc', load)).items[0], 2);
+    assert.equal((await read(frame, 'alice', 'chat', 'xyz', load)).items[0], 3);
+    assert.equal((await read(caller, 'alice', 'party', 'other', load)).items[0], 4);
+    await assert.rejects(read(frame, 'alice', 'party', 'new', async () => { throw Error('503'); }));
+    assert.equal((await read(caller, 'alice', 'party', 'new', load)).items[0], 5);
   } finally { dom.window.close(); }
 });
 

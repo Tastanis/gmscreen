@@ -39,15 +39,42 @@ function character_data_file(): string
     return character_data_dir() . '/characters.json';
 }
 
-/** Cheap change marker for polling: changes whenever characters.json is rewritten. */
+/** Two same-size edits can be saved in the same second. Match the actual content. */
 function character_data_revision(): string
 {
     $file = character_data_file();
-    clearstatcache(true, $file);
-    if (!is_file($file)) {
-        return '0';
+    return is_file($file) ? (hash_file('sha256', $file) ?: '0') : '0';
+}
+
+/** An existing project gets an identity on its first edit or roll. Page loads never migrate data. */
+function character_project_id(array &$project): string
+{
+    if (empty($project['project_id'])) {
+        $project['project_id'] = 'proj_' . bin2hex(random_bytes(12));
     }
-    return filemtime($file) . '-' . filesize($file);
+    return $project['project_id'];
+}
+
+/** Identify a legacy row exactly as displayed until the first locked edit or roll assigns its permanent ID. */
+function character_project_reference(array $project, int $index): string
+{
+    return !empty($project['project_id']) ? (string)$project['project_id']
+        : 'legacy_' . hash('sha256', serialize([$index, $project]));
+}
+
+/** A roll without an ID predates project identities. Require one exact title, never a slot. */
+function character_project_index(array $projects, string $id, string $name): ?int
+{
+    $matches = [];
+    foreach ($projects as $index => $project) {
+        if (!is_array($project)) continue;
+        $title = trim((string)($project['project_name'] ?? $project['name'] ?? ''));
+        if ($id !== '' ? character_project_reference($project, (int)$index) === $id
+            : (trim($name) !== '' && strcasecmp($title, trim($name)) === 0)) {
+            $matches[] = (int)$index;
+        }
+    }
+    return count($matches) === 1 ? $matches[0] : null;
 }
 
 /** A blank hero, as the dashboard has always created one. */
@@ -108,7 +135,8 @@ function character_data_has_real_data($data): bool
 }
 
 // Function to load character data
-function loadCharacterData() {
+function loadCharacterData(&$readRevision = null) {
+    $readRevision = '0';
     $dataFile = character_data_file();
     $backupFile = character_data_dir() . '/characters_backup_latest.json';
 
@@ -129,6 +157,7 @@ function loadCharacterData() {
         }
 
         // Try to decode JSON
+        if (func_num_args()) $readRevision = hash('sha256', $content);
         $data = json_decode($content, true);
 
         // Check for JSON errors
@@ -144,6 +173,7 @@ function loadCharacterData() {
                     error_log("Successfully recovered from backup file");
                     // Restore the backup as main file
                     file_put_contents($dataFile, $backupContent, LOCK_EX);
+                    $readRevision = hash('sha256', $backupContent);
                     return $data;
                 }
             }

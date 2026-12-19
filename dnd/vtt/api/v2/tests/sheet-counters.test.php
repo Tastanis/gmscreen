@@ -153,6 +153,15 @@ try {
     counterCheck($same === ['success'=>true, 'unchanged'=>true, 'stamp'=>$party['stamp']], 'While no sheet has been written the answer is "unchanged": ' . json_encode($same));
     counterCheck(($ask('cal', 'GET', ['action'=>'party-vitals'])['success'] ?? false) === true, 'A player may read it too (the Table\'s hero cards, October 27, 2026)');
     counterCheck(($ask('', 'GET', ['action'=>'party-vitals'])['error'] ?? '') === 'Permission denied', 'Nobody signed in: no');
+    $map('GM', 'sync-stamina', ['tempAtLeast'=>'7']);
+    counterCheck($hero()['vitals']['tempStamina'] === 10, 'A later smaller grant cannot add points or lower the higher grant');
+    $hit = ['tempDelta'=>'-5', 'tempAtLeast'=>'8', 'operationId'=>'token-temp-hit-001'];
+    $map('GM', 'sync-stamina', $hit);
+    $map('GM', 'sync-stamina', $hit);
+    counterCheck($hero()['vitals']['tempStamina'] === 8, 'Damage and a gain in one accepted batch keep the higher remainder');
+    $map('GM', 'sync-stamina', ['tempDelta'=>'-3', 'operationId'=>'token-temp-hit-002']);
+    $map('GM', 'sync-stamina', ['tempDelta'=>'-3', 'operationId'=>'token-temp-hit-002']);
+    counterCheck($hero()['vitals']['tempStamina'] === 5, 'A temporary hit only counts once');
     // An unreadable store answers an error, never noughts.
     file_put_contents($site . '/data/character_sheets.json', '{ not json');
     $broken = $ask('GM', 'GET', ['action'=>'party-vitals']);

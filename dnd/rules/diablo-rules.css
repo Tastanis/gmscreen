@@ -3,8 +3,8 @@
    fall-jump, negotiation, projects, respites, skills, tests-studying,
    universal-actions).
 
-   Every rule is scoped under body.diablo-theme, so the default parchment
-   look stays untouched. Loaded AFTER each page's inline <style> block via
+   Colour and decoration are scoped under body.diablo-theme. The compact
+   layout applies to both skins. Loaded AFTER each page's inline <style> block via
    <link> in <head>, together with ../../Diablo/theme.css (page chrome,
    ember styles) and the diablo-theme-loader.js / Diablo/theme.js pair.
 
@@ -13,6 +13,41 @@
    headers/highlights, blood red for damage/warnings, poison green for
    bonuses/success, cold steel blue for informational callouts.
    ========================================================================== */
+
+/* A narrow rules window can be embedded in the Table even on a large monitor.
+   Keep each table and its headings together and let just its rows scroll. */
+.rules-table {
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+.rules-table:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+@media (max-width: 760px) {
+    body { margin: 0; padding: 8px; }
+    .container { padding: 12px; overflow-wrap: anywhere; }
+    .container h1 { font-size: 1.6em; }
+    .container :is(.project-section, .negotiation-section, .breakthrough-section,
+        .condition, .rules-section, .jump-section, .study-section, .flow-step,
+        .point-threshold, .flow-section, .interest-scale) { padding: 10px; }
+    .container :is(.rule-columns, .actions-grid, .skills-grid, .concept-grid, .effects-grid, .cost-damage) {
+        /* Several original layouts set the column count inline. */
+        grid-template-columns: minmax(0, 1fr) !important;
+        gap: 12px !important;
+    }
+    .attribute-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); }
+    .interest-scale {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 85px), 1fr));
+        gap: 6px;
+    }
+    .interest-scale .interest-level { padding: 6px 3px; margin: 0; }
+    .rules-table { overflow-wrap: normal; }
+    .rules-table :is(th, td) { padding: 6px; }
+}
 
 /* Universal-actions defines its own :root tokens; re-point them here so
    its var()-driven boxes pick up the dark palette. */

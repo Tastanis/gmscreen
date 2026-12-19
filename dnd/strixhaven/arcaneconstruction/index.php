@@ -109,7 +109,7 @@ require_once '../../version.php';
                     <button id="save-btn" class="save-btn">
                         <?php echo $is_gm ? 'Save Grid' : 'Save Skills'; ?>
                     </button>
-                    <div id="save-status" class="save-status"></div>
+                    <div id="save-status" class="save-status" role="status"></div>
                 </div>
             </aside>
         </main>

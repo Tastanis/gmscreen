@@ -504,7 +504,7 @@ test('recovery refuses a truncated event response instead of advancing past a ga
     /ended before its declared revision/
   );
   assert.equal(store.getRevision(), 0);
-  assert.deepEqual(stream.getBufferedRevisions(), [1, 2]);
+  assert.deepEqual(stream.getBufferedRevisions(), [2], 'keep the push, discard the entire truncated response');
   assert.equal(errors.some((message) => message.includes('ended before')), true);
 });
 

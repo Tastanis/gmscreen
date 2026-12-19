@@ -104,14 +104,16 @@ $r = $api('project_add_points', array('character' => 'cal', 'index' => '0', 'nam
 $p = $stored()['cal']['projects'][0];
 check($r['success'] && $p['points_earned'] === '27' && $p['points_history'] === array(10, 20, 27), 'adding points by hand updates points and history');
 
-// The award from an accepted project roll in chat
+// Bind at submission, as chat does. A stale slot is resolved only by one exact title.
 @unlink($dataDir . '/characters_backup_latest.json');
-$award = applyProjectRollAward(array('characterId' => 'cal', 'projectIndex' => 0, 'projectName' => 'Golem', 'total' => 13));
+$golem = bindProjectRoll(array('characterId' => 'cal', 'projectIndex' => 0, 'projectName' => 'Golem', 'total' => 13));
+$award = applyProjectRollAward($golem, 'golem-roll');
 $p = $stored()['cal']['projects'][0];
 check(isset($award['newPoints']) && $award['newPoints'] === 40 && $p['points_earned'] === '40' && end($p['points_history']) === 40, 'the accepted roll adds its total');
 check(is_file($dataDir . '/characters_backup_latest.json') && strpos(file_get_contents($dataDir . '/characters_backup_latest.json'), '"27"') !== false, 'the award kept the dashboard backup of the data before it');
 check(is_file($dataDir . '/backups/characters_recent_latest.json'), 'the award went through the dashboard backup helper');
-$award = applyProjectRollAward(array('characterId' => 'cal', 'projectIndex' => 0, 'projectName' => 'My idea', 'total' => 5));
+$idea = bindProjectRoll(array('characterId' => 'cal', 'projectIndex' => 0, 'projectName' => 'My idea', 'total' => 5));
+$award = applyProjectRollAward($idea, 'idea-roll');
 check(isset($award['projectIndex']) && $award['projectIndex'] === 1 && $stored()['cal']['projects'][1]['points_earned'] === '5', 'an award whose index moved finds the project by name');
 
 $r = $api('project_set_back', array('character' => 'cal', 'index' => '0', 'name' => 'Golem', 'to_index' => '1', 'to' => '20'), 'GM');
@@ -162,6 +164,52 @@ $r = $api('revision', array(), 'cal');
 check($r['success'] && $r['rev'] !== '0', 'revision answers');
 $r = $api('character', array(), '');
 check($r['success'] === false, 'no user, no data');
+
+// A project keeps its identity through rename/reorder and after a partial chat write.
+$payload = ['characterId'=>'cal', 'projectName'=>'Lantern', 'total'=>7, 'projectIndex'=>0];
+$api('project_add', ['character'=>'cal', 'project_name'=>'Lantern', 'points_earned'=>'10'], 'GM');
+$roll = bindProjectRoll($payload);
+$index = $roll['projectIndex'];
+$r = $api('project_update', ['character'=>'cal', 'index'=>$index, 'projectId'=>$roll['projectId'],
+    'name'=>'Lantern', 'project_name'=>'Bright Lantern'], 'GM');
+check($r['success'] && !empty($roll['projectId']), 'roll captures the project identity before a rename');
+$award = applyProjectRollAward($roll, 'retry-id', true, ['retry-id'], 'sharon');
+$retry = applyProjectRollAward($roll, 'retry-id', true, ['retry-id'], 'sharon');
+$deny = applyProjectRollAward($roll, 'retry-id', false, ['retry-id'], 'sharon');
+check($award['newPoints'] === 17 && $retry['replayed'] && $deny['replayed'] &&
+    $stored()['cal']['projects'][$index]['points_earned'] === '17', 'failed chat write can be healed once, even on a stale denial');
+check(isset(applyProjectRollAward(array_replace($roll, ['total'=>9]), 'retry-id', true, [], 'sharon')['error']), 'a changed roll cannot reuse an award');
+$api('project_delete', ['character'=>'cal', 'index'=>$index, 'name'=>'Bright Lantern'], 'GM');
+$api('project_add', ['character'=>'cal', 'project_name'=>'Lantern'], 'GM');
+check(isset(applyProjectRollAward($roll, 'after-delete')['error']), 'a replaced project with the same name gets no award');
+check(!empty(applyProjectRollAward($payload, 'old-name')['choices']), 'an unbound legacy roll cannot pay a new project just because its title matches');
+$api('project_add', ['character'=>'cal', 'project_name'=>'Lantern'], 'GM');
+$ambiguous = applyProjectRollAward($payload, 'ambiguous');
+check(isset($ambiguous['error']) && count($ambiguous['choices']) >= 2, 'legacy rolls require a unique match or a deliberate choice');
+$choice = end($ambiguous['choices']);
+$api('project_add', ['character'=>'cal', 'project_name'=>'Library'], 'GM');
+$stale = applyProjectRollAward($payload, 'ambiguous', true, [], '', $choice['key']);
+check(isset($stale['error']), 'an older list must be reviewed again');
+$choice = $stale['choices'][$choice['index']];
+$explicit = applyProjectRollAward($payload, 'ambiguous', true, [], '', $choice['key']);
+check($explicit['projectIndex'] === $choice['index'] && $explicit['newPoints'] === 7, 'award to the project explicitly selected by the Director');
+check(applyProjectRollAward($payload, 'ambiguous', true)['replayed'] === true, 'the checked award survives a failed chat update');
+check(applyProjectRollAward(['characterId'=>''], 'invalid', false) === null, 'the Director can deny a malformed old roll');
+character_data_modify(static function (&$data) {
+    $data['sharon']['projects'] = [['project_name'=>'Book', 'points_earned'=>'0'], ['project_name'=>'Book', 'points_earned'=>'3'], ['project_name'=>'Tower']];
+});
+$before = $stored();
+$projects = campaign_hero_view($before, 'sharon', false)['projects'];
+check($before === $stored() && $projects[0]['projectId'] !== $projects[1]['projectId'], 'duplicate legacy rows can be chosen separately with no read-time writes');
+$bound = bindProjectRoll(['characterId'=>'sharon', 'projectName'=>'Book', 'projectId'=>$projects[1]['projectId'], 'total'=>4]);
+check($bound['projectIndex'] === 1 && str_starts_with($bound['projectId'], 'proj_'), 'choosing a specific duplicate binds a permanent ID');
+character_data_modify(static function (&$data) { $data['sharon']['projects'] = array_slice($data['sharon']['projects'], 1); });
+$moved = applyProjectRollAward($bound, 'moved-book');
+check($moved['projectIndex'] === 0 && $moved['newPoints'] === 7, 'a bound roll follows a moved project');
+$old = applyProjectRollAward(['characterId'=>'sharon', 'projectIndex'=>0, 'projectName'=>'Tower', 'total'=>2], 'old-unique');
+check($old['projectIndex'] === 1 && $old['newPoints'] === 2, 'an old unambiguous project is still found by name after a reorder');
+$view = $api('character', ['character'=>'cal'], 'cal');
+check($view['rev'] === character_data_revision() && !str_contains(json_encode($view), '_projectRollAwards'), 'consistent revision and private audit data');
 
 // tidy the scratch copy (this test's own temporary files)
 $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);

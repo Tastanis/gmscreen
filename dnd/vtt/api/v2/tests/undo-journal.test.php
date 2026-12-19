@@ -122,7 +122,7 @@ try {
     undoCheck(str_contains((string) $refused(fn () => $undo('GM')), 'No turn'), 'After the turn: nothing kept');
     echo "Turn undo journal: your own step and whole turn, what it set off, changed-since, Malice, sheet, outside a turn passed.\n";
 } finally {
-    unset($store);
+    unset($combat, $patch, $move, $token, $undo, $store);
     gc_collect_cycles();
     foreach ([$database, $database . '-wal', $database . '-shm'] as $file) if (is_file($file)) unlink($file);
 }

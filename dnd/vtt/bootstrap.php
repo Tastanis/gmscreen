@@ -388,12 +388,7 @@ function getVttBootstrapConfig(?array $authContext = null): array
     $isGm = (bool) ($context['isGM'] ?? false);
 
     $scenes = loadVttScenes();
-    $tokens = loadVttTokens();
-    if ($isGm) {
-        require_once __DIR__ . '/lib/MonsterTokens.php';
-        $storedTokens = loadVttJson('tokens.json');
-        $tokens = MonsterTokens::merge($tokens, is_array($storedTokens['monsterTokens'] ?? null) ? $storedTokens['monsterTokens'] : []);
-    }
+    $tokens = loadVttTokens($isGm);
     $boardState = overlaySyncV2Placements([], $context);
 
     // Normalize fogOfWar revealedCells to ensure they're always JSON objects, not arrays.
@@ -561,24 +556,33 @@ function loadVttScenes(): array
     ];
 }
 
-/**
- * @return array{folders:array<int,array>,items:array<int,array>}
- */
-function loadVttTokens(): array
+function vttTokenEntries($entries): array
 {
-    $data = loadVttJson('tokens.json');
-    if (!is_array($data)) {
-        return ['folders' => [], 'items' => []];
-    }
+    return is_array($entries) ? array_values(array_filter($entries,
+        static fn ($item) => is_array($item) && isset($item['id'])
+    )) : [];
+}
 
-    $folders = array_filter($data['folders'] ?? [], 'is_array');
-    $items = $data['tokens'] ?? $data['items'] ?? [];
-    $items = array_filter(is_array($items) ? $items : [], 'is_array');
-
+/** First visit, legacy flat list, and grouped libraries use the same shape on bootstrap and refresh. */
+function normalizeVttTokenLibrary($data): array
+{
+    $data = is_array($data) ? $data : [];
+    $items = array_is_list($data) ? $data : ($data['tokens'] ?? $data['items'] ?? []);
     return [
-        'folders' => array_values($folders),
-        'items' => array_values($items),
+        'folders' => vttTokenEntries($data['folders'] ?? []),
+        'items' => vttTokenEntries($items),
+        'monsterTokens' => is_array($data['monsterTokens'] ?? null) ? $data['monsterTokens'] : [],
     ];
+}
+
+/** @return array{folders:array<int,array>,items:array<int,array>} */
+function loadVttTokens(bool $includeMonsters = false): array
+{
+    $stored = normalizeVttTokenLibrary(loadVttJson('tokens.json'));
+    $tokens = ['folders' => $stored['folders'], 'items' => $stored['items']];
+    if (!$includeMonsters) return $tokens;
+    require_once __DIR__ . '/lib/MonsterTokens.php';
+    return MonsterTokens::merge($tokens, $stored['monsterTokens']);
 }
 
 /**

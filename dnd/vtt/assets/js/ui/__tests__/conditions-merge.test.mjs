@@ -182,6 +182,13 @@ test('the hero\'s token: the players\' scene first, else the Director\'s open sc
   assert.equal(findHeroToken(boardState, 'indigo', profileOf), null, 'off the map');
   assert.equal(pickHeroPlacement([{ id: 'a', profileId: 'cal' }, { id: 'b', profileId: 'cal' }], 'cal', profileOf), null, 'two and no primary: no single answer');
   assert.equal(pickHeroPlacement([{ id: 'a', profileId: 'cal' }, { id: 'b', profileId: 'cal', primaryPc: true }], 'cal', profileOf).id, 'b');
+  const projected = { activeSceneId: 'here', placements: { here: [{ id: 'copy', profileId: 'cal' }] },
+    sceneState: { here: { pcTokenAssociations: { cal: null } } } };
+  assert.equal(findHeroToken(projected, 'cal', profileOf), null, 'a visible copy cannot replace an explicitly unavailable primary');
+  projected.sceneState.here.pcTokenAssociations.cal = 'missing';
+  assert.equal(findHeroToken(projected, 'cal', profileOf), null, 'the selected token is off this projected floor');
+  projected.sceneState.here.pcTokenAssociations.cal = 'copy';
+  assert.equal(findHeroToken(projected, 'cal', profileOf).placement.id, 'copy');
   // The sheet's Stamina goes to that same token.
   assert.match(board, /const heroToken = findHeroToken\(boardApi\.getState\?\.\(\)\?\.boardState \?\? \{\}, characterId, heroProfileOf\);/);
 });

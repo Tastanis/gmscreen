@@ -225,5 +225,8 @@ test('the board\'s temporary Stamina keeps the higher, and a plain heal never to
   assert.match(board, /applyTemporaryStamina: function \(payload\) \{ return dispatchBoardCustom\('vtt:automation-apply-heal', 'payload', \{ \.\.\.\(payload \|\| \{\}\), allowTempHp: true \}\); \}/);
   assert.doesNotMatch(board, /vtt:automation-apply-temporary-stamina/, 'nothing is sent that nobody listens for');
   assert.match(board, /if \(mode === 'heal' && allowTempHp\) \{\s*mode = 'temp';\s*\}/);
-  assert.match(board, /const after = mode === 'damage'\s*\? damageStamina\(before, normalizedAmount\)\s*: mode === 'temp'\s*\? gainTempStamina\(before, normalizedAmount\)\s*: healStamina\(before, normalizedAmount\);/);
+  const { placementStaminaChange } = await import('../../sync-v2/placement-stamina.js');
+  const token = { hp: { current: 10, max: 20 }, tempStamina: 7 };
+  assert.equal(placementStaminaChange(token, { mode: 'temp', amount: 4 }).after.temp, 7);
+  assert.equal(placementStaminaChange(token, { mode: 'heal', amount: 10 }).after.temp, 7);
 });

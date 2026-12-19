@@ -4347,6 +4347,12 @@ final class SyncV2Store
             }
         }
 
+        // Name-only matching cannot turn a monster into a hero. A real
+        // profile above still works for a hero using a monster stat block.
+        if (!empty($placement['monsterId']) || !empty($placement['monster']) || !empty($metadata['monsterId'])
+            || !empty($metadata['monster']) || !empty($metadata['monsterSnapshot'])) {
+            return null;
+        }
         $name = strtolower(trim((string) ($placement['name'] ?? '')));
         $normalizedName = trim((string) preg_replace('/[^a-z0-9]+/', ' ', $name));
         if ($normalizedName === '') {

@@ -13,6 +13,9 @@ try {
     verifyPrimaryProjection(count($heightProjection['mapLevels']['levels']) === 1, 'Hidden height floor is not exposed.');
     verifyPrimaryProjection($heightProjection['mapLevels']['levels'][0]['elevationSquares'] === 6, 'Hidden floors do not compress visible floor heights.');
     $store = vttSyncV2Store();
+    verifyPrimaryProjection($store->linkedPlayerProfileForPlacement(['name'=>'Cal', 'monsterId'=>'m']) === null, 'A same-name monster is not a hero.');
+    verifyPrimaryProjection($store->linkedPlayerProfileForPlacement(['name'=>'Cal', 'profileId'=>'missing']) === null, 'An invalid link cannot follow a name.');
+    verifyPrimaryProjection($store->linkedPlayerProfileForPlacement(['name'=>'Other', 'monsterId'=>'m', 'profileId'=>'cal']) === 'cal', 'A transformed hero keeps an explicit link.');
     $board = ['placements'=>['scene'=>[
         ['id'=>'secret-primary','profileId'=>'cal','primaryPc'=>true,'hidden'=>true,'team'=>'ally','levelId'=>'upper'],
         ['id'=>'visible-copy','profileId'=>'cal','team'=>'ally','levelId'=>'level-0'],
@@ -48,6 +51,7 @@ try {
     verifyPrimaryProjection(!str_contains(json_encode($playerEvent['payload']['viewerPcAssociations']), 'secret-primary'), 'Association never discloses a hidden-floor token ID.');
     echo "Primary projection: hidden token, saved views, shared stream reveal, and hidden floor passed.\n";
 } finally {
+    vttSyncV2ForgetStore();
     unset($store);
     foreach (['','-wal','-shm'] as $suffix) if (is_file($path.$suffix)) unlink($path.$suffix);
 }

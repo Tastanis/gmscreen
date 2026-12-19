@@ -23,7 +23,7 @@
 body {
     font-family: "Inter", "Segoe UI", sans-serif;
     background-color: var(--bg);
-    background-image: url("../character_sheet/images/stone.jpg");
+    background-image: radial-gradient(ellipse at 50% 0%, #362318, transparent 75%);
     background-size: cover;
     background-repeat: no-repeat;
     background-attachment: fixed;
@@ -509,6 +509,18 @@ header h1 {
 }
 
 /* ===== INPUT STYLES (Dashboard Theme) ===== */
+.schedule-punctuation {
+    display: block;
+    margin-top: 4px;
+    padding: 6px;
+    border: 1px solid var(--accent);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+    font: inherit;
+}
+
 .schedule-input {
     width: 100%;
     min-height: 50px;

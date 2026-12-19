@@ -245,9 +245,7 @@
       : doc.querySelectorAll('[data-malice-pips] .vtt-malice__pip').length;
     let heroes = [];
     try {
-      // Heroes: tokens linked to a sheet, or any non-enemy token (the Table matches them to heroes by name).
-      heroes = (window.VTTBoardCallbacks?.getActiveScenePlacements?.() || []).filter((p) => p.characterProfileId || p.profileId || String(p.combatTeam || p.team || '').toLowerCase() !== 'enemy')
-        .map((p) => ({ id: p.id, name: p.name, hp: Number(p.hp?.current ?? p.hitPoints?.current), max: Number(p.hp?.max ?? p.hitPoints?.max), temp: Math.max(0, Number(p.tempStamina) || 0) }));
+      heroes = window.VTTBoardCallbacks?.getHeroPlacementsForScene?.() ?? [];
     } catch (_) { /* board not ready */ }
     return {
       scene: ($('#active-scene-name')?.textContent || '').trim(), level: $('[data-map-level-nav]')?.hidden === false ? levelName() : '',
@@ -261,13 +259,14 @@
       // Heroes on the scene the players see, when the Director has another one open (their stamina stays in sight).
       partyHeroes: (() => { try {
         const bs = window.terrainContext?.()?.state?.boardState, pid = (() => { const it = [...doc.querySelectorAll('.scene-item')].find((n) => /Players/.test(n.querySelector('.scene-item__status')?.textContent || '')); return it?.dataset.sceneId || ''; })();
-        if (!bs || !pid || pid === bs.activeSceneId) return [];
-        return (bs.placements?.[pid] || []).filter((p) => p.characterProfileId || p.profileId || String(p.combatTeam || p.team || '').toLowerCase() !== 'enemy')
-          .map((p) => ({ id: p.id, name: p.name, hp: Number(p.hp?.current ?? p.hitPoints?.current), max: Number(p.hp?.max ?? p.hitPoints?.max), temp: Math.max(0, Number(p.tempStamina) || 0) }));
+        const scene = bs?.playerActiveSceneId || pid;
+        if (!bs || bs.playerMapDisabled || !scene || scene === bs.activeSceneId) return [];
+        return window.VTTBoardCallbacks?.getHeroPlacementsForScene?.(scene) ?? [];
       } catch (_) { return []; } })(),
       foes: (() => { try { return (window.VTTBoardCallbacks?.getActiveScenePlacements?.() || []).filter((p) => String(p.combatTeam || p.team || '').toLowerCase() === 'enemy' && !p.hidden).length; } catch (_) { return 0; } })(),
       onMap: (() => { try { return (window.VTTBoardCallbacks?.getActiveScenePlacements?.() || []).map((p) => p.name); } catch (_) { return []; } })(),
       chatCount: (() => { try { return window.dashboardChat?.getMessages?.().length || 0; } catch (_) { return 0; } })(),
+      chatHistory: window.dashboardChat?.historyCursor?.() ?? null,
       acted: [...doc.querySelectorAll('[data-combat-tracker-completed] .vtt-combat-token')].map((n) => n.getAttribute('title') || n.getAttribute('aria-label') || ''),
       waitingNames: [...doc.querySelectorAll('[data-combat-tracker-waiting] .vtt-combat-token')].map((n) => n.getAttribute('title') || n.getAttribute('aria-label') || ''),
       foeList: (() => { try { return (window.VTTBoardCallbacks?.getActiveScenePlacements?.() || []).filter((p) => String(p.combatTeam || p.team || '').toLowerCase() === 'enemy' && !p.hidden && p.dead !== true).map((p) => ({ name: p.name, hp: Number(p.hp?.current), max: Number(p.hp?.max) })); } catch (_) { return []; } })(),

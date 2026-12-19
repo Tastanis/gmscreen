@@ -863,7 +863,7 @@ class DashboardDiceRoller {
         document.addEventListener('click', this.handleProjectSelection, true);
     }
 
-    startProjectRollForProject(index, name) {
+    startProjectRollForProject(index, name, projectId = '') {
         this.open();
         this.focusProjectsSection();
         this.positionDiceModalForProjectRoll();
@@ -873,7 +873,7 @@ class DashboardDiceRoller {
         this.projectRetainerQueue = [];
         this.clearQueue();
         this.clearProjectManualInput();
-        this.applyProjectSelection(index, name);
+        this.applyProjectSelection(index, name, projectId);
     }
 
     restartProjectSelection() {
@@ -926,14 +926,16 @@ class DashboardDiceRoller {
             return;
         }
 
-        this.applyProjectSelection(index, name);
+        this.applyProjectSelection(index, name, projectItem.dataset.projectId || '');
     }
 
-    applyProjectSelection(index, name) {
+    applyProjectSelection(index, name, projectId = '') {
         document.removeEventListener('click', this.handleProjectSelection, true);
 
         this.projectState.selectedIndex = index;
         this.projectState.selectedName = name;
+        this.projectState.projectId = projectId;
+        this.projectState.characterId = window.currentCharacter;
         if (this.projectSelectedLabel) {
             this.projectSelectedLabel.textContent = name;
         }
@@ -1019,8 +1021,9 @@ class DashboardDiceRoller {
         }
 
         const projectIndex = this.projectState.selectedIndex;
+        const projectId = this.projectState.projectId || '';
         const projectName = this.projectState.selectedName || `Project ${typeof projectIndex === 'number' ? projectIndex + 1 : ''}`;
-        const characterId = typeof window.currentCharacter === 'string' ? window.currentCharacter : '';
+        const characterId = this.projectState.characterId || window.currentCharacter || '';
 
         const manualValueRaw = this.projectManualInput ? this.projectManualInput.value.trim() : '';
         if (manualValueRaw !== '') {
@@ -1044,6 +1047,7 @@ class DashboardDiceRoller {
 
             this.updateResultDisplay(manualRollResult);
             this.publishRollToChat('project_roll', manualRollResult, {
+                projectId,
                 projectName,
                 projectIndex,
                 characterId,
@@ -1071,6 +1075,7 @@ class DashboardDiceRoller {
 
             this.updateResultDisplay(rollResult);
             this.publishRollToChat('project_roll', rollResult, {
+                projectId,
                 projectName,
                 projectIndex,
                 characterId,

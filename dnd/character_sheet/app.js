@@ -14,6 +14,7 @@
 // The classic page (classic.php and its sheet.js) was retired when this sheet was approved (October 2026).
 
 import { diffSheet, applyChanges, sameValue, WHOLE_FIELDS } from './sheet-changes.mjs';
+import { postCounter } from './parts/counter-write.js';
 import {
   mergeWithDefaults, deepClone, actionDefaults, normalizeAction, normalizeFeature, normalizeAutomationBlock, heroResourceFloor, resolveAutoResourceGain,
   formatActionForChat, formatFeatureForChat, formatSectionForChat, ACTION_TYPES, IMPORT_GROUP_LABELS, reorder,
@@ -99,7 +100,11 @@ async function postForm(url, fields, extra = {}) {
 /** A request the server works out from the record it holds (respite, a recovery, damage). Answer or null. */
 async function askServer(action, fields = {}) {
   try {
-    const answer = await postForm(HANDLER, { action, character, ...fields });
+    const params = { action, character, ...fields };
+    const answer = action === 'sync-vitals'
+      ? await postCounter(HANDLER, params, { actor: user, onChecking: () => flash('Checking save…') })
+      : await postForm(HANDLER, params);
+    if (answer?.unconfirmed) { flash(answer.error, true); return null; }
     if (!answer?.success) { flash(`NOT SAVED: ${answer?.error || 'the server did not take the change.'}`, true); return null; }
     return answer;
   } catch (error) {
@@ -357,7 +362,7 @@ async function changeStamina(mode) {
   const before = staminaState(state.sheet.hero.vitals);
   const after = mode === 'damage' ? damageStamina(before, amount) : mode === 'temp' ? gainTempStamina(before, amount) : healStamina(before, amount);
   if (mode === 'heal' && after.current === before.current) { flash('Stamina is already at its maximum.'); return; }
-  await saveSheet();                                         // anything not yet saved goes first
+  if (!await saveSheet()) return;
   // Drawn at once (not a change of this page's to save: the server works it out from the record it holds, and its
   // answer is what stays).
   for (const held of [state.sheet.hero.vitals, state.baseline.hero.vitals]) Object.assign(held, { currentStamina: after.current, tempStamina: after.temp });
@@ -385,7 +390,15 @@ function pushHistory(value) {
   state.baseline.hero.vitals.staminaHistory = [...v.staminaHistory];
 }
 
+let spendingRecovery = false;
 async function spendRecovery() {
+  if (spendingRecovery) return;
+  spendingRecovery = true;
+  try { await confirmAndSpendRecovery(); }
+  finally { spendingRecovery = false; }
+}
+
+async function confirmAndSpendRecovery() {
   const v = state.sheet.hero.vitals;
   if ((Number(v.currentRecoveries) || 0) <= 0) { flash('No recoveries left.'); return; }
   const recoveryVal = recoveryValueOf(v);
@@ -393,11 +406,11 @@ async function spendRecovery() {
   const willHeal = Math.min(recoveryVal, staminaRoom);
   const ok = await Editor.askConfirm({ title: 'Spend recovery', text: willHeal > 0 ? `Spend 1 recovery to heal ${willHeal} Stamina?` : 'Stamina is already at its maximum. Spend 1 recovery anyway?', yes: 'Spend', dark: dark() });
   if (!ok) return;
-  await saveSheet();
+  if (!await saveSheet()) return;
   state.pendingWrites++; state.writeEpoch++;
   let used = null;
-  try { used = await askServer('sync-vitals', { useRecovery: 1 }); } finally { state.pendingWrites--; state.writeEpoch++; }
-  if (!used) return;
+  try { used = await askServer('sync-vitals', { useRecovery: 1, operationId: opId() }); } finally { state.pendingWrites--; state.writeEpoch++; }
+  if (!used) { await load({ quiet: true }); return; }
   for (const held of [state.sheet, state.baseline]) {
     held.hero.vitals = { ...held.hero.vitals, currentStamina: used.currentStamina, currentRecoveries: used.currentRecoveries, ...(Number.isFinite(used.tempStamina) ? { tempStamina: used.tempStamina } : {}) };
   }

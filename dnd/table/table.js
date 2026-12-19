@@ -5,7 +5,13 @@
   const $ = (sel, root = document) => root.querySelector(sel);
   const el = (tag, cls, html) => { const n = document.createElement(tag); if (cls) n.className = cls; if (html != null) n.innerHTML = html; return n; };
   const table = $('#table');
-  const LAYOUT_KEY = 'table-proto-layout-v1';
+  const compact = () => bounds().width < 680;
+  const startedCompact = compact();
+  const user = window.TABLE_CONFIG?.currentUser;
+  const legacyKey = 'table-proto-layout-v1';
+  const LAYOUT_KEY = user ? `${legacyKey}:${user}:${startedCompact ? 'compact' : 'desktop'}` : legacyKey;
+  // A delayed roster must not erase saved cards and sheets during startup.
+  let deferred = { windows: [], cards: [] };
   let topZ = 20;
 
   // ---------------------------------------------------------------- toast + tip
@@ -67,12 +73,15 @@
     w.node.classList.add('focus'); w.node.style.zIndex = ++topZ;
     refreshWork();
   }
-  function place(w, x, y, wd, ht) {
+  function place(w, x, y, wd, ht, renderOnly = false) {
     if (w.state.dock) return;
     const b = bounds();
-    wd = Math.max(200, Math.min(wd, b.width)); ht = Math.max(120, Math.min(ht, b.height));
-    x = Math.max(0, Math.min(x, b.width - 60)); y = Math.max(0, Math.min(y, b.height - 30));
-    Object.assign(w.state, { x, y, w: wd, h: ht });
+    if (compact() && w.spec.app === 'map') { x = 0; y = 0; wd = b.width; ht = b.height; }
+    wd = Math.min(b.width, Math.max(200, Number(wd) || 320));
+    ht = Math.min(b.height, Math.max(120, Number(ht) || 320));
+    x = Math.max(0, Math.min(Number(x) || 0, b.width - wd));
+    y = Math.max(0, Math.min(Number(y) || 0, b.height - ht));
+    if (!renderOnly) Object.assign(w.state, { x, y, w: wd, h: ht });
     Object.assign(w.node.style, { left: x + 'px', top: y + 'px', width: wd + 'px', height: ht + 'px' });
   }
   function openWindow(spec) {
@@ -250,7 +259,8 @@
   function layoutDock(w) {
     const edge = w.state.dock, size = w.state.dockSize, open = w.state.open;
     const tb = bounds(), across = edge === 'left' || edge === 'right';
-    const d = Math.round(size * (across ? tb.width : tb.height));
+    const d = across && compact() ? Math.min(tb.width - TAB, Math.max(280, Math.round(size * tb.width)))
+      : Math.round(size * (across ? tb.width : tb.height));
     const len = across ? tb.height : tb.width;
     const [a0, b0] = w.state.dockSpan || [0, 1];
     const from = Math.round(a0 * len), span = Math.round((b0 - a0) * len);
@@ -527,18 +537,41 @@
     try {
       const data = { windows: [...windows.values()].filter((w) => !w.state.min).map((w) => ({ app: w.spec.app, arg: w.spec.arg, ...w.state, before: undefined })),
         cards: [...cards.values()].map((c) => ({ app: c.spec.app, arg: c.spec.arg, x: c.node.offsetLeft, y: c.node.offsetTop, w: c.node.style.width ? c.node.offsetWidth : undefined })) };
+      data.windows.push(...deferred.windows);
+      data.cards.push(...deferred.cards);
       localStorage.setItem(LAYOUT_KEY, JSON.stringify(data));
     } catch (_) { /* no storage */ }
   }
-  function loadLayout() { try { return JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null'); } catch (_) { return null; } }
+  function loadLayout() {
+    try {
+      let saved = localStorage.getItem(LAYOUT_KEY);
+      if (!saved && user && !startedCompact && !localStorage.getItem(legacyKey + ':owner')) {
+        saved = localStorage.getItem(legacyKey);
+        if (saved) localStorage.setItem(legacyKey + ':owner', user);
+      }
+      const data = JSON.parse(saved || 'null');
+      if (!data) return null;
+      return { windows: Array.isArray(data.windows) ? data.windows : [], cards: Array.isArray(data.cards) ? data.cards : [] };
+    } catch (_) { return null; }
+  }
+  function deferLayout(windows = [], cards = []) { deferred = { windows, cards }; }
   function clearLayout() {
+    deferLayout();
     const before = localStorage.getItem(LAYOUT_KEY);
     [...windows.values()].forEach(closeWindow); [...cards.values()].forEach((c) => c.node.remove()); cards.clear();
     try { localStorage.removeItem(LAYOUT_KEY); } catch (_) { /* no storage */ }
     if (before) toast('Table cleared', { label: 'Undo', run: () => { try { localStorage.setItem(LAYOUT_KEY, before); } catch (_) { /* no storage */ } location.reload(); } });
   }
   // A drawer slid out stays out (Brandon, October 28, 2026: a pinned chat kept going away); its tab or its › puts it back.
-  window.addEventListener('resize', () => { windows.forEach((w) => { if (w.state.dock) layoutDock(w); else if (w.state.max) { const b = bounds(); Object.assign(w.node.style, { width: b.width + 'px', height: b.height + 'px' }); } }); refreshWork(); });
+  window.addEventListener('resize', () => {
+    const b = bounds();
+    windows.forEach(w => {
+      if (w.state.dock) layoutDock(w);
+      else if (w.state.max) Object.assign(w.node.style, { width: b.width + 'px', height: b.height + 'px' });
+      else place(w, w.state.x, w.state.y, w.state.w, w.state.h, true);
+    });
+    refreshWork();
+  });
 
-  window.Table = { $, el, toast, bounds, saveLayout, layoutDock, showTip, hideTip, openFlyout, closeFlyout, openWindow, closeWindow, maximize, dock, undock, setOpen, windows, addCard, cards, dragOut, setBackground, useBackgroundFile, saveBg, loadLayout, clearLayout, refreshWork };
+  window.Table = { $, el, toast, bounds, compact, place, deferLayout, saveLayout, layoutDock, showTip, hideTip, openFlyout, closeFlyout, openWindow, closeWindow, maximize, dock, undock, setOpen, windows, addCard, cards, dragOut, setBackground, useBackgroundFile, saveBg, loadLayout, clearLayout, refreshWork };
 })();

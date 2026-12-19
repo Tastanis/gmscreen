@@ -407,6 +407,10 @@ function loadCharacterSheetData($dataDir, $dataFile, $characters, $initialize = 
         throw new RuntimeException('Unable to read character sheet data.');
     }
 
+    return decodeCharacterSheetData($content, $characters);
+}
+
+function decodeCharacterSheetData($content, $characters) {
     $data = json_decode($content, true);
 
     if (json_last_error() !== JSON_ERROR_NONE) {
@@ -563,17 +567,17 @@ if (!in_array($action, array('operation-status', 'summary', 'load', 'live', 'syn
 if ($action === 'party-vitals') {
     // Every hero's Stamina in one read, for the Director's map page, which asks every few seconds so that a
     // change made on a sheet on another device reaches the hero's token. "since" is the stamp of the answer the
-    // page already has: while the sheets have not been written, nothing is read and nothing is sent.
+    // page already has. The hash and decoded party must come from the same atomic file version.
     // Anyone signed in may read it (October 27, 2026): the Table's hero cards show the sheets' Stamina to the players
     // too, which the hero tokens already show them. Read only.
     if ($requestMethod !== 'GET' || $currentUser === '') sendJsonResponse(array('success' => false, 'error' => 'Permission denied'));
     try {
-        clearstatcache(true, $dataFile);
-        $stamp = is_file($dataFile) ? filemtime($dataFile) . '-' . filesize($dataFile) : 'none';
+        $content = is_file($dataFile) ? file_get_contents($dataFile) : '{}';
+        if ($content === false) throw new RuntimeException('Unable to read character sheet data.');
+        $stamp = hash('sha256', implode(',', $characters) . "\n" . $content);
         header('Cache-Control: no-store');
         if (isset($requestData['since']) && (string) $requestData['since'] === $stamp) sendJsonResponse(array('success' => true, 'unchanged' => true, 'stamp' => $stamp));
-        $allSheets = loadCharacterSheetData($dataDir, $dataFile, $characters);
-        clearstatcache(true, $dataFile);
+        $allSheets = decodeCharacterSheetData($content, $characters);
         $party = array();
         foreach ($characters as $character) {
             $vitals = isset($allSheets[$character]['hero']['vitals']) && is_array($allSheets[$character]['hero']['vitals']) ? $allSheets[$character]['hero']['vitals'] : array();
@@ -583,7 +587,7 @@ if ($action === 'party-vitals') {
                 ? array('hasStamina' => true, 'currentStamina' => SheetChanges::whole($vitals['currentStamina'] ?? null) ?? 0, 'staminaMax' => $max, 'tempStamina' => SheetChanges::temp($allSheets[$character]))
                 : array('hasStamina' => false);
         }
-        sendJsonResponse(array('success' => true, 'stamp' => is_file($dataFile) ? filemtime($dataFile) . '-' . filesize($dataFile) : 'none', 'party' => $party));
+        sendJsonResponse(array('success' => true, 'stamp' => $stamp, 'party' => $party));
     } catch (Throwable $error) {
         http_response_code(500);
         sendJsonResponse(array('success' => false, 'error' => 'Character sheets could not be read.'));
@@ -871,13 +875,21 @@ switch ($action) {
             // The token's temporary Stamina, as it now reads (the token worked out the hit or the gain).
             $tempStamina = isset($requestData['tempStamina']) && $requestData['tempStamina'] !== '' ? SheetChanges::whole($requestData['tempStamina']) : null;
             if ($tempStamina !== null) $tempStamina = max(0, min(1000000, $tempStamina));
+            // A confirmed token change can arrive out of order relative to
+            // another browser. Only move the temporary points that it used.
+            $tempDelta = $tempStamina === null ? SheetChanges::whole($requestData['tempDelta'] ?? null) : null;
+            if ($tempDelta !== null) $tempDelta = max(-1000000, min(1000000, $tempDelta));
+            $tempAtLeast = $tempStamina === null ? SheetChanges::whole($requestData['tempAtLeast'] ?? null) : null;
+            if ($tempAtLeast !== null) $tempAtLeast = max(0, min(1000000, $tempAtLeast));
 
-            if ($currentStamina === null && $staminaDelta === null && $tempStamina === null) {
+            if ($currentStamina === null && $staminaDelta === null && $tempStamina === null && $tempDelta === null && $tempAtLeast === null) {
                 sendJsonResponse(array('success' => false, 'error' => 'Missing stamina values'));
             }
 
             $staminaOperationId = CharacterWriteReceipts::operationId($requestData['operationId'] ?? null);
             $staminaInput = ['currentStamina'=>$currentStamina, 'delta'=>$staminaDelta, ...($tempStamina !== null ? ['tempStamina'=>$tempStamina] : [])];
+            if ($tempDelta !== null) $staminaInput['tempDelta'] = $tempDelta;
+            if ($tempAtLeast !== null) $staminaInput['tempAtLeast'] = $tempAtLeast;
             $replayed = CharacterWriteReceipts::lookup($allSheets, $staminaOperationId, $currentUser, $requestedCharacter, $action, $staminaInput);
             if ($replayed !== null) sendJsonResponse($replayed);
 
@@ -888,6 +900,8 @@ switch ($action) {
                 $sheet['hero']['vitals']['currentStamina'] = $currentStamina;
             }
             if ($tempStamina !== null) $sheet['hero']['vitals']['tempStamina'] = $tempStamina;
+            if ($tempDelta !== null) $sheet['hero']['vitals']['tempStamina'] = max(0, min(1000000, SheetChanges::temp($sheet) + $tempDelta));
+            if ($tempAtLeast !== null) $sheet = SheetChanges::gainTemp($sheet, $tempAtLeast);
             $sheet = SheetChanges::migrateTemp($sheet);
 
             $allSheets[$requestedCharacter] = $sheet;
@@ -1246,6 +1260,10 @@ switch ($action) {
     case 'sync-victories':
         $allSheets = loadCharacterSheetData($dataDir, $dataFile, $characters);
         $sheet = $allSheets[$requestedCharacter];
+        $victoryId = CharacterWriteReceipts::operationId($requestData['operationId'] ?? null);
+        $victoryInput = ['delta' => $requestData['delta'] ?? null, 'value' => $requestData['value'] ?? null];
+        $replayed = CharacterWriteReceipts::lookup($allSheets, $victoryId, $currentUser, $requestedCharacter, $action, $victoryInput);
+        if ($replayed !== null) sendJsonResponse($replayed);
         if (isset($requestData['delta']) && $requestData['delta'] !== '') {
             // "One more", added to the stored number: two pages that each add one add two.
             $amount = SheetChanges::whole($requestData['delta']);
@@ -1258,14 +1276,12 @@ switch ($action) {
             $sheet['hero']['victories'] = max(0, (int)$requestData['value']);
         }
         $allSheets[$requestedCharacter] = $sheet;
-
+        $victoryResponse = CharacterWriteReceipts::record($allSheets, $victoryId, $currentUser, $requestedCharacter, $action,
+            $victoryInput, ['success'=>true, 'victories'=>(int)$sheet['hero']['victories']]);
         if (!saveCharacterSheetData($dataDir, $dataFile, $allSheets)) {
             sendJsonResponse(array('success' => false, 'error' => 'Failed to save victories'));
         }
-        sendJsonResponse(array(
-            'success' => true,
-            'victories' => (int)$sheet['hero']['victories'],
-        ));
+        sendJsonResponse($victoryResponse);
         break;
 
     case 'sync-hero-tokens':

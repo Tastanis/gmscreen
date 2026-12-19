@@ -1,101 +1,52 @@
 <?php
-require_once __DIR__ . '/../vtt/token_repository.php';
+declare(strict_types=1);
+// V2 rejects an invalid move or a stale batch without resetting the scene.
+require_once __DIR__ . '/../vtt/lib/SyncV2Store.php';
 
-$sceneId = 'scene-test';
-$tokens = [
-    [
-        'id' => 'token-1',
-        'libraryId' => 'lib-1',
-        'name' => "Test \u{2603}",
-        'imageData' => 'data:image/png;base64,AAA',
-        'size' => ['width' => 1, 'height' => 1],
-        'position' => ['x' => 0, 'y' => 0],
-        'stamina' => 3,
-    ],
-];
+function checkRecovery(bool $ok, string $message): void
+{
+    if (!$ok) throw new RuntimeException($message);
+}
 
-$saveAttempts = 0;
-$sanitizeInvoked = false;
-$resetInvoked = false;
-$logInvoked = false;
-
-$saveCallback = function (string $incomingSceneId, array $incomingTokens) use (&$saveAttempts) {
-    $saveAttempts++;
-    return false; // force failure to trigger recovery logic
-};
-
-$sanitizeCallback = function (array $incomingTokens) use (&$sanitizeInvoked) {
-    $sanitizeInvoked = true;
-    return array_slice($incomingTokens, 0, 1);
-};
-
-$resetCallback = function (string $incomingSceneId) use (&$resetInvoked) {
-    if ($incomingSceneId !== 'scene-test') {
-        fwrite(STDERR, "Reset invoked with unexpected scene identifier.\n");
-        return false;
+$path = sys_get_temp_dir() . '/vtt-recovery-' . bin2hex(random_bytes(8)) . '.sqlite';
+try {
+    $store = new SyncV2Store($path);
+    $token = ['id' => 'one', 'name' => 'Test ☃', 'column' => 0, 'row' => 0, 'width' => 1, 'height' => 1];
+    $store->migrateLegacyPlacements(['placements' => ['scene' => [$token, ['id' => 'two', 'column' => 3] + $token]]]);
+    $before = $store->getSnapshot();
+    foreach ([[NAN, 1], [0, INF]] as [$column, $row]) {
+        try {
+            $store->acceptTokenMove([
+                'type' => 'token.move', 'operationId' => 'invalid-coordinate',
+                'baseRevision' => $before['revision'], 'entityRevision' => 0,
+                'sceneId' => 'scene', 'entityId' => 'one', 'payload' => compact('column', 'row'),
+            ], 'GM', true);
+            throw new RuntimeException('A nonfinite coordinate was accepted.');
+        } catch (InvalidArgumentException $e) {
+            checkRecovery(str_contains($e->getMessage(), 'coordinates'), 'Rejected for the coordinate.');
+        }
     }
-    $resetInvoked = true;
-    return true;
-};
-
-$logger = function (string $message, array $context = []) use (&$logInvoked) {
-    $logInvoked = true;
-    if (strpos($message, 'Failed to persist scene tokens for scene') === false) {
-        fwrite(STDERR, "Unexpected log message: {$message}\n");
-    }
-    if (!isset($context['original_count'], $context['sanitized_count'])) {
-        fwrite(STDERR, "Logger context missing expected keys.\n");
-    }
-};
-
-$result = persistSceneTokensWithRecovery(
-    $sceneId,
-    $tokens,
-    $saveCallback,
-    $sanitizeCallback,
-    $resetCallback,
-    $logger
-);
-
-$allPassed = true;
-
-if (!$sanitizeInvoked) {
-    fwrite(STDERR, "Sanitizer callback was not invoked.\n");
-    $allPassed = false;
+    $patch = ['kind' => 'patch', 'sceneId' => 'scene', 'entityRevision' => 0, 'patch' => ['name' => 'Moved']];
+    $command = [
+        'type' => 'placement.batch', 'operationId' => 'save-pair', 'baseRevision' => $before['revision'],
+        'payload' => ['actions' => [
+            ['placementId' => 'one'] + $patch,
+            ['placementId' => 'two', 'entityRevision' => 99] + $patch,
+        ]],
+    ];
+    $failed = $store->acceptPlacementBatch($command, 'GM', true);
+    checkRecovery($failed['status'] === 'conflict' && $failed['error'] === 'entity_revision_mismatch', 'One stale member refuses the batch.');
+    unset($store);
+    $store = new SyncV2Store($path);
+    checkRecovery($store->getSnapshot() === $before, 'No partial edit or deletion survives a rejected batch.');
+    $command['payload']['actions'][1]['entityRevision'] = 0;
+    $accepted = $store->acceptPlacementBatch($command, 'GM', true);
+    $retry = $store->acceptPlacementBatch($command, 'GM', true);
+    $after = $store->getSnapshot();
+    checkRecovery($accepted['status'] === 'accepted' && $retry['idempotent'], 'A fresh batch succeeds and duplicate delivery is safe.');
+    checkRecovery($after['revision'] === $before['revision'] + 1 && array_column($after['state']['placements']['scene'], 'name') === ['Moved', 'Moved'], 'Exactly one complete update.');
+    echo "Placement validation, rollback, reload and retry passed.\n";
+} finally {
+    unset($store);
+    foreach (['', '-wal', '-shm'] as $suffix) if (is_file($path . $suffix)) unlink($path . $suffix);
 }
-
-if ($saveAttempts !== 2) {
-    fwrite(STDERR, sprintf("Expected two save attempts, observed %d.\n", $saveAttempts));
-    $allPassed = false;
-}
-
-if (!$resetInvoked) {
-    fwrite(STDERR, "Reset callback was not triggered after save failures.\n");
-    $allPassed = false;
-}
-
-if (!$logInvoked) {
-    fwrite(STDERR, "Logger callback was not invoked for fallback path.\n");
-    $allPassed = false;
-}
-
-if (!$result['success']) {
-    fwrite(STDERR, "Recovery result did not report success.\n");
-    $allPassed = false;
-}
-
-if (empty($result['removed_corrupt_tokens'])) {
-    fwrite(STDERR, "Recovery result did not flag removed corrupt tokens.\n");
-    $allPassed = false;
-}
-
-if ($result['tokens'] !== []) {
-    fwrite(STDERR, "Recovery result should reset tokens to an empty array.\n");
-    $allPassed = false;
-}
-
-if (!$allPassed) {
-    exit(1);
-}
-
-echo "All token handler recovery checks passed.\n";

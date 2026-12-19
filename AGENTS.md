@@ -704,9 +704,9 @@ Fresh disposable floor fixtures passed the current real-control journeys:
 - The airborne browser script now also accepts VTT_TEST_MOVEMENT_MODE=hover.
   That run passed crossing/reload, Grabbed preserving Hover, another reload,
   explicit Ground causing landing and three-client convergence.
-- test-group-undo-browser.cjs: real group drag through stairs, whole-group undo
-  after reload, and a later GM edit to one member causing whole-undo rejection
-  with no partial restoration (verified canonical state).
+- test-group-undo-browser.cjs covers a real group drag through stairs and
+  whole-group undo after reload. A subsequent move of one member rejects the
+  entire undo. A rename or damage is retained when positions are restored.
 
 No application behavior changed in this verification slice. Each journey used
 its own fresh loopback fixture; no live campaign data was modified. These results
@@ -1440,3 +1440,25 @@ Shared JSON action values, targeting, rolls and cast maintenance are documented
 in `dnd/character_sheet/ability-automation/AUTHORING.md`. The Elementalist examples
 live in `dnd/ai-reference/vtt-json/elementalist-shared-hooks.json`. Local coverage
 uses disposable actors in `shared-elementalist-hooks.test.mjs`.
+
+### D&D and VTT reliability follow-up - 1.20.13, build 670
+
+- Counter clicks use the existing character receipts. A lost reply triggers a
+  status read with the original ID. Keep pending Recovery IDs scoped to the tab,
+  actor and hero across reload. Never repeat an unknown spend automatically.
+- A project roll carries a stable project ID. Persist its message receipt and
+  points together under the character lock, then finish chat. A retry can finish
+  a pending message after a failed chat save. Require a Director's choice for
+  a missing or ambiguous target. Never infer the award from a list position.
+- Schedule saves capture one week, hero, day and block, compare its prior text,
+  and serialize changes with week selection. Reads have no side effects. Keep
+  the six-day week and show a comparison before fixing legacy escaping.
+- Build the Table rail from the signed-in role immediately. A failed roster
+  gets Retry. Preserve docked windows, delayed sheet/card restoration and the
+  explicit design preview. Keep compact and desktop layouts per viewer.
+- The VTT uses Sync V2 exclusively for placements. Read the 1.20.13 section
+  in docs/vtt-sync-v2/README.md before changing conflict handling, movement,
+  hero matching or Stamina. Keep Undo positional and keep Move Anyway.
+- npm test discovers D&D test and spec files, checks startup responses and
+  runs two browser windows against a disposable store. The browser checks for
+  primary tokens and group undo use projected 3D squares and real input.

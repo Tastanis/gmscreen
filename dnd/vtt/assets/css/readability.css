@@ -100,6 +100,27 @@ body.vtt-body .vtt-connection-warning {
 }
 body.vtt-body .vtt-connection-warning[hidden] { display: none; }
 
+.vtt-save-warning {
+  position: absolute; right: 8px; top: 8px; z-index: 41;
+  box-sizing: border-box; max-width: calc(100% - 16px); max-height: calc(100% - 16px);
+  overflow: auto; overflow-wrap: anywhere; padding: 5px 9px;
+  border: 1px solid #dc9b46; border-radius: 5px; color: #fff3d8; background: #251914;
+  font-size: 0.875rem; line-height: 1.35;
+}
+.vtt-save-warning[hidden] { display: none; }
+.vtt-connection-warning:not([hidden]) + .vtt-save-warning { top: 48px; max-height: calc(100% - 56px); }
+.vtt-save-warning summary { cursor: pointer; font-weight: bold; }
+.vtt-save-warning[open] { width: 21rem; }
+.vtt-save-warning p { margin: 0.5rem 0; }
+.vtt-stamina-review { top: auto; bottom: 8px; max-height: min(70%, 26rem); }
+.vtt-stamina-review[open] { width: 23rem; }
+.vtt-stamina-review section { padding: 0.65rem 0; border-bottom: 1px solid #69513c; }
+.vtt-stamina-review section p { font-variant-numeric: tabular-nums; margin: 0.35rem 0; }
+.vtt-stamina-review .btn { min-height: 34px; }
+.vtt-stamina-review [role="status"]:empty { display: none; }
+.vtt-stamina-review [data-dismiss-stamina-review] { margin-top: 0.6rem; }
+.vtt-save-warning[open] ~ .vtt-stamina-review { z-index: 40; }
+
 body.vtt-body .vtt-board__level-return { height: 28px; }
 
 body.vtt-body .vtt-board__scene-meta[data-viewer-role="player"] { grid-template-columns: minmax(0, 1fr) auto; }

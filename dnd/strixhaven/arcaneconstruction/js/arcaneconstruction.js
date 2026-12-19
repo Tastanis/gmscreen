@@ -33,6 +33,7 @@ const SECTIONS = [
 // Global state
 let gridState = {
     zoom: 1.0,
+    autoFit: 'width',
     panX: 0,
     panY: 0,
     isDragging: false,
@@ -52,6 +53,7 @@ let gridState = {
     lastSaveTime: 0, // Timestamp of last save
     refreshInterval: null,
     hasUnsavedChanges: false, // Track if user has made changes
+    editRevision: 0,
     hovered: null, // the skill under the mouse
     pinned: null, // the skill Zepha has clicked
     showLinks: false, // every connection drawn at once
@@ -220,7 +222,15 @@ async function initializeGrid() {
 
     // The board's size depends on its text, so the connections are laid out once it has settled, and again if it changes
     const grid = document.getElementById('construction-grid');
-    if (window.ResizeObserver && grid) new ResizeObserver(() => redrawAllArrows()).observe(grid);
+    if (window.ResizeObserver && grid) {
+        const observer = new ResizeObserver(entries => {
+            if (entries.some(entry => entry.target === grid)) redrawAllArrows();
+            if (gridState.autoFit === 'width') fitWidth(false);
+            if (gridState.autoFit === 'all') fitAll(false);
+        });
+        observer.observe(grid);
+        observer.observe(document.querySelector('.grid-viewport'));
+    }
     redrawAllArrows();
     fitWidth(false);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => redrawAllArrows());
@@ -901,8 +911,7 @@ function finishRichTextEdit(cell, editor, save) {
             if (formattedText !== editor.dataset.originalContent) {
                 // Save to state
                 gridState.editableCells.set(cellKey, formattedText);
-                gridState.hasUnsavedChanges = true;
-                updateSaveButtonState();
+                markGridChanged();
             }
         } catch (error) {
             console.error(`[RICH-EDIT-FINISH] Error saving cell ${cellKey}:`, error);
@@ -1301,9 +1310,21 @@ function toggleLearnedSkill(cell, cellId) {
         cell.classList.remove('learning-mode');
     }
 
-    gridState.hasUnsavedChanges = true;
-    updateSaveButtonState();
+    markGridChanged();
     refreshSkillStates();
+}
+
+let statusTimer;
+function markGridChanged() {
+    gridState.editRevision++;
+    gridState.hasUnsavedChanges = true;
+    clearTimeout(statusTimer);
+    const status = document.getElementById('save-status');
+    if (status) {
+        status.className = 'save-status';
+        status.textContent = gridState.isSaving ? 'Saving earlier edits. New changes are pending.' : 'Unsaved changes';
+    }
+    updateSaveButtonState();
 }
 
 /**
@@ -1312,6 +1333,7 @@ function toggleLearnedSkill(cell, cellId) {
 function updateSaveButtonState() {
     const saveBtn = document.getElementById('save-btn');
     if (saveBtn) {
+        if (gridState.isSaving) return;
         const dirty = gridState.hasUnsavedChanges && !gridState.isSaving;
         saveBtn.classList.toggle('dirty', dirty);
         saveBtn.textContent = dirty ? 'Save Changes*' : (gridState.isGM ? 'Save Grid' : 'Save Skills');
@@ -1327,6 +1349,8 @@ async function handleSave() {
     }
 
     gridState.isSaving = true;
+    clearTimeout(statusTimer);
+    const sentRevision = gridState.editRevision;
     const saveBtn = document.getElementById('save-btn');
     const saveStatus = document.getElementById('save-status');
 
@@ -1345,11 +1369,17 @@ async function handleSave() {
         }
 
         if (success) {
-            saveStatus.textContent = 'Saved! Safe to refresh page.';
+            gridState.lastSaveTime = Date.now();
+            gridState.hasUnsavedChanges = gridState.editRevision !== sentRevision;
+            if (gridState.hasUnsavedChanges) {
+                saveStatus.textContent = 'Earlier edits saved. Save again to keep your latest changes.';
+                saveStatus.className = 'save-status';
+                return;
+            }
+            saveStatus.textContent = 'Saved.';
             saveStatus.className = 'save-status ok';
-            gridState.hasUnsavedChanges = false;
-            setTimeout(() => {
-                if (saveStatus) {
+            statusTimer = setTimeout(() => {
+                if (gridState.editRevision === sentRevision && !gridState.isSaving) {
                     saveStatus.textContent = '';
                     saveStatus.className = 'save-status';
                 }
@@ -1360,20 +1390,13 @@ async function handleSave() {
 
     } catch (error) {
         console.error('Save failed:', error);
-        saveStatus.textContent = 'Save failed! Try again.';
+        saveStatus.textContent = 'Save unconfirmed. Your edits are still here.';
         saveStatus.className = 'save-status bad';
-        setTimeout(() => {
-            if (saveStatus) {
-                saveStatus.textContent = '';
-                saveStatus.className = 'save-status';
-            }
-        }, 5000);
     } finally {
         gridState.isSaving = false;
         if (saveBtn) {
             saveBtn.disabled = false;
         }
-        gridState.lastSaveTime = Date.now();
         updateSaveButtonState();
     }
 }
@@ -1452,8 +1475,7 @@ function createCustomConnection(sourceId, targetId) {
     }
 
     // Either way there is now something to save, and the two skills name each other differently
-    gridState.hasUnsavedChanges = true;
-    updateSaveButtonState();
+    markGridChanged();
     renderAllSkills();
 }
 
@@ -1588,7 +1610,12 @@ function viewportSize() {
 }
 
 function clampZoom(z) {
-    return Math.max(GRID_CONFIG.minZoom, Math.min(GRID_CONFIG.maxZoom, z));
+    // A small Table window or phone may need less than 30% to see every
+    // section. Let the same fit scale work for the buttons and a pinch.
+    const view = viewportSize();
+    const grid = document.getElementById('construction-grid');
+    const fit = Math.min((view.w - 56) / grid.offsetWidth, (view.h - 104) / grid.offsetHeight);
+    return Math.max(Math.min(GRID_CONFIG.minZoom, Math.max(0.04, fit)), Math.min(GRID_CONFIG.maxZoom, z));
 }
 
 function glide() {
@@ -1601,11 +1628,13 @@ function glide() {
 
 // Show a rectangle of the board (in the board's own pixels) as large as will fit
 function fitRect(x, y, w, h, maxZoom, animate) {
+    gridState.autoFit = null;
     const view = viewportSize();
     const pad = 28;
-    gridState.zoom = clampZoom(Math.min((view.w - pad * 2) / w, (view.h - pad * 2) / h, maxZoom));
+    const available = view.h - 48; // keep the bottom controls clear
+    gridState.zoom = clampZoom(Math.min((view.w - pad * 2) / w, (available - pad * 2) / h, maxZoom));
     gridState.panX = (view.w - w * gridState.zoom) / 2 - x * gridState.zoom;
-    gridState.panY = Math.max(pad, (view.h - h * gridState.zoom) / 2) - y * gridState.zoom;
+    gridState.panY = Math.max(pad, (available - h * gridState.zoom) / 2) - y * gridState.zoom;
     if (animate !== false) glide();
     updateGridTransform();
     updateZoomIndicator();
@@ -1614,10 +1643,12 @@ function fitRect(x, y, w, h, maxZoom, animate) {
 function fitAll(animate) {
     const grid = document.getElementById('construction-grid');
     fitRect(0, 0, grid.offsetWidth, grid.offsetHeight, 1.2, animate);
+    gridState.autoFit = 'all';
 }
 
 // The board as wide as the window, starting from its top
 function fitWidth(animate) {
+    gridState.autoFit = 'width';
     const grid = document.getElementById('construction-grid');
     const view = viewportSize();
     gridState.zoom = clampZoom(Math.min((view.w - 24) / grid.offsetWidth, 1.15));
@@ -1638,6 +1669,7 @@ function fitSection(key) {
 function panToCell(id) {
     const cell = document.getElementById(id);
     if (!cell) return;
+    gridState.autoFit = null;
     const view = viewportSize();
     gridState.zoom = clampZoom(Math.max(gridState.zoom, 0.9));
     gridState.panX = view.w / 2 - (cell.offsetLeft + cell.offsetWidth / 2) * gridState.zoom;
@@ -1662,6 +1694,7 @@ function zoomAt(clientX, clientY, newZoom) {
     const px = clientX - rect.left, py = clientY - rect.top;
     newZoom = clampZoom(newZoom);
     if (newZoom === gridState.zoom) return;
+    gridState.autoFit = null;
     // the point under the cursor stays under the cursor
     const bx = (px - gridState.panX) / gridState.zoom, by = (py - gridState.panY) / gridState.zoom;
     gridState.zoom = newZoom;
@@ -1704,6 +1737,38 @@ function setupZoomControls() {
         zoomAt(e.clientX, e.clientY, gridState.zoom * (e.deltaY > 0 ? 1 / (1 + GRID_CONFIG.zoomStep) : 1 + GRID_CONFIG.zoomStep));
     }, { passive: false });
 
+    // Keep a tap available for selecting a skill. Once the gesture moves,
+    // suppress the generated click so panning cannot teach or edit a skill.
+    let gesture = null;
+    const touchPosition = ([a, b]) => {
+        if (!a) return null;
+        if (!b) return { x: a.clientX, y: a.clientY, distance: 0 };
+        return {
+            x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2,
+            distance: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+        };
+    };
+    const resetTouch = (e) => {
+        gesture = e.target.closest('input, textarea, [contenteditable="true"]') ? null : touchPosition(e.touches);
+    };
+    viewport.addEventListener('touchstart', resetTouch, { passive: true });
+    viewport.addEventListener('touchend', resetTouch);
+    viewport.addEventListener('touchcancel', () => { gesture = null; });
+    viewport.addEventListener('touchmove', (e) => {
+        if (!gesture) return;
+        e.preventDefault();
+        const next = touchPosition(e.touches);
+        if (!next) return;
+        gridState.autoFit = null;
+        gridState.panX += next.x - gesture.x;
+        gridState.panY += next.y - gesture.y;
+        if (gesture.distance && next.distance) {
+            zoomAt(next.x, next.y, gridState.zoom * next.distance / gesture.distance);
+        }
+        updateGridTransform();
+        gesture = next;
+    }, { passive: false });
+
     // Dragging pans: with the right button anywhere, or with the left button on the board's background
     viewport.addEventListener('mousedown', (e) => {
         const onBackground = e.button === 0 && !e.target.closest('.grid-cell.skill, button, .zoom-controls, .grid-instructions');
@@ -1727,6 +1792,7 @@ function setupZoomControls() {
     window.addEventListener('mousemove', (e) => {
         if (!gridState.isDragging) return;
 
+        gridState.autoFit = null;
         gridState.panX += e.clientX - gridState.lastMouseX;
         gridState.panY += e.clientY - gridState.lastMouseY;
         gridState.lastMouseX = e.clientX;
@@ -1811,7 +1877,7 @@ function addInstructions() {
         instructions.innerHTML = `
             <strong>GM controls</strong>
             <ul>
-                <li>Mouse wheel: zoom in and out</li>
+                <li>Use the mouse wheel or pinch to zoom. Swipe to move the board.</li>
                 <li>Drag the background (or right-drag anywhere): move the board</li>
                 <li>Point at a skill: see what it needs and what it opens</li>
                 <li>Every skill needs the one above it in its own path; anything it needs from another path is named on the skill</li>
@@ -1825,7 +1891,7 @@ function addInstructions() {
         instructions.innerHTML = `
             <strong>Controls</strong>
             <ul>
-                <li>Mouse wheel: zoom in and out</li>
+                <li>Use the mouse wheel or pinch to zoom. Swipe to move the board.</li>
                 <li>Drag the background (or right-drag anywhere): move the board</li>
                 <li>Point at a skill: see what it needs and what it opens</li>
                 <li>Every skill needs the one above it in its own path; anything it needs from another path is named on the skill</li>
@@ -1890,6 +1956,7 @@ async function saveGMDataReliably() {
 
     try {
         const response = await fetch('save_gm_data.php', {
+            signal: AbortSignal.timeout(20000),
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -1946,6 +2013,7 @@ async function saveZephaDataReliably() {
 
     try {
         const response = await fetch('save_zepha_data.php', {
+            signal: AbortSignal.timeout(20000),
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -2033,6 +2101,7 @@ async function loadSharedData(applyToDOM = true) {
     }
 
     let loaded = false;
+    const readRevision = gridState.editRevision, readSave = gridState.lastSaveTime;
 
     try {
         const response = await fetch('load_shared_data.php');
@@ -2040,43 +2109,16 @@ async function loadSharedData(applyToDOM = true) {
         if (response.ok) {
             const data = await response.json();
 
-            // Load GM data (visible to both users)
-            if (data.gm_data) {
-                if (data.gm_data.editableCells) {
-                    const serverCells = new Map(Object.entries(data.gm_data.editableCells));
-                    const timeSinceLastSave = Date.now() - gridState.lastSaveTime;
-
-                    if (gridState.hasUnsavedChanges && timeSinceLastSave > 3000) {
-                        // Keep local changes, take from the server only the cells not touched here
-                        for (const [key, value] of serverCells) {
-                            if (!gridState.editableCells.has(key)) {
-                                gridState.editableCells.set(key, value);
-                            }
-                        }
-                    } else {
-                        gridState.editableCells = serverCells;
-                    }
-                }
-                if (data.gm_data.customConnections) {
-                    gridState.customConnections = new Map(Object.entries(data.gm_data.customConnections));
-                }
+            // Each role owns just its side of the document. A delayed load
+            // cannot replace a local edit, including an emptied set of skills.
+            const pending = gridState.hasUnsavedChanges || gridState.isSaving ||
+                gridState.editRevision !== readRevision || gridState.lastSaveTime !== readSave;
+            if (data.gm_data && !(gridState.isGM && pending)) {
+                if (data.gm_data.editableCells) gridState.editableCells = new Map(Object.entries(data.gm_data.editableCells));
+                if (data.gm_data.customConnections) gridState.customConnections = new Map(Object.entries(data.gm_data.customConnections));
             }
-
-            // Load Zepha data (visible to both users)
-            if (data.zepha_data && data.zepha_data.learnedSkills) {
-                const serverSkills = new Set(data.zepha_data.learnedSkills);
-                const timeSinceLastSave = Date.now() - gridState.lastSaveTime;
-
-                // Don't overwrite local changes if:
-                // 1. We have unsaved local skills AND haven't saved recently (more than 3 seconds ago)
-                // 2. OR we just saved recently (less than 30 seconds ago) and have local skills
-                const hasUnsavedChanges = gridState.learnedSkills.size > 0 &&
-                    (gridState.lastSaveTime === 0 || timeSinceLastSave > 3000);
-                const justSaved = gridState.lastSaveTime > 0 && timeSinceLastSave < 30000;
-
-                if (!(hasUnsavedChanges && !justSaved) && !(justSaved && gridState.learnedSkills.size > 0)) {
-                    gridState.learnedSkills = serverSkills;
-                }
+            if (data.zepha_data?.learnedSkills && !(!gridState.isGM && pending)) {
+                gridState.learnedSkills = new Set(data.zepha_data.learnedSkills);
             }
 
             console.log('Shared data loaded from server');
@@ -2086,7 +2128,8 @@ async function loadSharedData(applyToDOM = true) {
         console.error('Error loading shared data:', error);
     }
 
-    if (!loaded) {
+    if (!loaded && !gridState.isSaving && !gridState.hasUnsavedChanges &&
+        gridState.editRevision === readRevision && gridState.lastSaveTime === readSave) {
         // Fallback to localStorage
         const gmData = localStorage.getItem('arcaneGMData');
         const zephaData = localStorage.getItem('arcaneZephaData');

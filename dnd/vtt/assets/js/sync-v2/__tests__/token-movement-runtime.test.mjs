@@ -154,6 +154,7 @@ function createClient(server, id) {
     snapshotEndpoint: '/snapshot',
     fetchImpl: server.fetchImpl,
     windowRef: {},
+    confirmChangedMove: () => true, // This client accepts the changed starting position.
     previewPlacement: (sceneId, placementId, placement) => {
       previews.push({ sceneId, placementId, placement: clone(placement) });
     },

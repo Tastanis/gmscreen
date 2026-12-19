@@ -16,7 +16,7 @@ try {
     ]]];
     $store->migrateLegacyPlacements($board); $store->migrateLegacyBoardDomains($board);
     $before = $store->getSnapshot();
-    $sessionBefore = $_SESSION;
+    $sessionBefore = $_SESSION = ['user' => 'GM', 'isGM' => true];
     foreach (['cal','sharon'] as $userId) {
         $preview = vttSyncV2BuildPlayerPreview($before, $userId);
         verifyPreview($preview['userId'] === $userId && $preview['readOnly'], 'Explicit preview identity and scope.');
@@ -31,6 +31,7 @@ try {
     verifyPreview($before === $store->getSnapshot(), 'Preview preserves every canonical domain and revision.');
     echo "Player preview projection and read-only invariants passed.\n";
 } finally {
+    vttSyncV2ForgetStore();
     unset($store);
     foreach (['','-wal','-shm'] as $suffix) if (is_file($path.$suffix)) unlink($path.$suffix);
 }

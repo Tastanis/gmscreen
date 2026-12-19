@@ -27,6 +27,7 @@ export function createSaveFeedbackState() {
       if (entry.status === 'sending') pending.set(id, entry);
       else {
         pending.delete(id);
+        if (entry.status === 'superseded') { failures.delete(id); return; }
         if (entry.status === 'accepted') { failures.delete(id); lastAccepted = entry.type; }
         else failures.set(id, entry);
       }
@@ -37,10 +38,13 @@ export function createSaveFeedbackState() {
   };
 }
 
-export function mountSaveFeedback(root) {
+export function mountSaveFeedback(root, { slowAfter = 1500 } = {}) {
   const state = createSaveFeedbackState();
   if (!root) return { update() {}, report() {} };
   const summary = root.querySelector('summary'), list = root.querySelector('[data-save-feedback-list]');
+  const dismiss = root.querySelector('[data-dismiss-save-issues]');
+  const doc = root.ownerDocument;
+  let slowTimer = null, slow = false;
   root.addEventListener('toggle', () => {
     if (!root.open) return;
     const navigation = root.closest('[data-map-navigation-root]');
@@ -50,22 +54,36 @@ export function mountSaveFeedback(root) {
   });
   function render() {
     const snapshot = state.snapshot();
-    summary.textContent = snapshot.pending.length ? `Saving ${snapshot.pending.length}…`
-      : snapshot.failures.length ? `${snapshot.failures.length} save issue${snapshot.failures.length === 1 ? '' : 's'}` : 'Save status';
+    if (!snapshot.pending.length) {
+      clearTimeout(slowTimer);
+      slowTimer = null;
+      slow = false;
+    } else if (!slow && slowTimer === null) {
+      slowTimer = setTimeout(() => { slow = true; render(); }, slowAfter);
+    }
+    summary.textContent = snapshot.failures.length ? `${snapshot.failures.length} save issue${snapshot.failures.length === 1 ? '' : 's'}`
+      : snapshot.pending.length ? `Saving ${snapshot.pending.length}…` : 'Save status';
     list.replaceChildren();
+    if (slow) {
+      const item = doc.createElement('p');
+      item.textContent = 'Waiting for confirmation of ' + [...new Set(snapshot.pending.map(entry => actionLabel(entry.type)))].join(', ') + '.';
+      list.append(item);
+    }
     for (const entry of snapshot.failures) {
-      const item = document.createElement('p');
+      const item = doc.createElement('p');
       item.textContent = describeSaveFailure({ status: entry.httpStatus, reason: entry.reason }, actionLabel(entry.type));
       list.append(item);
     }
-    const accepted = document.createElement('p');
+    const accepted = doc.createElement('p');
     accepted.textContent = snapshot.lastAccepted ? `Last accepted change: ${actionLabel(snapshot.lastAccepted)}.`
       : 'No changes submitted in this tab yet.';
     list.append(accepted);
     root.dataset.hasFailure = String(snapshot.failures.length > 0);
-    if (snapshot.failures.length) root.open = true;
+    dismiss.hidden = snapshot.failures.length === 0;
+    root.hidden = !slow && dismiss.hidden;
+    if (root.hidden) root.open = false;
   }
-  root.querySelector('[data-dismiss-save-issues]').addEventListener('click', () => { state.dismiss(); render(); root.open = false; });
+  dismiss.addEventListener('click', () => { state.dismiss(); render(); root.open = false; });
   render();
   return {
     update(entry) { state.update(entry); render(); },

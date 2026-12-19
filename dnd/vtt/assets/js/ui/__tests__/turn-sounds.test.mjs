@@ -72,6 +72,6 @@ test('every turn sound is a real file in the site and the board tells the sounds
     assert.equal(bytes.subarray(0, 4).toString('latin1'), 'RIFF', `${file} is a sound file`);
     assert.ok(bytes.length > 20000 && bytes.length < 200000, `${file} is a small file`);
   }
-  const page = readFileSync(new URL('../board-interactions.js', import.meta.url), 'utf8');
+  const page = readFileSync(new URL('../board-interactions.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   assert.match(page, /function updateCombatModeIndicators\(\) \{\n    turnSounds\.note\(\{ active: combatActive, combatant: activeCombatantId, team: normalizeCombatTeam\(currentTurnTeam\), hero: activeCombatantId \? getCombatantTeam\(activeCombatantId\) === 'ally' : null \}\);/);
 });

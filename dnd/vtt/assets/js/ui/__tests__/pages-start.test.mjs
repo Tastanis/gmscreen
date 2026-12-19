@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkConcurrentSaves, seedSaveCheck } from '../../../../tools/check-concurrent-saves.mjs';
 
 // Every page is STARTED here, in a real browser with no window, and the test fails if one does not start.
 //
@@ -47,11 +48,32 @@ function findPhp() {
   return null;
 }
 
+// A valid fallback color can conceal a missing background. Check the export,
+// including styles used on pages outside the board startup journeys.
+function checkStyleAssets(files) {
+  const exported = new Set(files);
+  for (const file of files.filter(file => file.endsWith('.css'))) {
+    const source = path.join(repo, file);
+    if (!existsSync(source)) continue;
+    const css = readFileSync(source, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const match of css.matchAll(/url\(\s*(["']?)(.*?)\1\s*\)/gi)) {
+      const resource = match[2].trim();
+      if (!resource || /^(?:#|\/\/|[a-z]+:|var\()/i.test(resource)) continue;
+      const name = decodeURIComponent(new URL(resource, 'https://local.invalid/' + file).pathname.slice(1));
+      // This hidden legacy timer accepts optional artwork from the host.
+      if (/^dnd\/vtt\/assets\/images\/turn-timer\/sand-timer-(?:full|half|low)\.png$/.test(name)
+          && file === 'dnd/vtt/assets/css/board.css') continue;
+      assert.ok(exported.has(name) && existsSync(path.join(repo, name)), file + ' requires packaged asset ' + name);
+    }
+  }
+}
+
 /** The code of dnd/ as it stands in the working folder, in a folder of its own: tracked files, and new code files. */
 function copyOfTheSite() {
   const list = (args) => spawnSync('git', ['-C', repo, 'ls-files', '-z', ...args, 'dnd'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).stdout.split('\0').filter(Boolean);
   const files = [...list([]), ...list(['--others', '--exclude-standard']).filter((file) => /\.(?:php|m?js|cjs|css|html)$/i.test(file) || file==='dnd/character_sheet/builder/rules.json')];
   assert.ok(files.length > 100, 'the list of the site\'s files could not be read from git');
+  checkStyleAssets(files);
   const copy = mkdtempSync(path.join(tmpdir(), 'vtt-pages-start-'));
   for (const file of files) {
     const from = path.join(repo, file);
@@ -351,7 +373,15 @@ const PAGES = [
     started: () => !!document.querySelector('.win iframe[src="/dnd/character_sheet/builder/"]') },
 ];
 
-test('every page starts: the map as Director and as a player, the character sheet, the Table and standalone character builder', { timeout: 240000, skip: process.env.SKIP_PAGE_START_CHECK === '1' ? 'SKIP_PAGE_START_CHECK=1' : false }, async () => {
+const skip = process.env.SKIP_PAGE_START_CHECK === '1' ? 'SKIP_PAGE_START_CHECK=1' : false;
+test('every page starts: the map as Director and as a player, the character sheet, the Table and standalone character builder',
+  { timeout: 240000, skip }, () => runPages(PAGES));
+test('two map windows save both hits and surface a failed write', { timeout: 90000, skip }, () => runPages([
+  { name: 'two map windows saving at once', as: 'GM', path: '/dnd/vtt/', check: checkConcurrentSaves,
+    started: () => document.documentElement.dataset.vttStarted === '1' },
+]));
+
+async function runPages(pages) {
   const php = findPhp();
   assert.ok(php, 'PHP was not found (set PHP_BIN): the pages cannot be started, so this check cannot pass');
   let chromium;
@@ -367,9 +397,12 @@ test('every page starts: the map as Director and as a player, the character shee
   try {
     try { browser = await chromium.launch({ channel: 'chrome', headless: true }); }
     catch (error) { assert.fail('Chrome could not be started through Playwright: ' + error.message); }
-    for (const one of PAGES) {
+    for (const one of pages) {
       const port = await freePort(), origin = `http://127.0.0.1:${port}`;
-      const server = spawn(php, [...extensions, '-S', `127.0.0.1:${port}`, '-t', site, router], { env: { ...process.env, PAGE_START_CHECK: '1' }, stdio: 'ignore' });
+      const env = { ...process.env, PAGE_START_CHECK: '1', VTT_SYNC_V2_PUSHER_ENABLED: '0',
+        VTT_SYNC_V2_DATABASE: path.join(site, one.check === checkConcurrentSaves ? 'concurrent-saves.sqlite' : 'pages.sqlite') };
+      if (one.check === checkConcurrentSaves) seedSaveCheck(site, php, extensions, env);
+      const server = spawn(php, [...extensions, '-S', `127.0.0.1:${port}`, '-t', site, router], { env, stdio: 'ignore' });
       const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
       const errors = [];
       try {
@@ -387,8 +420,15 @@ test('every page starts: the map as Director and as a player, the character shee
           if((request.method()!=='GET' && !libraryWrite) || url.pathname.endsWith('handler.php') || url.pathname.includes('/character_sheet/data/'))errors.push('Unexpected builder request '+request.method()+' '+url.pathname);
         });
         page.on('pageerror', (error) => errors.push(error.message));
-        // A script or stylesheet of ours that will not load is a start-up fault too.
-        page.on('response', (response) => { const url = response.url(); if (url.startsWith(origin) && response.status() >= 400 && /\.(?:m?js|css)(?:\?|$)/.test(url)) errors.push(`${response.status()} ${url.slice(origin.length)}`); });
+        // A page can announce that it started even when a required API call failed.
+        page.on('response', response => {
+          const url = new URL(response.url());
+          if (url.origin !== origin || response.status() < 400) return;
+          if (one.check === checkConcurrentSaves && url.pathname === '/dnd/vtt/api/v2/commands.php' && [409, 503].includes(response.status())) return;
+          if (/\.(?:m?js|css)$/.test(url.pathname) || ['fetch', 'xhr'].includes(response.request().resourceType())) {
+            errors.push(`${response.status()} ${url.pathname}`);
+          }
+        });
         // Nothing outside this machine is asked for. And every script of ours arrives a little late, as it does
         // over a real connection: the blank sheet page of Build 491 was a race (a file fetched after the rest
         // against the browser's "page is ready"), and on a fast local server the page won it and looked fine.
@@ -401,6 +441,16 @@ test('every page starts: the map as Director and as a player, the character shee
         if (one.landing) await page.waitForURL(url => url.pathname === one.landing);
         assert.ok(new URL(page.url()).pathname.startsWith((one.landing || one.path).replace(/index\.php$/, '')), `was sent away to ${new URL(page.url()).pathname} (not signed in?)`);
         await page.waitForFunction(one.started, null, { timeout: 20000 });
+        if (one.path === '/dnd/vtt/') {
+          if (one.check !== checkConcurrentSaves) {
+            const empty = await page.locator('.vtt-board__empty').textContent();
+            assert.match(empty, one.as === 'GM' ? /Drag a scene map/ : /Waiting for the Director/);
+          }
+          const tokens = await page.request.get(origin + '/dnd/vtt/api/tokens.php');
+          assert.equal(tokens.status(), 200);
+          const { success, data } = await tokens.json();
+          assert.ok(success && Array.isArray(data?.items) && Array.isArray(data?.folders), 'Token library responded with valid lists');
+        }
         // Listen for late start-up errors while the longer interactive checks run.
         await Promise.all([page.waitForTimeout(1500), one.check?.(page)]);
         if (before) assert.deepEqual(pcContents(), before, 'Saving, viewing and sharing a character must leave campaign files intact');
@@ -418,4 +468,4 @@ test('every page starts: the map as Director and as a player, the character shee
     await new Promise((r) => setTimeout(r, 300));
     try { rmSync(site, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* a temporary folder; the system clears it */ }
   }
-});
+}

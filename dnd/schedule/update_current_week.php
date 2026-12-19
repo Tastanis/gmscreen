@@ -28,43 +28,16 @@ if ($week < 1) {
     exit;
 }
 
-// Load existing schedules
-$schedules_file = 'data/schedules.json';
-$schedules = array();
-
-if (file_exists($schedules_file)) {
-    $json_content = file_get_contents($schedules_file);
-    $schedules = json_decode($json_content, true);
-    
-    if ($schedules === null) {
-        echo json_encode(array('success' => false, 'error' => 'Invalid JSON in schedules file'));
-        exit;
-    }
-} else {
-    // Create empty structure if file doesn't exist
-    $schedules = initializeEmptySchedule();
-}
-
-// Ensure current week tracking exists
-if (!isset($schedules['_current_week'])) {
-    $schedules['_current_week'] = array('GM' => 1);
-    foreach (players_ids() as $char) {
-        $schedules['_current_week'][$char] = 1;
-    }
-}
-
-// Update current week for this user
-$schedules['_current_week'][$user] = $week;
-
-// Save the updated schedules
-$json_content = json_encode($schedules, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
-
-if (!is_dir('data')) {
-    mkdir('data', 0755, true);
-}
-
-if (file_put_contents($schedules_file, $json_content) === false) {
-    echo json_encode(array('success' => false, 'error' => 'Failed to save current week'));
+require_once __DIR__ . '/storage.php';
+try {
+    scheduleChange(static function (&$data) use ($user, $week) {
+        if (($data['_current_week'][$user] ?? 1) === $week) return ['success' => true, 'unchanged' => true];
+        $data['_current_week'][$user] = $week;
+        return ['success' => true];
+    });
+} catch (Throwable $error) {
+    http_response_code(500);
+    echo json_encode(['success' => false, 'error' => 'Failed to save current week']);
     exit;
 }
 
@@ -81,31 +54,3 @@ echo json_encode(array(
     'week' => $week,
     'timestamp' => time()
 ));
-
-// Helper function
-function initializeEmptySchedule() {
-    $valid_characters = players_ids();
-    $valid_days = ['monday', 'tuesday', 'thursday', 'friday', 'saturday', 'sunday'];
-
-    $schedule = array(
-        '_current_week' => array('GM' => 1)
-    );
-
-    foreach ($valid_characters as $char) {
-        $schedule['_current_week'][$char] = 1;
-        $schedule[$char] = array(
-            '1' => array()
-        );
-        foreach ($valid_days as $day) {
-            $schedule[$char]['1'][$day] = array(
-                'block1' => '',
-                'block2' => '',
-                'block3' => '',
-                'block4' => ''
-            );
-        }
-    }
-    
-    return $schedule;
-}
-?>

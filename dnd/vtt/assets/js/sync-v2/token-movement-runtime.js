@@ -1,9 +1,10 @@
 import { createEntityStore } from './entity-store.js';
 import { createEventStream, createPusherEventTransport } from './event-stream.js';
 import { createRecoveryClient } from './recovery-client.js';
-import { createCommandClient } from './command-client.js';
+import { createCommandClient, fetchCommandResponse } from './command-client.js';
 import { createRecoveryPolling } from './recovery-polling.js';
 import { createSerialQueue } from './serial-queue.js';
+import { moveOriginChanged as originChanged } from './movement-review.js';
 import { copyDesigns } from '../state/shared-designs.js';
 import { currentUndoTag, currentUndoTurn, takeUndoNotes } from '../services/undo-client.js';
 import { rebasePlacementPatch } from './placement-rebase.js';
@@ -17,14 +18,13 @@ function placementFromSnapshot(snapshot, sceneId, placementId) {
 }
 
 async function fetchSnapshot(endpoint, fetchImpl, signal) {
-  const response = await fetchImpl(endpoint, {
+  const { response, body } = await fetchCommandResponse(fetchImpl, endpoint, {
     method: 'GET',
     credentials: 'same-origin',
     cache: 'no-store',
     signal,
     headers: { Accept: 'application/json' },
   });
-  const body = await response.json().catch(() => ({}));
   if (!response.ok || body?.success !== true || !body?.snapshot) {
     const error = new Error(body?.error || `Sync V2 snapshot failed (${response.status})`);
     error.status = response.status;
@@ -52,6 +52,7 @@ export function createTokenMovementRuntime({
   windowRef = typeof window === 'undefined' ? undefined : window,
   pollIntervalMs = 500,
   previewPlacement = () => {},
+  confirmChangedMove = () => false,
   applyConfirmedPlacement = () => {},
   applyConfirmedPlacementBatch = () => {},
   applyConfirmedCombat = () => {},
@@ -173,6 +174,7 @@ export function createTokenMovementRuntime({
   const eventStream = createEventStream({
     store,
     recoveryClient,
+    loadSnapshot: () => fetchSnapshot(snapshotEndpoint, fetchImpl),
     changeRouter,
     onError,
     onDiagnostic,
@@ -234,16 +236,33 @@ export function createTokenMovementRuntime({
   // Token changes from this browser go out one at a time. Each reads the token's revision when its
   // turn comes, so a change sent right after another (damage, then the push that follows it) carries
   // the revision the first one produced instead of the one both started from.
-  const enqueueTokenChange = createSerialQueue();
+  const queueTokenChange = createSerialQueue({ stallMs: 0 });
+  let needsReconciliation = false;
+  function enqueueTokenChange(task) {
+    return queueTokenChange(async () => {
+      if (needsReconciliation) {
+        // A poll already in flight may describe the world before the lost
+        // reply. Finish it, then start a read that can cover this change.
+        if (eventStream.isRecovering()) await eventStream.recover();
+        await eventStream.recover();
+        needsReconciliation = false;
+      }
+      try { return await task(); }
+      catch (error) {
+        if (error?.unconfirmed || error?.syncRecovery) needsReconciliation = true;
+        throw error;
+      }
+    });
+  }
   // History: which turn a move was made in is read when it is made, like the turn of any other change
   // (undo-client.js currentUndoTurn), and sent with it when its turn in the queue comes.
   const turnWhenMade = new WeakMap();
-  function submitOne(sceneId, move, retry = true) {
+  function submitOne(sceneId, move, origin, retry = true) {
     if (move && typeof move === 'object' && !turnWhenMade.has(move)) turnWhenMade.set(move, currentUndoTurn());
-    return enqueueTokenChange(() => sendOne(sceneId, move, retry));
+    return enqueueTokenChange(() => sendOne(sceneId, move, origin, retry));
   }
 
-  async function sendOne(sceneId, move, retry = true) {
+  async function sendOne(sceneId, move, origin, retry = true) {
     const placementId = String(move?.placementId ?? move?.id ?? '').trim();
     if (!sceneId || !placementId) {
       throw new TypeError('A token move requires sceneId and placementId');
@@ -255,6 +274,20 @@ export function createTokenMovementRuntime({
     const confirmed = placementFromSnapshot(store.getConfirmedSnapshot(), sceneId, placementId);
     if (!confirmed) {
       throw new Error(`Unknown Sync V2 placement: ${placementId}`);
+    }
+    let path = move.path || [];
+    if (originChanged(origin, confirmed)) {
+      pendingPreview.delete(`${sceneId}:${placementId}`);
+      applyConfirmedPlacement(sceneId, placementId, confirmed, { source: 'conflict' });
+      if (move.teleportChoice || move.forcedDestination || move.undoRevision !== undefined ||
+          !await confirmChangedMove({ sceneId, placementId, origin, confirmed, move })) {
+        const cancelled = new Error('The token moved elsewhere. Its latest position was kept.');
+        cancelled.moveCancelled = true;
+        throw cancelled;
+      }
+      // A route drawn from the previous square is stale. The server checks
+      // the new direct path, including walls, height and movement cost.
+      path = [];
     }
     const preview = {
       ...confirmed,
@@ -273,7 +306,7 @@ export function createTokenMovementRuntime({
           column: preview.column,
           row: preview.row,
           movementKind: move.movementKind || 'walk',
-          path: move.path || [],
+          path,
           ...(move.teleportChoice ? {teleportChoice:move.teleportChoice} : {}),
           ...(move.forcedDestination ? {forcedDestination:move.forcedDestination} : {}),
           ...(move.climbLow === true ? {climbLow:true} : {}),
@@ -290,11 +323,15 @@ export function createTokenMovementRuntime({
       );
     } catch (error) {
       const conflictSnapshot = error?.response?.snapshot;
-      if (retry && !move.teleportChoice && !move.forcedDestination && move.undoRevision === undefined && error?.status === 409 && conflictSnapshot) {
+      if (error?.status === 409 && conflictSnapshot) {
         store.replaceSnapshot(conflictSnapshot, { authoritative: true, source: 'conflict' });
         reconcileSnapshot(store.getConfirmedSnapshot(), { source: 'conflict' });
         pendingPreview.delete(`${sceneId}:${placementId}`);
-        return sendOne(sceneId, move, false);
+        if (retry && !move.teleportChoice && !move.forcedDestination && move.undoRevision === undefined &&
+            (!error.response.error || error.response.error === 'entity_revision_mismatch')) {
+          onDiagnostic('commandState', { operationId: error.operationId, type: 'token.move', status: 'superseded' });
+          return sendOne(sceneId, move, confirmed, false);
+        }
       }
       pendingPreview.delete(`${sceneId}:${placementId}`);
       const latest = placementFromSnapshot(store.getConfirmedSnapshot(), sceneId, placementId);
@@ -305,10 +342,12 @@ export function createTokenMovementRuntime({
     }
   }
 
-  async function submitMoves(sceneId, moves) {
+  async function submitMoves(sceneId, moves, plannedOrigins = null) {
+    const origins = new Map();
     for (const move of moves ?? []) {
       const placementId = String(move?.placementId ?? move?.id ?? '').trim();
       if (!placementId) continue;
+      origins.set(move, plannedOrigins?.[placementId] ?? getEffectivePlacement(sceneId, placementId));
       if (move.unseen) continue;
       const current = getEffectivePlacement(sceneId, placementId) ?? {};
       const preview = { ...current, ...move, id: placementId };
@@ -317,6 +356,12 @@ export function createTokenMovementRuntime({
     await start();
     if (placementsEnabled && (moves?.length ?? 0) > 1) {
       try {
+        if (moves.some(move => originChanged(origins.get(move),
+          placementFromSnapshot(store.getConfirmedSnapshot(), sceneId, move.placementId ?? move.id)))) {
+          const error = new Error('A group member moved. Check the route before moving the group.');
+          error.moveCancelled = true;
+          throw error;
+        }
         const result = await submitPlacementOps(
           moves.map((move) => ({
             type: 'placement.move',
@@ -346,7 +391,7 @@ export function createTokenMovementRuntime({
     }
     const results = [];
     for (const move of moves ?? []) {
-      results.push(await submitOne(sceneId, move));
+      results.push(await submitOne(sceneId, move, origins.get(move)));
     }
     return results;
   }
@@ -407,23 +452,57 @@ export function createTokenMovementRuntime({
     return actions;
   }
 
-  // The user's patches again, as what they did, on the tokens as they now are; null when any clash is not one of
-  // conditions or Stamina (or the token is gone).
-  function rebaseActionsToOps(actions, before, fresh) {
-    const ops = [];
-    for (const action of actions) {
-      if (action.kind !== 'patch') return null;
-      const previous = placementFromSnapshot(before, action.sceneId, action.placementId);
-      const current = placementFromSnapshot(fresh, action.sceneId, action.placementId);
-      if (!previous || !current) return null;
-      const rebased = rebasePlacementPatch(previous, current, action.patch || {});
-      if (!rebased) return null;
-      ops.push({
-        type: 'placement.update', sceneId: action.sceneId, placementId: action.placementId, patch: rebased.patch,
-        movementKind: action.movementKind, path: action.path || [],
-      });
+  // Freeze just the tokens touched by this operation. A queued edit must keep
+  // the baseline the user saw, even if a poll arrives before it reaches the wire.
+  function planPlacementOps(ops) {
+    const intents = new Map();
+    for (const op of ops ?? []) {
+      if (op.staminaIntent) intents.set(`${op.sceneId}:${op.placementId}`, op.staminaIntent);
     }
-    return ops.length ? ops : null;
+    const snapshot = store.getConfirmedSnapshot();
+    return legacyOpsToActions(ops).map((action) => ({
+      action: clone(action),
+      previous: placementFromSnapshot(snapshot, action.sceneId, action.placementId),
+      intent: intents.get(`${action.sceneId}:${action.placementId}`),
+    }));
+  }
+
+  function preparePlacementActions(plan) {
+    const snapshot = store.getConfirmedSnapshot();
+    const actions = [];
+    const staminaChanges = [];
+    for (const { action, previous, intent } of plan) {
+      const { sceneId, placementId } = action;
+      const current = placementFromSnapshot(snapshot, sceneId, placementId);
+      if (action.kind === 'add') {
+        if (current && !previous) return null;
+        actions.push(action);
+        continue;
+      }
+      if (!previous || !current) {
+        if (previous !== current) return null;
+        actions.push(action);
+        continue;
+      }
+      let patch = action.patch;
+      if (previous._entityRevision !== current._entityRevision) {
+        if (action.kind !== 'patch') return null;
+        if ((action.forcedDestination || action.teleportChoice || 'column' in patch || 'row' in patch)
+            && originChanged(previous, current)) return null;
+        const rebased = rebasePlacementPatch(previous, current, patch, intent);
+        if (!rebased) return null;
+        patch = rebased.patch;
+      }
+      actions.push({ ...action, ...(patch ? { patch } : {}), entityRevision: Number(current._entityRevision) || 0 });
+      if (patch && (patch.hp || Object.hasOwn(patch, 'tempStamina'))) {
+        staminaChanges.push({
+          sceneId, placementId, before: current.hp?.current, now: patch.hp?.current ?? current.hp?.current,
+          tempBefore: Number(current.tempStamina) || 0,
+          temp: Number(Object.hasOwn(patch, 'tempStamina') ? patch.tempStamina : current.tempStamina) || 0,
+        });
+      }
+    }
+    return { actions, staminaChanges };
   }
 
   async function submitPlacementOps(ops, retry = true) {
@@ -434,55 +513,43 @@ export function createTokenMovementRuntime({
     // History: the sum behind a Stamina change goes with the save that carries it (undo-client.js noteUndo).
     const undoNotes = takeUndoNotes((Array.isArray(ops) ? ops : []).filter((op) => op?.patch && ('hp' in op.patch || 'tempStamina' in op.patch)).map((op) => op.placementId));
     const undoTag = Object.keys(undoNotes).length ? { ...currentUndoTag(), undoNotes } : currentUndoTag();
-    return enqueueTokenChange(() => sendPlacementOps(ops, retry, undoTag));
+    // Bootstrap may still be pending when a tool is opened for the first time.
+    const plan = store.getConfirmedSnapshot().state.placements ? planPlacementOps(ops) : null;
+    return enqueueTokenChange(async () => {
+      await start();
+      return sendPlacementOps(plan ?? planPlacementOps(ops), retry, undoTag);
+    });
   }
 
-  async function sendPlacementOps(ops, retry = true, undoTag = currentUndoTag()) {
-    if (!placementsEnabled) return null;
-    await start();
-    const actions = legacyOpsToActions(ops);
+  async function sendPlacementOps(plan, retry, undoTag) {
+    const prepared = preparePlacementActions(plan);
+    if (!prepared) {
+      reconcileSnapshot(store.getConfirmedSnapshot(), { source: 'conflict' });
+      const error = new Error('This token changed in the same fields. Review its current state before trying again.');
+      error.status = 409;
+      throw error;
+    }
+    const { actions, staminaChanges } = prepared;
     if (!actions.length) return null;
-    const before = clone(store.getConfirmedSnapshot());
     try {
-      return await commandClient.submit('placement.batch', { actions, ...undoTag });
+      const result = await commandClient.submit('placement.batch', { actions, ...undoTag });
+      return { ...result, staminaChanges };
     } catch (error) {
-      const conflictSnapshot = error?.response?.snapshot;
-      if (error?.status === 409 && conflictSnapshot) {
-        store.replaceSnapshot(conflictSnapshot, { authoritative: true, source: 'conflict' });
+      const snapshot = error?.response?.snapshot;
+      if (error?.status === 409 && snapshot) {
+        store.replaceSnapshot(snapshot, { authoritative: true, source: 'conflict' });
         reconcileSnapshot(store.getConfirmedSnapshot(), { source: 'conflict' });
-      }
-      if (retry && !actions.some(action=>action.forcedDestination||action.teleportChoice) && error?.status === 409 && conflictSnapshot) {
-        const safe = actions.every(action => {
-          const previous = placementFromSnapshot(before, action.sceneId, action.placementId);
-          const current = placementFromSnapshot(conflictSnapshot, action.sceneId, action.placementId);
-          if (action.kind === 'add') return !previous && !current;
-          if (!previous || !current) return false;
-          if (action.kind === 'remove') return previous._entityRevision === current._entityRevision;
-          return Object.entries(action.patch || {}).every(([field, desired]) =>
-            JSON.stringify(current[field]) === JSON.stringify(previous[field])
-            || JSON.stringify(current[field]) === JSON.stringify(desired)
-          );
-        });
-        if (!safe) {
-          // Somebody changed the same fields first (the Director and a player at once). Conditions and Stamina are
-          // reapplied as what this change did, onto the token as it now is, once (placement-rebase.js).
-          const rebased = rebaseActionsToOps(actions, before, conflictSnapshot);
-          if (rebased) {
-            try {
-              return await sendPlacementOps(rebased, false, undoTag);
-            } catch (again) {
-              const failed = new Error('Your change clashed with another change to this token and was not saved, even on a second try. Check the token and try again.');
-              failed.cause = again;
-              throw failed;
-            }
-          }
-          const changed = new Error('This token changed in the same fields. Review its current state before trying again.');
-          changed.cause = error;
-          throw changed;
+        if (retry && !actions.some(action => action.forcedDestination || action.teleportChoice)
+            && (!error.response.error || error.response.error === 'entity_revision_mismatch')) {
+          onDiagnostic('commandState', { operationId: error.operationId, type: 'placement.batch', status: 'superseded' });
+          return sendPlacementOps(plan, false, undoTag);
         }
-        return sendPlacementOps(ops, false, undoTag);
+        if (!retry && error.response.error === 'entity_revision_mismatch') {
+          error.message = 'Your change clashed with another change to this token. Check the token and try again.';
+        }
+      } else {
+        reconcileSnapshot(store.getConfirmedSnapshot(), { source: 'rejected' });
       }
-      reconcileSnapshot(store.getConfirmedSnapshot(), { source: 'rejected' });
       throw error;
     }
   }

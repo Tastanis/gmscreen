@@ -58,20 +58,23 @@ const isHidden = (placement) => Boolean(placement?.hidden || placement?.isHidden
  * The hero's token among one scene's tokens, as the server picks it (SyncV2Store::resolvePcPlacementIdForUser): its
  * primary token, else its only one; none when that is hidden or there is no single answer.
  */
-export function pickHeroPlacement(placements, profileId, profileOf) {
+export function pickHeroPlacement(placements, profileId, profileOf, association = undefined) {
   const id = String(profileId || '').toLowerCase();
-  if (!id || typeof profileOf !== 'function') return null;
+  if (!id || typeof profileOf !== 'function' || association === null) return null;
   const matches = (Array.isArray(placements) ? placements : Object.values(placements || {}))
     .filter((placement) => placement && typeof placement === 'object' && String(profileOf(placement) || '').toLowerCase() === id);
   const primary = matches.filter((placement) => placement.primaryPc === true);
-  const candidates = primary.length ? primary : matches;
+  // The player sees a filtered list. A missing or hidden primary must never
+  // silently promote another visible copy to the character's token.
+  const candidates = typeof association === 'string' ? matches.filter(p => p.id === association) : primary.length ? primary : matches;
   return candidates.length === 1 && !isHidden(candidates[0]) ? candidates[0] : null;
 }
 
 /** The hero's token on the map: {sceneId, placement}, or null (off the map). */
 export function findHeroToken(boardState, profileId, profileOf) {
   for (const sceneId of heroSceneOrder(boardState || {})) {
-    const placement = pickHeroPlacement(boardState?.placements?.[sceneId], profileId, profileOf);
+    const association = boardState?.sceneState?.[sceneId]?.pcTokenAssociations?.[String(profileId).toLowerCase()];
+    const placement = pickHeroPlacement(boardState?.placements?.[sceneId], profileId, profileOf, association);
     if (placement) return { sceneId, placement };
   }
   return null;

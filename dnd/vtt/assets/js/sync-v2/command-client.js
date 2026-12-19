@@ -2,6 +2,36 @@ import { createPendingCommands } from './pending-commands.js';
 import { retryAfterMilliseconds } from './retry-after.js';
 import { attachHttpErrorDetails } from './http-error-details.js';
 
+// Bound the complete read, including a response body that stalls after headers.
+// A late response must never be ingested by a caller that already timed out.
+export async function fetchCommandResponse(fetchImpl, endpoint, options, timeoutMs = 12000) {
+  const controller = new AbortController();
+  const { signal } = options;
+  let timer;
+  let cancel;
+  const deadline = new Promise((_, reject) => {
+    cancel = () => {
+      const error = new Error(signal?.aborted ? 'Request cancelled' : 'Server response timed out');
+      reject(error);
+      controller.abort(error);
+    };
+    timer = setTimeout(cancel, timeoutMs);
+    signal?.addEventListener?.('abort', cancel, { once: true });
+  });
+  try {
+    if (signal?.aborted) { cancel(); return await deadline; }
+    const request = (async () => {
+      const response = await fetchImpl(endpoint, { ...options, signal: controller.signal });
+      const body = await response.json().catch(() => ({}));
+      return { response, body };
+    })();
+    return await Promise.race([request, deadline]);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener?.('abort', cancel);
+  }
+}
+
 function fallbackOperationId() {
   const random = Math.random().toString(36).slice(2);
   return `op-${Date.now().toString(36)}-${random}`;
@@ -22,6 +52,7 @@ export function createCommandClient({
   getSocketId = () => null,
   operationIdFactory = () => createOperationId(),
   maxNetworkAttempts = 2,
+  timeoutMs = 12000,
   retryDelayMs = 100,
   sleep = (delay) => new Promise((resolve) => setTimeout(resolve, delay)),
   onDiagnostic = () => {},
@@ -59,7 +90,7 @@ export function createCommandClient({
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
       pendingCommands.markAttempt(command.operationId);
       try {
-        response = await fetchImpl(endpoint, {
+        ({ response, body } = await fetchCommandResponse(fetchImpl, endpoint, {
           method: 'POST',
           credentials: 'same-origin',
           cache: 'no-store',
@@ -69,12 +100,12 @@ export function createCommandClient({
           },
           body: JSON.stringify(command),
           signal: options.signal,
-        });
-        body = await response.json().catch(() => ({}));
+        }, timeoutMs));
       } catch (error) {
         if (options.signal?.aborted || attempt >= attempts) {
           pendingCommands.fail(command.operationId, { error: error?.message ?? 'network_error' });
           error.operationId = command.operationId;
+          error.unconfirmed = !options.signal?.aborted;
           onDiagnostic('commandState', { operationId: command.operationId, type, status: 'failed', reason: error?.message });
           throw error;
         }
@@ -122,6 +153,7 @@ export function createCommandClient({
       pendingCommands.reject(command.operationId, body);
       const error = new Error(body?.error || `Sync V2 command failed (${response.status})`);
       error.status = response.status;
+      error.unconfirmed = response.ok || [408, 429].includes(response.status) || response.status >= 500;
       error.response = body;
       error.operationId = command.operationId;
       attachHttpErrorDetails(error, response);
@@ -133,6 +165,7 @@ export function createCommandClient({
     try { applyResult = await eventStream.ingest(body.event, 'acknowledgement'); }
     catch (error) {
       error.operationId = command.operationId;
+      error.syncRecovery = true;
       pendingCommands.fail(command.operationId, { error: error?.message ?? 'replay_error' });
       onDiagnostic('commandState', { operationId: command.operationId, type, status: 'failed',
         reason: 'The server accepted this change, but this tab could not apply it. Refresh to reconcile the board.' });

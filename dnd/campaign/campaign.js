@@ -35,34 +35,51 @@
 
   // ---------------------------------------------------------------- server
   async function api(params) {
-    const r = await fetch(cfg.api, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(params) });
-    let j = null;
-    try { j = await r.json(); } catch (_) { j = null; }
-    if (!j || !j.success) throw new Error((j && j.error) || `The server said ${r.status}`);
-    return j;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    try {
+      const r = await fetch(cfg.api, { method: 'POST', credentials: 'same-origin', signal: controller.signal,
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(params) });
+      const j = await r.json();
+      if (!r.ok || !j?.success) throw new Error(j?.error || `The server said ${r.status}`);
+      return j;
+    } finally { clearTimeout(timer); }
   }
 
   let syncChannel = null;
   try { syncChannel = new BroadcastChannel('campaign-sync-v1'); } catch (_) { syncChannel = null; }
 
+  let reloadWanted = false;
+  async function refreshHeroes() {
+    try {
+      const j = await api({ action: 'character', character: 'all' });
+      state.heroes = j.heroes || [];
+      rev = j.rev;
+      if (state.who !== 'all' && !state.heroes.some((h) => h.id === state.who)) state.who = state.isGM ? 'all' : (cfg.user || 'all');
+      // A player's relationships are their own: that view always shows their hero.
+      if (!state.isGM && state.view === 'relationships') state.who = cfg.user;
+      state.pending = currentPending();
+      render();
+    } catch (e) {
+      if (rev === null) $('#app').innerHTML = `<p class="placeholder">Could not load: ${esc(e.message)}</p>`;
+      else flash('Could not refresh. Showing previously loaded values.', true);
+      return false;
+    }
+    return true;
+  }
+
   function load() {
-    if (loading) return loading;
+    // A notification or change received mid-read needs a subsequent read,
+    // even when the earlier snapshot has not arrived yet.
+    if (loading) { reloadWanted = true; return loading; }
     loading = (async () => {
-      try {
-        const j = await api({ action: 'character', character: 'all' });
-        state.heroes = j.heroes || [];
-        rev = j.rev;
-        if (state.who !== 'all' && !state.heroes.some((h) => h.id === state.who)) state.who = state.isGM ? 'all' : (cfg.user || 'all');
-        // A player's relationships are their own: that view always shows their hero.
-        if (!state.isGM && state.view === 'relationships') state.who = cfg.user;
-        state.pending = currentPending();
-        render();
-      } catch (e) {
-        $('#app').innerHTML = `<p class="placeholder">Could not load: ${esc(e.message)}</p>`;
-      } finally {
-        loading = null;
-      }
-    })();
+      let fresh;
+      do {
+        reloadWanted = false;
+        fresh = await refreshHeroes();
+      } while (reloadWanted);
+      return fresh;
+    })().finally(() => { loading = null; });
     return loading;
   }
 
@@ -71,11 +88,11 @@
     try {
       const j = await api(params);
       if (syncChannel) syncChannel.postMessage({ type: 'changed' });
-      await load();
-      if (done) flash(done);
+      const fresh = await load();
+      if (fresh && done) flash(done);
       return j;
     } catch (e) {
-      flash(e.message, true);
+      flash(e.name === 'AbortError' ? 'Save unconfirmed. Check the latest values before repeating it.' : e.message, true);
       await load();
       return null;
     }
@@ -180,7 +197,7 @@
 
   function editProject(key) {
     const [h, p] = find(key, 'projects'); if (!h || !p) return;
-    const ref = { character: h.id, index: String(p.index), name: p.project_name };
+    const ref = { character: h.id, index: String(p.index), name: p.project_name, projectId: p.projectId || '' };
     dialog(`Edit · ${p.project_name}`, `${field('Project', `<input name="project_name" maxlength="120" value="${esc(p.project_name)}">`)}${field('Source', `<input name="source" maxlength="200" value="${esc(p.source || '')}">`)}
       <div class="row2f">${field('Total points', `<input name="total_points" type="number" min="0" value="${p.total_points ?? ''}" placeholder="not set">`)}${field('Points so far', `<input name="points_earned" type="number" min="0" value="${Number(p.points_earned) || 0}">`)}</div>
       ${field('Notes', `<textarea name="extra" rows="3">${esc(p.extra || '')}</textarea>`)}`, [
@@ -200,7 +217,7 @@
       { label: 'Cancel' },
       { label: 'Add', primary: true, onClick: (el) => {
         const d = Math.trunc(Number(val(el, 'delta'))); if (!d) return false;
-        change({ action: 'project_add_points', character: h.id, index: String(p.index), name: p.project_name, delta: String(d) }, `${d > 0 ? '+' : ''}${d} points`);
+        change({ action: 'project_add_points', character: h.id, index: String(p.index), name: p.project_name, projectId: p.projectId || '', delta: String(d) }, `${d > 0 ? '+' : ''}${d} points`);
         return true;
       } },
     ]);
@@ -220,7 +237,7 @@
     if (!roller || !window.dashboardChat) { flash('The dice roller is still starting; try again in a moment.', true); return; }
     window.currentCharacter = h.id;     // the roll's chat card and award go to this hero
     window.currentUser = h.id;          // the dice roller gives Zepha 6d10 a day by this name
-    roller.startProjectRollForProject(p.index, p.project_name);
+    roller.startProjectRollForProject(p.index, p.project_name, p.projectId);
   }
 
   // ---------------------------------------------------------------- relationships
@@ -319,7 +336,7 @@
     polling = true;
     try {
       const j = await api({ action: 'revision' });
-      if (rev !== null && j.rev !== rev) load();
+      if (j.rev !== rev) load();
     } catch (_) { /* next time */ } finally { polling = false; }
   }
   let soon = null;

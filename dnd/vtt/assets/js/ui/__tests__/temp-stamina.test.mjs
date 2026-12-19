@@ -95,7 +95,9 @@ test('the sync carries temporary Stamina: the broadcast and the token\'s write t
 
 test('the board: damage, healing and temporary Stamina follow the rules; temporary Stamina ends with combat', () => {
   const board = readFileSync(new URL('../board-interactions.js', import.meta.url), 'utf8');
-  assert.match(board, /import \{ staminaState, damageStamina, healStamina, gainTempStamina \} from '\.\.\/\.\.\/\.\.\/\.\.\/character_sheet\/parts\/stamina-math\.js';/);
+  assert.match(board, /placementStaminaChange\(\{ \.\.\.target, hp \}, \{ mode, amount: normalizedAmount, ignoreFloor \}\)/);
+  const helper = readFileSync(new URL('../../sync-v2/placement-stamina.js', import.meta.url), 'utf8');
+  assert.match(helper, /import \{ staminaState, damageStamina, healStamina, gainTempStamina \} from '\.\.\/\.\.\/\.\.\/\.\.\/character_sheet\/parts\/stamina-math\.js';/);
   assert.match(board, /if \(after\.temp > 0\) target\.tempStamina = after\.temp;\s*else delete target\.tempStamina;/);
   assert.match(board, /temp: result\.temp,\s*tempChanged: result\.temp !== result\.previousTemp,/, 'the sheet is told the token\'s temporary Stamina');
   assert.match(board, /clearEndOfEncounterConditions\(\);\s*clearTemporaryStaminaAtCombatEnd\('combat-end'\);/);

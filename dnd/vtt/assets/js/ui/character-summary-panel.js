@@ -574,6 +574,7 @@ export function mountCharacterSummaryPanel(routes = {}, userContext = {}) {
       let rejection = 'The server did not accept this change.';
       const saved = await saveCharacterSummaryResources(sheet, {
         characterId, routes, change, amount, broadcast: false,
+        onChecking: () => { resourceSaveNotices.set(characterId, 'Checking save…'); syncResourceSaveStatus(); },
         onError: message => { rejection = message; },
       });
       if (!saved) throw new Error(rejection);
@@ -4047,6 +4048,8 @@ function applyServerAnswer(sheet, answer) {
   if (hero.resource && typeof hero.resource === 'object') take(hero.resource, 'value', answer.resource);
 }
 
+import { postCounter } from '../../../../character_sheet/parts/counter-write.js';
+
 async function saveCharacterSummaryResources(sheet, options = {}) {
   const characterId = typeof options.characterId === 'string' ? options.characterId : '';
   const change = typeof options.change === 'string' ? options.change : '';
@@ -4080,17 +4083,10 @@ async function saveCharacterSummaryResources(sheet, options = {}) {
     body.set('delta', String(amount));
   }
 
-  const response = await fetch(endpoint, {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body,
-  });
-  const payload = await response.json().catch(() => null);
-  const saved = Boolean(response.ok && payload?.success === true);
-  if (!saved) {
-    console.warn('[VTT] Character summary resource save failed', payload?.error || response.status);
-    options.onError?.(String(payload?.error || `Server rejected the save (${response.status}).`));
+  const payload = await postCounter(endpoint, body, { onChecking: options.onChecking });
+  if (!payload?.success) {
+    console.warn('[VTT] Character summary resource save failed', payload?.error);
+    options.onError?.(String(payload?.error || 'Server rejected the save.'));
     return false;
   }
   if (['surges', 'resource', 'victories'].includes(change)) recordSheetUndo({ characterId, counter: change, delta: amount });
@@ -4168,7 +4164,7 @@ async function saveCharacterHeroicResource(sheet, options = {}) {
         recordSheetUndo({ characterId, counter: 'resource', delta: -change });
         const title = resource.title || sheet?.sidebar?.resource?.title || 'heroic resource';
         const who = sheet?.hero?.name || sheet?.name || characterId;
-        postAutomationChat({ message: `${who}: ${change > 0 ? '+' : ''}${change} ${title} could not be saved. Put it right on the sheet by hand.` }).catch(() => {});
+        postAutomationChat({ message: `${who}: ${change > 0 ? '+' : ''}${change} ${title} was not confirmed. Check the saved total before adjusting the sheet.` }).catch(() => {});
       }
       // Whatever shows this hero's sheet reads it again now that the server has the number.
       if (typeof document !== 'undefined') {
@@ -4197,16 +4193,9 @@ async function sendCharacterHeroicResource(sheet, options = {}) {
   if (options.alreadyFiled) body.set('delta', String(options.change));
   else if (Number.isFinite(options.before)) body.set('delta', String(held - options.before));
   else body.set('value', String(held));
-  const response = await fetch(endpoint, {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body,
-  });
-  const payload = await response.json().catch(() => null);
-  const saved = Boolean(response.ok && payload?.success === true);
-  if (!saved) {
-    console.warn('[VTT] Heroic resource sync failed', payload?.error || response.status);
+  const payload = await postCounter(endpoint, body);
+  if (!payload?.success) {
+    console.warn('[VTT] Heroic resource sync failed', payload?.error);
     return false;
   }
   // The server's number is taken, unless a later change of this page's is still on its way (its answer has it).

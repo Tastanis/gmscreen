@@ -429,6 +429,7 @@ function sanitizeRollPayload($type, $payload)
                 'breakdown' => sanitizeRollBreakdown($payload['breakdown'] ?? []),
                 'total' => isset($payload['total']) ? intval($payload['total']) : 0,
                 'projectName' => sanitizePlainText($payload['projectName'] ?? ''),
+                'projectId' => sanitizeProjectIdentifier($payload['projectId'] ?? ''),
                 'projectIndex' => isset($payload['projectIndex']) ? max(0, intval($payload['projectIndex'])) : 0,
                 'characterId' => sanitizeProjectIdentifier($payload['characterId'] ?? ''),
                 'status' => $status
@@ -439,85 +440,96 @@ function sanitizeRollPayload($type, $payload)
     }
 }
 
-function applyProjectRollAward(array $payload)
+// Resolve at roll time, while the player still has the chosen project open.
+// Older records get a stable ID only on an intentional edit or roll.
+function bindProjectRoll(array $payload): array
 {
-    $characterRaw = $payload['characterId'] ?? '';
-    $character = is_string($characterRaw) ? trim($characterRaw) : '';
-    $projectIndex = isset($payload['projectIndex']) ? intval($payload['projectIndex']) : -1;
-    $delta = isset($payload['total']) ? intval($payload['total']) : 0;
-    $projectNameRaw = $payload['projectName'] ?? '';
-    $projectName = is_string($projectNameRaw) ? trim($projectNameRaw) : '';
-
-    if ($character === '') {
-        return ['error' => 'Character not specified'];
-    }
-
-    // Project-roll awards save through the dashboard's backup-keeping path (loaded only when a roll is accepted).
     require_once __DIR__ . '/includes/character-data.php';
-    if (!file_exists(character_data_file())) {
-        return ['error' => 'Character data not found'];
-    }
-
-    // Through the shared backup-keeping save (includes/character-data.php): one lock, backups, atomic write.
-    $result = character_data_modify(function (&$data) use ($character, $projectIndex, $projectName, $delta) {
-        if (!is_array($data) || !isset($data[$character])) {
-            return ['error' => 'Character not found'];
-        }
-
-        if (!isset($data[$character]['projects']) || !is_array($data[$character]['projects'])) {
-            return ['error' => 'No projects found for character'];
-        }
-
-        $projects = &$data[$character]['projects'];
-        $nameOf = static function ($project) {
-            if (!is_array($project)) {
-                return '';
-            }
-            if (isset($project['project_name']) && is_string($project['project_name'])) {
-                return $project['project_name'];
-            }
-            return (isset($project['name']) && is_string($project['name'])) ? $project['name'] : '';
-        };
-        $normalizedName = strtolower($projectName);
-        $resolvedIndex = null;
-
-        // The stored index, unless the project there now has another name (the list changed since the roll).
-        if ($projectIndex >= 0 && isset($projects[$projectIndex])
-            && ($normalizedName === '' || strtolower(trim($nameOf($projects[$projectIndex]))) === $normalizedName)) {
-            $resolvedIndex = $projectIndex;
-        } elseif ($normalizedName !== '') {
-            foreach ($projects as $index => $project) {
-                $candidate = $nameOf($project);
-                if ($candidate !== '' && strtolower(trim($candidate)) === $normalizedName) {
-                    $resolvedIndex = (int) $index;
-                    break;
-                }
-            }
-        }
-        if ($resolvedIndex === null && $projectIndex >= 0 && isset($projects[$projectIndex])) {
-            $resolvedIndex = $projectIndex; // renamed since the roll, still in its place
-        }
-
-        if ($resolvedIndex === null) {
-            return ['error' => 'Selected project could not be found'];
-        }
-
-        $project = &$projects[$resolvedIndex];
-        $newTotal = (isset($project['points_earned']) ? intval($project['points_earned']) : 0) + $delta;
-        character_data_set_project_points($project, $newTotal);
-
-        return [
-            'character' => $character,
-            'projectIndex' => $resolvedIndex,
-            'delta' => $delta,
-            'newPoints' => $newTotal
-        ];
+    $hero = $payload['characterId'] ?? '';
+    if ($hero === '' || !is_file(character_data_file())) return ['error' => 'Character data not found'];
+    $result = character_data_modify(function (&$data) use ($hero, $payload) {
+        $index = character_project_index($data[$hero]['projects'] ?? [], $payload['projectId'] ?? '', $payload['projectName'] ?? '');
+        if ($index === null) return ['error' => 'Project missing or ambiguous. Reload the projects and choose again.'];
+        $project = &$data[$hero]['projects'][$index];
+        $hasId = !empty($project['project_id']);
+        $payload['projectId'] = character_project_id($project);
+        $payload['projectIndex'] = $index;
+        $payload['projectName'] = (string)($project['project_name'] ?? $project['name'] ?? '');
+        $payload['status'] = 'pending';
+        return $hasId ? ['save' => false, 'result' => $payload] : $payload;
     });
+    return $result['result'] ?? ['error' => $result['error'] ?? 'Could not identify the project.'];
+}
 
-    if (empty($result['success'])) {
-        return ['error' => $result['error'] ?? 'Failed to award project roll.'];
-    }
+function applyProjectRollAward(array $payload, string $messageId = '', bool $accept = true, array $retainedIds = [], string $roller = '', string $target = '')
+{
+    require_once __DIR__ . '/includes/character-data.php';
+    $character = trim((string)($payload['characterId'] ?? ''));
+    $projectId = trim((string)($payload['projectId'] ?? ''));
+    $title = trim((string)($payload['projectName'] ?? ''));
+    $delta = (int)($payload['total'] ?? 0);
+    if ($character === '') return $accept ? ['error' => 'Character not specified'] : null;
+    if (!is_file(character_data_file())) return $accept ? ['error' => 'Character data not found'] : null;
 
+    // The chat history lock serializes decisions. Keep the receipt in the same
+    // atomic character write as the points, so a failed chat write can be repaired
+    // even if another GM tab subsequently tries to deny the pending message.
+    $fingerprint = hash('sha256', serialize([$character, $projectId, $title, $delta, $roller]));
+    $result = character_data_modify(function (&$data) use ($character, $projectId, $title, $delta, $messageId, $fingerprint, $accept, $retainedIds, $target) {
+        $receipts = $data[$character]['_projectRollAwards'] ?? [];
+        if ($messageId !== '' && isset($receipts[$messageId])) {
+            $receipt = $receipts[$messageId];
+            if (($receipt['fingerprint'] ?? null) !== $fingerprint) return ['error' => 'This roll changed since it was awarded.'];
+            $saved = $receipt['award'];
+            $saved['replayed'] = true;
+            $saved['projectIndex'] = character_project_index($data[$character]['projects'] ?? [], $saved['projectId'], '');
+            return ['save' => false, 'result' => $saved];
+        }
+        if (!$accept) return ['save' => false, 'result' => null];
+        if (!isset($data[$character])) return ['error' => 'Character not found'];
+        $projects = $data[$character]['projects'] ?? [];
+        $index = character_project_index($projects, $projectId, $title);
+        // A legacy name alone cannot distinguish a replacement that now has a permanent ID.
+        if ($projectId === '' && $index !== null && !empty($projects[$index]['project_id'])) $index = null;
+        if ($index === null || $target !== '') {
+            // Only the Director can make this second, explicit decision. Compare
+            // the exact choices shown, under the lock, before awarding any points.
+            $choices = [];
+            $version = hash('sha256', serialize([$messageId, $fingerprint, $projects]));
+            $selected = null;
+            foreach ($projects as $i => $candidate) {
+                if (!is_array($candidate)) continue;
+                $key = hash('sha256', $version . ':' . $i);
+                $choices[] = ['key' => $key, 'index' => $i, 'name' => (string)($candidate['project_name'] ?? $candidate['name'] ?? ''),
+                    'points' => (int)($candidate['points_earned'] ?? 0), 'total' => (int)($candidate['total_points'] ?? 0)];
+                if ($key === $target) $selected = $i;
+            }
+            if ($selected === null || ($index !== null && $selected !== $index)) {
+                return ['save' => false, 'result' => [
+                    'error' => $target !== '' ? 'The project list changed. Select again. No points awarded.'
+                        : 'The original project is missing or ambiguous. No points were awarded.',
+                    'choices' => $choices,
+                ]];
+            }
+            $index = $selected;
+        }
+        $project = &$data[$character]['projects'][$index];
+        $newTotal = (int)($project['points_earned'] ?? 0) + $delta;
+        character_data_set_project_points($project, $newTotal);
+        $award = [
+            'character' => $character, 'projectIndex' => $index, 'projectId' => character_project_id($project),
+            'projectName' => (string)($project['project_name'] ?? $project['name'] ?? $title),
+            'delta' => $delta, 'newPoints' => $newTotal,
+        ];
+        if ($messageId !== '') {
+            // Expire only decisions no longer reachable in chat, never a pending one.
+            if ($retainedIds) $receipts = array_intersect_key($receipts, array_fill_keys($retainedIds, true));
+            $receipts[$messageId] = ['fingerprint' => $fingerprint, 'award' => $award];
+            $data[$character]['_projectRollAwards'] = $receipts;
+        }
+        return $award;
+    });
+    if (empty($result['success'])) return ['error' => $result['error'] ?? 'Failed to award project roll.'];
     return $result['result'];
 }
 
@@ -604,6 +616,13 @@ function handleChatSend($dataFile, $maxMessages, array $validParticipants) {
 
     $lock = lockChatHistory($dataFile);
     $previous = $messages = loadChatMessages($dataFile, true);
+    if ($messageType === 'project_roll') {
+        $payload = bindProjectRoll($payload ?? []);
+        if (isset($payload['error'])) {
+            echo json_encode(['success' => false, 'error' => $payload['error']]);
+            exit;
+        }
+    }
     $directory = dirname($dataFile, 2) . '/chat_uploads/clips';
     if ($hasClip) {
         try {
@@ -769,6 +788,7 @@ function handleRollStatusUpdate($dataFile)
     $updatedMessage = null;
     $awardResult = null;
     $awardError = null;
+    $choices = [];
     $messageFound = false;
     $statusChanged = false;
 
@@ -804,17 +824,23 @@ function handleRollStatusUpdate($dataFile)
         $sanitizedPayload['status'] = $resolvedStatus;
         $statusChanged = $resolvedStatus !== $previousStatus;
 
-        if ($status === 'accepted' && $previousStatus !== 'accepted') {
-            $awardResult = applyProjectRollAward($sanitizedPayload);
+        $awardResult = applyProjectRollAward($sanitizedPayload, $messageId, $status === 'accepted',
+            array_column($messages, 'id'), (string)($message['user'] ?? ''), sanitizeProjectIdentifier($_POST['targetProject'] ?? ''));
+        if ($status === 'accepted' || $awardResult !== null) {
 
             if (!is_array($awardResult) || isset($awardResult['error'])) {
                 $awardError = is_array($awardResult) && isset($awardResult['error'])
                     ? $awardResult['error']
                     : 'Failed to award project roll.';
+                $choices = $awardResult['choices'] ?? [];
                 $awardResult = null;
                 break;
             }
 
+            $sanitizedPayload['status'] = 'accepted';
+            $statusChanged = true;
+            $sanitizedPayload['projectId'] = $awardResult['projectId'];
+            $sanitizedPayload['projectName'] = $awardResult['projectName'] ?? $sanitizedPayload['projectName'];
             if (isset($awardResult['projectIndex'])) {
                 $sanitizedPayload['projectIndex'] = $awardResult['projectIndex'];
             }
@@ -831,12 +857,13 @@ function handleRollStatusUpdate($dataFile)
     }
 
     if ($awardError !== null) {
-        echo json_encode(['success' => false, 'error' => $awardError]);
+        echo json_encode(['success' => false, 'error' => $awardError, 'choices' => $choices]);
         exit;
     }
 
     if (!saveChatMessages($dataFile, $messages)) {
-        echo json_encode(['success' => false, 'error' => 'Failed to update message']);
+        $error = $awardResult ? 'Points recorded. Retry approval to finish updating chat. The award will count once.' : 'Failed to update message';
+        echo json_encode(['success' => false, 'error' => $error]);
         exit;
     }
 
@@ -1136,11 +1163,11 @@ function handleAskTest($action, $dataFile, $maxMessages, array $participants)
 
     try {
         if ($action === 'test_state') {
-            $stamp = AskTest::stamp($file);
+            $tests = AskTest::read($file, $stamp);
             if (isset($_POST['stamp']) && $_POST['stamp'] === $stamp) {
                 $answer(['success' => true, 'stamp' => $stamp, 'unchanged' => true]);
             }
-            $answer(['success' => true, 'stamp' => $stamp, 'tests' => AskTest::visibleTo(AskTest::read($file), $user, $isGm, $now)]);
+            $answer(['success' => true, 'stamp' => $stamp, 'tests' => AskTest::visibleTo($tests, $user, $isGm, $now)]);
         }
 
         if ($action === 'test_sheet') {
@@ -1179,7 +1206,8 @@ function handleAskTest($action, $dataFile, $maxMessages, array $participants)
                 return ['tests' => $tests];
             });
             broadcastChatUpdate('test');
-            $answer(['success' => true, 'id' => $test['id'], 'stamp' => AskTest::stamp($file), 'tests' => AskTest::visibleTo(AskTest::read($file), $user, true, $now)]);
+            $tests = AskTest::read($file, $stamp);
+            $answer(['success' => true, 'id' => $test['id'], 'stamp' => $stamp, 'tests' => AskTest::visibleTo($tests, $user, true, $now)]);
         }
 
         if ($action === 'test_cancel') {
@@ -1201,7 +1229,8 @@ function handleAskTest($action, $dataFile, $maxMessages, array $participants)
                 $refuse($result['error']);
             }
             broadcastChatUpdate('test');
-            $answer(['success' => true, 'stamp' => AskTest::stamp($file), 'tests' => AskTest::visibleTo(AskTest::read($file), $user, true, $now)]);
+            $tests = AskTest::read($file, $stamp);
+            $answer(['success' => true, 'stamp' => $stamp, 'tests' => AskTest::visibleTo($tests, $user, true, $now)]);
         }
 
         if ($action === 'test_roll') {

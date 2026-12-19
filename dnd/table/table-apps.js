@@ -6,8 +6,9 @@
   'use strict';
   const T = window.Table, { $, el } = T;
   const SERVED = /^https?:$/.test(location.protocol) && !/[?&]mock\b/.test(location.search);
-  let playerView = false;
-  let me = { user: '', gm: true };   // set from the server at start
+  const me = { user: window.TABLE_CONFIG?.currentUser || '', gm: !SERVED || window.TABLE_CONFIG?.isGM === true };
+  let playerView = !me.gm;
+  let rosterState = SERVED ? 'loading' : 'ready', rosterPromise = null, retryRoster = null;
   // Map quality (board3d/quality.mjs, shared with the board through this browser's storage).
   let MQ = null;
   if (SERVED) import('/dnd/vtt/board3d/quality.mjs').then((m) => { MQ = m; }).catch(() => { MQ = null; });
@@ -73,7 +74,7 @@
     indigo: { sub: 'Talent · Telepathy', pic: 'indigo_portrait_1750287056.jpg' }, zepha: { sub: 'Elementalist', pic: 'zepha_portrait_1750214726.png' },
     cal: { sub: 'Censor', pic: 'cal_portrait_1750214637.png' }, sharon: { sub: 'Shadow · Fire Starter', pic: 'sharon_portrait_1750262899.png' },
   };
-  const HEROES = [
+  const HEROES = SERVED ? [] : [
     { id: 'indigo', name: 'Indigo', sub: 'Talent · Telepathy', hp: [19, 36], pic: 'indigo_portrait_1750287056.jpg' },
     { id: 'zepha', name: 'Zepha', sub: 'Elementalist', hp: [30, 30], pic: 'zepha_portrait_1750214726.png' },
     { id: 'cal', name: 'Cal', sub: 'Censor', hp: [41, 45], pic: 'cal_portrait_1750214637.png' },
@@ -81,20 +82,20 @@
   ];
   const portrait = (h) => (h?.picUrl && SERVED ? `url('${h.picUrl}') center 22% / cover no-repeat, ` : h?.pic && SERVED ? `url(/dnd/portraits/${h.pic}) center 22% / cover no-repeat, ` : '') + tint(h.name);
   async function loadHeroes() {
-    if (!SERVED) return;
+    if (!SERVED) return true;
     try {
-      const r = await fetch('/dnd/api/campaign.php?action=heroes', { credentials: 'same-origin' });
+      const r = await fetch('/dnd/api/campaign.php?action=heroes', { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(10000) });
       const j = await r.json().catch(() => ({}));
       if (r.status === 401 || (!j.success && /log ?in|signed|session|not logged/i.test(String(j.error || '')))) { location.href = '/dnd/index.php'; return; }
-      if (j.success) { me = { user: j.user || '', gm: !!j.is_gm }; playerView = !me.gm; }
-      if (!j.success || !Array.isArray(j.heroes) || !j.heroes.length) return;
+      if (!j.success || !Array.isArray(j.heroes) || j.user !== me.user || Boolean(j.is_gm) !== me.gm) return false;
       const list = j.heroes.map((x) => {
         const known = HERO_FALLBACK[x.id] || {};
         const pic = x.portrait ? (/^(https?:)?\//.test(x.portrait) ? x.portrait : '/dnd/' + String(x.portrait).replace(/^\.?\//, '')) : '';
         return { id: x.id, name: x.name || x.id, sub: known.sub || x.character_name || '', hp: [null, null], picUrl: pic, pic: pic ? '' : known.pic, own: x.own !== false };
       });
       HEROES.length = 0; HEROES.push(...list);
-    } catch (_) { /* keep the fallback list */ }
+      return true;
+    } catch (_) { return false; }
   }
 
   // ---------------------------------------------------------------- made-up data for the file version
@@ -126,22 +127,68 @@
   // A Table file's address with this build's version on it, so no old copy is used after a deploy.
   const vers = (url) => url + (url.includes('?') ? '&' : '?') + 'v=' + (window.TABLE_BUILD || 0);
 
-  let live = null, lastChatSeen = store.get('chat-seen', null);
+  // The map and the chat drawer (and the two party displays) may ask
+  // for exactly the same delta. Share only reads from this account in
+  // this Table, never a write or a different cursor. Push bypasses this.
+  const recentReads = new Map();
+  const copyRead = data => typeof structuredClone === 'function' ? structuredClone(data)
+    : data == null ? data : JSON.parse(JSON.stringify(data));
+  T.sharedRead = async (caller, user, kind, cursor, read) => {
+    if (!SERVED || !user || String(user).toLowerCase() !== String(me.user).toLowerCase()
+        || !['chat', 'party'].includes(kind)) return read();
+    const previous = recentReads.get(kind);
+    if (previous && previous.caller !== caller && previous.cursor === cursor && previous.until > Date.now()) {
+      return copyRead(await previous.promise);
+    }
+    const entry = { caller, cursor, until: Date.now() + (kind === 'chat' ? 1400 : 3600), promise: read() };
+    recentReads.set(kind, entry);
+    try { return copyRead(await entry.promise); }
+    catch (error) {
+      if (recentReads.get(kind) === entry) recentReads.delete(kind);
+      throw error;
+    }
+  };
+  T.invalidateRead = kind => recentReads.delete(kind);
+  const chatSeenKey = 'chat-seen-v2-' + me.user;
+  let live = null, lastChatSeen = store.get(chatSeenKey, null), unread = 0;
+  function updateUnread(history, reading) {
+    if (!history) return; // Frame still starting or temporarily asleep.
+    const last = history.at(-1) || { id: '', time: 0 };
+    if (lastChatSeen === null || reading || !history.length) {
+      if (lastChatSeen?.id !== last.id) store.set(chatSeenKey, last);
+      lastChatSeen = last;
+      unread = 0;
+      return;
+    }
+    const index = history.findIndex(message => message.id === lastChatSeen.id);
+    unread = index >= 0 ? history.length - index - 1 :
+      history.filter(message => message.time > lastChatSeen.time).length;
+  }
   function pollLive() {
     const f = vttFrame();
     try { live = f ? f.contentWindow.vttEmbed.status() : null; } catch (_) { live = null; }
-    if (live && lastChatSeen === null && live.chatCount) { lastChatSeen = live.chatCount; store.set('chat-seen', lastChatSeen); }   // count from the first look, not from the start of time
     const chatWin = T.windows.get('chat');
-    if (live && chatWin && !chatWin.state.min && (!chatWin.state.dock || chatWin.state.open)) { lastChatSeen = live.chatCount; store.set('chat-seen', lastChatSeen); }
+    const reading = !document.hidden && chatWin && !chatWin.state.min && (!chatWin.state.dock || chatWin.state.open);
+    let history;
+    try { history = chatWin?.node.querySelector('iframe')?.contentWindow?.dashboardChat?.historyCursor?.(); } catch (_) { /* frame changing pages */ }
+    updateUnread(history ?? live?.chatHistory, reading && !!history);
     paintLive(); paintDockState();
   }
   if (SERVED) setInterval(pollLive, 1000);
   // A map asleep long enough on a lighter quality level is unloaded: look again every 15 seconds.
   if (SERVED) setInterval(() => T.refreshWork(), 15000);
-  // A hero's token on the board: linked tokens first, else a token with the hero's name.
+  // A hero's token on the board, including the scene shared with players.
   const shortScene = (n) => String(n || '').replace(/^the\s+/i, '').replace(/\s+v\d+$/i, '');   // "The Gravity Orchard v4" -> "Gravity Orchard"
-  const findHero = (list, n) => list.find((h) => String(h.name).toLowerCase() === n) || list.find((h) => String(h.name).toLowerCase().split(/\s+/)[0] === n);
-  const liveHero = (name) => { const n = name.toLowerCase(); const here = findHero(live?.heroes || [], n); if (here) return here; const there = findHero(live?.partyHeroes || [], n); return there ? { ...there, elsewhere: live?.playerSceneName || 'the players\u2019 map' } : null; };
+  const liveHero = hero => {
+    const id = String(hero.id || '').trim().toLowerCase();
+    if (!id) return null;
+    // Use the same placement chosen for sheet updates. The board resolves
+    // primary, legacy and hidden associations before it supplies these lists.
+    const match = h => h.profileId === id;
+    const away = live?.partyHeroes?.find(match);
+    if (away) return { ...away, elsewhere: live.playerSceneName || 'the players\u2019 map' };
+    return live?.heroes?.find(match) ?? null;
+  };
   // The heroes' Stamina comes from their character sheets, the truth (Brandon, October 27, 2026: the cards showed the
   // tokens on the players' map, which can be behind the sheets). Read every few seconds; one word while no sheet changed.
   let sheetVitals = {}, vitalsStamp = '';
@@ -162,7 +209,10 @@
   }
   const readSheetVitals = pollRead(4000, async (signal) => {
     if (!SERVED || document.hidden) return;
-    const j = await (await fetch('/dnd/character_sheet/handler.php?action=party-vitals' + (vitalsStamp ? '&since=' + encodeURIComponent(vitalsStamp) : ''), { credentials: 'same-origin', cache: 'no-store', signal })).json();
+    const url = new URL('/dnd/character_sheet/handler.php?action=party-vitals', location.href);
+    if (vitalsStamp) url.searchParams.set('since', vitalsStamp);
+    const j = await T.sharedRead(window, me.user, 'party', url.href, async () =>
+      (await fetch(url, { credentials: 'same-origin', cache: 'no-store', signal })).json());
     if (!j?.success) throw Error('Party vitals unavailable');
     if (j.unchanged) return;
     vitalsStamp = String(j.stamp || ''); sheetVitals = j.party || {}; paintLive();
@@ -170,7 +220,7 @@
   if (SERVED) { setTimeout(readSheetVitals, 0); setInterval(readSheetVitals, 4000); }
   // [stamina, max, on a map, temp, the other map it is on]: the sheet's numbers; where the token is, from the board.
   const heroHp = (h) => {
-    const r = liveHero(h.name), v = sheetVitals[h.id];
+    const r = liveHero(h), v = sheetVitals[h.id] || sheetVitals[String(h.id).toLowerCase()];
     if (v?.hasStamina) return [v.currentStamina, v.staminaMax, !!r, v.tempStamina || 0, r?.elsewhere || ''];
     if (r && Number.isFinite(r.hp) && r.max) return [r.hp, r.max, true, r.temp || 0, r.elsewhere || ''];
     return SERVED ? [null, null, !!r, 0, ''] : h.hp;
@@ -191,7 +241,6 @@
     const apart = L.sceneId && L.playerSceneId && L.sceneId !== L.playerSceneId && !playerView;
     badge('scenes', apart ? '!' : '', 'warn');
     { const sb = btn('scenes'), n = sb?.querySelector('.count'); if (n) n.title = 'The players see a different scene than you'; }
-    const unread = L.chatCount && L.chatCount > lastChatSeen ? L.chatCount - lastChatSeen : 0;
     badge('chat', unread ? String(Math.min(unread, 99)) : '', 'unread');
     // New messages while chat is tucked away or minimised: its tab (or tray chip) flashes until you look.
     const cw = T.windows.get('chat');
@@ -297,7 +346,8 @@
   };
 
   apps.sheet = (id) => {
-    const h = HEROES.find((x) => x.id === id) || HEROES[0];
+    const h = HEROES.find((x) => x.id === id && (me.gm || x.own));
+    if (!h) return null;
     return T.openWindow({ id: 'sheet-' + h.id, app: 'sheet', arg: h.id, title: h.name, sub: 'Sheet', icon: I.heroes, size: SERVED ? [860, 640] : [380, 470], share: true,
       build(c) {
         if (SERVED) { framePage(c, '/dnd/character_sheet/index.php?character=' + encodeURIComponent(h.id)); return; }
@@ -703,7 +753,15 @@
       T.toast('The Director cancelled the test');
     }
   });
-  if (SERVED) setInterval(watchTests, 3000);
+  if (SERVED) {
+    setInterval(watchTests, 3000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return;
+      T.invalidateRead('party');
+      readSheetVitals();
+      watchTests();
+    });
+  }
 
   // Dice is a window of its own (Brandon, October 27, 2026: it opened the map): the sheet's roller, rolls to chat (dice.php).
   apps.dice = () => T.openWindow({ id: 'dice', app: 'dice', title: 'Dice', icon: I.dice, size: [400, 470],
@@ -718,7 +776,7 @@
       player: { k: 'scenes', t: 'Map', d: 'The map your table is playing on.', open: () => apps.map() } },
     { k: 'creatures', t: 'Creatures', gm: true, needsMap: true, d: 'Every monster, the heroes and your own tokens as pictures. Drag one onto the map; right-click one to change its size, side, Stamina or picture.', now: () => live?.foes ? `${live.foes} foe${live.foes > 1 ? 's' : ''} on this map` : '', open: () => apps.creatures() },
     { k: 'dice', t: 'Dice', key: 'D', d: 'The dice roller; results go to chat.', open: () => apps.dice() },
-    { k: 'chat', t: 'Chat', d: 'Table chat, whispers, shared pictures.', now: () => { const u = live?.chatCount > lastChatSeen ? live.chatCount - lastChatSeen : 0; return u ? `${u} new` : ''; }, open: () => { const w = apps.chat(); if (w.state.dock && !w.state.open) T.setOpen(w, true); } },
+    { k: 'chat', t: 'Chat', d: 'Table chat, whispers, shared pictures.', now: () => unread ? `${unread} new` : '', open: () => { const w = apps.chat(); if (w?.state.dock && !w.state.open) T.setOpen(w, true); } },
     { k: 'test', t: 'Ask for a test', gm: true, d: 'Pick heroes; they roll from their sheets.', open: () => apps.test() },
     { label: 'Campaign' },
     { k: 'projects', t: 'Projects', d: 'Every hero’s projects; project rolls go to chat for your approval.', open: () => apps.page('Projects') },
@@ -781,8 +839,18 @@
   }
   function flyHeroes(btn) {
     T.openFlyout(btn, (f) => {
+      if (rosterState !== 'ready' || !HEROES.length) {
+        const text = rosterState === 'loading' ? 'Loading heroes…' : rosterState === 'failed' ? 'Heroes could not be loaded.' : 'No active heroes.';
+        f.innerHTML = header('Heroes', '') + `<div class="body"><p role="status">${text}</p></div>`;
+        if (rosterState !== 'loading') {
+          const retry = el('button', 'chip-btn', 'Retry');
+          retry.onclick = () => { retry.disabled = true; requestRoster(); };
+          f.querySelector('.body').append(retry);
+        }
+        return;
+      }
       const list = playerView ? HEROES.filter((h) => h.own !== false && (!me.gm || h === HEROES[0])) : HEROES;   // a player: their own hero
-      f.innerHTML = header('Heroes', 'click: sheet · drag: card') + `<div class="body">${list.map((h) => { const [a, m, on, t] = heroHp(h); const r = m ? a / m : 1; return `<div class="item hero" data-key="${h.id}"><div class="pic" style="background:${portrait(h)}">${(h.pic || h.picUrl) && SERVED ? '' : initials(h.name)}</div><div class="txt"><b>${h.name}</b><i>${h.sub}${(() => { const r = liveHero(h.name); return r ? (r.elsewhere ? ' · on ' + esc(shortScene(r.elsewhere)) : ' · on the map') : ''; })()}</i>${m ? `<span class="hpbar"><span style="width:${Math.round(Math.max(0, r) * 100)}%;background:${r <= 0 ? '#d0503e' : r <= .5 ? '#d9a13e' : '#5fbf7a'}"></span>${t ? `<i class="tmp" style="width:${Math.min(100, Math.round(100 * t / m))}%"></i>` : ''}<b>${hpText(a, m, true, t)}</b></span>` : `<span class="offmap-pill">${hpText(a, m, on)}</span>`}</div></div>`; }).join('')}</div>`;
+      f.innerHTML = header('Heroes', 'click: sheet · drag: card') + `<div class="body">${list.map((h) => { const [a, m, on, t] = heroHp(h); const r = m ? a / m : 1; return `<div class="item hero" data-key="${h.id}"><div class="pic" style="background:${portrait(h)}">${(h.pic || h.picUrl) && SERVED ? '' : initials(h.name)}</div><div class="txt"><b>${h.name}</b><i>${h.sub}${(() => { const r = liveHero(h); return r ? (r.elsewhere ? ' · on ' + esc(shortScene(r.elsewhere)) : ' · on the map') : ''; })()}</i>${m ? `<span class="hpbar"><span style="width:${Math.round(Math.max(0, r) * 100)}%;background:${r <= 0 ? '#d0503e' : r <= .5 ? '#d9a13e' : '#5fbf7a'}"></span>${t ? `<i class="tmp" style="width:${Math.min(100, Math.round(100 * t / m))}%"></i>` : ''}<b>${hpText(a, m, true, t)}</b></span>` : `<span class="offmap-pill">${hpText(a, m, on)}</span>`}</div></div>`; }).join('')}</div>`;
       f.querySelectorAll('.item').forEach((n) => { const h = HEROES.find((x) => x.id === n.dataset.key);
         n.addEventListener('pointerdown', (e) => { if (e.target.closest('[data-mock]')) return; T.dragOut(e, { click: () => { apps.sheet(h.id); T.closeFlyout(); }, onTable: (x, y) => apps.heroCard(h.id, x, y), onDropTarget: (target, ev) => { if (target.dataset.drop !== 'map') return false; placeHero(h, ev.clientX, ev.clientY, target); return true; } },
           `<div class="card" style="position:static"><div class="art" style="background:${portrait(h)}"></div><div class="name">${h.name}</div><div style="height:8px"></div></div>`); }); });
@@ -980,7 +1048,7 @@
           slide.oninput = () => { const value = Number(slide.value) || 0; try { localStorage.setItem(MQ.SOUND_VOLUME_KEY, String(value / 100)); } catch (_) { /* no storage */ } note.textContent = value ? value + '%' : 'off'; }; } },
     ];
   }
-  function place(w, x, y, wd, ht) { if (!w) return; if (w.state.dock) T.undock(w); if (w.state.max) T.maximize(w, false); Object.assign(w.state, { x, y, w: wd, h: ht }); Object.assign(w.node.style, { left: x + 'px', top: y + 'px', width: wd + 'px', height: ht + 'px' }); T.refreshWork(); T.saveLayout?.(); }   // where a window is put is kept for the next reload
+  function place(w, x, y, wd, ht) { if (!w) return; if (w.state.dock) T.undock(w); if (w.state.max) T.maximize(w, false); T.place(w, x, y, wd, ht); T.refreshWork(); T.saveLayout(); }
   function togglePlayerView() { playerView = !playerView; T.closeFlyout(); buildRail(); T.toast(playerView ? 'Player view: only what a player has' : 'Director view'); }
 
   // Drawers slide out OVER the table (Brandon: chat opens on top of the map without changing it). Kept off on purpose.
@@ -1024,19 +1092,55 @@
   });
 
   // ---------------------------------------------------------------- start: the last table, or a first one
-  (async () => {
-  await loadHeroes();
-  buildRail();
   const saved = T.loadLayout();
-  if (saved?.windows?.length || saved?.cards?.length) {
-    saved.windows.forEach((s) => { const a = apps[s.app]; if (!a) return; const w = a(s.arg); if (!w) return; place(w, s.x, s.y, s.w, s.h); if (s.dock) T.dock(w, s.dock, !!s.open, s.dockSize, s.dockSpan); else if (s.max) T.maximize(w, true); });
-    saved.cards.forEach((c) => apps[c.app]?.(c.arg, c.x, c.y, c.w));
+  const restoring = !!(saved?.windows.length || saved?.cards.length);
+  const waitingSheets = (saved?.windows || []).filter(s => s.app === 'sheet');
+  const waitingCards = (saved?.cards || []).filter(c => c.app === 'heroCard');
+  let restoredRoster = false;
+  function restoreWindow(s) {
+    if (!me.gm && ['sceneTools', 'scene-tools', 'creatures', 'combat'].includes(s.app)) return;
+    if (!Object.hasOwn(apps, s.app)) return;
+    const w = apps[s.app](s.arg);
+    if (!w) return;
+    place(w, s.x, s.y, s.w, s.h);
+    if (s.dock) T.dock(w, s.dock, !!s.open, s.dockSize, s.dockSpan);
+    else if (s.max) T.maximize(w, true);
+  }
+  function requestRoster() {
+    if (rosterPromise) return rosterPromise;
+    clearTimeout(retryRoster);
+    rosterState = 'loading';
+    rosterPromise = loadHeroes().then(ok => {
+      rosterState = ok ? 'ready' : 'failed';
+      if (!ok) retryRoster = setTimeout(requestRoster, 15000);
+      if (ok && !restoredRoster) {
+        restoredRoster = true;
+        T.deferLayout();
+        waitingSheets.forEach(restoreWindow);
+        waitingCards.forEach(c => apps.heroCard(c.arg, c.x, c.y, c.w));
+        if (!restoring && !T.compact()) {
+          HEROES.forEach((h, i) => apps.heroCard(h.id, 24 + (i % 2) * 116, 24 + Math.floor(i / 2) * 196));
+        }
+        T.saveLayout();
+      }
+      const btn = $('#rail [data-k="heroes"].open');
+      if (btn) { T.closeFlyout(); flyHeroes(btn); }
+      paintLive();
+    }).finally(() => { rosterPromise = null; });
+    return rosterPromise;
+  }
+  T.deferLayout(waitingSheets, waitingCards);
+  buildRail();
+  if (restoring) {
+    saved.windows.filter(s => s.app !== 'sheet').forEach(restoreWindow);
+    saved.cards.filter(c => c.app !== 'heroCard' && Object.hasOwn(apps, c.app)).forEach(c => apps[c.app](c.arg, c.x, c.y, c.w));
   } else {
-    const b = $('#table').getBoundingClientRect();
-    HEROES.forEach((h, i) => apps.heroCard(h.id, 24 + (i % 2) * 116, 24 + Math.floor(i / 2) * 196));
-    place(apps.map(), 270, 16, b.width - 270 - 40, b.height - 32);   // clear of the right-hand drawer tabs
+    const b = T.bounds();
+    place(apps.map(), 270, 16, b.width - 310, b.height - 32);
     if (SERVED) T.dock(apps.chat(), 'right', false, .24);
   }
+  requestRoster();
+
   function openLinkedBuilder() {
     if (location.hash !== '#character-builder') return;
     apps.page('Character builder');
@@ -1044,5 +1148,4 @@
   }
   window.addEventListener('hashchange', openLinkedBuilder);
   openLinkedBuilder();
-  })();
 })();

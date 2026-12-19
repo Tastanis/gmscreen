@@ -233,8 +233,9 @@ final class AskTest
         }
     }
 
-    public static function read(string $file): array
+    public static function read(string $file, ?string &$stamp = null): array
     {
+        $stamp = '0';
         if (!is_file($file)) return [];
         $handle = @fopen($file, 'r');
         if ($handle === false) return [];
@@ -242,6 +243,7 @@ final class AskTest
         $content = flock($handle, LOCK_SH) ? stream_get_contents($handle) : '';
         flock($handle, LOCK_UN);
         fclose($handle);
+        $stamp = hash('sha256', (string)$content);
         $decoded = json_decode((string) $content, true);
         return is_array($decoded) ? array_values(array_filter($decoded, 'is_array')) : [];
     }
@@ -249,7 +251,7 @@ final class AskTest
     /** A mark that changes whenever the tests change, so a page that has them already is told so in a word. */
     public static function stamp(string $file): string
     {
-        clearstatcache(true, $file);
-        return is_file($file) ? filemtime($file) . '-' . filesize($file) : '0';
+        self::read($file, $stamp);
+        return $stamp;
     }
 }

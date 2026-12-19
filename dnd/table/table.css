@@ -73,7 +73,7 @@ body.map-docked #rail [data-group="Campaign"]:not([data-k="rules"]), body.map-do
 #tip kbd { font: 10px var(--font); border: 1px solid #5a4530; border-radius: 3px; padding: 0 3px; margin-left: 4px; color: var(--ink-dim); }
 
 /* ---------- Flyouts (temporary pickers beside the rail) ---------- */
-.flyout { position: fixed; left: calc(var(--rail) + 6px); z-index: 1500; width: 300px; max-height: calc(100vh - 20px); display: flex; flex-direction: column;
+.flyout { position: fixed; left: calc(var(--rail) + 6px); z-index: 1500; width: min(300px, calc(100vw - var(--rail) - 12px)); max-height: calc(100vh - 20px); display: flex; flex-direction: column;
   background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; box-shadow: var(--shadow); overflow: hidden; animation: fly .12s ease-out; }
 @keyframes fly { from { opacity: 0; transform: translateX(-8px); } }
 .flyout header { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-bottom: 1px solid #3b2b1d; font: 600 13px var(--title); letter-spacing: .04em; }
@@ -133,6 +133,12 @@ body.map-docked #rail [data-group="Campaign"]:not([data-k="rules"]), body.map-do
 .win .grip.w { left: 0; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
 .win .grip.se { right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; }
 .win.max .grip { display: none; }
+@media (max-width: 735px) {
+  .win.app-map:not(.drawer) .grip { display: none; }
+  .win .bar { gap: 3px; }
+  .win .bar button { width: 26px; height: 26px; flex: none; }
+  .win .bar .title { min-width: 0; }
+}
 #snap { position: absolute; z-index: 5; border: 2px solid var(--gold); background: rgba(217, 178, 106, .12); border-radius: 10px; display: none; pointer-events: none; }
 
 /* Tray: minimised windows */

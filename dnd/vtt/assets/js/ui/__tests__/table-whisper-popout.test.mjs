@@ -17,7 +17,7 @@ const CHAT_MARKUP = `<style>.chat-whisper-popouts { position: fixed; } .chat-mes
   <button id="chat-panel-toggle"></button>
   <div id="chat-whisper-popouts" class="chat-whisper-popouts"></div><div id="chat-whisper-alerts"></div>`;
 
-function chatIn({ onTable }) {
+function chatIn({ onTable, setup }) {
   const dom = new JSDOM('<!doctype html><html><head></head><body><iframe></iframe></body></html>', { runScripts: 'dangerously', pretendToBeVisual: true, url: 'http://localhost/dnd/table/index.php' });
   if (onTable) dom.window.Table = {};
   const frame = dom.window.document.querySelector('iframe').contentWindow;
@@ -25,10 +25,41 @@ function chatIn({ onTable }) {
   frame.chatParticipants = [{ id: 'gm', name: 'Director' }, { id: 'cal', name: 'Cal' }];
   frame.fetch = async () => ({ ok: true, json: async () => ({ success: true, data: [], messages: [] }) });
   frame.IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} };
+  setup?.(frame);
   frame.eval(chatPanel);
   frame.eval(`${hostSource}; window.initChatPanel(true, 'gm', { whisperHost: tableWhisperHost });`);
   return { dom, frame };
 }
+
+test('a hidden chat slows polling and checks immediately on return, even during a pending read', async () => {
+  const intervals = [], replies = [];
+  const { dom, frame } = chatIn({ onTable: true, setup(w) {
+    w.chatHandlerUrl = 'http://localhost/dnd/chat_handler.php';
+    w.setInterval = (callback, delay) => intervals.push(delay);
+    w.fetch = async () => new Promise(resolve => replies.push(body => resolve({ ok: true, json: async () => body })));
+  } });
+  const visible = value => {
+    Object.defineProperty(frame.document, 'hidden', { configurable: true, value: !value });
+    frame.document.dispatchEvent(new frame.Event('visibilitychange'));
+  };
+  try {
+    visible(false);
+    assert.ok(intervals.at(-1) > intervals[0]);
+    visible(true);
+    assert.equal(intervals.at(-1), intervals[0]);
+    assert.equal(replies.length, 1, 'the first request is still pending');
+    const time = '2026-12-19T00:00:00.100Z';
+    replies[0]({ success: true, oldest: time, latest: time, messages: [
+      { id: 'a', user: 'gm', timestamp: time, type: 'text', message: 'hello' },
+    ] });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(replies.length, 2);
+    assert.equal(frame.dashboardChat.historyCursor()[0].id, 'a');
+    replies[1]({ success: true, oldest: null, latest: null, messages: [] });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(frame.dashboardChat.historyCursor().length, 0, 'clearing chat elsewhere removes stale messages');
+  } finally { dom.window.close(); }
+});
 
 test('on the Table a whisper box opens on the Table page, not inside the chat window', () => {
   const { dom, frame } = chatIn({ onTable: true });

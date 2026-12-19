@@ -1290,7 +1290,7 @@ including after reload. Selected groups must share the accepted operation. A
 conflict refreshes the projected snapshot but never issues a new undo command.
 Legacy unmarked histories retain single-token undo behavior. Browser verification
 covers a real player group stair drag, floor/view restoration after reload and
-whole-group rejection after a member edit.
+whole-group rejection after a member moves again. A rename survives the undo.
 
 
 ### Floor-height foundation (next improvement goal)
@@ -1793,3 +1793,53 @@ projection. Enemy stat panels and shared defense arithmetic remain hidden.
 Automated healing awaits accepted placement persistence before reporting success.
 No queue, semantic retry, partial-conflict snapshot, or stamina-delta authority was
 introduced. B5/B5b remain unresolved; see ../vtt-testing-review-2026-10-02.md.
+
+## D&D reliability follow-up - 1.20.13, build 670
+
+### Phase checklist
+
+- [x] Capture placement revisions and change intent at submission. Recheck
+  against confirmed state before dispatch and after one eligible revision clash.
+- [x] Bound each command attempt, keep its receipt ID for transport retries and
+  reconcile an uncertain result before the next queued token change.
+- [x] Retain private prompt targets through failed or overtaken reads. Validate
+  whole event intervals, prune stale entries and recover overflow by snapshot.
+- [x] Check the same linked hero and primary token in the board, Table and
+  authoritative projection. Verify renamed, hidden, duplicate and inactive copies.
+- [x] Exercise equal hits, reordered sheet replies, temporary Stamina, stale
+  movement, failed writes and reconnects with disposable data.
+- [ ] Verify the production private channel with a Director and two players
+  after deployment. The local suite uses simulated delivery and real polling.
+
+### Decisions
+
+A hit, heal or temporary grant keeps the amount locally. Recalculate against
+the confirmed pool, maximum and applicable floor. The server still guards the
+batch with entity revisions and operation receipts. No new server command,
+second writer or blind whole-array retry is involved. Transport retries use
+the same operation ID. A confirmed revision rejection can start one new
+attempt with the refreshed baseline. Conflicting typed totals require review.
+Independent overlay settings survive a retry. This addresses the Stamina
+part of the earlier B5/B5b concerns. It does not change ready marks or make a
+board write and a character-file write one transaction.
+
+The linked sheet receives the confirmed change. Hold each hero's writes in
+order. A different tab can still have a sheet write in flight, so recheck a
+mismatch before mirroring an intermediate reply. First observation is
+read-only. Prefer the players' scene, then the Director's, and respect the
+projected association, including a null or hidden primary. Never use the
+token's display label to authorize a write. A failed sheet-to-token mirror
+can retry after fresh reads only if the same hero, scene, placement and both
+sets of values still match. Changed values require Director review. Recheck
+again after confirmation. Keep other scenes untouched. Do not replay a
+timed-out sheet delta.
+
+A moved starting point prompts for a new direct path to the original
+destination. Preserve the wall choices, including Move Anyway. A label change
+alone needs no prompt. Group Undo still restores positions as a unit and
+preserves intervening non-movement edits.
+
+Only viewer-specific recovery may cover a private test notice. Keep the
+existing fallback polling cadence, subscription checks and failure backoff.
+A slow save and an unconfirmed or refused write remain inspectable in both
+board views. A successful retry clears its own warning only.

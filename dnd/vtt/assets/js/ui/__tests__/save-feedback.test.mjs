@@ -1,6 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSaveFeedbackState, describeSaveFailure } from '../save-feedback.js';
+import { JSDOM } from 'jsdom';
+import { createSaveFeedbackState, describeSaveFailure, mountSaveFeedback } from '../save-feedback.js';
+
+test('fast saves stay quiet, a slow save shows its status, and a recovered conflict clears only its own notice', async () => {
+  const dom = new JSDOM('<details hidden><summary></summary><div data-save-feedback-list></div><button data-dismiss-save-issues>Dismiss</button></details>');
+  try {
+    const root = dom.window.document.querySelector('details');
+    const feedback = mountSaveFeedback(root, { slowAfter: 10 });
+    const update = (id, status, httpStatus) => feedback.update({ operationId: id, type: 'token.move', status, httpStatus });
+    update('a', 'sending');
+    assert.ok(root.hidden);
+    await new Promise(resolve => setTimeout(resolve, 25));
+    assert.ok(!root.hidden && root.querySelector('button').hidden);
+    assert.match(root.textContent, /Waiting for confirmation of Token movement/);
+    update('a', 'accepted');
+    assert.ok(root.hidden);
+    update('b', 'rejected', 409);
+    update('c', 'failed', 503);
+    update('b', 'superseded');
+    assert.equal(root.dataset.hasFailure, 'true');
+    assert.match(root.textContent, /unconfirmed/);
+    assert.doesNotMatch(root.textContent, /rejected/);
+    root.querySelector('button').click();
+    assert.ok(root.hidden);
+  } finally { dom.window.close(); }
+});
 
 test('save notices keep unrelated failures and distinguish pending from accepted', () => {
   const state = createSaveFeedbackState();

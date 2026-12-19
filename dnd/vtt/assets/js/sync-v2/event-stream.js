@@ -8,6 +8,7 @@ function eventRevision(event) {
 export function createEventStream({
   store,
   recoveryClient = null,
+  loadSnapshot = null,
   changeRouter = null,
   onError = () => {},
   onDiagnostic = () => {},
@@ -18,28 +19,50 @@ export function createEventStream({
   }
 
   const buffer = new Map();
-  const bufferLimit = Math.max(10, Math.trunc(Number(maxBufferedEvents)) || 1000);
+  const bufferLimit = Math.max(1, Math.trunc(Number(maxBufferedEvents)) || 1000);
+  let needSnapshot = false;
+  let pendingPrivateRevision = 0;
   let recoveryPromise = null;
   const getConfirmedSnapshot = () =>
     store.getConfirmedSnapshot?.() ?? store.getSnapshot();
 
-  function applyOne(event, source) {
+  function applyOne(event, source, deferred = null) {
     const result = reduceCanonicalEvent(getConfirmedSnapshot(), event);
     if (result.status === 'applied') {
       store.commit(result.snapshot, { ...result.changeSet, source });
-      changeRouter?.route?.(result.changeSet, { source, event });
+      // A creation and its cancellation can be in one catch-up interval.
+      // Only show the final authorized request list to the roll coordinator.
+      if (deferred && result.changeSet.requestedTests) {
+        deferred.tests = { changes: result.changeSet, context: { source, event } };
+      } else {
+        changeRouter?.route?.(result.changeSet, { source, event });
+      }
       onDiagnostic('eventApplied', { source, revision: event.revision, type: event.type });
     }
     return result;
   }
 
-  function flushBuffer() {
+  function prune() {
+    // A push, acknowledgement or conflict snapshot may have overtaken an in-flight poll.
+    for (const revision of buffer.keys()) {
+      if (revision <= store.getRevision()) buffer.delete(revision);
+    }
+  }
+
+  function overflow() {
+    buffer.clear();
+    needSnapshot = true;
+    onDiagnostic('bufferOverflow', { limit: bufferLimit });
+  }
+
+  function flushBuffer(deferred = {}) {
+    prune();
     let applied = 0;
     while (buffer.has(store.getRevision() + 1)) {
       const revision = store.getRevision() + 1;
       const event = buffer.get(revision);
       buffer.delete(revision);
-      const result = applyOne(event, 'buffer');
+      const result = applyOne(event, 'buffer', deferred);
       if (result.status !== 'applied') {
         onError(new Error(`Buffered Sync V2 event ${revision} could not be applied`), result);
         onDiagnostic('bufferApplyFailed', { revision, reason: result.reason ?? result.status });
@@ -47,6 +70,8 @@ export function createEventStream({
       }
       applied += 1;
     }
+    if (deferred.tests) changeRouter?.route?.(deferred.tests.changes, deferred.tests.context);
+    if (pendingPrivateRevision <= store.getRevision()) pendingPrivateRevision = 0;
     return applied;
   }
 
@@ -64,44 +89,55 @@ export function createEventStream({
         afterRevision: requestedRevision,
         bufferedRevisions: buffer.size,
       });
-      const recovery = await recoveryClient.recoverAfter(requestedRevision);
-      if (recovery?.mode === 'snapshot' && recovery.snapshot) {
-        const replaced = store.replaceSnapshot(recovery.snapshot, {
-          authoritative: true,
-          source: 'recovery',
-        });
-        if (!replaced.applied) {
-          throw new Error('Authoritative Sync V2 recovery snapshot was rejected');
-        }
-        changeRouter?.route?.(replaced.changeSet, { source: 'recovery' });
-        onDiagnostic('recoverySnapshotApplied', {
-          revision: store.getRevision(),
-          reason: recovery.reason ?? null,
-        });
-        for (const revision of buffer.keys()) {
-          if (revision <= store.getRevision()) {
-            buffer.delete(revision);
-          }
-        }
-      } else if (recovery?.mode === 'events' && Array.isArray(recovery.events)) {
-        if (
-          Number(recovery.fromRevision) !== requestedRevision
-          || !Number.isSafeInteger(Number(recovery.revision))
-          || Number(recovery.revision) < requestedRevision
-        ) {
+      let recovery = needSnapshot && loadSnapshot ? null : await recoveryClient.recoverAfter(requestedRevision);
+      prune();
+      if (recovery?.mode === 'events' && Array.isArray(recovery.events)) {
+        if (Number(recovery.fromRevision) !== requestedRevision || !Number.isSafeInteger(Number(recovery.revision))
+          || Number(recovery.revision) < requestedRevision) {
           throw new Error('Sync V2 recovery cursor metadata is invalid');
         }
-        let expected = requestedRevision + 1;
+        // Validate the entire interval before adding anything to the live
+        // buffer. A truncated poll cannot leave a prefix for a later push.
+        let expected = requestedRevision + 1, incoming = 0;
         for (const event of recovery.events) {
           const revision = eventRevision(event);
           if (revision !== expected) {
             throw new Error(`Sync V2 recovery events are not contiguous at revision ${expected}`);
           }
-          buffer.set(revision, event);
-          expected += 1;
+          if (revision > store.getRevision() && !buffer.has(revision)) incoming++;
+          expected++;
         }
         if (expected - 1 !== Number(recovery.revision)) {
           throw new Error('Sync V2 recovery response ended before its declared revision');
+        }
+        if (incoming + buffer.size > bufferLimit) overflow();
+      }
+      if (needSnapshot && recovery?.mode !== 'snapshot') {
+        if (!loadSnapshot) throw new Error('Sync V2 recovery needs a fresh snapshot');
+        recovery = { mode: 'snapshot', snapshot: await loadSnapshot(), reason: 'buffer_limit' };
+      }
+      if (recovery?.mode === 'snapshot' && recovery.snapshot) {
+        if (recovery.snapshot.revision < store.getRevision()) {
+          onDiagnostic('recoverySnapshotOvertaken', { revision: recovery.snapshot.revision });
+        } else {
+          const replaced = store.replaceSnapshot(recovery.snapshot, {
+            authoritative: true,
+            source: 'recovery',
+          });
+          if (!replaced.applied) {
+            throw new Error('Authoritative Sync V2 recovery snapshot was rejected');
+          }
+          changeRouter?.route?.(replaced.changeSet, { source: 'recovery' });
+          onDiagnostic('recoverySnapshotApplied', {
+            revision: store.getRevision(),
+            reason: recovery.reason ?? null,
+          });
+        }
+        needSnapshot = false;
+      } else if (recovery?.mode === 'events' && Array.isArray(recovery.events)) {
+        for (const event of recovery.events) {
+          const revision = eventRevision(event);
+          if (revision > store.getRevision()) buffer.set(revision, event);
         }
         onDiagnostic('recoveryEventsReceived', {
           fromRevision: requestedRevision,
@@ -112,6 +148,10 @@ export function createEventStream({
         throw new Error('Sync V2 recovery response has an unsupported shape');
       }
       flushBuffer();
+      if (recovery?.mode === 'events' && store.getRevision() < Number(recovery.revision)) {
+        throw new Error('Sync V2 recovery could not apply every event in the interval');
+      }
+      if (pendingPrivateRevision) onDiagnostic('privateRecoveryPending', { revision: pendingPrivateRevision });
       const nextBuffered = Math.min(...buffer.keys());
       if (Number.isFinite(nextBuffered) && nextBuffered > store.getRevision() + 1) {
         throw new Error(
@@ -146,14 +186,19 @@ export function createEventStream({
     if (revision === null) {
       return { status: 'invalid', reason: 'invalid_revision' };
     }
-    // A blank that says "ask" came over the channel all players share: something happened that is for one of them,
-    // and the server will tell each which. This page asks for its own copy of what it has missed, in place of
-    // taking the blank as the whole of it. (Taking it moved the page past the event, so its own copy was never
-    // fetched: a test sent to a player never popped up while live push was on.) If asking brings nothing, the
-    // blank is applied as it always was, so the page is never left waiting on it.
-    if (event?.type === 'sync.redacted' && event?.payload?.ask === true && revision > store.getRevision() && recoveryClient) {
-      try { await runRecovery(); } catch (error) { /* reported by runRecovery; the blank below still moves the page on */ }
-      if (revision <= store.getRevision()) return { status: 'recovered', revision: store.getRevision() };
+    // Only the authenticated read can decide whether this player has a private prompt.
+    // An older poll can complete short of the notice. Try one fresh read in that case.
+    // A failed read leaves the cursor in place for normal recovery polling and backoff.
+    if (event?.type === 'sync.redacted' && event?.payload?.ask === true && revision > store.getRevision()) {
+      pendingPrivateRevision = Math.max(pendingPrivateRevision, revision);
+      const joined = !!recoveryPromise;
+      try {
+        await runRecovery();
+        if (joined && revision > store.getRevision()) await runRecovery();
+      } catch { /* runRecovery already reported this failure */ }
+      return revision <= store.getRevision()
+        ? { status: 'recovered', revision: store.getRevision() }
+        : { status: 'pending', revision, currentRevision: store.getRevision() };
     }
     if (revision <= store.getRevision()) {
       return applyOne(event, source);
@@ -169,10 +214,7 @@ export function createEventStream({
       } else {
         buffer.set(revision, event);
       }
-      if (buffer.size > bufferLimit) {
-        buffer.clear();
-        onDiagnostic('bufferOverflow', { limit: bufferLimit });
-      }
+      if (buffer.size > bufferLimit) overflow();
       onDiagnostic('revisionGap', {
         currentRevision: store.getRevision(),
         receivedRevision: revision,
@@ -184,9 +226,10 @@ export function createEventStream({
         currentRevision: store.getRevision(),
       };
     }
-    const result = applyOne(event, source);
+    const deferred = {};
+    const result = applyOne(event, source, deferred);
     if (result.status === 'applied') {
-      flushBuffer();
+      flushBuffer(deferred);
     } else if (result.status === 'invalid' && recoveryClient) {
       onDiagnostic('invalidEventRecovery', { revision, reason: result.reason });
       await runRecovery();

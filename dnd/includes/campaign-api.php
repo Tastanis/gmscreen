@@ -111,6 +111,7 @@ function campaign_project_view(array $project, int $index, bool $isGm): array
     $progress = $waiting ? 0 : $earned / $total;
     $view = array(
         'index' => $index,
+        'projectId' => character_project_reference($project, $index),
         'project_name' => (string) ($project['project_name'] ?? ''),
         'waiting' => $waiting,
         'complete' => !$waiting && $progress >= 1,
@@ -292,6 +293,12 @@ function &campaign_entry(array &$data, string $hero, string $section, array $par
             campaign_fail('The list changed since it was shown; reload and try again.');
         }
     }
+    if ($section === 'projects') {
+        if (!empty($params['projectId']) && character_project_reference($data[$hero][$section][$index], $index) !== $params['projectId']) {
+            campaign_fail('That project moved or was replaced. Reload the list.');
+        }
+        character_project_id($data[$hero][$section][$index]);
+    }
     return $data[$hero][$section][$index];
 }
 
@@ -424,12 +431,12 @@ function campaign_api_handle(string $action, array $params, string $user): array
                 } else {
                     campaign_fail('Unknown hero');
                 }
-                $data = loadCharacterData();
+                $data = loadCharacterData($readRevision);
                 $heroes = array();
                 foreach ($heroIds as $id) {
                     $heroes[] = campaign_hero_view($data, $id, $isGm, $isGm || $id === $user);
                 }
-                return array('success' => true, 'is_gm' => $isGm, 'rev' => character_data_revision(), 'heroes' => $heroes);
+                return array('success' => true, 'is_gm' => $isGm, 'rev' => $readRevision, 'heroes' => $heroes);
 
             case 'save_info':
                 campaign_require_gm($user);
@@ -474,6 +481,7 @@ function campaign_api_handle(string $action, array $params, string $user): array
                     campaign_fail('Give the project a name');
                 }
                 $project = array('project_name' => $name, 'source' => '', 'points_earned' => '0', 'total_points' => '', 'extra' => '', 'points_history' => array());
+                character_project_id($project);
                 if ($isGm) {
                     $project['source'] = campaign_text($params['source'] ?? '', 200);
                     $project['extra'] = campaign_text($params['extra'] ?? '', 4000);

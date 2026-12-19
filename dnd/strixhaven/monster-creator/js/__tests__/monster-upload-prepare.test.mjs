@@ -113,7 +113,7 @@ test('the example import files and the AI guide\'s examples are complete under t
       }
     }
     const guide = await readFile(here('../../../../ai-reference/monsters/UPLOAD-GUIDE.md'), 'utf8');
-    const blocks = [...guide.matchAll(/```json\n([\s\S]*?)```/g)].map((match) => JSON.parse(match[1]));
+    const blocks = [...guide.matchAll(/```json\r?\n([\s\S]*?)```/g)].map((match) => JSON.parse(match[1]));
     assert.ok(blocks.length >= 2, 'the guide has a minimal and a package example');
     let monsters = 0;
     for (const block of blocks) {
@@ -146,7 +146,7 @@ test('the server planner accepts the example files and the guide examples as the
     const files = [];
     for (const name of (await readdir(here('../../imports/'))).filter((n) => n.endsWith('.json'))) files.push({ name, parsed: JSON.parse(await readFile(here(`../../imports/${name}`), 'utf8')), strict: false });
     const guide = await readFile(here('../../../../ai-reference/monsters/UPLOAD-GUIDE.md'), 'utf8');
-    [...guide.matchAll(/```json\n([\s\S]*?)```/g)].forEach((match, index) => files.push({ name: `guide example ${index + 1}`, parsed: JSON.parse(match[1]), strict: true }));
+    [...guide.matchAll(/```json\r?\n([\s\S]*?)```/g)].forEach((match, index) => files.push({ name: `guide example ${index + 1}`, parsed: JSON.parse(match[1]), strict: true }));
     for (const file of files) {
       const prepared = window.MonsterJsonImportNormalize.prepareUpload(file.parsed, window.normalizeImportedMonsterJson);
       const request = plain({ fileName: file.name, package: prepared.package, entries: prepared.entries, defaultTab: { tabId: 't', subTabId: 's' } });

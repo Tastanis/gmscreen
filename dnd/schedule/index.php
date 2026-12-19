@@ -29,7 +29,8 @@ $time_blocks = [
 ];
 
 // Define days (no Wednesday)
-$days = ['monday', 'tuesday', 'thursday', 'friday', 'saturday', 'sunday'];
+require_once __DIR__ . '/storage.php';
+$days = SCHEDULE_DAYS;
 $day_labels = [
     'monday' => 'Mon',
     'tuesday' => 'Tue', 
@@ -39,56 +40,12 @@ $day_labels = [
     'sunday' => 'Sun'
 ];
 
-// Initialize schedules.json if it doesn't exist
-$schedules_file = 'data/schedules.json';
-if (!file_exists('data/')) {
-    mkdir('data/', 0755, true);
-}
-
-if (!file_exists($schedules_file)) {
-    $empty_schedule = [
-        '_current_week' => ['GM' => 1]
-    ];
-    foreach (players_ids() as $char) {
-        $empty_schedule['_current_week'][$char] = 1;
-    }
-
-    // Initialize week 1 for all characters
-    foreach (players_ids() as $char) {
-        $empty_schedule[$char] = [
-            '1' => []
-        ];
-        foreach ($days as $day) {
-            $empty_schedule[$char]['1'][$day] = [
-                'block1' => '',
-                'block2' => '',
-                'block3' => '', 
-                'block4' => ''
-            ];
-        }
-    }
-    file_put_contents($schedules_file, json_encode($empty_schedule, JSON_PRETTY_PRINT));
-}
-
-// Create .htaccess for data folder if it doesn't exist
-$htaccess_file = 'data/.htaccess';
-if (!file_exists($htaccess_file)) {
-    file_put_contents($htaccess_file, "Deny from all\n");
-}
-
-// Load current week for user from saved data
-$current_week = 1; // Default fallback
-
-if (file_exists($schedules_file)) {
-    $json_content = file_get_contents($schedules_file);
-    $schedules = json_decode($json_content, true);
-
-    if ($schedules !== null && isset($schedules['_current_week'][$user])) {
-        $current_week = intval($schedules['_current_week'][$user]);
-        if ($current_week < 1) {
-            $current_week = 1;
-        }
-    }
+try {
+    scheduleEnsureDirectory(__DIR__ . '/data');
+    $schedules = scheduleRead();
+    $current_week = max(1, (int)($schedules['_current_week'][$user] ?? 1));
+} catch (Throwable $error) {
+    $current_week = 1; // The load endpoint reports the error and keeps editing disabled.
 }
 
 // Include navigation bar
@@ -99,7 +56,7 @@ if (file_exists($schedules_file)) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Strixhaven Schedule System</title>
-    <link rel="stylesheet" href="schedule.css">
+    <link rel="stylesheet" href="schedule.css?v=<?php echo filemtime(__DIR__ . '/schedule.css'); ?>">
     <?php echo players_script(); ?>
 </head>
 <body>
@@ -135,7 +92,7 @@ if (file_exists($schedules_file)) {
                 <div class="gm-view">
                     <div class="view-info">
                         <span class="view-label">All Characters</span>
-                        <span class="save-status" id="saveStatus">Ready</span>
+                        <button type="button" class="save-status" id="saveStatus" aria-live="polite" title="Retry unsaved edits">Ready</button>
                     </div>
                     
                     <?php // Only players who are on get a section; an off player's saved schedule is left as it is ?>
@@ -182,7 +139,7 @@ if (file_exists($schedules_file)) {
                 <div class="player-view">
                     <div class="view-info">
                         <span class="view-label">Weekly Schedule</span>
-                        <span class="save-status" id="saveStatus">Ready</span>
+                        <button type="button" class="save-status" id="saveStatus" aria-live="polite" title="Retry unsaved edits">Ready</button>
                     </div>
                     
                     <div class="character-section">
@@ -232,6 +189,6 @@ if (file_exists($schedules_file)) {
         const currentUser = '<?php echo $user; ?>';
         const initialWeek = <?php echo $current_week; ?>; // Pass the current week from PHP
     </script>
-    <script src="schedule.js"></script>
+    <script src="schedule.js?v=<?php echo filemtime(__DIR__ . '/schedule.js'); ?>"></script>
 </body>
 </html>

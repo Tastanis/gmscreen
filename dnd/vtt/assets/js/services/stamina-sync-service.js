@@ -41,6 +41,7 @@ export function broadcastStaminaSync(payload = {}) {
     type: 'stamina-sync',
     source: 'vtt',
     character: payload.character,
+    ...(payload.fromToken ? { fromToken: true } : {}),
     currentStamina: payload.currentStamina,
     staminaMax: payload.staminaMax,
     // Temporary Stamina, its own number (October 2026); left out by a sender that does not know it.
@@ -148,7 +149,7 @@ export async function writeSheetStamina(endpoint, payload = {}, {
   recoveryTimeoutMs = 3000,
 } = {}) {
   const body = new URLSearchParams({ action: 'sync-stamina', source: 'vtt', operationId });
-  for (const field of ['character', 'currentStamina', 'delta', 'tempStamina']) {
+  for (const field of ['character', 'currentStamina', 'delta', 'tempStamina', 'tempDelta', 'tempAtLeast']) {
     if (payload[field] !== undefined && payload[field] !== null) body.set(field, payload[field]);
   }
   const journal = journalOverride ?? getCharacterOperationJournal();

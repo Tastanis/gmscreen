@@ -9,7 +9,10 @@ const origin = 'http://127.0.0.1:8129';
     const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
     const page = await context.newPage(); page.setDefaultTimeout(10000);
     await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-    await page.goto(origin + '/test-login.php?user=cal');
+    // Let the 3D board load its modules before measuring the connection.
+    // Keep the shorter limit for the actual offline and recovery transitions.
+    await page.goto(origin + '/test-login.php?user=cal', { waitUntil: 'domcontentloaded', timeout: 45000 });
+    await page.waitForFunction(() => document.documentElement.dataset.vttStarted === '1', null, { timeout: 45000 });
     const waitLabel = label => page.waitForFunction(label => document.querySelector('[data-connection-status]').textContent === label, label);
     await waitLabel('Connected');
     await context.setOffline(true);

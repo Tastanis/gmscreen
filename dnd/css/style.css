@@ -81,8 +81,7 @@
 body {
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
     background-color: #4a3524;
-    /* Place the parchment image at dnd/images/parchment-texture.png */
-    background-image: url('../images/parchment-texture.png');
+    background-image: radial-gradient(ellipse at 50% 0%, #634932, transparent 75%);
     background-size: cover;
     background-repeat: no-repeat;
     background-position: center center;

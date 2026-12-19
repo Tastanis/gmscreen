@@ -174,6 +174,19 @@ function renderVttSceneBoard(bool $isGm = false): string
         </header>
         <div class="vtt-board__canvas-wrapper">
             <button type="button" class="vtt-connection-warning" data-connection-status aria-live="polite" hidden>Connecting</button>
+            <details class="vtt-save-warning" data-save-feedback data-has-failure="false" hidden>
+                <summary aria-live="polite">Save issue</summary>
+                <div data-save-feedback-list></div>
+                <button type="button" class="btn" data-dismiss-save-issues>Dismiss</button>
+            </details>
+            <?php if ($isGm): ?>
+                <details class="vtt-save-warning vtt-stamina-review" data-stamina-review hidden>
+                    <summary></summary>
+                    <div data-stamina-differences></div>
+                    <p role="status"></p>
+                    <button type="button" class="btn" data-dismiss-stamina-review>Dismiss</button>
+                </details>
+            <?php endif; ?>
             <div id="vtt-board-canvas" class="vtt-board__canvas" tabindex="0" role="application">
                 <div id="vtt-map-surface" class="vtt-board__map-surface" aria-live="polite">
                     <div id="vtt-map-transform" class="vtt-board__map-transform" hidden>
@@ -188,7 +201,9 @@ function renderVttSceneBoard(bool $isGm = false): string
                         ></div>
                     </div>
                 </div>
-                <p class="vtt-board__empty">Drag a scene map here or create a scene from the settings panel.</p>
+                <p class="vtt-board__empty"><?= $isGm
+                    ? 'Drag a scene map here or create a scene from the settings panel.'
+                    : 'Waiting for the Director to share a map.' ?></p>
             </div>
             <div
                 class="vtt-board__condition-banner-region"

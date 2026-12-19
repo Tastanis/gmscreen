@@ -4,10 +4,10 @@ const cp = require('node:child_process');
 const root = path.resolve(__dirname, '../../..');
 function walk(folder) {
   return fs.readdirSync(folder, {withFileTypes:true}).flatMap(entry =>
-    entry.isDirectory() ? walk(path.join(folder,entry.name)) : [path.join(folder,entry.name)]);
+    entry.isDirectory() ? (['node_modules','vendor','.git','storage'].includes(entry.name) ? [] : walk(path.join(folder,entry.name)))
+      : [path.join(folder,entry.name)]);
 }
-const files = ['dnd/vtt/assets/js','dnd/character_sheet/ability-automation','dnd/character_sheet/inventory','dnd/strixhaven/map3d/tests']
-  .flatMap(folder => walk(path.join(root,folder))).filter(file => file.endsWith('.test.mjs')).sort();
+const files = walk(path.join(root, 'dnd')).filter(file => /\.(?:test|spec)\.[cm]?js$/.test(file)).sort();
 let passed = 0, failed = 0;
 const failedFiles = [];
 for (const file of files) {
