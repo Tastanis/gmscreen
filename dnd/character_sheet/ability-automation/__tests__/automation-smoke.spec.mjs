@@ -12,30 +12,20 @@ const __dirname = path.dirname(__filename);
 const repoRoot = path.resolve(__dirname, '../../../..');
 const fixturePath = '/dnd/character_sheet/ability-automation/__tests__/fixtures/automation-smoke.html';
 
-const chromeCandidates = [
-  process.env.PLAYWRIGHT_CHROME_PATH,
-  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-  'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
-  'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
-  'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
-].filter(Boolean);
-
-async function fileExists(filePath) {
-  try {
-    await readFile(filePath);
-    return true;
-  } catch (_err) {
-    return false;
+async function launchBrowser() {
+  const executablePath = process.env.PLAYWRIGHT_CHROME_PATH;
+  if (executablePath) return chromium.launch({ executablePath, headless: true });
+  // The page-start suite uses the Chrome channel on both Ubuntu CI and Windows.
+  // Keep Edge and Playwright's own Chromium available for local runs.
+  const failures = [];
+  for (const options of [{ channel: 'chrome' }, { channel: 'msedge' }, {}]) {
+    try {
+      return await chromium.launch({ ...options, headless: true });
+    } catch (error) {
+      failures.push(error.message.split('\n')[0]);
+    }
   }
-}
-
-async function resolveBrowserExecutable() {
-  for (const candidate of chromeCandidates) {
-    if (await fileExists(candidate)) return candidate;
-  }
-  throw new Error(
-    'No local Chrome/Edge executable found for Playwright smoke tests. Set PLAYWRIGHT_CHROME_PATH or install Playwright browsers.'
-  );
+  throw new Error('Cannot start a browser. Set PLAYWRIGHT_CHROME_PATH or run npx playwright install chromium.\n' + failures.join('\n'));
 }
 
 function contentType(filePath) {
@@ -73,17 +63,16 @@ async function startStaticServer() {
 }
 
 async function withSmokePage(fn) {
-  const executablePath = await resolveBrowserExecutable();
-  const staticServer = await startStaticServer();
-  const browser = await chromium.launch({ executablePath, headless: true });
-  const page = await browser.newPage();
+  const browser = await launchBrowser();
+  let staticServer;
   try {
+    staticServer = await startStaticServer();
+    const page = await browser.newPage();
     await page.goto(`${staticServer.baseUrl}${fixturePath}`);
     await page.waitForFunction(() => Boolean(window.AbilityAutomationRunner && window.__automationSmoke));
     await fn(page);
   } finally {
-    await browser.close();
-    await staticServer.close();
+    await Promise.all([browser.close(), staticServer?.close()]);
   }
 }
 

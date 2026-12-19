@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkConcurrentSaves, seedSaveCheck } from '../../../../tools/check-concurrent-saves.mjs';
+import { checkConcurrentSaves, configureSaveContext, seedSaveCheck } from '../../../../tools/check-concurrent-saves.mjs';
 
 // Every page is STARTED here, in a real browser with no window, and the test fails if one does not start.
 //
@@ -376,7 +376,7 @@ const PAGES = [
 const skip = process.env.SKIP_PAGE_START_CHECK === '1' ? 'SKIP_PAGE_START_CHECK=1' : false;
 test('every page starts: the map as Director and as a player, the character sheet, the Table and standalone character builder',
   { timeout: 240000, skip }, () => runPages(PAGES));
-test('two map windows save both hits and surface a failed write', { timeout: 90000, skip }, () => runPages([
+test('two map windows save both hits and surface a failed write', { timeout: 180000, skip }, () => runPages([
   { name: 'two map windows saving at once', as: 'GM', path: '/dnd/vtt/', check: checkConcurrentSaves,
     started: () => document.documentElement.dataset.vttStarted === '1' },
 ]));
@@ -407,6 +407,7 @@ async function runPages(pages) {
       const errors = [];
       try {
         assert.ok(await answers(origin), 'PHP\'s own server did not come up');
+        if (one.check === checkConcurrentSaves) await configureSaveContext(context);
         const page = await context.newPage();
         const storedPCs = ['dnd/data/players.json', 'dnd/data/characters.json', 'dnd/character_sheet/data/character_sheets.json', 'dnd/character_sheet/data/hero_tokens.json'];
         const pcContents = () => storedPCs.map(file => existsSync(path.join(site, file)) ? readFileSync(path.join(site, file), 'utf8') : null);

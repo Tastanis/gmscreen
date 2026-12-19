@@ -112,6 +112,12 @@ async function checkHeroHits(pages) {
   }
 }
 
+// Both windows render a real 3D board. Use the site's low graphics setting
+// in these disposable contexts so software rendering doesn't starve the clicks.
+export function configureSaveContext(context) {
+  return context.addInitScript(() => localStorage.setItem('vtt-quality', 'low'));
+}
+
 export async function checkConcurrentSaves(first) {
   const origin = new URL(first.url()).origin;
   assert.equal(new URL(origin).hostname, '127.0.0.1');
@@ -128,6 +134,7 @@ export async function checkConcurrentSaves(first) {
   let release, timer;
   const barrier = new Promise(resolve => { release = resolve; });
   try {
+    await configureSaveContext(second);
     await second.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     const other = await second.newPage();
     other.on('pageerror', error => errors.push(error.message));
