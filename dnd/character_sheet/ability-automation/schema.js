@@ -1077,9 +1077,10 @@
         return effect;
       }
       case "ifScopedFlag": {
-        const known = new Set(["kind", "scope", "key", "source", "target", "mode", "then", "else"]);
+        const known = new Set(["kind", "scope", "key", "source", "target", "mode", "then", "else", "afterTeleport"]);
         const effect = {
           kind: "ifScopedFlag",
+          ...(input.afterTeleport === true ? { afterTeleport: true } : {}),
           scope: pickKnown(P.normalizeLimitScope(input.scope), ["round", "turn", "encounter"], "round"),
           key: asTrimmedString(input.key),
           source: pickKnown(input.source, ["self", "eventSource"], "self"),
@@ -1489,8 +1490,9 @@
       case "potencyReduce": {
         // In a trigger on damage: the potency of that damage is `amount` lower for the target. Conditions the target
         // got from it that it would now have resisted are ended.
-        const known = new Set(["kind", "amount"]);
+        const known = new Set(["kind", "amount", "oneEffect"]);
         const effect = { kind: "potencyReduce", amount: Math.max(1, asInt(input.amount, 1)) };
+        if (input.oneEffect === true) effect.oneEffect = true;
         const extras = pickExtras(input, known);
         if (extras) effect._extra = extras;
         return effect;

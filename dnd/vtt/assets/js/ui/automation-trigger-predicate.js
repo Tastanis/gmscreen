@@ -126,7 +126,9 @@ export function buildAutomationTriggerPredicate(entry, env = {}) {
     }
     if ((filter.withinSquares != null || filter.minSquares != null) && typeof env.getSquareDistance === 'function') {
       const otherDistanceId = payload.sourceId || payloadTokenId;
-      const squares = env.getSquareDistance(casterId, otherDistanceId);
+      const watcher = payload.perWatcher instanceof Map ? payload.perWatcher.get(casterId) : payload.perWatcher?.[casterId];
+      const squares = event === 'move' && filter.verb === 'shift' && Number.isFinite(watcher?.startDistance)
+        ? watcher.startDistance : env.getSquareDistance(casterId, otherDistanceId);
       if (Number.isFinite(squares)) {
         const ref = filter.withinSquares;
         const range = ref && typeof ref === 'object' ? env.getTriggerRange?.(casterId, ref, payload) : ref;

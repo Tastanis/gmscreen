@@ -18,7 +18,7 @@ $build = max(array_map('filemtime', glob(__DIR__ . '/*.{css,mjs,json,php}', GLOB
 <script>
   if (window.self !== window.top) document.documentElement.classList.add('in-table');
   // Direct links open the same Table window as the S menu. Keep the Table's intentional second-screen pop-out.
-  if (window.self === window.top && !(window.opener && window.name.startsWith('table-'))) {
+  if (window.self === window.top && !new URLSearchParams(location.search).has('advance') && !(window.opener && window.name.startsWith('table-'))) {
     location.replace('/dnd/table/#character-builder');
   }
 </script>
@@ -31,6 +31,6 @@ $build = max(array_map('filemtime', glob(__DIR__ . '/*.{css,mjs,json,php}', GLOB
 <dialog id="house"><form method="dialog"><h2>Use a house rule?</h2><p id="house-text"></p>
 <div class="controls"><button value="cancel" autofocus>Keep choosing</button><button value="accept">Use this choice</button></div></form></dialog>
 <script type="importmap">
-{"imports":{"./rules.mjs":"./rules.mjs?v=<?= $build ?>","./build-sheet.mjs":"./build-sheet.mjs?v=<?= $build ?>"}}
+{"imports":{"./rules.mjs":"./rules.mjs?v=<?= $build ?>","./build-sheet.mjs":"./build-sheet.mjs?v=<?= $build ?>","./level-up.mjs":"./level-up.mjs?v=<?= $build ?>"}}
 </script>
-<script type="module" src="builder.mjs?v=<?= $build ?>"></script></body></html>
+<script type="module" src="<?= isset($_GET['advance']) ? 'advance' : 'builder' ?>.mjs?v=<?= $build ?>"></script></body></html>

@@ -1,4 +1,5 @@
 import {showHeroTokenConfirmation} from './hero-token-confirmation.js';
+import {judgmentTray, chooseJudgment} from './judgment-menu.js';
 import {sheetTurnContext} from '../services/undo-client.js';
 import {staminaState, damageStamina, healStamina, gainTempStamina} from '../../../../character_sheet/parts/stamina-math.js';
 // The panel draws the same sheet parts as the full sheet, at panel width (October 2026): the status, then Skills &
@@ -1256,19 +1257,33 @@ export function mountCharacterSummaryPanel(routes = {}, userContext = {}) {
 
     const abilityItem = target.closest('[data-character-ability-item]');
     if (abilityItem && activeSheet) {
-      const action = getAbilityAction(activeSheet, abilityItem.dataset.abilityCategory, abilityItem.dataset.abilityIndex, { activeToken });
+      let action = getAbilityAction(activeSheet, abilityItem.dataset.abilityCategory, abilityItem.dataset.abilityIndex, { activeToken });
       if (action && hasAbilityAutomation(action.automation)) {
         event.preventDefault();
         event.stopPropagation();
-        const clearsTrigger = abilityItem.dataset.clearsTrigger || '';
+        let clearsTrigger = abilityItem.dataset.clearsTrigger || '';
         const token = activeToken, sheet = activeSheet, characterId = activeCharacterId;
         const sourcePlacementId = token?.id || '';
         const itemRect = abilityItem.getBoundingClientRect();
+        let choice = null;
+        if (action._judgment) {
+          hideAbilityPreview(abilityPreview);
+          choice = await chooseJudgment(action,token || {});
+          if (!choice || activeCharacterId !== characterId || activeToken?.id !== sourcePlacementId) return;
+          action = choice.action;
+          clearsTrigger = choice.triggerId;
+          if (!clearsTrigger && choice.review) {
+            // A missed trigger has no saved event to amend. Do not silently charge.
+            await window.UIKit?.alert?.({title:action.name,message:choice.review+'\n\nResolve this and the cost by hand.'});
+            return;
+          }
+        }
         let suggestedTargetId = '', triggerPayload = null;
         if (clearsTrigger && sourcePlacementId) {
           if (window.AbilityTriggerBus?.takeReady) {
             const claimed = await window.AbilityTriggerBus.takeReady(sourcePlacementId, clearsTrigger, {
               token, name: action.name, confirmTrigger: normalizeAutomation(action.automation)?.confirmTrigger,
+              judgment: choice,
             });
             if (!claimed) return;
             suggestedTargetId = claimed.sourceId;
@@ -2908,7 +2923,7 @@ function getAbilityActions(sheet, categoryKey, opts = {}) {
   const baseList = list.map((action, index) => ({
     ...action,
     _stableActionId: action?._stableActionId || getStableActionId(action, categoryKey, index),
-  })).filter((action) => !((categoryKey === 'mains' || categoryKey === 'maneuvers') && takesNoAction(action)));
+  })).filter((action) => !action.attachedUpgrade && !((categoryKey === 'mains' || categoryKey === 'maneuvers') && takesNoAction(action)));
   const freeStrikes = Array.isArray(actions.freeStrikes) ? actions.freeStrikes : [];
   const activeToken = opts.activeToken || null;
   let merged = baseList;
@@ -2944,13 +2959,11 @@ function getAbilityActions(sheet, categoryKey, opts = {}) {
       // to any Strike-keyword free strike so classes whose free strike is
       // explicitly ranged — e.g. the Talent using Mind Spike — still get the
       // "!" injection on the trigger list.
-      const fallback =
-        freeStrikes.find((fs) => actionHasKeyword(fs, 'Melee')) ||
-        freeStrikes.find((fs) => actionHasKeyword(fs, 'Strike')) ||
-        freeStrikes[0];
-      if (fallback) {
-        merged = [{ ...fallback, _injectedTriggerId: '__opportunityAttack__' }, ...baseList];
-      }
+      const exception = freeStrikes.find(fs => fs.id === 'action_1766542874896_ee16c3314e7388' && hasAbilityAutomation(fs.automation));
+      const melee = freeStrikes.find(fs=>actionHasKeyword(fs,'Melee'));
+      const choices = exception ? [exception, melee] : [melee || freeStrikes.find(fs=>actionHasKeyword(fs,'Strike')) || freeStrikes[0]];
+      // Both choices consume the same pending opportunity, including across browsers.
+      merged = [...choices.filter(Boolean).map(fs=>({...fs,_injectedTriggerId:'__opportunityAttack__'})),...baseList];
     }
     const injectedReadyActions = collectReadyTriggeredActions(sheet, activeToken)
       .filter((entry) => entry.categoryKey !== 'triggers')
@@ -2967,6 +2980,7 @@ function getAbilityActions(sheet, categoryKey, opts = {}) {
       merged = [...injectedReadyActions, ...merged];
     }
   }
+  if (categoryKey === 'triggers') merged = judgmentTray(merged,activeToken?.readyTriggerAbilities || []);
   return merged.filter((action) => action && typeof action === 'object' && (action.name || action.description || action.useWhen));
 }
 
@@ -4293,7 +4307,7 @@ function getSkillGroup(skill) {
 // sheet with no maximum.
 function computeRecoveryValue(vitals) {
   const third = Number(vitals?.staminaMax) || 0;
-  if (third > 0) return Math.floor(third / 3);
+  if (third > 0) return Math.floor(third / 3) + (Number(vitals.featureRecoveryBonus) || 0);
   const raw = vitals?.recoveryValue;
   if (raw !== '' && raw !== null && raw !== undefined && Number(raw) !== 0) {
     return Math.floor(Number(raw)) || raw;

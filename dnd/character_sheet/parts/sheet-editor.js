@@ -218,16 +218,17 @@ export function openCoreEditor({ sheet, onSave, onActivity, onClose, dark, doc =
   const third = recoveryValueOf(v);
   return openPanel({
     title: 'Hero & vitals', dark, doc, onActivity, onClose,
-    html: `<fieldset class="sp-fs"><legend>Hero</legend><div class="sp-grid">${fText('name', 'Name', h.name)}${fNum('level', 'Level', h.level)}${fText('class', 'Class', h.class)}${fText('classTrack', 'Class track / subclass', h.classTrack)}</div></fieldset>
+    html: `<fieldset class="sp-fs"><legend>Hero</legend><div class="sp-grid">${fText('name', 'Name', h.name)}${String(h.xp ?? '').trim() ? '<label class="sp-f"><span>Level from XP</span><input readonly value="' + esc(h.level) + '"></label>' : fNum('level', 'Level', h.level)}${fText('class', 'Class', h.class)}${fText('classTrack', 'Class track / subclass', h.classTrack)}</div></fieldset>
       <fieldset class="sp-fs"><legend>Characteristics</legend><div class="sp-grid">${['might', 'agility', 'reason', 'intuition', 'presence'].map((k) => fNum(`stats.${k}`, k[0].toUpperCase() + k.slice(1), s[k] ?? 0)).join('')}</div></fieldset>
       <fieldset class="sp-fs"><legend>Vitals</legend><div class="sp-grid">${fNum('vitals.staminaMax', 'Stamina maximum', v.staminaMax)}${fNum('vitals.currentStamina', 'Current Stamina', v.currentStamina)}${fNum('vitals.tempStamina', 'Temporary Stamina', v.tempStamina ?? 0)}
-        ${fNum('vitals.recoveriesMax', 'Recoveries maximum', v.recoveriesMax)}${fNum('vitals.currentRecoveries', 'Current recoveries', v.currentRecoveries)}<label class="sp-f"><span>Recovery value (a third of max Stamina)</span><input type="text" value="${third || '—'}" readonly disabled aria-readonly="true"></label>
+        ${fNum('vitals.recoveriesMax', 'Recoveries maximum', v.recoveriesMax)}${fNum('vitals.currentRecoveries', 'Current recoveries', v.currentRecoveries)}<label class="sp-f"><span>Recovery value</span><input type="text" value="${third || '—'}" readonly disabled aria-readonly="true"></label>
         ${fText('vitals.size', 'Size', v.size)}${fText('vitals.speed', 'Speed', v.speed)}${fText('vitals.stability', 'Stability', v.stability)}${fText('vitals.disengage', 'Disengage', v.disengage)}${fText('vitals.save', 'Save', v.save)}</div>
-        <p class="sp-hint">A recovery heals a third of the Stamina maximum, rounded down (${third || '—'}): it follows the maximum.</p></fieldset>
-      <fieldset class="sp-fs"><legend>Counters &amp; progress</legend><div class="sp-grid">${fNum('victories', 'Victories', h.victories)}${fNum('surges', 'Surges', h.surges)}${fText('wealth', 'Wealth', h.wealth)}${fText('renown', 'Renown', h.renown)}${fText('xp', 'XP', h.xp)}</div></fieldset>`,
+        <p class="sp-hint">Recovery value · ${third || '—'} (one third of maximum Stamina, rounded down${v.featureRecoveryBonus ? ' + ' + Number(v.featureRecoveryBonus) + ' from features' : ''}).</p></fieldset>
+      <fieldset class="sp-fs"><legend>Counters &amp; progress</legend><div class="sp-grid">${fNum('victories', 'Victories', h.victories)}${fNum('surges', 'Surges', h.surges)}${fText('wealth', 'Wealth', h.wealth)}${fText('renown', 'Renown', h.renown)}${fText('xp', Number(h.level) < 10 ? 'XP · next level at ' + Number(h.level) * 16 : 'XP · maximum level', h.xp)}</div></fieldset>`,
     save(body) {
       const f = readFields(body);
-      if (f.level !== '' && (!Number.isFinite(f.level) || f.level < 1)) throw new Error('Level must be 1 or more.');
+      if (f.level != null && f.level !== '' && (!Number.isInteger(f.level) || f.level < 1 || f.level > 10)) throw new Error('Choose a level from 1 to 10.');
+      if (f.xp !== '' && (!Number.isSafeInteger(Number(f.xp)) || Number(f.xp) < 0)) throw new Error('XP must be a whole number of 0 or more.');
       return { hero: { ...f, stats: { ...f.stats }, vitals: { ...f.vitals, tempStamina: Math.max(0, Number(f.vitals.tempStamina) || 0) } } };
     },
     onSave,

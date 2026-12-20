@@ -177,6 +177,7 @@ function saveSheet({ typed = false, keepalive = false } = {}) {
         }
         return false;
       }
+      if (changes.some(c => c.path.join('.') === 'hero.xp' || c.path[0] === 'features')) state.reloadWanted = true;
       if (Number.isFinite(result.revision)) {
         // Somebody else wrote between the revision this page had and this save: read the sheet again.
         if (Number.isFinite(baseRevision) && result.revision > baseRevision + 1) state.reloadWanted = true;
@@ -245,8 +246,14 @@ function render() {
   measure();
 }
 
+function levelDue() {
+  const h = state.sheet.hero;
+  return Number(h.advancedThrough ?? h.level) < Number(h.level);
+}
+
 function renderStatus() {
   host('status').innerHTML = statusHtml(state.sheet, {
+    openSheetHtml: canEdit && levelDue() ? `<button type="button" class="sp-btn level-earned" data-level-up>★ Level up · ${Number(state.sheet.hero.level)}</button>` : '',
     characterId: character, portrait: state.portrait, canEdit, editing: state.editing, conditions: state.sheet.hero.conditions || [], fallbackName: character,
     conditionsTitle: state.token?.onMap ? 'Add a condition to this hero (and their token on the map)' : 'Add a condition',
   });
@@ -446,7 +453,8 @@ async function respite() {
   state.sheet = mergeWithDefaults(rested.data);
   state.baseline = deepClone(state.sheet);
   render();
-  if (Array.isArray(rested.notes) && rested.notes.length) flash(rested.notes.join(' '));
+  if (levelDue()) flash('Level ' + state.sheet.hero.level + ' reached! Choose Level up to finish your hero.');
+  else if (Array.isArray(rested.notes) && rested.notes.length) flash(rested.notes.join(' '));
   broadcastSheet('sheet');
   broadcastStamina();
 }
@@ -816,6 +824,10 @@ root.addEventListener('click', async (event) => {
   if ((el = hit('[data-sheet-condition-remove]'))) {
     const condition = normalizeSheetConditions(state.sheet.hero.conditions)[Number(el.dataset.sheetConditionRemove)];
     if (condition) changeCondition('remove', condition);
+    return;
+  }
+  if (hit('[data-level-up]')) {
+    if (canEdit && levelDue() && await saveSheet() && !state.pendingWrites) location.href = 'builder/?advance=' + encodeURIComponent(character);
     return;
   }
   if (hit('[data-sheet-respite]')) { respite(); return; }

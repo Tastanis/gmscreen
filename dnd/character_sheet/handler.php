@@ -857,8 +857,21 @@ switch ($action) {
         }
         // What the catalog filled in when the page read the sheet is taken off again before it is kept: the sheet holds
         // the pointer, never a copy of the catalog's recipe.
+        $currentProgress = HeroProgress::project($existingSheet);
         $appliedSheet = SheetChanges::apply($existingSheet, $changes);
         $changedSheet = AbilityCatalog::stripResolved($appliedSheet, AbilityCatalog::forSheet($dataDir, $appliedSheet));
+        if (isset($_POST['advanceFrom'])) {
+            $before = $currentProgress['hero'];
+            $from = (int)$_POST['advanceFrom'];
+            if ($from !== (int)($before['advancedThrough'] ?? $before['level'] ?? 1)
+                || $from >= (int)($before['level'] ?? 1) || $from >= HeroProgress::earned($before['xp'] ?? 0)
+                || $baseRevision === null || $baseRevision !== (int)SheetLive::revision($dataDir, $dataFile, $requestedCharacter)) {
+                sendJsonResponse(['success'=>false, 'stale'=>true, 'error'=>'The hero changed. Reload the builder before leveling up.']);
+            }
+            $changedSheet['hero']['level'] = $before['level'];
+            $changedSheet['hero']['advancedThrough'] = $from + 1;
+        }
+        $changedSheet = HeroProgress::project($changedSheet);
         $receipts = $existingSheet['_vttOperations'] ?? null;
         $normalizedSheet = mergeCharacterDefaults($changedSheet, getDefaultCharacterEntry());
         if ($receipts !== null) $normalizedSheet['_vttOperations'] = $receipts;
@@ -887,6 +900,7 @@ switch ($action) {
         // write its old values back with the respite, and one whose Recoveries maximum was blank set them to none.
         $allSheets = loadCharacterSheetData($dataDir, $dataFile, $characters);
         $rested = SheetChanges::respite($allSheets[$requestedCharacter]);
+        $rested['sheet'] = HeroProgress::project($rested['sheet']);
         $allSheets[$requestedCharacter] = $rested['sheet'];
         if (!saveCharacterSheetData($dataDir, $dataFile, $allSheets, null, $requestedCharacter)) {
             sendJsonResponse(array('success' => false, 'error' => 'Failed to save the respite'));

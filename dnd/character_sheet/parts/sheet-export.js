@@ -573,7 +573,7 @@ export function makeSheetExports(sheetState, activeCharacter) {
           ${sectionTitle("RECOVERIES")}
           <div class="fs-circle">${escapeHtml(printableValue(vitals.currentRecoveries))}</div>
           <div class="fs-under-row">
-            <div><b>${escapeHtml(staminaMax > 0 ? String(Math.floor(staminaMax / 3)) : "-")}</b>Stamina</div>
+            <div><b>${escapeHtml(staminaMax > 0 ? String(Math.floor(staminaMax / 3) + (Number(vitals.featureRecoveryBonus) || 0)) : "-")}</b>Stamina</div>
             <div><b>${escapeHtml(printableValue(vitals.recoveriesMax, "0"))}</b>Max</div>
           </div>
         </div>

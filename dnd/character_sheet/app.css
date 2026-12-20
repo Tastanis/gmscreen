@@ -2,6 +2,11 @@
    tab (inventory-tab.js, unchanged) dressed to fit the new look in both themes. */
 
 html, body { margin: 0; }
+.sp-name button.level-earned { background:#f4d087; color:#321909; font:700 13px/1.3 system-ui; padding:5px 10px; border:1px solid #976525; border-radius:7px; cursor:pointer; margin:4px 0; max-width:100%; white-space:normal; }
+@media (prefers-reduced-motion:no-preference) {
+  .level-earned { animation:earned-level 1.8s ease-in-out infinite alternate; }
+  @keyframes earned-level { to { box-shadow:0 0 0 3px #e5a53290, 0 0 12px #e5a532; background:#fff3ba } }
+}
 html[data-sheet-theme="diablo"], html[data-sheet-theme="diablo"] body { background: #080706; color: #c4bcac; }
 html[data-sheet-theme="parchment"], html[data-sheet-theme="parchment"] body { background: #e2d6bd; color: #2a1d12; }
 body.sheet-v2 { min-height: 100vh; }

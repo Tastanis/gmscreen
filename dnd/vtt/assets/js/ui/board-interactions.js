@@ -1,4 +1,5 @@
 import { canPlayerMovePlacement } from './token-presentation.js';
+import {claimJudgment, judgmentQuestion} from './judgment-menu.js';
 import {templateSquares} from './template-squares.mjs';
 import {chooseTeleportHeight,teleportDistance} from './teleport-choice.js';
 import {normalizeTeleportPrice,teleportReach,teleportCostQuestion, squaresFrom, squaresWalked } from './teleport-cost.js';
@@ -3929,7 +3930,7 @@ export function mountBoardInteractions(store, routes = {}) {
       // A captive is not left by its own grabber: it comes along after this (grabsAfterMove), still on its old square now.
       if (grabsOnScene().some((grab) => grab.grabberId === movingId && grab.grabbedId === watcher.id)) continue;
       const { leaves, enters } = movementAdjacencyChanges(from, to, watcher, getActiveSceneTokenLevelState(state), detail.path || []);
-      perWatcherMoveStates.set(watcher.id, { leaves, enters });
+      perWatcherMoveStates.set(watcher.id, { leaves, enters, startDistance: automationChebyshevDistance(from, watcher) });
 
       // Built-in opp-attack: opposing-team watchers whose adjacency the mover
       // left during NORMAL movement while combat is active.
@@ -6101,7 +6102,7 @@ export function mountBoardInteractions(store, routes = {}) {
   }
 
   // Both trays and both popup routes compete for the exact event. Only a confirmed removal can start the runner.
-  async function takeReadyTrigger(placementId, abilityId, { token, snapshot, name, confirmTrigger } = {}) {
+  async function takeReadyTrigger(placementId, abilityId, { token, snapshot, name, confirmTrigger, judgment } = {}) {
     const sceneId = getActiveSceneId();
     const displayed = token || getPlacementFromStore(placementId);
     if (!sceneId || !displayed || !abilityId) return null;
@@ -6109,6 +6110,18 @@ export function mountBoardInteractions(store, routes = {}) {
     let chosen = snapshot || (offers.length ? await chooseReaction(displayed, offers, name) : {});
     if (!chosen || sceneId !== getActiveSceneId()) return null;
     const key = offerKey(chosen);
+    if (judgment?.review) {
+      const question = [offerDescription(chosen, displayed), judgmentQuestion(chosen, judgment.review)].filter(Boolean).join('\n');
+      const labels = { title: name, yesLabel: 'Approve 1 Wrath', noLabel: 'Leave pending' };
+      const approved = isGmUser()
+        ? await confirmBoardAction(question,{title:name,confirmText:labels.yesLabel,cancelText:labels.noLabel})
+        : await window.VTTBoardCallbacks.askTokenOwner({placementId,to:'director',question,...labels,
+          sourcePlacement:{id:placementId},askedByName:tokenLabel(displayed)}).then(reply=>reply?.routed && reply.answer===true).catch(()=>false);
+      if (!approved || sceneId !== getActiveSceneId()) {
+        updateStatus('Judgment was not approved. No Wrath spent.');
+        return null;
+      }
+    }
     // Confirm the particular hit first. Declining leaves it ready, and
     // another client can still claim it while the question is open.
     if (confirmTrigger?.question) {
@@ -6126,7 +6139,7 @@ export function mountBoardInteractions(store, routes = {}) {
         target => {
           // Another undo may have reassigned this hit to temporary Stamina while the chooser was open.
           chosen = readyOffers(target, abilityId).find(offer => offerKey(offer) === key) || chosen;
-          return changeReadyOffer(target, { abilityId, key });
+          return judgment ? claimJudgment(target, abilityId, key, chosen, judgment.siblings) : changeReadyOffer(target, { abilityId, key });
         },
         { ...currentUndoTag(), undoGroup: reactionGroup, undoLabel: name || '', undoCause: cause });
       dispatchTriggerStateChanged(placementId);
@@ -21598,9 +21611,25 @@ export function mountBoardInteractions(store, routes = {}) {
     if (!placement) { resolve?.(null); return; }
     const amount = Math.max(1, Number.parseInt(payload.amount, 10) || 1);
     const fromId = String(payload.sourceId || ''), actionId = String(payload.actionId || '');
-    const concerns = (condition) => Boolean(condition?.potency)
+    const matchesHit = (condition) => Boolean(condition?.potency)
       && (!fromId || String(condition.sourceId || '') === fromId)
       && (!actionId || !condition.potency.actionId || condition.potency.actionId === actionId);
+    let selected = null;
+    if (payload.oneEffect) {
+      // A hit can be followed by multiple saves. Never end all of them, or
+      // guess at an unrelated condition if the original hit lacks a link.
+      const linked = ensurePlacementConditions(placement.conditions ?? placement.condition ?? null)
+        .filter(c => fromId && actionId && matchesHit(c) && c.potency.actionId === actionId);
+      for (const c of linked) {
+        const p = c.potency;
+        const yes = await confirmBoardAction(
+          `${c.label || c.name} on ${tokenLabel(placement)} · ${p.attribute} ${p.score}, potency ${p.threshold} → ${p.threshold - amount}. Reduce this effect only?`,
+          { title: payload.abilityName, confirmText: 'Reduce this effect', cancelText: 'Skip' });
+        if (yes) { selected = JSON.stringify(c); break; }
+      }
+      if (!selected) { resolve?.(null); return; }
+    }
+    const concerns = c => matchesHit(c) && (!payload.oneEffect || selected === JSON.stringify(c));
     const ended = [], kept = [];
     const said = (condition, to) => ({ name: condition.label || condition.name, attribute: condition.potency.attribute || 'score', from: condition.potency.threshold, to, score: condition.potency.score });
     const result = updatePlacementById(placementId, (target) => {
@@ -21608,6 +21637,7 @@ export function mountBoardInteractions(store, routes = {}) {
       const next = [];
       conditions.forEach((condition) => {
         if (!concerns(condition)) { next.push(condition); return; }
+        if (payload.oneEffect) selected = null;
         const to = condition.potency.threshold - amount;
         if (condition.potency.score >= to) { ended.push(said(condition, to)); return; }
         kept.push(said(condition, to));
@@ -21821,7 +21851,7 @@ export function mountBoardInteractions(store, routes = {}) {
   // recovery value is used only by a sheet with no maximum.
   function resolveAutomationRecoveryValue(vitals = {}) {
     const third = Number.parseInt(vitals.staminaMax ?? 0, 10);
-    if (Number.isFinite(third) && third > 0) return Math.floor(third / 3) || null;
+    if (Number.isFinite(third) && third > 0) return Math.floor(third / 3) + (Number(vitals.featureRecoveryBonus) || 0) || null;
     const raw = vitals.recoveryValue;
     let parsed = null;
     if (Number.isFinite(raw)) {

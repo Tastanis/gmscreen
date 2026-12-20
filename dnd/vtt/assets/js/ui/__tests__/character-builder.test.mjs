@@ -76,6 +76,7 @@ test('new builds include only earned class and specialization abilities, at ever
       const spellCount = slots.reduce((n, s) => n + s.selected.length, 0);
       assert.equal(spellCount, 4 + [2, 3, 5, 6, 8, 9].filter((l) => l <= level).length);
       assert.equal(sheet.hero.stats.reason, 2 + [4, 7, 10].filter((l) => l <= level).length);
+      assert.equal(sheet.hero.xp, 16 * (level - 1), 'A new hero starts at the XP floor for their level');
       assert.equal(
         sheet.hero.vitals.staminaMax,
         18 + 6 * (level - 1) + (sub.name === 'Earth' && level >= 2 ? level * 3 : 0),

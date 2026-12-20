@@ -78,7 +78,7 @@ export function staminaBarView(state) {
 /** A Recovery heals a third of the Stamina maximum (rounded down). */
 export function recoveryValueOf(vitals = {}) {
   const max = whole(vitals?.staminaMax) ?? 0;
-  return max > 0 ? Math.floor(max / 3) : 0;
+  return max > 0 ? Math.floor(max / 3) + (whole(vitals.featureRecoveryBonus) || 0) : 0;
 }
 
 const api = { staminaState, damageStamina, healStamina, gainTempStamina, staminaBarView, recoveryValueOf };

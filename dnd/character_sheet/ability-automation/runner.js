@@ -4477,10 +4477,12 @@
       if (!target?.id) continue;
       const name = target.name || "the target";
       const result = typeof state.context.reducePotency === "function"
-        ? await state.context.reducePotency({ placementId: target.id, sourceId: payload?.sourceId || "", actionId: payload?.actionId || "", amount, abilityName: state.action.name || "Ability" })
+        ? await state.context.reducePotency({ placementId: target.id, sourceId: payload?.sourceId || "", actionId: payload?.actionId || "", amount, abilityName: state.action.name || "Ability", ...(effect.oneEffect ? { oneEffect: true } : {}) })
         : null;
       if (!result) {
-        await postChat(state.context, { message: `${label}: any potency of that damage is ${amount} lower for ${name} (apply by hand).` });
+        await postChat(state.context, { message: effect.oneEffect
+          ? `${label}: reduce the potency of one effect from this hit by ${amount} for ${name} at the table. No automatic change was made.`
+          : `${label}: any potency of that damage is ${amount} lower for ${name} (apply by hand).` });
         continue;
       }
       const lines = [];
@@ -5578,6 +5580,13 @@
   }
 
   async function applyIfScopedFlagEffect(state, effect, targets, ctx) {
+    if (effect.afterTeleport && !state.teleported?.has(state.sourcePlacement?.id)) return;
+    if (effect.key?.startsWith("use:")) {
+      const present = state.localFlags?.has(effect.key) || false;
+      const branch = (effect.mode === "set" ? present : !present) ? effect.then : effect.else;
+      if (branch?.length) await applyEffects(state, branch, null, ctx);
+      return;
+    }
     if (typeof state.context.checkScopedFlag !== "function") return;
     const ids = resolveScopedFlagIds(state, effect, targets);
     const result = await state.context.checkScopedFlag({
@@ -5594,6 +5603,10 @@
   }
 
   async function applySetScopedFlagEffect(state, effect, targets) {
+    if (effect.key?.startsWith("use:")) {
+      (state.localFlags ||= new Set()).add(effect.key);
+      return;
+    }
     if (typeof state.context.setScopedFlag !== "function") return;
     const ids = resolveScopedFlagIds(state, effect, targets);
     await state.context.setScopedFlag({
@@ -5930,7 +5943,8 @@
         return { spent: 0 };
       }
     }
-    const spent = spendResult?.spent || effect.amount || 1;
+    const spent = spendResult?.spent ?? effect.amount ?? 1;
+    if (spent < (effect.amount || 1)) return { spent: 0 };
     const resource = spendResult?.resource || effect.resource || "resource";
     if (spent > 0) (state.effectSpends ||= []).push({ resource, amount: spent });
     if (spent > 0 && state.committed) fireActionUsedEvent(state);
@@ -7413,7 +7427,9 @@
     const automation = schema.normalizeAutomation(options?.automation);
     // On the board this check comes before the server claim. A direct
     // invocation must also decide before payment, use tracking or cleanup.
-    if (automation.confirmTrigger && (options?.triggerPayload || options?.manualTriggerResolution)) {
+    const needsDamage = automation.cards.some(card => card.match?.event === "damage")
+      && automation.cards.some(card => card.effects?.some(e => e.kind === "halveTriggeringDamage"));
+    if ((automation.confirmTrigger || needsDamage) && (options?.triggerPayload || options?.manualTriggerResolution)) {
       const notice = automation.confirmTrigger;
       const hit = options.triggerPayload?.payload || options.triggerPayload;
       if (!hit || (automation.cards.some(card => card.match?.event === "damage")
@@ -7421,7 +7437,7 @@
         await postChat(options, { message: (options.action?.name || "Reaction") + " needs the original event. Select a pending trigger or resolve it by hand." });
         return;
       }
-      if (options.triggerPayload?.confirmedQuestion !== notice.question &&
+      if (notice && options.triggerPayload?.confirmedQuestion !== notice.question &&
           !await askAutomationPrompt({ action: options.action || {}, context: options }, notice)) return;
     }
     // Feature modifiers are applied after leading choices so execution-scoped

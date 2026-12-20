@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/HeroProgress.php';
 
 /**
  * The ability catalog (Brandon, November 29, 2026: "instead of attaching the JSON to the character sheet, we attach it
@@ -253,6 +254,12 @@ final class AbilityCatalog
      */
     public static function resolveSheet(array $sheet, array $catalog): array
     {
+        $sheet = HeroProgress::project($sheet);
+        if (isset($sheet['hero']['vitals'])) {
+            unset($sheet['hero']['vitals']['featureRecoveryBonus']);
+            $bonus = HeroProgress::recoveryBonus($sheet);
+            if ($bonus) $sheet['hero']['vitals']['featureRecoveryBonus'] = $bonus;
+        }
         if (isset($sheet['actions']) && is_array($sheet['actions'])) {
             foreach (self::LISTS as $list) {
                 if (!isset($sheet['actions'][$list]) || !is_array($sheet['actions'][$list])) continue;
@@ -280,7 +287,7 @@ final class AbilityCatalog
             ];
             $sheet['features'] = $features;
         }
-        return $sheet;
+        return HeroProgress::reactions($sheet);
     }
 
     /**
@@ -290,6 +297,7 @@ final class AbilityCatalog
      */
     public static function stripResolved(array $sheet, array $catalog): array
     {
+        unset($sheet['hero']['vitals']['featureRecoveryBonus']);
         if (isset($sheet['actions']) && is_array($sheet['actions'])) {
             foreach (self::LISTS as $list) {
                 if (!isset($sheet['actions'][$list]) || !is_array($sheet['actions'][$list])) continue;

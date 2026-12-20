@@ -127,6 +127,7 @@ export function normalizeAction(action = {}, type = 'mains') {
     description: action.description || '', useWhen: action.useWhen || '', tests, automation: normalizeAutomationBlock(action.automation),
   };
   if (type === 'triggers') normalized.trigger = action.trigger || '';
+  if (action.attachedUpgrade === true) normalized.attachedUpgrade = true;
   return normalized;
 }
 
@@ -169,6 +170,7 @@ function normalizeIdentityGroup(value, defaults) {
 export function normalizeVitals(vitals = {}) {
   const v = vitals && typeof vitals === 'object' ? vitals : {};
   const out = { ...DEFAULT_VITALS };
+  if (Number(v.featureRecoveryBonus)) out.featureRecoveryBonus = Number(v.featureRecoveryBonus);
   for (const key of ['size', 'speed', 'stability', 'disengage', 'save', 'recoveryValue']) out[key] = v[key] ?? out[key];
   const staminaMax = v.staminaMax ?? v.stamina;
   const recoveriesMax = v.recoveriesMax ?? v.recoveries;

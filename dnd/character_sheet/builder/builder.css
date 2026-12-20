@@ -1,3 +1,10 @@
+.advancement { width:min(96%,780px); margin:8px auto; min-height:0; overflow:auto; padding:16px 18px 60px; overflow-wrap:anywhere; }
+.advancement select { width:100%; margin-top:6px; min-width:0; }
+.advancement summary { cursor:pointer; padding:6px 0; color:var(--gold); }
+.advancement details p, .advancement .review-box p { white-space:pre-line; line-height:1.5; }
+.advancement .review-box { margin:12px 0; }
+.advancement a { color:var(--gold); }
+body:has(.advancement) { height:auto; min-height:100dvh; display:block; overflow:auto; }
 :root {
   color-scheme: dark;
   --gold: #d9b26a;

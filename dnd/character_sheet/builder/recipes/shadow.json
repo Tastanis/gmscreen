@@ -136,57 +136,12 @@
    "keywords": [],
    "cards": [
     {
-     "type": "trigger",
-     "condition": "You use your In All This Confusion ability.",
-     "match": {
-      "event": "actionUsed",
-      "filter": {
-       "whose": "self",
-       "actionKind": "triggered",
-       "keywordsAny": [
-        "Magic"
-       ]
-      }
-     }
-    },
-    {
      "type": "effect",
      "target": "self",
      "effects": [
       {
        "kind": "note",
-       "text": "Too Slow: ignore any effects associated with the damage that triggered In All This Confusion (take them off by hand if they were applied)."
-      },
-      {
-       "kind": "ifPrompt",
-       "question": "Too Slow: make a free strike against a creature who damaged you (it happens before your teleport)?",
-       "yesLabel": "Free strike",
-       "noLabel": "No",
-       "target": "self",
-       "then": [
-        {
-         "kind": "freeStrike",
-         "asPowerRoll": true,
-         "against": "creature",
-         "text": "Too Slow: free strike a creature who damaged you to trigger In All This Confusion."
-        }
-       ],
-       "else": []
-      },
-      {
-       "kind": "ifPrompt",
-       "question": "Too Slow: spend a Recovery now that you have teleported?",
-       "yesLabel": "Spend a Recovery",
-       "noLabel": "No",
-       "target": "self",
-       "then": [
-        {
-         "kind": "heal",
-         "recoveries": 1,
-         "target": "self"
-        }
-       ],
-       "else": []
+       "text": "Choose Too Slow during In All This Confusion. The 5 Insight is paid there."
       }
      ]
     }

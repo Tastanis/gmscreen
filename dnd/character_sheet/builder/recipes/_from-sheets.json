@@ -1872,11 +1872,21 @@
           "effects": [
             {
               "kind": "halveTriggeringDamage",
-              "rounding": "up"
+              "rounding": "down"
             },
             {
-              "kind": "note",
-              "text": "Spend 1 Discipline: the potency of one effect that came with the damage is reduced by 1 for you (by hand)."
+              "kind": "spend",
+              "resource": "Discipline",
+              "amount": 1,
+              "prompt": "Spend 1 Discipline to reduce the potency of one effect from this hit by 1 for you? If it has not landed yet, apply the reduction at the table.",
+              "effects": [
+                {
+                  "kind": "potencyReduce",
+                  "amount": 1,
+                  "target": "self",
+                  "oneEffect": true
+                }
+              ]
             },
             {
               "kind": "ifPrompt",
@@ -3148,12 +3158,12 @@
               "kind": "spend",
               "resource": "Insight",
               "amount": 5,
-              "prompt": "Too Slow: spend 5 Insight? Ignore the damage's other effects, free strike whoever damaged you before you teleport, and you may spend a Recovery after.",
+              "prompt": "Too Slow · Spend 5 Insight to ignore the other effects of this hit? You can strike before teleporting and spend a Recovery afterward.",
               "effects": [
                 {
                   "kind": "setScopedFlag",
                   "scope": "turn",
-                  "key": "too-slow",
+                  "key": "use:too-slow",
                   "target": "target"
                 },
                 {
@@ -3161,11 +3171,20 @@
                   "text": "Too Slow: ignore any effects associated with the triggering damage (take them off by hand if they were applied)."
                 },
                 {
-                  "kind": "freeStrike",
-                  "asPowerRoll": true,
-                  "autoTarget": "eventSource",
-                  "against": "enemy",
-                  "text": "Too Slow: free strike a creature that damaged you."
+                  "kind": "ifPrompt",
+                  "question": "Make a free strike against the creature that damaged you before teleporting?",
+                  "yesLabel": "Free strike",
+                  "noLabel": "Skip strike",
+                  "then": [
+                    {
+                      "kind": "freeStrike",
+                      "asPowerRoll": true,
+                      "autoTarget": "eventSource",
+                      "against": "enemy",
+                      "text": "Too Slow: free strike a creature that damaged you."
+                    }
+                  ],
+                  "else": []
                 }
               ]
             }
@@ -3225,7 +3244,8 @@
             {
               "kind": "ifScopedFlag",
               "scope": "turn",
-              "key": "too-slow",
+              "key": "use:too-slow",
+              "afterTeleport": true,
               "target": "target",
               "mode": "set",
               "then": [

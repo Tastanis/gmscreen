@@ -190,7 +190,7 @@ function weaponStrike(r, melee) {
     'freeStrikes',
   );
 }
-function resourceAutomation(r) {
+export function resourceAutomation(r) {
   const { level, classId } = r;
   if (classId === 'null') return structuredClone(r.grants.find((f) => f.id === 'null-resource').automation);
   const fixed = (amount) => ({ amount });
@@ -440,6 +440,13 @@ export function startingRewards(r) {
     projectPoints: total(r, 'Project Points'),
   };
 }
+// Existing handwritten heroes do not have a new-character draft. Use the same
+// rule text, tests and catalog pointers when teaching them one new action.
+export function learnedAction(a, r) {
+  const group = types[a.type?.kind] || 'mains';
+  return { group, value: action(a, r, group) };
+}
+
 export function buildSheet(db, draft) {
   const r = evaluate(db, draft);
   if (!r.complete) throw Error('Complete the required choices before downloading.');
@@ -449,6 +456,7 @@ export function buildSheet(db, draft) {
   Object.assign(hero, {
     name: draft.name.trim(),
     level: r.level,
+    xp: (r.level - 1) * 16,
     class: r.heroClass.name,
     classTrack: r.classTrack,
     ancestry: r.ancestry.name + (r.former ? ' (' + r.former.name + ')' : ''),
@@ -547,8 +555,8 @@ export function buildSheet(db, draft) {
       feature('builder-exceptions', 'House rules', r.warnings.map((w) => w.message).join('\n')),
     );
   for (const a of r.actions) {
-    const group = types[a.type?.kind] || 'mains';
-    sheet.actions[group].push(action(a, r, group));
+    const { group, value } = learnedAction(a, r);
+    sheet.actions[group].push(value);
   }
   sheet.actions.freeStrikes.push(weaponStrike(r, true), weaponStrike(r, false));
   for (const a of r.actions.filter((a) => a.asFreeStrike || a.id === 'conduit-ray-of-wrath'))

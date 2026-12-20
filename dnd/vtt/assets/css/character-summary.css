@@ -1,3 +1,10 @@
+.vtt-judgment { box-sizing:border-box;width:min(450px,95vw);max-height:88dvh;overflow:auto;background:#17191f;color:#f6ead5;border:1px solid #967043;border-radius:12px;padding:16px; }
+.vtt-judgment::backdrop { background:#050810ad; }
+.vtt-judgment h3,.vtt-judgment p { margin:0 0 8px; }
+.vtt-judgment button { font:inherit;display:block;width:100%;padding:9px;margin-top:6px;text-align:left;background:#2b2830;border:1px solid #7e6547;border-radius:6px;color:#f3d79f;cursor:pointer; }
+.vtt-judgment small { display:block;color:#eeece9;font-size:13px;line-height:1.35; }
+.vtt-judgment button:disabled { opacity:.57;cursor:default; }
+.vtt-judgment button:enabled:hover,.vtt-judgment button:focus-visible { border-color:#fbc77a;background:#42372c; }
 body.vtt-body {
   --vtt-character-panel-width: 380px;
   --vtt-character-panel-offset: 16px;

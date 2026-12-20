@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/HeroProgress.php';
 
 /**
  * Changes to one character's sheet, field by field.
@@ -219,7 +220,7 @@ final class SheetChanges
         $sheet = self::migrateTemp($sheet);
         $vitals = is_array($sheet['hero']['vitals'] ?? null) ? $sheet['hero']['vitals'] : [];
         $left = max(0, self::whole($vitals['currentRecoveries'] ?? null) ?? 0);
-        $heals = self::recoveryValue($vitals);
+        $heals = self::recoveryValue($vitals) + HeroProgress::recoveryBonus($sheet);
         $stamina = self::whole($vitals['currentStamina'] ?? null) ?? 0;
         $answer = static fn (array $sheet, int $spent, int $stamina, int $left, string $reason = ''): array => ['sheet' => $sheet, 'spent' => $spent,
             'currentStamina' => $stamina, 'currentRecoveries' => $left, 'recoveryValue' => $heals, 'tempStamina' => self::temp($sheet), ...($reason !== '' ? ['reason' => $reason] : [])];
