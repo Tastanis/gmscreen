@@ -6101,7 +6101,7 @@ export function mountBoardInteractions(store, routes = {}) {
   }
 
   // Both trays and both popup routes compete for the exact event. Only a confirmed removal can start the runner.
-  async function takeReadyTrigger(placementId, abilityId, { token, snapshot, name } = {}) {
+  async function takeReadyTrigger(placementId, abilityId, { token, snapshot, name, confirmTrigger } = {}) {
     const sceneId = getActiveSceneId();
     const displayed = token || getPlacementFromStore(placementId);
     if (!sceneId || !displayed || !abilityId) return null;
@@ -6109,6 +6109,15 @@ export function mountBoardInteractions(store, routes = {}) {
     let chosen = snapshot || (offers.length ? await chooseReaction(displayed, offers, name) : {});
     if (!chosen || sceneId !== getActiveSceneId()) return null;
     const key = offerKey(chosen);
+    // Confirm the particular hit first. Declining leaves it ready, and
+    // another client can still claim it while the question is open.
+    if (confirmTrigger?.question) {
+      const detail = offerDescription(chosen, displayed);
+      const yes = await confirmBoardAction([detail, confirmTrigger.question].filter(Boolean).join('\n\n'), {
+        title: name, confirmText: confirmTrigger.yesLabel, cancelText: confirmTrigger.noLabel,
+      });
+      if (!yes || sceneId !== getActiveSceneId()) return null;
+    }
     const reactionGroup = newGroupId();
     const sourceId = chosen.offerSource || chosen.payload?.sourceId || displayed.readyTriggerSources?.[abilityId] || '';
     const cause = chosen.undoGroup || chosen.payload?.undoGroup || '';
@@ -6127,6 +6136,7 @@ export function mountBoardInteractions(store, routes = {}) {
       }
       const trigger = chosen.opportunity || !Object.keys(chosen).length ? null : {
         ...chosen, reactionGroup,
+        ...(confirmTrigger?.question ? { confirmedQuestion: confirmTrigger.question } : {}),
         ...(chosen.payload ? { payload: { ...chosen.payload, reactionGroup, triggerIndex: chosen.triggerIndex } } : {}),
       };
       return { snapshot: trigger, sourceId };
@@ -18650,6 +18660,7 @@ export function mountBoardInteractions(store, routes = {}) {
 
   // `takeover`: this is the Director's page showing a player's offer that has waited a while. The player still has it.
   async function promptHeroTriggerPopup(placementId, abilityId, snapshot, profileId, { takeover = false } = {}) {
+    const scene = getActiveSceneId();
     const placement = getPlacementFromStore(placementId);
     if (!placement) return;
     const entry = (triggerRegistry.byToken.get(placementId) || []).find((item) => item.abilityId === abilityId);
@@ -18667,15 +18678,19 @@ export function mountBoardInteractions(store, routes = {}) {
       detail: happened || entry?.condition || '',
       fallbackQuestion: `${tokenLabel(placement) || 'Hero'}: ${name}${entry?.condition ? ` (${entry.condition})` : ''}.${happened ? ` ${happened}` : ''} Use it now?`,
     });
-    if (answer === 'gone') return;
+    if (answer === 'gone' || scene !== getActiveSceneId()) return;
     // The Director putting his copy away is not the player's answer: the offer stays on the player's screen (Brandon,
     // December 1, 2026: "if a player is thinking, it goes away. That isnt right ... if i say no to doing it it needs
     // to stay on theres. Only if i say yes does it pull the popup away from theres"). The player's own dismissal
     // still ends the asking for everybody.
     if (answer === 'dismissed') { if (dismissalEndsOffer({ takeover })) keepReadyTriggerWithoutAsking(placementId, abilityId, offerKey(snapshot)); return; }
-    const claimed = await takeReadyTrigger(placementId, abilityId, { snapshot, name });
-    if (!claimed) return;
-    const result = await window.VTTCharacterAbilities?.run?.({ characterId: profileId, sourceToken: cloneJsonSafe(getPlacementFromStore(placementId) || placement), abilityId, name, triggerPayload: claimed.snapshot }).catch(() => null);
+    const result = await window.VTTCharacterAbilities?.run?.({
+      characterId: profileId, sourceToken: cloneJsonSafe(placement), abilityId, name,
+      claimReady: confirmTrigger => scene === getActiveSceneId()
+        ? takeReadyTrigger(placementId, abilityId, { snapshot, name, confirmTrigger }) : null,
+      currentToken: () => cloneJsonSafe(getPlacementFromStore(placementId) || placement),
+    }).catch(() => null);
+    if (result?.reason === 'not-claimed') return;
     if (!result?.ran) showConditionBanner(`${name}: ${result?.reason === 'no-automation' ? 'it has no automation, use it by hand' : 'not found on the sheet, use it by hand'}.`, { tone: 'reminder' });
   }
 

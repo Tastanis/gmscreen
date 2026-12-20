@@ -1,0 +1,62 @@
+{
+  "fields": {
+    "name": "Night Watch",
+    "actionLabel": "Triggered Action",
+    "keywords": "Ranged, Weapon",
+    "range": "Ranged 5",
+    "target": "One ally",
+    "trigger": "An ally within 5 squares takes damage from another creature's ability while you are hidden.",
+    "description": "A steely dagger from out of the blue knocks another weapon off course.\n\nEffect: The target takes half the damage. You remain hidden."
+  },
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "cards": [
+      {
+        "type": "trigger",
+        "id": "trigger_1782851020300_e9c258e4e6d358",
+        "condition": "An ally within 5 squares takes damage from another creature's ability while you are hidden.",
+        "target": "",
+        "effectTarget": "",
+        "effects": [],
+        "match": {
+          "event": "damage",
+          "filter": {
+            "whose": "ally",
+            "excludeSelf": true,
+            "minAmount": 1
+          }
+        }
+      },
+      {
+        "type": "effect",
+        "id": "effect_1782851020300_01f4411a796eb",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "halveTriggeringDamage",
+            "rounding": "down"
+          },
+          {
+            "kind": "note",
+            "text": "Night Watch: the ally takes half the triggering damage, and you remain hidden."
+          }
+        ]
+      }
+    ],
+    "modifiers": [],
+    "passives": [],
+    "keywords": [
+      "Ranged",
+      "Weapon"
+    ],
+    "usageLimit": null,
+    "warnings": [],
+    "keepsHidden": true,
+    "confirmTrigger": {
+      "question": "Are you hidden, is the damaged ally within 5 squares of you, and was this damage caused by another creature's ability?",
+      "yesLabel": "Yes — halve the damage",
+      "noLabel": "No — do not use Night Watch"
+    }
+  }
+}

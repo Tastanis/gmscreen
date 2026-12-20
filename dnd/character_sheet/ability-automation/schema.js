@@ -3289,6 +3289,28 @@
     };
     // The user stays hidden after this ability (most abilities end it).
     if (input.keepsHidden === true) normalized.keepsHidden = true;
+    // The original Night Watch was saved inline before the catalog was linked.
+    // Upgrade only that card pair and branch shape. Never infer this from an
+    // ability's name or promote an unrelated mid-action question.
+    let confirmation = input.confirmTrigger;
+    const legacy = cards[1]?.effects?.[0];
+    if (!confirmation && cards.length === 2 && cards[0]?.id === "trigger_1782851020300_e9c258e4e6d358"
+        && cards[0]?.match?.event === "damage" && cards[1]?.id === "effect_1782851020300_01f4411a796eb"
+        && cards[1]?.effects?.length === 1 && legacy?.kind === "ifPrompt" && legacy.question && !legacy.ask
+        && !legacy.else.length && legacy.then.length === 2 && legacy.then[0].kind === "halveTriggeringDamage"
+        && legacy.then[1].kind === "note") {
+      confirmation = legacy;
+      normalized.keepsHidden = true;
+      cards[1].effects = legacy.then;
+    }
+    if (confirmation) {
+      const question = asTrimmedString(confirmation.question);
+      if (question) normalized.confirmTrigger = {
+        question, yesLabel: asTrimmedString(confirmation.yesLabel) || "Yes",
+        noLabel: asTrimmedString(confirmation.noLabel) || "No",
+      };
+      else warnings.push("confirmTrigger needs a question.");
+    }
     if (input.maintenance && typeof input.maintenance === "object") {
       const raw = input.maintenance;
       const mode = pickKnown(raw.mode, ["extend", "repeat", "targets", "steps"], "extend");
@@ -3305,6 +3327,7 @@
     const topLevelKnown = new Set([
       "maintenance",
       "keepsHidden",
+      "confirmTrigger",
       "schema",
       "version",
       "cards",

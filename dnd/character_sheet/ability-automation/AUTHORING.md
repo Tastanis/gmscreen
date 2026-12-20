@@ -1373,6 +1373,12 @@ until that turn ends ("Was hidden this turn"). An ability that does not reveal i
 `"keepsHidden": true` (Hide and Search do). An ability that leaves its user hidden again ends with
 `{ "kind": "hide", "mode": "auto" }`.
 
+A triggered ability can require a ruling **before** anyone spends it. Add a top-level
+`"confirmTrigger": { "question": "Are you hidden and within 5 squares?", "yesLabel": "Protect ally", "noLabel": "Cancel" }`.
+Only the question is required. The player or GM selects a pending event first. Declining leaves the event ready and spends nothing.
+Accepting claims that event once, even when two people answer. Use `ifPrompt` inside the effects for a choice made **after** committing to an ability.
+For a damage reaction, the original hit must supply the target and the amount. See [Night Watch](../../ai-reference/characters/uploads/sharon-night-watch.json).
+
 `searchHidden`: every hidden creature of the other side within `within` squares (default 10) makes an Agility test
 with the Hide skill against the searcher's Intuition test with the Search skill, as an opposed `requestedTest`. A
 higher total by the searcher ends that creature's hidden; a tie changes nothing. A creature with no player is rolled

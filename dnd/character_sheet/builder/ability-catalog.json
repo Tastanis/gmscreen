@@ -32043,22 +32043,12 @@
             "target": "self",
             "effects": [
               {
-                "kind": "ifPrompt",
-                "question": "Are you hidden, is the damaged ally within 5 squares of you, and was this damage caused by another creature's ability?",
-                "yesLabel": "Yes — halve the damage",
-                "noLabel": "No — do not use Night Watch",
-                "target": "self",
-                "then": [
-                  {
-                    "kind": "halveTriggeringDamage",
-                    "rounding": "down"
-                  },
-                  {
-                    "kind": "note",
-                    "text": "Night Watch: the ally takes half the triggering damage, and you remain hidden."
-                  }
-                ],
-                "else": []
+                "kind": "halveTriggeringDamage",
+                "rounding": "down"
+              },
+              {
+                "kind": "note",
+                "text": "Night Watch: the ally takes half the triggering damage, and you remain hidden."
               }
             ]
           }
@@ -32070,7 +32060,13 @@
           "Weapon"
         ],
         "usageLimit": null,
-        "warnings": []
+        "warnings": [],
+        "keepsHidden": true,
+        "confirmTrigger": {
+          "question": "Are you hidden, is the damaged ally within 5 squares of you, and was this damage caused by another creature's ability?",
+          "yesLabel": "Yes — halve the damage",
+          "noLabel": "No — do not use Night Watch"
+        }
       }
     },
     "shadow-one-hundred-throats": {

@@ -558,6 +558,8 @@ The blue `!` and highlighted tray row mean an offer is waiting. A GM or the hero
 
 Each new ready snapshot carries an `offerId` and, for authored triggers, a `triggerIndex` within structured trigger cards. These values are set by the board. Keep them out of authored JSON. A token holds up to 64 pending offers per ability. At the limit the board reports the problem and preserves existing offers. The original expiry rules still apply. `halveTriggeringDamage` and the damage portion of `negateTriggering` use the saved hit. They do not roll back unrelated effects or open a pre-resolution interrupt window.
 
+Top-level `confirmTrigger` accepts a required `question` and optional `yesLabel` and `noLabel` strings. A tray or popup asks about the selected event before claiming it. Declining leaves it available. An accepted event passes the confirmed question to the runner so the user is asked only once. Direct resolution without the required event stops before costs or use tracking. Pair with `keepsHidden: true` when the rules explicitly preserve Hidden.
+
 When a ready PC trigger resolves and the action label is non-free triggered, the runner consumes the token's triggered action for the round. While `triggeredActionReady === false` or `triggeredActionUsedThisRound === true`, authored non-free trigger predicates do not mark ready. Free triggered actions are exempt. The VTT's triggered-action tray dot can manually override this state: toggling a spent triggered action back to ready also clears `triggeredActionUsedThisRound`, allowing authored non-free triggers to arm again before the next round reset.
 
 ## Ability keywords

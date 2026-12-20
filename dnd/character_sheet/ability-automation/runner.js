@@ -7411,6 +7411,19 @@
 
   async function openRun(options) {
     const automation = schema.normalizeAutomation(options?.automation);
+    // On the board this check comes before the server claim. A direct
+    // invocation must also decide before payment, use tracking or cleanup.
+    if (automation.confirmTrigger && (options?.triggerPayload || options?.manualTriggerResolution)) {
+      const notice = automation.confirmTrigger;
+      const hit = options.triggerPayload?.payload || options.triggerPayload;
+      if (!hit || (automation.cards.some(card => card.match?.event === "damage")
+          && (!(Number(hit.amount) > 0) || !(hit.placementId || hit.targetId)))) {
+        await postChat(options, { message: (options.action?.name || "Reaction") + " needs the original event. Select a pending trigger or resolve it by hand." });
+        return;
+      }
+      if (options.triggerPayload?.confirmedQuestion !== notice.question &&
+          !await askAutomationPrompt({ action: options.action || {}, context: options }, notice)) return;
+    }
     // Feature modifiers are applied after leading choices so execution-scoped
     // keywords (for melee/ranged mode, etc.) can control modifier matching.
     const features = Array.isArray(options?.features) ? options.features : [];

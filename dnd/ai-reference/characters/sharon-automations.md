@@ -400,6 +400,10 @@ The trigger filter uses `excludeSelf` (don't arm off Sharon's own turn end — `
 
 ## Night Watch (Triggered)
 
+[Download the single ability](uploads/sharon-night-watch.json). The VTT also recognizes the original saved card pair. No reimport is required for that version.
+
+Choose the ally's hit and confirm Hidden, distance and the source of the damage. Declining or closing the question leaves that hit available and spends nothing. Accepting spends one triggered action, halves the hit rounded down and leaves Sharon Hidden. Apply the separate Search bane at the table.
+
 ```json
 {
   "fields": {
@@ -413,21 +417,57 @@ The trigger filter uses `excludeSelf` (don't arm off Sharon's own turn end — `
   },
   "automation": {
     "schema": "ability-automation/v3",
-    "keywords": ["Ranged", "Weapon"],
+    "version": 3,
     "cards": [
       {
         "type": "trigger",
+        "id": "trigger_1782851020300_e9c258e4e6d358",
         "condition": "An ally within 5 squares takes damage from another creature's ability while you are hidden.",
-        "match": { "event": "damage", "filter": { "whose": "ally", "minAmount": 1, "withinSquares": 5 } }
+        "target": "",
+        "effectTarget": "",
+        "effects": [],
+        "match": {
+          "event": "damage",
+          "filter": {
+            "whose": "ally",
+            "excludeSelf": true,
+            "minAmount": 1
+          }
+        }
       },
-      { "type": "effect", "effects": [ { "kind": "halveTriggeringDamage", "rounding": "down" } ] },
-      { "type": "effect", "effects": [ { "kind": "note", "text": "You remain hidden." } ] }
-    ]
+      {
+        "type": "effect",
+        "id": "effect_1782851020300_01f4411a796eb",
+        "target": "self",
+        "effects": [
+          {
+            "kind": "halveTriggeringDamage",
+            "rounding": "down"
+          },
+          {
+            "kind": "note",
+            "text": "Night Watch: the ally takes half the triggering damage, and you remain hidden."
+          }
+        ]
+      }
+    ],
+    "modifiers": [],
+    "passives": [],
+    "keywords": [
+      "Ranged",
+      "Weapon"
+    ],
+    "usageLimit": null,
+    "warnings": [],
+    "keepsHidden": true,
+    "confirmTrigger": {
+      "question": "Are you hidden, is the damaged ally within 5 squares of you, and was this damage caused by another creature's ability?",
+      "yesLabel": "Yes — halve the damage",
+      "noLabel": "No — do not use Night Watch"
+    }
   }
 }
 ```
-
-"While you are hidden" stays a manual check before resolving the `!`.
 
 ---
 

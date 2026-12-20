@@ -133,13 +133,15 @@ export function mountCharacterSummaryPanel(routes = {}, userContext = {}) {
   // runMaintainedAgain). Found on the hero's sheet by its id or its name.
   window.VTTCharacterAbilities = {
     // free: no cost; ensureAuraOn: an aura it makes is switched on (never off); triggerPayload: it resolves a trigger.
-    async run({ characterId, sourceToken = null, abilityId = '', name = '', free = false, ensureAuraOn = false, triggerPayload = null } = {}) {
+    async run({ characterId, sourceToken = null, abilityId = '', name = '', free = false, ensureAuraOn = false, triggerPayload = null, claimReady, currentToken } = {}) {
       if (!characterId) return { ran: false, reason: 'no-character' };
       // The sheet this panel is showing is the one a click in its tray would use: used as it is, with no wait for
       // the server (December 2, 2026: "Use it" on a trigger waited for the sheet to be read before anything showed).
       const sheet = activeSheet && activeCharacterId === characterId ? activeSheet : await fetchCharacterSummary(routes, characterId);
       const actions = sheet?.actions && typeof sheet.actions === 'object' ? sheet.actions : {};
-      const wantName = String(name || '').trim().toLowerCase();
+      // A pending hit belongs to one specific action. Never spend it on
+      // a same-named action in another row or a replacement on a newer sheet.
+      const wantName = claimReady && abilityId ? '' : String(name || '').trim().toLowerCase();
       for (const [category, list] of Object.entries(actions)) {
         if (!Array.isArray(list)) continue;
         const index = list.findIndex((action, i) => action && (
@@ -148,6 +150,12 @@ export function mountCharacterSummaryPanel(routes = {}, userContext = {}) {
         if (index < 0) continue;
         const action = { ...list[index], _stableActionId: list[index]._stableActionId || getStableActionId(list[index], category, index), ...(free ? { _maintainRerun: true } : {}), ...(ensureAuraOn ? { _ensureAuraOn: true } : {}) };
         if (!hasAbilityAutomation(action.automation)) return { ran: false, reason: 'no-automation', name: action.name };
+        if (claimReady) {
+          const claimed = await claimReady(normalizeAutomation(action.automation)?.confirmTrigger);
+          if (!claimed) return { ran: false, reason: 'not-claimed' };
+          triggerPayload = claimed.snapshot;
+          sourceToken = currentToken?.() || sourceToken;
+        }
         startAbilityAutomation(sheet, action, category, sourceToken, { characterId, routes, ...(free ? { free: true } : {}), ...(triggerPayload ? { triggerPayload } : {}) });
         return { ran: true, name: action.name };
       }
@@ -1259,7 +1267,9 @@ export function mountCharacterSummaryPanel(routes = {}, userContext = {}) {
         let suggestedTargetId = '', triggerPayload = null;
         if (clearsTrigger && sourcePlacementId) {
           if (window.AbilityTriggerBus?.takeReady) {
-            const claimed = await window.AbilityTriggerBus.takeReady(sourcePlacementId, clearsTrigger, { token, name: action.name });
+            const claimed = await window.AbilityTriggerBus.takeReady(sourcePlacementId, clearsTrigger, {
+              token, name: action.name, confirmTrigger: normalizeAutomation(action.automation)?.confirmTrigger,
+            });
             if (!claimed) return;
             suggestedTargetId = claimed.sourceId;
             triggerPayload = claimed.snapshot;
