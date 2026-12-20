@@ -200,7 +200,7 @@ test('a spread of abilities read as the rulebook prints them', () => {
     'Target: Self or one ally',
     'Trigger: The target takes damage.',
     'Effect: The damage is halved.',
-    'Spend 1 Essence: If the damage has any potency effect associate with it, the potency is reduced by 1.',
+    'Spend 1 Essence: If the damage has any potency effects associated with it, reduce the potency by 1 for the target.',
   ]);
   // An Elementalist ability with a persistent cost.
   assert.deepEqual(text('elementalist-ability-9', 'Essence').slice(-2), [

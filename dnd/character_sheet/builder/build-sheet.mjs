@@ -44,6 +44,11 @@ const types = { Main: 'mains', Maneuver: 'maneuvers', Trigger: 'triggers', Move:
 const characteristics = { M: 'Might', A: 'Agility', R: 'Reason', I: 'Intuition', P: 'Presence' };
 function tier(text, stats, bonus) {
   const t = defaultTestTier();
+  // Psychic Blast's multiplier depends on the entire resource pool at the time of use.
+  if (/damage for each heroic resource/i.test(text)) {
+    t.notes = text;
+    return t;
+  }
   // Conditional damage stays in notes so an ally target isn't assigned the enemy's damage.
   if (/^An enemy takes \d+ damage;/i.test(text)) {
     t.notes = text.replace(/\d+/, (n) => String(Number(n) + bonus));
@@ -148,16 +153,16 @@ function action(a, r, group) {
     // is read, and not written on the sheet. A free-strike copy of an ability keeps the ability's own id here.
     catalogId: String(a.id).replace(/-free-strike$/, ''),
     name: a.name,
-    actionLabel:
+    actionLabel: a.activity || (
       a.type?.free || a.type?.args?.[1]?.free || a.type?.kind === 'Move' || a.type?.kind === 'NoAction'
         ? actionLabel(a)
-        : ACTION_LABELS[group],
+        : ACTION_LABELS[group]),
     tags: a.keywords || [],
     range: distanceText(distance),
     target: a.target || '',
     cost: typeof a.cost === 'number' ? a.cost + ' ' + (a.resource || r.heroClass.resource) : '',
     description: html(description.filter(Boolean).join('\n')),
-    trigger: a.type?.args?.[0] || '',
+    trigger: a.type?.kind === 'Trigger' ? a.type.args?.[0] || a.type.trigger || '' : '',
     useWhen: '',
     ...(a.automation ? { automation: structuredClone(a.automation) } : {}),
     tests,
@@ -423,11 +428,24 @@ function resourceSummary(r) {
         resource +
         ' at the end of combat.';
 }
+export function startingRewards(r) {
+  // Apply creation-time drawbacks here. Changes triggered by later earnings or respites remain on the cards.
+  const complication = r.complication?.id;
+  const wealth = total(r, 'Wealth', 1);
+  const renown = total(r, 'Renown');
+  return {
+    wealth: complication === 'comp-indebted' ? -5 :
+      complication === 'comp-strangeInheritance' && wealth > 1 ? wealth - 1 : wealth,
+    renown: complication === 'comp-betrothed' ? Math.min(renown, r.level - 1) : renown,
+    projectPoints: total(r, 'Project Points'),
+  };
+}
 export function buildSheet(db, draft) {
   const r = evaluate(db, draft);
   if (!r.complete) throw Error('Complete the required choices before downloading.');
   const sheet = defaultSheet(),
     hero = sheet.hero;
+  const { wealth, renown } = startingRewards(r);
   Object.assign(hero, {
     name: draft.name.trim(),
     level: r.level,
@@ -435,7 +453,7 @@ export function buildSheet(db, draft) {
     classTrack: r.classTrack,
     ancestry: r.ancestry.name + (r.former ? ' (' + r.former.name + ')' : ''),
     complication: r.complication?.name || '',
-    culture: { culture: draft.cultureName || '', ...r.culture },
+    culture: { ...hero.culture, culture: r.complication?.noCulture ? '' : draft.cultureName || '', ...r.culture },
     career: {
       career: r.career.name,
       incitingIncident:
@@ -443,8 +461,8 @@ export function buildSheet(db, draft) {
           ? draft.incident
           : [r.incident.name, r.incident.description].filter(Boolean).join(' — '),
     },
-    wealth: total(r, 'Wealth', 1),
-    renown: total(r, 'Renown'),
+    wealth,
+    renown,
     stats: Object.fromEntries(Object.entries(r.stats).map(([k, v]) => [k.toLowerCase(), v])),
   });
   Object.assign(hero.vitals, vitals(r));
@@ -474,7 +492,8 @@ export function buildSheet(db, draft) {
   sheet.sidebar.resource = { title: resource, text: resourceSummary(r) };
   sheet.sidebar.lists.languages = [...r.languages];
   sheet.sidebar.skills = Object.fromEntries(
-    [...r.skills.keys()].map((k) => [k, { level: 'Trained', bonus: '' }]),
+    // The native sheet adds +2 for training. Store only the extra point from Rival.
+    [...r.skills.keys()].map((k) => [k, { level: 'Trained', bonus: String(r.skillBonuses.get(k) || '') }]),
   );
   for (const [type, field] of [
     ['Immunity', 'immunity'],

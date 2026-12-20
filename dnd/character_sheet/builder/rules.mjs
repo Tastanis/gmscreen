@@ -218,7 +218,7 @@ export function distanceText(d) {
       if (p.kind === 'Melee' && !p.args?.length) return 'Melee 1';
       if (p.type)
         return [
-          p.count && p.count + ' ' + p.type.toLowerCase() + ', each',
+          p.count && p.count + ' ' + (p.type === 'Cube' && p.count > 1 ? 'cubes' : p.type.toLowerCase()) + ', each',
           p.value,
           p.value2 && '× ' + p.value2,
           !p.count && p.type,
@@ -284,7 +284,31 @@ export function featureText(f) {
   if (f.kind === 'SaveThreshold') lines.push('Saving throws succeed on ' + f.value + ' or higher.');
   return distinct(lines.filter(Boolean)).join('\n');
 }
+// Show the mechanical trade-offs while browsing. A career's description alone is only its backstory.
+export function backgroundText(record) {
+  const lines = [record.description?.trim()];
+  for (const f of record.features) {
+    const count = f.count || 1;
+    if (f.kind === 'SkillChoice' && !f.description) {
+      const pool = [...(f.options || []), ...(f.listOptions || [])];
+      if (f.selected?.length) lines.push('Trained in ' + f.selected.join(', '));
+      else lines.push('Choose ' + count + (count === 1 ? ' skill' : ' skills') +
+        (pool.length ? ' from ' + pool.join(', ') : ''));
+    } else if (f.kind === 'LanguageChoice' && !f.description) {
+      lines.push('Choose ' + count + (count === 1 ? ' language' : ' languages'));
+    } else if (f.kind === 'Perk') lines.push('Choose a perk from ' + f.lists.join(', '));
+    else if (f.kind === 'Choice') lines.push('Choose one · ' + f.options.map((o) => featureText(o.feature)).join(' or '));
+    else if (f.kind === 'Retainer') lines.push('Choose a butler retainer with the Director.');
+    else {
+      const label = f.name || f.ability?.name;
+      const text = featureText(f);
+      if (text) lines.push(label ? label + ' · ' + text : text);
+    }
+  }
+  return lines.filter(Boolean).join('\n\n');
+}
 export function actionLabel(a) {
+  if (a.activity) return a.activity;
   if (a.type?.kind === 'NoAction') return 'No action';
   if (a.type?.kind === 'Maneuver' && a.type.free) return 'Free maneuver';
   if (a.type?.kind === 'Trigger' && (a.type.free || a.type.args?.[1]?.free)) return 'Free triggered action';
@@ -392,6 +416,26 @@ function stormAbility(a, kit) {
     ),
   };
 }
+// Following in the Footsteps can name a later heroic ability without learning it.
+// Shared abilities, the selected subclass and the two Conduit domains have separate level gates.
+function heroicProgression(catalog, subclass, domains, kit) {
+  const progression = [];
+  const add = (a, level) => {
+    if (typeof a?.cost === 'number' && a.cost > 0 && level > 1)
+      progression.push({ ability: stormAbility(a, kit), level });
+  };
+  for (const a of catalog.abilities) add(a, a.minLevel || 1);
+  for (const tier of [...catalog.featuresByLevel, ...(subclass?.featuresByLevel || [])]) {
+    for (const f of tier.features) {
+      if (f.kind === 'GrantAbility') add(f.ability, tier.level);
+      if (f.kind === 'Choice')
+        for (const o of f.options) add(o.feature.ability, tier.level);
+    }
+  }
+  for (const domain of domains)
+    for (const a of domain.abilities || []) add(a.ability, a.level);
+  return progression.sort((a, b) => a.level - b.level);
+}
 /**
  * An ability's whole rules text as plain lines, for the places that show a rule as text (a kit's signature inside
  * the kit's rule, a feature that grants an ability, the hero file). The choice screen draws the same parts as a card
@@ -422,6 +466,10 @@ export function evaluate(db, draft) {
     languageQueue = [],
     cancelQueue = [],
     languageCancelQueue = [],
+    focusQueue = [],
+    respiteSkills = [],
+    skillBonuses = new Map(),
+    lostSkills = new Set(),
     usedPerks = new Set(),
     usedAbilities = new Set();
   const stats = Object.fromEntries(STATS.map((s) => [s, 0]));
@@ -434,11 +482,12 @@ export function evaluate(db, draft) {
   const classId = Object.hasOwn(CLASSES, requested) ? requested : 'elementalist';
   const heroClass = CLASSES[classId],
     catalog = db[classId];
-  if (classId !== requested) errors.push({ step: 'Identity', message: 'Choose a supported class.' });
+  if (classId !== requested) errors.push({ step: 'Identity', field: 'hero-class', message: 'Choose a supported class.' });
   const level = Number(draft.level);
   if (!Number.isInteger(level) || level < 1 || level > 10)
-    errors.push({ step: 'Identity', message: 'Choose a level from 1 to 10.' });
-  if (!escapeWord(draft.name)) errors.push({ step: 'Identity', message: 'Enter your hero’s name.' });
+    errors.push({ step: 'Identity', field: 'hero-level', message: 'Choose a level from 1 to 10.' });
+  if (!escapeWord(draft.name))
+    errors.push({ step: 'Identity', field: 'hero-name', message: 'Enter your hero’s name.' });
   function choose(step, key, title, choices, config = {}) {
     const {
       count = 1,
@@ -454,7 +503,8 @@ export function evaluate(db, draft) {
     let total = 0;
     for (const id of input) {
       const o = byId.get(id);
-      if (!o || (o.warning && (!flexible || !exceptions[key]?.includes(id)))) continue;
+      if (!o || o.unavailable ||
+        (o.warning && (!flexible || !Array.isArray(exceptions[key]) || !exceptions[key].includes(id)))) continue;
       const cost = points ? o.cost : 1;
       if (total + cost > count || (o.family && selected.some((v) => byId.get(v)?.family === o.family)))
         continue;
@@ -483,7 +533,8 @@ export function evaluate(db, draft) {
       errors.push({
         step,
         key,
-        message: title + ' · ' + (minimum - total) + (points ? ' points remaining' : ' to choose'),
+        message: title + ' · ' + (minimum - total) +
+          (points ? (minimum - total === 1 ? ' point remaining' : ' points remaining') : ' to choose'),
       });
     return selected;
   }
@@ -582,7 +633,12 @@ export function evaluate(db, draft) {
       }
     }
     if (f.kind === 'SkillChoice') {
-      skillQueue.push({ f, key, source, earnedAt });
+      const queue = f.selectAt === 'respite' ? respiteSkills : skillQueue;
+      queue.push({ f, key, source, earnedAt });
+      return;
+    }
+    if (f.kind === 'SkillFocus' || f.kind === 'SpiritSkills') {
+      focusQueue.push({ f, key, source });
       return;
     }
     if (f.kind === 'LanguageChoice') {
@@ -607,6 +663,31 @@ export function evaluate(db, draft) {
       );
       return;
     }
+    if (f.kind === 'DamageChoice') {
+      const [type] = choose(step, key, 'Signature damage type', f.options.map((t) => option(t, t)), config);
+      if (type) grants.push({ id: key, kind: 'Text', name: title + ' · ' + type, source, description });
+      return;
+    }
+    if (f.kind === 'DragonTraits') {
+      // Dragon Dreams unlocks at five Victories. Record the full rules without granting permanent attacks or immunity.
+      const dragon = db.ancestries.find((a) => a.id === 'ancestry-dragon-knight');
+      const owned = new Set(slots.filter((s) => s.points).flatMap((s) => s.selected.map((id) => id.replace(/^former-/, ''))));
+      const pool = dragon.features.find((x) => x.count === 'ancestry').options.map(({ feature, value }) => {
+        const name = featureName(feature);
+        return option(feature.id || feature.ability.id, name, featureText(feature), {
+          cost: value, ability: feature.ability, family: name.startsWith('Prismatic Scales') ? 'prismatic' : undefined,
+        });
+      });
+      const choices = pool.filter((o) => !owned.has(o.id) &&
+        (!o.family || !pool.some((p) => p.family === o.family && owned.has(p.id))));
+      const selected = choose(step, key, 'Dragon Dreams traits', choices, { ...config, points: true, count: 2 });
+      for (const id of selected) {
+        const trait = choices.find((o) => o.id === id);
+        grants.push({ id: key + '-' + id, name: trait.name + ' · 5+ Victories', source, kind: 'Text',
+          description: 'Available only with at least 5 Victories.\n' + trait.description });
+      }
+      return;
+    }
     if (f.kind === 'DomainChoice') {
       const records = db.deities.map((d) => ({ ...d, description: d.domains.join(', ') }));
       deity = pickRecord(
@@ -627,7 +708,7 @@ export function evaluate(db, draft) {
       if (!deity) return;
       if (deity.id === 'custom') {
         const name = escapeWord(draft.deityName);
-        if (!name) errors.push({ step, message: 'Name your custom deity.' });
+        if (!name) errors.push({ step, field: 'deity-name', message: 'Name your custom deity.' });
         const domains = choose(
           step,
           classId + '-portfolio',
@@ -880,28 +961,28 @@ export function evaluate(db, draft) {
       }
       return;
     }
-    if (f.kind === 'Toggle') {
-      grants.push({ id: key, name: title, description, source, kind: f.kind });
-      const [state] = choose(
-        step,
-        key + '-condition',
-        f.condition,
-        [option('no', 'No'), option('yes', 'Yes')],
-        config,
-      );
-      if (state === 'yes' && f.featureChecked) visit(f.featureChecked, step, title, prefix, earnedAt);
-      if (state === 'no' && f.featureUnchecked) visit(f.featureUnchecked, step, title, prefix, earnedAt);
-      return;
-    }
     if (f.kind === 'ItemChoice') {
       const items = db.items.filter((i) => f.types.includes(i.type));
-      for (const id of choose(
+      const chosen = choose(
         step,
         key,
         title,
-        items.map((i) => option(i.name, i.name, i.type)),
-        config,
-      ))
+        items.map((i) =>
+          option(i.name, i.name, i.type, {
+            warning: i.supplemental ? 'This treasure is outside the Heroes treasure list.' : '',
+          }),
+        ),
+        { ...config, flexible: true },
+      );
+      // Older drafts could select supplemental treasure before the builder asked for approval.
+      // Retain the draft choice for confirmation without granting the item or assuming consent.
+      const old = Array.isArray(picks[key]) && items.find((i) => i.supplemental && picks[key].includes(i.name));
+      if (!chosen.length && old) {
+        const slot = slots.at(-1);
+        slot.pendingChoice = old.name;
+        slot.help = 'Your previous choice, ' + old.name + ', is outside Heroes. Confirm it under House rules or choose another item.';
+      }
+      for (const id of chosen)
         grants.push({ id: key, name: id, source, description: f.description, kind: 'Item' });
       return;
     }
@@ -980,27 +1061,58 @@ export function evaluate(db, draft) {
   }
   ancestry = pickRecord('Ancestry', 'ancestry', 'Ancestry', db.ancestries);
   ancestry?.features.forEach((f) => visit(f, 'Ancestry', ancestry.name));
-  const culture = {};
-  for (const [key, list] of [
-    ['environment', db.environments],
-    ['organization', db.organizations],
-    ['upbringing', db.upbringings],
-  ]) {
-    const found = pickRecord('Background', key, labelWords(key[0].toUpperCase() + key.slice(1)), list, {
-      source: 'Culture',
+  // Chapter 8 bars two combinations. Recheck after editing either side, including a Revenant's former traits.
+  const barred = new Map();
+  const immune = grants.find((g) => g.kind === 'ConditionImmunity' && g.conditions.includes('Dazed'));
+  if (immune) {
+    const trait = slots.find((s) => s.points && s.selected.some((id) => id.replace(/^former-/, '') === immune.id));
+    barred.set('comp-gnollMauled', {
+      reason: 'Gnoll-Mauled requires a hero who can be dazed. ' + immune.name + ' prevents this.',
+      revisit: trait && { step: 'Ancestry', key: trait.key, label: 'Change ancestry traits' },
     });
-    culture[key] = found?.name || '';
-    if (found) visit(found, 'Background', found.name);
   }
-  grants.push({
-    id: 'culture-edge',
-    name: 'Culture',
-    kind: 'Text',
-    source: 'Culture',
-    description:
-      'Gain an edge on tests to recall lore about your culture and to influence or interact with its people.',
-  });
-  languageQueue.push({ f: { count: 1 }, key: 'culture-language', source: 'Culture' });
+  if (classId === 'fury' && Array.isArray(picks.subclass) &&
+      picks.subclass.find((id) => catalog.subclasses.some((s) => s.id === id)) === 'fury-stormwight')
+    barred.set('comp-slightCaseOfLycanthropy', {
+      reason: 'A Stormwight Fury cannot take Slight Case of Lycanthropy.',
+      revisit: { step: 'Class', key: 'subclass', label: 'Change primordial aspect' },
+    });
+  const complicationId = choose('Background', 'complication', 'Complication', [
+    option('none', 'No complication'),
+    ...db.complications.map((c) => ({ ...entry(c), unavailable: barred.get(c.id)?.reason })),
+  ])[0];
+  if (!complicationId && barred.has(picks.complication?.[0])) {
+    const slot = slots.at(-1);
+    const conflict = barred.get(picks.complication[0]);
+    slot.pendingChoice = picks.complication[0];
+    slot.help = conflict.reason + ' Choose another complication or select No complication.';
+    slot.revisit = conflict.revisit;
+    errors.at(-1).message = conflict.reason;
+  }
+  complication = db.complications.find((c) => c.id === complicationId);
+  const culture = {};
+  if (!complication?.noCulture) {
+    for (const [key, list] of [
+      ['environment', db.environments],
+      ['organization', db.organizations],
+      ['upbringing', db.upbringings],
+    ]) {
+      const found = pickRecord('Background', key, labelWords(key[0].toUpperCase() + key.slice(1)), list, {
+        source: 'Culture',
+      });
+      culture[key] = found?.name || '';
+      if (found) visit(found, 'Background', found.name);
+    }
+    grants.push({
+      id: 'culture-edge',
+      name: 'Culture',
+      kind: 'Text',
+      source: 'Culture',
+      description:
+        'Gain an edge on tests to recall lore about your culture and to influence or interact with its people.',
+    });
+    languageQueue.push({ f: { count: 1 }, key: 'culture-language', source: 'Culture' });
+  }
   career = pickRecord('Background', 'career', 'Career', db.careers);
   if (career) {
     incident = pickRecord(
@@ -1011,15 +1123,13 @@ export function evaluate(db, draft) {
       { source: career.name },
     );
     if (incident?.id === 'original' && !escapeWord(draft.incident))
-      errors.push({ step: 'Background', message: 'Describe your inciting incident.' });
+      errors.push({ step: 'Background', field: 'incident', message: 'Describe your inciting incident.' });
     career.features.forEach((f) => visit(f, 'Background', career.name));
   }
-  const complicationId = choose('Background', 'complication', 'Complication', [
-    option('none', 'No complication'),
-    ...db.complications.map(entry),
-  ])[0];
-  complication = db.complications.find((c) => c.id === complicationId);
   complication?.features.forEach((f) => visit(f, 'Background', complication.name));
+  const detail = complication?.detailLabel && escapeWord(draft.complicationDetails?.[complication.id]);
+  if (detail) grants.push({ id: complication.id + '-detail', kind: 'Text', source: complication.name,
+    name: complication.detailLabel, description: detail });
   if (catalog.subclasses)
     subclass = pickRecord('Class', 'subclass', heroClass.subclassLabel, catalog.subclasses);
   const otherStats = STATS.filter((stat) => !heroClass.primary.includes(stat));
@@ -1059,6 +1169,31 @@ export function evaluate(db, draft) {
       visit(f, 'Class', subclass.name + ' · Level ' + tier.level, '', tier.level),
     );
   }
+  if (complication?.id === 'comp-followingInTheFootsteps') {
+    const source = complication.name;
+    const saved = draft.footsteps;
+    const future = heroicProgression(catalog, subclass, domains, kit).filter(({ ability, level: at }) =>
+      at > level || (saved?.classId === classId && saved.ability === ability.id &&
+        Number.isInteger(saved.level) && saved.level > 0 && saved.level < at &&
+        picks['footsteps-future']?.[0] === ability.id));
+    const [discount] = future.length ? choose('Class', 'footsteps-future', 'Future heroic ability',
+      future.map(({ ability, level: at }) => option(ability.id, ability.name, abilityText(ability), {
+        ability, from: 'Level ' + at, selectedAt: level,
+      })), { source, description: 'Choose a higher-level ability. It costs 2 less once you learn it, to a minimum of 1.' }) : [];
+    const known = actions.filter((a) => typeof a.cost === 'number' && a.cost > 0 && a.id !== discount);
+    const [penalty] = choose('Class', 'footsteps-known', 'Known heroic ability',
+      known.map((a) => option(a.id, a.name, abilityText(a), { ability: a })),
+      { source, description: 'Choose a heroic ability you know. It permanently costs 1 more.' });
+    const benefit = grants.find((f) => f.id === 'comp-followingInTheFootsteps-b');
+    const drawback = grants.find((f) => f.id === 'comp-followingInTheFootsteps-d');
+    if (discount) benefit.description += '\nChosen ability · ' + future.find((a) => a.ability.id === discount).ability.name;
+    else if (!future.length) benefit.description += '\nNo higher-level ability is available for this build.';
+    if (penalty) drawback.description += '\nChosen ability · ' + known.find((a) => a.id === penalty).name;
+    for (const [i, a] of actions.entries()) {
+      if (a.id !== discount && a.id !== penalty) continue;
+      actions[i] = { ...a, cost: a.id === penalty ? a.cost + 1 : Math.max(1, a.cost - 2) };
+    }
+  }
   // A later feature can take over an earlier one's number ("replaces": the earlier feature's id). The earlier
   // feature keeps its card, and its number is no longer counted (Master of Fire takes over Acolyte of Fire's bonus).
   for (const g of grants.filter((g) => g.replaces)) {
@@ -1076,7 +1211,7 @@ export function evaluate(db, draft) {
         }),
       );
   const openSkill = (q, count, allowed, why) => {
-    const choices = trainingChoices(db.skills, skills, allowed, why);
+    const choices = trainingChoices(db.skills, skills, allowed, why).filter((o) => !lostSkills.has(o.id));
     for (const name of choose(
       'Training',
       q.key,
@@ -1085,6 +1220,16 @@ export function evaluate(db, draft) {
       { source: q.source, count, flexible: true, description: why },
     )) {
       skills.set(name, q.source);
+    }
+    const slot = slots.at(-1);
+    if (!slot.complete && choices.filter((o) => !o.warning).length < count) {
+      // Other *choices* are reversible. Only duplicate fixed grants earn a free replacement.
+      const occupied = db.skills.filter((s) => allowed(s) && skills.has(s.name));
+      const prior = slots.find((s) =>
+        s !== slot && s.step === 'Training' && occupied.some((o) => s.selected.includes(o.name)),
+      );
+      slot.help = 'Earlier choices used the available skills. Change a previous skill or ask your Director about a house rule.';
+      if (prior) slot.revisit = { step: prior.step, key: prior.key, label: 'Change ' + prior.source + ' training' };
     }
   };
   function resolveTraining(queue) {
@@ -1099,12 +1244,14 @@ export function evaluate(db, draft) {
           });
         else skills.set(fixed, q.source);
       }
-    for (const q of queue.filter((q) => !q.f.selected?.length)) {
+    // Offer narrow pools (e.g. Performer requires Music or Perform) before broad ones can exhaust them.
+    const elective = queue.filter((q) => !q.f.selected?.length);
+    const priority = ({ f }) => f.options?.length && !f.listOptions?.length ? 0 : 1;
+    for (const q of elective.sort((a, b) => priority(a) - priority(b))) {
       const allowed = (s) =>
         (!q.f.options?.length && !q.f.listOptions?.length) ||
         q.f.options?.includes(s.name) ||
         q.f.listOptions?.includes(s.list);
-      if (q.f.selectAt === 'respite' && !db.skills.some((s) => allowed(s) && !skills.has(s.name))) continue;
       openSkill(
         q,
         q.f.count || 1,
@@ -1126,9 +1273,10 @@ export function evaluate(db, draft) {
         : true,
     );
     for (const id of choose('Training', q.key, q.f.name || 'Lose a skill', eligible.map(entry), {
-      source: q.source,
+      source: q.source, description: q.f.description,
     })) {
       skills.delete(id);
+      lostSkills.add(id);
       grants.push({
         id: q.key,
         name: featureName(q.f),
@@ -1141,7 +1289,7 @@ export function evaluate(db, draft) {
   if (library) {
     const lore = db.skills.filter((s) => s.list === 'Lore');
     const known = lore.filter((s) => skills.has(s.name)).length;
-    for (const s of lore) if (!skills.has(s.name)) skills.set(s.name, library.name);
+    for (const s of lore) if (!skills.has(s.name) && !lostSkills.has(s.name)) skills.set(s.name, library.name);
     if (known)
       openSkill(
         { f: {}, key: classId + '-library-skills', source: library.name },
@@ -1156,35 +1304,82 @@ export function evaluate(db, draft) {
     ['perk-specialist', 'Lore'],
   ]) {
     if (!usedPerks.has(perk)) continue;
-    const record = db.perks.find((p) => p.id === perk),
-      available = db.skills.filter((s) => skills.has(s.name) && s.list === group);
-    const [skill] = choose('Training', perk + '-focus', record.name + ' focus', available.map(entry), {
-      source: record.name,
-      description: 'Choose a trained ' + group.toLowerCase() + ' skill.',
+    const record = db.perks.find((p) => p.id === perk);
+    focusQueue.push({ key: perk + '-focus', source: record.name, perk,
+      f: { ...record, list: group, name: record.name + ' focus' } });
+  }
+  // These choices refer to trained skills, so resolve them after gains, losses, and Gods’ Library.
+  for (const { f, key, source, perk } of focusQueue) {
+    const spirit = f.kind === 'SpiritSkills';
+    const eligible = db.skills.filter((s) => !lostSkills.has(s.name) &&
+      (spirit ? !skills.has(s.name) : skills.has(s.name)) && (!f.list || s.list === f.list));
+    const selected = choose('Training', key, f.name, eligible.map(entry), {
+      source, count: f.count || 1,
+      description: perk ? 'Choose a trained ' + f.list.toLowerCase() + ' skill.' : f.description,
     });
-    if (skill)
-      grants.push({
-        id: perk + '-focus',
-        name: record.name + ' · ' + skill,
-        description: record.description,
-        source: record.name,
-        kind: 'Text',
-      });
+    if (!eligible.length && f.list) {
+      const slot = slots.at(-1);
+      const possible = new Set(db.skills.filter((s) => s.list === f.list).map((s) => s.name));
+      const training = slots.find((s) => s.step === 'Training' && s.flexible &&
+        s.choices.some((o) => !o.warning && possible.has(o.id)));
+      const origin = perk && slots.find((s) => s.selected.includes(perk));
+      slot.help = source + ' needs a trained ' + f.list.toLowerCase() + ' skill. ' +
+        (training ? 'Change an earlier skill' + (origin ? ' or choose another perk.' : '.') :
+          origin ? 'Choose another perk or change your training options.' : 'Change a previous skill.');
+      if (training) slot.revisit = { step: training.step, key: training.key, label: 'Change ' + training.source + ' training' };
+      if (origin) slot.replacePerk = { step: origin.step, key: origin.key, label: 'Change perk' };
+    }
+    if (!selected.length) continue;
+    for (const name of selected) if (f.extraBonus) skillBonuses.set(name, f.extraBonus);
+    grants.push({ id: key, name: (perk ? source : f.name) + ' · ' + selected.join(', '),
+      description: f.description, source, kind: 'Text' });
+  }
+  // Respite skills can be left unchosen at creation and never qualify as permanent training for a focus.
+  for (const { f, key, source } of respiteSkills) {
+    const available = db.skills.filter((s) => !skills.has(s.name) && !lostSkills.has(s.name) &&
+      (!f.listOptions?.length || f.listOptions.includes(s.list)));
+    const description = f.description || 'Choose one temporary lore skill when you finish a respite.';
+    const [name] = available.length ? choose('Training', key, 'Current respite skill', available.map(entry),
+      { source, description, minimum: 0 }) : [];
+    if (name) skills.set(name, source);
+    if (name || f.description) grants.push({ id: key, source, kind: 'Text',
+      name: source + (name ? ' · ' + name + ' until next respite' : ' · Respite skill'), description });
   }
   for (const q of languageQueue) {
-    const types = q.f.allowedTypes?.length ? q.f.allowedTypes : ['Common', 'Regional', 'Cultural'];
+    const types = q.f.allowedTypes?.length ? q.f.allowedTypes :
+      q.key === 'culture-language' ? ['Common', 'Regional', 'Cultural'] : ['Common', 'Regional', 'Cultural', 'Dead'];
     const choices = trainingChoices(
       db.languages,
       languages,
       (l) => types.includes(l.type),
       'This source grants a language from ' + types.join(', ') + '.',
     );
-    for (const id of choose('Training', q.key, 'Language', choices, {
+    // Heroes, ch. 2, "I Speak Their Language". Open choices are a reminder, never a known language.
+    const count = q.f.count || 1;
+    const description = 'Choose during play from ' + types.join(', ') + ' languages.';
+    for (let i = 1; i <= count; ++i) {
+      choices.push(option('defer-language-' + i, 'Decide later', description, {
+        deferred: true,
+        summary: count > 1 ? 'Language ' + i + ' of ' + count : '',
+      }));
+    }
+    const picked = choose('Training', q.key, 'Language', choices, {
       source: q.source,
-      count: q.f.count || 1,
+      count,
       flexible: true,
-    }))
-      languages.add(id);
+    });
+    let open = 0;
+    for (const id of picked) {
+      if (choices.find((o) => o.id === id).deferred) open++;
+      else languages.add(id);
+    }
+    if (open) grants.push({
+      id: q.key + '-open',
+      kind: 'OpenLanguage',
+      source: q.source,
+      name: q.source + ' · ' + open + (open === 1 ? ' language open' : ' languages open'),
+      description,
+    });
   }
   // A drawback that makes the hero forget a language they know (Shipwrecked). Caelian is offered last.
   for (const q of languageCancelQueue) {
@@ -1228,6 +1423,7 @@ export function evaluate(db, draft) {
     dramaEvents: [...dramaEvents.values()],
     culture,
     skills,
+    skillBonuses,
     languages,
     actions: actions.map((a) => {
       if (a.keywords?.includes('Performance') && classId === 'troubadour') {
@@ -1265,11 +1461,12 @@ export function evaluate(db, draft) {
 
 export function setPick(draft, slot, id, accepted = false) {
   const o = slot.choices.find((o) => o.id === id);
-  if (!o) return false;
+  if (!o || o.unavailable) return false;
   const previous = slot.selected;
   if (previous.includes(id)) {
     draft.picks[slot.key] = previous.filter((v) => v !== id);
     if (slot.key === 'troubadour-masterwork') delete draft.masterworkKitId;
+    if (slot.key === 'footsteps-future') delete draft.footsteps;
     return true;
   }
   if (o.warning && !accepted) return false;
@@ -1282,5 +1479,7 @@ export function setPick(draft, slot, id, accepted = false) {
   }
   if (o.warning) draft.exceptions[slot.key] = distinct([...(draft.exceptions[slot.key] || []), id]);
   if (slot.key === 'troubadour-masterwork') draft.masterworkKitId = o.kitId;
+  if (slot.key === 'footsteps-future')
+    draft.footsteps = { classId: draft.classId ?? 'elementalist', level: o.selectedAt, ability: id };
   return true;
 }

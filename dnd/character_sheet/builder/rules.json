@@ -256,11 +256,13 @@
                   },
                   "distance": [
                     {
-                      "kind": "Self",
-                      "args": []
+                      "kind": "Special",
+                      "args": [
+                        "Self or adjacent"
+                      ]
                     }
                   ],
-                  "target": "Self",
+                  "target": "You or one adjacent creature hit by the strike",
                   "sections": [
                     {
                       "kind": "AbilitySectionText",
@@ -398,7 +400,7 @@
                 "ability": {
                   "kind": "Ability",
                   "id": "dragon-knight-feature-2-9",
-                  "name": "Draconic Pride",
+                  "name": "Draconian Pride",
                   "description": "You let loose a mighty roar to shake your foes’ spirits.",
                   "type": {
                     "kind": "Main",
@@ -634,7 +636,7 @@
     },
     {
       "id": "ancestry-wode-elf",
-      "name": "Elf (wode)",
+      "name": "Wode Elf",
       "description": "Children of the sylvan celestials and masters of the elf-haunted forests called wodes, wode elves see all forests as their domain by birthright. They know and enjoy their reputation among humans for snatching children who wander too far into the woods. Humans should fear the trees.",
       "features": [
         {
@@ -764,7 +766,7 @@
     },
     {
       "id": "ancestry-high-elf",
-      "name": "Elf (high)",
+      "name": "High Elf",
       "description": "Children of the solar celestials created to tend their libraries and attend to the true elves as heralds, the high elf history describes a better age, before the coming of humans and war. A time when the celestials were still in the world, and all that mattered was art and beauty.",
       "features": [
         {
@@ -1039,18 +1041,18 @@
               "feature": {
                 "kind": "Multiple",
                 "id": "human-feature-2-2",
-                "name": "Perseverence",
+                "name": "Perseverance",
                 "features": [
                   {
                     "kind": "Text",
                     "id": "human-feature-2-2a",
-                    "name": "Perseverence",
+                    "name": "Perseverance",
                     "description": "When you are slowed, your speed is reduced to 3 instead of 2."
                   },
                   {
                     "kind": "RollModifier",
                     "id": "human-feature-2-2b",
-                    "name": "Perseverence",
+                    "name": "Perseverance",
                     "modifier": "Edge",
                     "skills": [
                       "Endurance"
@@ -1227,7 +1229,16 @@
                         "You can remove an edge or a bane on the roll, turn a double edge into an edge, or turn a double bane into a bane. You can only use this benefit once per round."
                       ]
                     }
-                  ]
+                  ],
+                  "distance": [
+                    {
+                      "kind": "Special",
+                      "args": [
+                        "Self or adjacent"
+                      ]
+                    }
+                  ],
+                  "target": "You or one adjacent creature making the roll"
                 }
               },
               "value": 2
@@ -1362,7 +1373,7 @@
               {
                 "kind": "AbilitySectionText",
                 "args": [
-                  "\nYou flatten yourself into a shadow against a wall or floor you are touching, and become hidden from any creature you have cover or concealment from or who isn’t observing you. While in shadow form, you have full awareness of your surroundings, and strikes against you and tests made to search for you take a bane. You can’t move or be force moved, and you can’t take main actions or maneuvers except to exit this form or to direct creates under your control, such as one you summon using an ability. Any ability or effect that targets more than 1 square affects you in this form only if it explicitly affects the surface you are flattened against. You can exit this form as a maneuver.\n\nIf the surface you are flattened against is destroyed, this ability ends and you take 1d6 damage that can’t be reduced in any way."
+                  "\nYou flatten yourself into a shadow against a wall or floor you are touching, and become hidden from any creature you have cover or concealment from or who isn’t observing you. While in shadow form, you have full awareness of your surroundings, and strikes against you and tests made to search for you take a bane. You can’t move or be force moved, and you can’t take main actions or maneuvers except to exit this form or to direct creatures under your control, such as one you summon using an ability. Any ability or effect that targets more than 1 square affects you in this form only if it explicitly affects the surface you are flattened against. You can exit this form as a maneuver.\n\nIf the surface you are flattened against is destroyed, this ability ends and you take 1d6 damage that can’t be reduced in any way."
                 ]
               }
             ]
@@ -1893,12 +1904,10 @@
                         ],
                         "distance": [
                           {
-                            "kind": "Self",
-                            "args": []
-                          },
-                          {
                             "kind": "Melee",
-                            "args": []
+                            "args": [
+                              1
+                            ]
                           }
                         ],
                         "target": "Self or one ally",
@@ -3226,7 +3235,7 @@
     },
     {
       "id": "perk-travelling-artisan",
-      "name": "Travelling Artisan",
+      "name": "Traveling Artisan",
       "description": "On any day when you don’t take a respite, you can spend 1 uninterrupted hour working on a crafting project using a skill you have from the crafting skill group. If you do so, you gain 1d10 project points toward that project.",
       "list": "Crafting",
       "features": []
@@ -3271,11 +3280,13 @@
             },
             "distance": [
               {
-                "kind": "Self",
-                "args": []
+                "kind": "Special",
+                "args": [
+                  "Adjacent"
+                ]
               }
             ],
-            "target": "Self",
+            "target": "One willing ally or object of your size or smaller",
             "sections": [
               {
                 "kind": "AbilitySectionText",
@@ -3312,11 +3323,13 @@
             },
             "distance": [
               {
-                "kind": "Self",
-                "args": []
+                "kind": "Special",
+                "args": [
+                  "Your square or an adjacent square"
+                ]
               }
             ],
-            "target": "Self",
+            "target": "One willing falling ally",
             "sections": [
               {
                 "kind": "AbilitySectionText",
@@ -3469,11 +3482,13 @@
             },
             "distance": [
               {
-                "kind": "Self",
-                "args": []
+                "kind": "Special",
+                "args": [
+                  "Within 3 squares"
+                ]
               }
             ],
-            "target": "Self",
+            "target": "One mundane trap",
             "sections": [
               {
                 "kind": "AbilitySectionText",
@@ -3581,7 +3596,7 @@
     },
     {
       "id": "perk-travelling-sage",
-      "name": "Travelling Sage",
+      "name": "Traveling Sage",
       "description": "On any day when you don’t take a respite, you can spend 1 uninterrupted hour working on a research project using a skill you have from the lore skill group. If you do so, you gain 1d10 project points toward that project.",
       "list": "Lore",
       "features": []
@@ -3644,11 +3659,13 @@
             },
             "distance": [
               {
-                "kind": "Self",
-                "args": []
+                "kind": "Special",
+                "args": [
+                  "Within 10 squares"
+                ]
               }
             ],
-            "target": "Self",
+            "target": "One creature of your level or lower",
             "sections": [
               {
                 "kind": "AbilitySectionText",
@@ -3697,7 +3714,7 @@
                 ]
               }
             ],
-            "target": "1 size 1T unattended object",
+            "target": "One size 1T object",
             "sections": [
               {
                 "kind": "AbilitySectionText",
@@ -3739,7 +3756,7 @@
                 ]
               }
             ],
-            "target": "1 ally who understands at least one language",
+            "target": "One ally",
             "sections": [
               {
                 "kind": "AbilitySectionText",
@@ -3778,7 +3795,8 @@
           "ability": {
             "kind": "Ability",
             "id": "comp-advanced-studies-1",
-            "name": "Advanced Study Benefit and Drawback",
+            "name": "Advanced Studies",
+            "activity": "Respite activity",
             "description": "As a respite activity, you can study the notebook.",
             "sections": [
               {
@@ -3824,6 +3842,7 @@
     },
     {
       "id": "comp-animal-form",
+      "detailLabel": "Animal form",
       "name": "Animal Form",
       "description": "Due to a magical accident, your being has fused with a small, harmless animal. You turn into this animal when it’s convenient - and sometimes when it’s inconvenient as well.",
       "features": [
@@ -3873,19 +3892,13 @@
       "description": "A powerful artifact has bonded to you. You might be destined to wield the artifact or to destroy it. You’re not powerful enough to use it at the moment, although you might be some day. For now, though, the artifact has no effect beyond getting you in trouble.",
       "features": [
         {
-          "kind": "Toggle",
-          "id": "comp-artifactBonded-b",
-          "name": "Artifact Bonded Benefit",
+          "kind": "ItemChoice",
+          "id": "comp-artifactBonded-ba",
+          "name": "Bonded artifact",
           "description": "The first time in an encounter that you are reduced to 0 Stamina against your will, the artifact appears on your person. It disappears at the end of your next turn, when you benefit from one of its properties, or when you have more than 0 Stamina, whichever comes first.",
-          "condition": "The artifact is present",
-          "featureChecked": {
-            "kind": "ItemChoice",
-            "id": "comp-artifactBonded-ba",
-            "types": [
-              "Artifact"
-            ]
-          },
-          "checked": false
+          "types": [
+            "Artifact"
+          ]
         },
         {
           "kind": "Text",
@@ -4045,7 +4058,7 @@
           "ability": {
             "kind": "Ability",
             "id": "comp-corruptedMentor-b-ability",
-            "name": "Corrupted Spirit",
+            "name": "Corrupt Spirit",
             "description": "You unlock the sinister secrets of pain",
             "type": {
               "kind": "Maneuver",
@@ -4292,6 +4305,8 @@
         {
           "kind": "ItemChoice",
           "id": "comp-cursedWeapon-b",
+          "name": "Cursed weapon",
+          "description": "Choose the leveled weapon you carry. You have damage weakness 2.",
           "types": [
             "Leveled Weapon"
           ]
@@ -4343,7 +4358,7 @@
       "description": "You sometimes have strange dreams of a raging inferno … a gleaming pile of treasure … spreading your wings and taking flight. You haven’t told anyone about the dreams, except for your one strange relative who seems to know more than they’re letting on.",
       "features": [
         {
-          "kind": "Text",
+          "kind": "DragonTraits",
           "id": "comp-dragonDreams-b",
           "name": "Dragon Dreams Benefit",
           "description": "Choose two ancestry points worth of purchased dragon knight traits. You can use these traits whenever you have 5 or more Victories."
@@ -4971,6 +4986,7 @@
     },
     {
       "id": "comp-lifebonded",
+      "detailLabel": "Bonded creature",
       "name": "Lifebonded",
       "description": "In a sinister ritual, your soul has been bound to that of another creature. This might be a companion, a creature you are beholden to, or an enemy. When they die, you die — making you the perfect bodyguard.",
       "features": [
@@ -5031,6 +5047,7 @@
         {
           "kind": "SkillChoice",
           "id": "comp-loner-b",
+          "selectAt": "respite",
           "name": "Loner Benefit",
           "description": "When you finish a respite, choose a skill you don’t have. You have that skill until the end of your next respite."
         },
@@ -5048,10 +5065,11 @@
       "description": "In a long-ago age, a cataclysm overtook your city. You weren’t killed, but some arcane accident caused you to be suspended in time until now. Alone, you must navigate the world around you with a head full of outdated memories - and a few ancient secrets.",
       "features": [
         {
-          "kind": "Text",
+          "kind": "DamageChoice",
           "id": "comp-lostInTime-b",
           "name": "Lost in Time Benefit",
-          "description": "Choose a damage type from acid, cold, corruption, fire, holy, lightning, poison, psychic, or sonic. Whenever you use a signature ability, you can have it deal your chosen damage type instead of it’s normal damage."
+          "description": "Whenever you use a signature ability, you can deal the chosen damage type instead of its normal damage.",
+          "options": ["Acid", "Cold", "Corruption", "Fire", "Holy", "Lightning", "Poison", "Psychic", "Sonic"]
         },
         {
           "kind": "Text",
@@ -5211,7 +5229,7 @@
                 ],
                 "tier1": "You take corruption damage equal to 5 + your level.",
                 "tier2": "The spirit of anyone you know of who has died speaks to you, provided they are on the same world as you. You learn how they died and can ask them one question, which they can answer truthfully or untruthfully. The spirit knows everything they knew in life, and is aware of events that took place in their immediate surroundings since their death",
-                "tier3": "As tier 2, but you can ask 3 questions."
+                "tier3": "As tier 2, but you can ask three questions."
               },
               {
                 "kind": "AbilitySectionText",
@@ -5472,11 +5490,11 @@
           ]
         },
         {
-          "kind": "RollModifier",
+          "kind": "SkillFocus",
           "id": "comp-promisingApprentice-b",
-          "name": "Promising Apprentice Benefit",
-          "modifier": "Edge",
-          "condition": "On tests using the crafting skill you chose for this complication"
+          "name": "Promising Apprentice specialty",
+          "list": "Crafting",
+          "description": "Choose any crafting skill you know. You gain an edge on tests using that skill."
         },
         {
           "kind": "RollModifier",
@@ -5519,7 +5537,7 @@
               {
                 "kind": "AbilitySectionText",
                 "args": [
-                  "Using this ability costs all your Heroic Resources."
+                  "Using this ability costs all your Heroic Resource."
                 ]
               },
               {
@@ -5531,7 +5549,7 @@
                   "Intuition",
                   "Presence"
                 ],
-                "tier1": "1 psychic damage for each heroic resources you spend, to a maximum equal your level",
+                "tier1": "1 psychic damage for each Heroic Resource you spend, to a maximum equal to your level",
                 "tier2": "1 psychic damage for each heroic resource you spend, to a maximum equal to your level + your highest characteristic",
                 "tier3": "1 psychic damage for each heroic resource you spend"
               }
@@ -5548,6 +5566,8 @@
     },
     {
       "id": "comp-raisedByBeasts",
+      "detailLabel": "Animal type",
+      "noCulture": true,
       "name": "Raised by Beasts",
       "description": "You were orphaned or lost in the wild, and a friendly animal pack (perhaps apes, bears, or wolves) took you in. Returning to so-called civilization was a shock, but you’re now determined to learn all you can about your own kind.",
       "features": [
@@ -5607,9 +5627,10 @@
       "description": "Whatever your accomplishments, you’ll forever measure yourself against a former companion who always seemed to be one step ahead of you.",
       "features": [
         {
-          "kind": "Text",
+          "kind": "SkillFocus",
           "id": "comp-rival-b",
-          "name": "Rival Benefit",
+          "name": "Rival specialty",
+          "extraBonus": 1,
           "description": "Choose one of your skills. That skill grants a +3 bonus to tests instead of +2."
         },
         {
@@ -5711,6 +5732,7 @@
     },
     {
       "id": "comp-searchingForACure",
+      "detailLabel": "Monster type",
       "name": "Searching for a Cure",
       "description": "Your homeland has been corrupted by some terrible curse or plague, and you’re the only one who escaped it. The members of your family still exist, but in changed forms - perhaps as vampire spawn, zombies, or living statues. People tell you the situation is hopeless, but you’re determined to find a cure that can undo your loved ones’ suffering.",
       "features": [
@@ -5854,7 +5876,14 @@
           "description": "At the start of each day, roll a d6. On a 1–4, you control your body. On a 5–6, the spirit does. Alternatively, if you and the spirit are on good terms, you can choose each day who is in control. Choose three of your skills. You can use those skills only while you are in control of your body. Then choose three new skills, which you have and can use only while your spirit is in control."
         },
         {
-          "kind": "SkillChoice",
+          "kind": "SkillFocus",
+          "id": "comp-sharedSpirit-own",
+          "name": "Your three exclusive skills",
+          "description": "Choose three of your trained skills that you can use only while you are in control.",
+          "count": 3
+        },
+        {
+          "kind": "SpiritSkills",
           "id": "comp-sharedSpirit-skills",
           "name": "Spirit Skills",
           "description": "Choose three new skills, which you have and can use only while your spirit is in control.",
@@ -5872,21 +5901,16 @@
           "id": "comp-shatteredLegacy-lang"
         },
         {
-          "kind": "Toggle",
-          "id": "comp-shatteredLegacy-b",
-          "condition": "Your legacy item has been repaired.",
-          "featureChecked": {
-            "kind": "ItemChoice",
-            "id": "comp-shatteredLegacy-b1",
-            "name": "Shattered Legacy Benefit",
-            "description": "You gain one leveled treasure of your choice.",
-            "types": [
-              "Leveled Armor",
-              "Leveled Implement",
-              "Leveled Weapon",
-              "Leveled Item"
-            ]
-          }
+          "kind": "ItemChoice",
+          "id": "comp-shatteredLegacy-b1",
+          "name": "Broken heirloom",
+          "description": "Choose your leveled treasure now. It stays broken until you complete its Craft Treasure project.",
+          "types": [
+            "Leveled Armor",
+            "Leveled Implement",
+            "Leveled Weapon",
+            "Leveled Item"
+          ]
         },
         {
           "kind": "Text",
@@ -6133,25 +6157,25 @@
     },
     {
       "id": "comp-vampireSire",
-      "name": "Vampire Sire",
+      "name": "Vampire Scion",
       "description": "A vampire has bitten you. You’re not undead - or not yet, anyway - but your connection with your vampire progenitor fills you with urges you fight to control.",
       "features": [
         {
           "kind": "Text",
           "id": "comp-vampireSire-b",
-          "name": "Vampire Sire Benefit",
+          "name": "Vampire Scion Benefit",
           "description": "Whenever you make a melee free strike against an adjacent creature, you can do so by biting the creature. If you obtain a tier 3 outcome on the free strike, you gain temporary Stamina equal to the damage dealt. If not lost beforehand, this temporary Stamina lasts until the end of your next respite."
         },
         {
           "kind": "Text",
           "id": "comp-vampireSire-da",
-          "name": "Vampire Sire Drawback",
+          "name": "Vampire Scion Drawback",
           "description": "While you have temporary Stamina from this complication, you grow visible fangs, and your vampire progenitor can sense your location."
         },
         {
           "kind": "RollModifier",
           "id": "comp-vampireSire-db",
-          "name": "Vampire Sire Drawback",
+          "name": "Vampire Scion Drawback",
           "modifier": "Bane",
           "characteristics": [
             "Presence"
@@ -6248,6 +6272,8 @@
             "kind": "Ability",
             "id": "comp-waking-dreams-ability",
             "name": "Waking Dreams",
+            "activity": "Respite test",
+            "description": "Whenever you take a respite, make a Reason test.",
             "sections": [
               {
                 "kind": "PowerRoll",
@@ -6256,7 +6282,7 @@
                 ],
                 "tier1": "You receive a painful vision that is fractal and inscrutable. When you finish the respite, you lose 1 Recovery.",
                 "tier2": "You experience a vision of an event currently happening in your world. The vision lasts for only a few seconds, but the information you glean is helpful to you.",
-                "tier3": "The vision from lasts 1 minute or more."
+                "tier3": "As tier 2, but the vision lasts for 1 minute or more."
               }
             ]
           }
@@ -6301,7 +6327,7 @@
               {
                 "kind": "AbilitySectionText",
                 "args": [
-                  "Your loyalty collar detonates, dealing fire damage equal to 5 plus your level to each target. Once you have used this ability, you can’t use it again until you spend 1 minute out of combat resetting the collar"
+                  "Your loyalty collar detonates, dealing fire damage equal to 5 plus your level to each target. Once you have used this ability, you can’t use it again until you spend 1 uninterrupted minute out of combat resetting the collar."
                 ]
               }
             ]
@@ -7319,7 +7345,7 @@
       "upbringing": "up-lawless"
     },
     {
-      "name": "Pauper Neighborhood",
+      "name": "Laborer Neighborhood",
       "environment": "env-urban",
       "organization": "org-communal",
       "upbringing": "up-labor"
@@ -7344,66 +7370,77 @@
     },
     {
       "name": "Devil",
+      "language": "Anjali",
       "environment": "env-urban",
       "organization": "org-bureaucratic",
       "upbringing": "up-academic"
     },
     {
       "name": "Dragon Knight",
+      "language": "Vastariax",
       "environment": "env-secluded",
       "organization": "org-bureaucratic",
       "upbringing": "up-martial"
     },
     {
       "name": "Dwarf",
+      "language": "Zaliac",
       "environment": "env-secluded",
       "organization": "org-bureaucratic",
       "upbringing": "up-creative"
     },
     {
       "name": "Wode Elf",
+      "language": "Yllyric",
       "environment": "env-wilderness",
       "organization": "org-bureaucratic",
       "upbringing": "up-martial"
     },
     {
       "name": "High Elf",
+      "language": "Hyrallic",
       "environment": "env-secluded",
       "organization": "org-bureaucratic",
       "upbringing": "up-martial"
     },
     {
       "name": "Hakaan",
+      "language": "Vhoric",
       "environment": "env-rural",
       "organization": "org-communal",
       "upbringing": "up-labor"
     },
     {
       "name": "Human",
+      "language": "Vaslorian",
       "environment": "env-urban",
       "organization": "org-communal",
       "upbringing": "up-labor"
     },
     {
       "name": "Memonek",
+      "language": "Axiomatic",
       "environment": "env-nomadic",
       "organization": "org-communal",
       "upbringing": "up-academic"
     },
     {
       "name": "Orc",
+      "language": "Kalliak",
       "environment": "env-wilderness",
       "organization": "org-communal",
       "upbringing": "up-creative"
     },
     {
       "name": "Polder",
+      "language": "Khoursirian",
       "environment": "env-urban",
       "organization": "org-communal",
       "upbringing": "up-creative"
     },
     {
       "name": "Time Raider",
+      "language": "Voll",
       "environment": "env-nomadic",
       "organization": "org-communal",
       "upbringing": "up-martial"
@@ -7826,7 +7863,7 @@
                     "type": {
                       "kind": "Trigger",
                       "args": [
-                        "A creature within a number of squares equal to your Reason score deals damage to you,",
+                        "A creature within a number of squares equal to your Reason score deals damage to you.",
                         {
                           "free": true
                         }
@@ -7834,11 +7871,13 @@
                     },
                     "distance": [
                       {
-                        "kind": "Self",
-                        "args": []
+                        "kind": "Special",
+                        "args": [
+                          "Within a number of squares equal to your Reason score"
+                        ]
                       }
                     ],
-                    "target": "Self",
+                    "target": "The triggering creature",
                     "sections": [
                       {
                         "kind": "AbilitySectionText",
@@ -7870,11 +7909,13 @@
                     },
                     "distance": [
                       {
-                        "kind": "Self",
-                        "args": []
+                        "kind": "Special",
+                        "args": [
+                          "Adjacent"
+                        ]
                       }
                     ],
-                    "target": "Self",
+                    "target": "The triggering creature",
                     "sections": [
                       {
                         "kind": "AbilitySectionText",
@@ -8673,7 +8714,7 @@
           {
             "kind": "AbilitySectionSpend",
             "name": "Persist",
-            "effect": "If the target is within distance at the start of your turn, make a power roll for this ability again."
+            "effect": "If the target is within distance at the start of your turn, you can make the power roll again without spending essence (no action required)."
           }
         ]
       },
@@ -10035,7 +10076,7 @@
                     },
                     {
                       "kind": "AbilitySectionSpend",
-                      "effect": "If the damage has any potency effect associate with it, the potency is reduced by 1."
+                      "effect": "If the damage has any potency effects associated with it, reduce the potency by 1 for the target."
                     }
                   ]
                 }
@@ -11082,6 +11123,7 @@
     },
     {
       "name": "33 Field Commanders Baton",
+      "supplemental": true,
       "type": "Leveled Implement"
     },
     {
@@ -11090,14 +11132,17 @@
     },
     {
       "name": "Rex Scepter",
+      "supplemental": true,
       "type": "Leveled Implement"
     },
     {
       "name": "Sanctuary Horn",
+      "supplemental": true,
       "type": "Leveled Implement"
     },
     {
       "name": "Wand of the Unheard Orchestra",
+      "supplemental": true,
       "type": "Leveled Implement"
     },
     {
@@ -11226,6 +11271,7 @@
     },
     {
       "name": "Snakerattle Bangle",
+      "supplemental": true,
       "type": "Trinket (1st echelon)"
     },
     {
@@ -11774,11 +11820,13 @@
               },
               "distance": [
                 {
-                  "kind": "Self",
-                  "args": []
+                  "kind": "Special",
+                  "args": [
+                    "Self or within your Null Field"
+                  ]
                 }
               ],
-              "target": "Self",
+              "target": "Self or one creature in the field",
               "sections": [
                 {
                   "kind": "AbilitySectionText",
@@ -31089,7 +31137,7 @@
                 {
                   "kind": "AbilitySectionText",
                   "args": [
-                    "Effect: The target is marked by you until the end of the encounter, until you are dying, or until you use this ability again. You can willingly end your mark on a creature (no action required), and if another tactician marks a creature, your mark on that creature ends. When a creature marked by you is reduced to 0 Stamina, you can use a free triggered action to mark a new target within distance. Other abilities can let you mark additional creatures. While a creature marked by you is within your line of effect, you and allies within your line of effect gain an edge on power rolls made against that creature. Additionally, whenever you or any ally uses an ability to deal rolled damage to a creature marked by you, you can spend 1 focus to gain one of the following benefits as a free triggered action: • The ability deals extra damage equal to twice your Reason score. • The creature dealing the damage can spend a Recovery. • The creature dealing the damage can shift up to a number of squares equal to your Reason score. • If you damage a creature marked by you with a melee ability, the creature is taunted by you until the end of their next turn. You can’t gain more than one benefit from the same trigger."
+                    "Effect: The target is marked by you until the end of the encounter, until you are dying, or until you use this ability again. You can willingly end your mark on a creature (no action required), and if another tactician marks a creature, your mark on that creature ends. When a creature marked by you is reduced to 0 Stamina, you can use a free triggered action to mark a new target within distance. You can initially mark one creature. Other tactician abilities can let you mark additional creatures. At level 5, the Mastermind’s Anticipation feature lets you target additional creatures with Mark. While a creature marked by you is within your line of effect, you and allies within your line of effect gain an edge on power rolls made against that creature. Additionally, whenever you or any ally uses an ability to deal rolled damage to a creature marked by you, you can spend 1 focus to gain one of the following benefits as a free triggered action: • The ability deals extra damage equal to twice your Reason score. • The creature dealing the damage can spend a Recovery. • The creature dealing the damage can shift up to a number of squares equal to your Reason score. • If you damage a creature marked by you with a melee ability, the creature is taunted by you until the end of their next turn. You can’t gain more than one benefit from the same trigger."
                   ]
                 }
               ],

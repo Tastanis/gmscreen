@@ -534,7 +534,8 @@ export function recordHtml(sheet, info, ctx = {}) {
   const line = (label, value) => `<p class="sp-lab"><b>${esc(label)}:</b> ${esc(words(value)) || '<span class="sp-dim">—</span>'}</p>`;
   const bg = [line('Ancestry', h.ancestry), line('Culture', [c.culture, c.environment, c.organization, c.upbringing].filter(Boolean).join(', ')),
     line('Career', [k.career, k.incitingIncident ? `(${k.incitingIncident})` : ''].filter(Boolean).join(' ')), line('Complication', h.complication)].join('');
-  const progress = `<div class="sp-kit"><span class="sp-kv"><small>Wealth</small><b>${esc(h.wealth || '—')}</b></span><span class="sp-kv"><small>Renown</small><b>${esc(h.renown || '—')}</b></span><span class="sp-kv"><small>XP</small><b>${esc(h.xp || '0')}</b></span><span class="sp-kv"><small>Level</small><b>${esc(h.level || 1)}</b></span></div>${ctx.canEdit && !ctx.panel ? '<button type="button" class="sp-btn" data-sheet-respite title="Victories become XP; Recoveries and Stamina return to full">Respite</button>' : ''}`;
+  const rating = (value) => esc(value === 0 ? 0 : value || '—');
+  const progress = `<div class="sp-kit"><span class="sp-kv"><small>Wealth</small><b>${rating(h.wealth)}</b></span><span class="sp-kv"><small>Renown</small><b>${rating(h.renown)}</b></span><span class="sp-kv"><small>XP</small><b>${esc(h.xp || '0')}</b></span><span class="sp-kv"><small>Level</small><b>${esc(h.level || 1)}</b></span></div>${ctx.canEdit && !ctx.panel ? '<button type="button" class="sp-btn" data-sheet-respite title="Victories become XP; Recoveries and Stamina return to full">Respite</button>' : ''}`;
   const field = ([key, label]) => {
     const value = info ? String(info[key] ?? '') : null;
     const locked = lockOf(`info.${key}`);

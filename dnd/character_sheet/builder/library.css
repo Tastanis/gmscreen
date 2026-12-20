@@ -1,4 +1,6 @@
 .mast a, .library a { color: var(--gold); }
+.mast, .library { overflow-wrap: anywhere; }
+.hero-list li, .hero-list a, .sheet-tools > * { min-width: 0; }
 .mast a { display: inline-block; margin-bottom: .35rem; }
 .library { max-width: 78rem; margin: auto; padding: clamp(1rem, 3vw, 2rem); }
 .builder-link { display: inline-block; margin-bottom: 1rem; }
@@ -11,5 +13,19 @@
 #saved-sheet { border: 1px solid var(--line); }
 #saved-sheet .sp-tabs { position: static; flex-wrap: wrap; }
 #saved-sheet .sp-tabs > button[data-sheet-tab] { display: inline-block; }
-#saved-sheet .sp-status { position: static; }
+/* This read-only sheet stacks its identity over its tabs, even when the full sheet uses two columns. */
+#saved-sheet .sp-status { position: static; height: auto; overflow: visible; border-right: 0; }
+#saved-sheet .sp-name span { white-space: normal; overflow: visible; }
 #saved-sheet .resource-rule { padding: 1rem; }
+@container sheet (max-width: 340px) {
+  #saved-sheet .sp-statboxes { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  #saved-sheet .sp-sb { grid-column: span 2; }
+  #saved-sheet .sp-sb:nth-last-child(-n+2) { grid-column: span 3; }
+  #saved-sheet .sp-sb small { font-size: 10.5px; }
+  #saved-sheet .sp-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 25rem) {
+  .library { padding: 0.75rem 0.55rem; }
+  .mast h1 { font-size: 1.4rem; }
+  .sheet-tools { gap: 0.6rem; }
+}

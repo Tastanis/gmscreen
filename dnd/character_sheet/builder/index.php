@@ -16,6 +16,7 @@ $build = max(array_map('filemtime', glob(__DIR__ . '/*.{css,mjs,json,php}', GLOB
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Character builder · Draw Steel</title>
 <script>
+  if (window.self !== window.top) document.documentElement.classList.add('in-table');
   // Direct links open the same Table window as the S menu. Keep the Table's intentional second-screen pop-out.
   if (window.self === window.top && !(window.opener && window.name.startsWith('table-'))) {
     location.replace('/dnd/table/#character-builder');

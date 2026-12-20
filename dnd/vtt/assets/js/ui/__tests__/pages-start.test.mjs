@@ -200,6 +200,9 @@ async function finishIndependentHero(page, builder = page.mainFrame(), classId =
       }
       if(key==='elementalist-1-7'){await slot.getByRole('button',{name:'Enchantment of Celerity',exact:true}).click();continue;}
       if(step==='Training' && key==='env-nomadic'){
+        const houseRules = slot.locator('details.house-pool');
+        if (!await houseRules.evaluate(el => el.open)) await houseRules.locator(':scope > summary').click();
+        assert.equal(await houseRules.locator('.soft button').first().isVisible(), true);
         await slot.locator('.soft button').first().click();
         await builder.getByRole('button',{name:'Keep choosing'}).click();
         await slot.locator('.soft button').first().click();

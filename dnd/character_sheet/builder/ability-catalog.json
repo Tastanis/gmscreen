@@ -4440,7 +4440,7 @@
       }
     },
     "comp-corruptedMentor-b-ability": {
-      "name": "Corrupted Spirit",
+      "name": "Corrupt Spirit",
       "automation": {
         "schema": "ability-automation/v3",
         "version": 3,
@@ -4455,7 +4455,7 @@
               {
                 "kind": "buff",
                 "target": "self",
-                "label": "Corrupted Spirit",
+                "label": "Corrupt Spirit",
                 "damageBonus": 0,
                 "attribute": "Strongest",
                 "appliesTo": "abilityRolls",
@@ -4464,7 +4464,7 @@
               },
               {
                 "kind": "note",
-                "text": "Corrupted Spirit: the extra damage is corruption damage and is only for a damage-dealing heroic ability used against a single target. Switch Corrupted Spirit off in the roll window for any other roll."
+                "text": "Corrupt Spirit adds corruption damage only to single-target heroic abilities that deal damage. Switch Corrupt Spirit off in the roll window for any other roll."
               }
             ]
           }
@@ -11877,7 +11877,7 @@
       }
     },
     "dragon-knight-feature-2-9": {
-      "name": "Draconic Pride",
+      "name": "Draconian Pride",
       "automation": {
         "schema": "ability-automation/v3",
         "version": 3,
