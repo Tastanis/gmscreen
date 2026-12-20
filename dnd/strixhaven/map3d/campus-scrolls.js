@@ -65,7 +65,8 @@ function entriesFor(things,name) {
   const entries=things.filter(t=>t.campus===name && !(name==='Lorehold' && t.name==='Large Pillar'));
   return entries.map(thing=>{
     const hex=thing.hexes[0],duplicate=entries.some(t=>t!==thing&&t.name===thing.name);
-    return {thing,label:duplicate&&hex?thing.name+' ('+hex.q+', '+hex.r+')':thing.name};
+    const name=thing.displayName||thing.name;
+    return {thing,label:duplicate&&hex?name+' ('+hex.q+', '+hex.r+')':name};
   }).sort((a,b)=>a.label.localeCompare(b.label,undefined,{numeric:true}));
 }
 

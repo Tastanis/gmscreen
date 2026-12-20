@@ -1,3 +1,4 @@
+import {pentachrome} from './prismari-show.js';
 import {T, Relief, PI, TAU, V, cos, sin, rand, clamp, unitRock, rock2, group, detail, cloth, particles, glowTexture, mount, spike} from './prismari-craft.js';
 
 // Points are in a frame fixed to the cliff, +Z looking out toward the lower river.
@@ -42,6 +43,7 @@ const waterVS=`
   }`;
 
 const waterFS=`
+  uniform float uDusk;
   uniform sampler2D uGrain;
   uniform float uTime;
   varying vec4 v;
@@ -86,6 +88,9 @@ const waterFS=`
       color+=vec3(.9,.69,1.5)*(.23+discharge*1.43)*(.38*exp(-stroke*6.)+.9*exp(-stroke*56.));
     }
     float ends=smoothstep(.005,.097,y)*(1.-smoothstep(.915,.999,y));
+    vec3 duskHue=k<.5?vec3(.86,.23,.042):k<1.5?vec3(.38,.67,1.):k<2.5?vec3(.061,.62,1.):k<3.5?vec3(.48,.74,1.):vec3(.67,.26,1.);
+    float bowLight=smoothstep(.45,.83,noise+.22*grain-.14*sin(y*28.-t*7.));
+    color=mix(color,color*vec3(.62,.72,.87)+duskHue*(.083+.33*bowLight+.12*foam),uDusk);
     gl_FragColor=vec4(color,outer*alpha*ends);
   }`;
 function risingSheets(base,ctx,falls){
@@ -107,7 +112,7 @@ function risingSheets(base,ctx,falls){
     }
   }
   const sheet=cloth(base,'Five ascending currents',ctx,{position:[xyz,3],course:[q,4]},idx,waterVS,waterFS,glowTexture());
-  sheet.renderOrder=2;
+  sheet.renderOrder=2;pentachrome(base,ctx,falls,sheet);
 }
 function liftSpray(base,ctx,falls,rng){
   const xyz=[],start=[],end=[],tint=[],motion=[];

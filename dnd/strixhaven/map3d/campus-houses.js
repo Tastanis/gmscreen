@@ -178,6 +178,16 @@ export function tavern(group,starGeo){
 
 // Firejolt keeps the red-and-cream canopy and the two rooftop emblems.
 // A slender bench, parapet and café tables make the terrace read at street scale.
+// Keep the picture, the steam and the seated hand on the same side of the table.
+export function coffeeSeat(i,d){
+  const bearing=-d*pi/2-.22, x=i*6.62+2.105*d,z=16.43+(Math.abs(i)%2)*.95+d*.52;
+  const occupied=!(i===0&&d===-1||i===2&&d===1), reading=i===0||i===2;
+  const drinking=occupied&&!reading&&d===(i===-1?1:-1);
+  const sin=Math.sin(bearing),cos=Math.cos(bearing);
+  const side=reading?-.39:.19,forward=drinking?.541:reading?.675:.712;
+  const cx=x+2.05*(side*cos+forward*sin),cz=z+2.05*(forward*cos-side*sin);
+  return {occupied,reading,drinking,bearing,x,z,cx,cz};
+}
 export function coffeeHouse(group){
   const f=facade(group),{stone,timber,metal,lit}=f;
   stone.block(ivory,0,7,-5,30,14,20);
@@ -236,8 +246,15 @@ export function coffeeHouse(group){
       timber.drum(wood,cx,1.59,cz,.78,.32,8);
       for(const v of signs) metal.rod(black,[cx-.41*d,.79,cz+v*.47],[cx+.58*d,2.84,cz+v*.47],.108,5);
       timber.block(celadon,cx+.56*d,2.54,cz,.25,.63,1.33);
-      stone.drum(ivory,x+d*.93,2.8,z-.24,.247,.47,7);
-      timber.drum(wood,x+d*.93,3.04,z-.24,.194,.03,7);
+      const seat=coffeeSeat(i,d),{cx:ux,cz:uz}=seat;
+      stone.drum(ivory,ux,2.59,uz,.346,.044,10);
+      metal.ring(brass,ux,2.617,uz,.312,.014,'y',10);
+      if(!seat.drinking){
+        stone.drum(ivory,ux,2.827,uz,.222,.428,9);
+        timber.drum(wood,ux,3.041,uz,.181,.022,9);
+        metal.ring(gild,ux,3.042,uz,.208,.019,'y',10);
+        stone.ring(ivory,ux+d*.245,2.837,uz,.11,.032,'z',8);
+      }
     }
     for(let j=0;j<16;j++){
       const a=j*pi/8;
@@ -290,9 +307,10 @@ function residenceBays(){
   const map=mapFrom(sheet);map.wrapS=map.wrapT=T.RepeatWrapping;
   return new T.MeshStandardMaterial({map,name:'Arched residence bays',roughness:.76});
 }
-export function residence(group){
+export function residence(group,glass){
   const f=facade(group),{stone,timber,metal,lit}=f;
   const bays=residenceBays(),windows=new Relief(group,'Hall windows'),tiles=new Relief(group,'Blue slate');
+  if(glass)glass(bays);
   windows.material=bays;tiles.material=shingles('college');
   function plane(batch,x,y,z,w,h,rx,ry,repeat,v=1){
     const quad=new T.PlaneGeometry(w,h);
@@ -400,7 +418,7 @@ export function residence(group){
     metal.drum(gild,...pt(0,0,6.04),4.47,.29,32,rot);
     lit.drum(0xffedbc,...pt(0,0,6.26),4.13,.24,32,rot);
     for(let j=0;j<12;j++)block(timber,black,3.45*Math.sin(j*pi/6),3.45*Math.cos(j*pi/6),6.48,.21,j%3===0?1.1:.55,.24,-j*pi/6);
-    for(const [dx,dy] of [[-1.86,1.36],[1.13,3.22]])metal.rod(black,pt(0,0,6.58),pt(dx,dy,6.58),.24);
+    if(!glass)for(const [dx,dy] of [[-1.86,1.36],[1.13,3.22]])metal.rod(black,pt(0,0,6.58),pt(dx,dy,6.58),.24);
     metal.gem(brass,...pt(0,0,6.61),.47,.44,.54);
     for(const d of signs)block(stone,limestone,d*5.12,0,5.41,.65,12.47,.64);
   }

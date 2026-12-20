@@ -1,0 +1,14 @@
+#sx-sundial{position:fixed;top:35px;right:12px;z-index:7;display:grid;justify-items:end;gap:5px;font-family:'Palatino Linotype',Georgia,serif;font-size:15px}
+#sx-sundial button{display:flex;align-items:center;gap:9px;padding:8px 13px;color:#f3dfb3;font:inherit;text-align:left;background:#191319ed;cursor:pointer;border:1px solid #a18252;border-radius:3px;box-shadow:0 2px 10px #1109155e,inset 0 0 0 2px #251c15}
+#sx-sundial i{font:small-caps 13px Georgia,serif;color:#b29b76;border-left:1px solid #755f42;padding-left:8px}
+#sx-sundial svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.5}
+#sx-sundial .sx-hour:after{content:'';width:5px;height:5px;transform:rotate(45deg);border:1px solid #af8e50;border-width:0 1px 1px 0;margin:-3px 1px 0 2px}
+#sx-hours{padding:4px;background:#171315f7;border:1px solid #a18252;border-radius:3px;box-shadow:0 5px 15px #110b14a3}
+#sx-hours button{width:100%;min-width:144px;background:none;border-color:transparent;box-shadow:none}
+#sx-sundial button:hover,#sx-hours button[aria-pressed=true]{background:#4a3929;color:#fff2bc;border-color:#a18252}
+body.under #sx-sundial,body.touring #sx-sundial,body:has(#panel[style*="display: block"]) #sx-sundial{display:none}
+@media(max-width:660px){#sx-sundial .sx-hour span,#sx-sundial i{display:none}#sx-sundial .sx-hour{padding:9px}#sx-sundial{top:44px;right:8px}}
+#sx-leave-flight{position:fixed;z-index:6;bottom:max(54px,calc(env(safe-area-inset-bottom) + 48px));left:50%;transform:translateX(-50%);padding:8px 14px;border-radius:4px;border:1px solid #a18252;background:#191319eb;color:#f1deae;font:15px 'Palatino Linotype',Georgia,serif;cursor:pointer;white-space:nowrap;box-shadow:0 2px 12px #11091566,inset 0 0 0 2px #251c15}
+#sx-leave-flight:after{content:'×';padding-left:14px;margin-left:14px;border-left:1px solid #755f42;font:18px/1 Georgia,serif;color:#e1c17d}
+#sx-leave-flight:hover,#sx-leave-flight:focus-visible{background:#332538;border-color:#ead5a5;color:white}
+#sx-leave-flight[hidden]{display:none}
