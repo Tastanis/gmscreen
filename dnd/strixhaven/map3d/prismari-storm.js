@@ -150,9 +150,10 @@ function cloudBank(root,ctx,y,radius,seed,precip){
     }`,{...glowTexture(),storm:{value:precip?1:0},stormNight:dusk});
   cloud.geometry.boundingSphere=new T.Sphere(V(0,y,0),radius*1.7);
 }
+export const vortexOffsets=[[-56,42],[98,-84],[77,105]];
 export function furygale(scene,ctx,center){
   const [x,z]=center,y=ctx.heightAt(x,z),root=group(scene,'Furygale',x,y,z);
-  const origins=[[-56,42],[98,-84],[77,105]].map(([dx,dz])=>[dx,ctx.heightAt(x+dx,z+dz)-y-1,dz]);
+  const origins=vortexOffsets.map(([dx,dz])=>[dx,ctx.heightAt(x+dx,z+dz)-y-1,dz]);
   stormFootprints(root,ctx,origins);
   whirlwinds(root,ctx,origins);cloudBank(root,ctx,196,193,8631,false);
   for(const [i,p] of origins.entries()){

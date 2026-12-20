@@ -2,12 +2,31 @@ import * as T from 'three';
 import {night,twilight} from './campus-craft.js';
 import {local,inset} from './civic-plan.js';
 
+// The bundled r160 does not read Scene.environmentIntensity. Scale only the
+// indirect diffuse and specular sky terms, never fires, windows or spell FX.
+// A typed uniform shares storage across cloned Standard/Physical programs,
+// including models loaded after a time change. No per-frame scene traversal.
+const skyGain=new Float32Array([1,1,1]);
+function indirectLighting(scene) {
+  if ('environmentIntensity' in scene) return (gain,blue)=>{scene.environmentIntensity=gain};
+  for(const id of ['standard','physical'])T.ShaderLib[id].uniforms.uSxSkyGain={value:skyGain};
+  const chunks=T.ShaderChunk,key='envmap_physical_pars_fragment';
+  if(!chunks[key].includes('uSxSkyGain')){
+    chunks[key]='uniform vec3 uSxSkyGain;\n'+chunks[key].replaceAll('envMapColor.rgb * envMapIntensity','envMapColor.rgb * envMapIntensity * uSxSkyGain');
+  }
+  return (gain,blue)=>{
+    skyGain[0]=gain*(1-.31*blue);
+    skyGain[1]=gain*(1-.14*blue);
+    skyGain[2]=gain*(1+.23*blue);
+  };
+}
+
 // These are display settings. Selecting a view never advances campaign time.
 const views={
  morning: {name:'Morning',sun:0xffd6a2,sky:0xffe6ca,ground:0x927783,fog:0xf6d8c8,high:0x789ecb,key:2.54,fill:.61,reflection:.88,dark:.14,warm:.42},
  midday:  {name:'Midday',sun:0xfff0d8,sky:0xcfe0ff,ground:0x6b5a48,fog:0xb9c7d6,high:0x709dd8,key:3.10,fill:.37,reflection:1,dark:0,warm:0},
  evening: {name:'Evening',sun:0xffaa79,sky:0xc9c4ff,ground:0x8f7589,fog:0xe8a387,high:0x49416c,key:1.84,fill:.78,reflection:.62,dark:.61,warm:1},
- night:   {name:'Night',sun:0xb5ceff,sky:0xb7ceff,ground:0x8177a3,fog:0x45507c,high:0x101632,key:.95,fill:.69,reflection:.39,dark:1,warm:0},
+ night:   {name:'Night',sun:0x9dbdff,sky:0x8eb3ff,ground:0x7c70a2,fog:0x182342,high:0x030716,key:.32,fill:.24,reflection:.188,dark:1,warm:0},
 };
 const blocks={block1:'morning',block2:'midday',block3:'evening',block4:'night'};
 const valid=v=>Object.hasOwn(views,v);
@@ -33,7 +52,8 @@ function prepareGrades(tex,weights,w,h){
      let k=0; for(let b=0;b<9;b++)k+=wt[b]*factors[b][c];
      const city=blend([.81,.66,1.06][c],[1.05,.96,1.05][c],ray);
      const lateK=blend(original[at+c]*k,city*127.5,inCity);
-     late[at+c]=Math.min(223,lateK);
+     // The marshes stay legible and Quandrix keeps its otherworldly green.
+     late[at+c]=Math.min(223,lateK*(1+.16*wt[1]+.10*wt[4]+.16*wt[5]));
      dawn[at+c]=Math.min(231,original[at+c]*[1.04,1.01,1.03][c]);
      evening[at+c]=Math.min(225,blend(original[at+c],lateK,.48)*[1.08,.98,1.05][c]);
    }
@@ -55,7 +75,7 @@ function skyColors(mat) {
    float dark=smoothstep(.46,1.,uNocturne);
    vec3 dir=normalize(mix(sunDir,vec3(-.66,.12,-.62),dusk));
    float s=max(dot(d,dir),0.);
-   c+=mix(vec3(1.,.75,.5),vec3(.39,.52,1.),dark)*(.19+.24*dusk-.22*dark)*pow(s,11.);
+   c+=mix(vec3(1.,.75,.5),vec3(.39,.52,1.),dark)*(.19+.24*dusk-.16*dark)*pow(s,11.);
    c+=mix(vec3(1.,.93,.79),vec3(.66,.87,1.),dark)*disc*(5.1*pow(s,810.)+1.6*smoothstep(.9982,.9988,s));
    vec2 tile=d.xz*210./(d.y+.989);
    float star=fract(sin(dot(floor(tile),vec2(31.47,21.86)))*16537.42);
@@ -114,10 +134,13 @@ export function installDaylight({scene,sun,hemi,sky,tex,weights,width,height,sub
  const dial={value:hand(phase)};
  let handStart=dial.value,handEnd=dial.value;
  let target=targets[phase];
+ const indirect=indirectLighting(scene);
  let indoors=false;
  function applyLighting(settings){
    sun.color.copy(settings.sun);hemi.color.copy(settings.sky);
-   hemi.groundColor.copy(settings.ground);scene.environmentIntensity=settings.reflection;
+   hemi.groundColor.copy(settings.ground);
+   const blue=smooth(saturate((settings.dark-.62)/.38));
+   indirect(blend(1,views.night.reflection,blue),blue);
  }
  function interior(on){
    indoors=on;

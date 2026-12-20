@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {night} from './campus-craft.js';
 import { buildDesk } from './campus-desk.js?v=2';
 
 export const tableMargin = {x:1450,z:1090};
@@ -86,7 +87,7 @@ export function installCampusTable({scene, renderer, things, width, depth, trave
     g.position.set(college.side?college.side*(width/2+811):width*college.north,top+9,college.side?depth/2*college.z:-(depth/2+620));
     root.add(g);
     const map=scrollArt(college,entries,layout,renderer);
-    const page=new THREE.Mesh(new THREE.PlaneGeometry(w,h).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({map,roughness:.91}));
+    const page=new THREE.Mesh(new THREE.PlaneGeometry(w,h).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({map,roughness:.91,emissiveMap:map,emissive:0xffcb91,emissiveIntensity:0}));
     g.add(page);pages.push(page);
     const book={college,entries,layout,g,page,w,h};books.push(book);page.userData.book=book;
     for(const sign of [-1,1]){
@@ -164,7 +165,15 @@ export function installCampusTable({scene, renderer, things, width, depth, trave
     if(item)highlight(book,book.entries.indexOf(item));
     else mark.visible=false;
   }
+  // The lantern wash follows the printed texture, keeping both the ink
+  // and the illuminated parchment readable when the table is in shadow.
+  let lampLevel=-1;
   anim.push((time,dt)=>{
+    if(lampLevel!==night.value){
+      lampLevel=night.value;
+      const light=.285*THREE.MathUtils.smoothstep(lampLevel,.62,1);
+      for(const page of pages)page.material.emissiveIntensity=light;
+    }
     if(!previewItem)return;
     const t=previewItem.thing;
     if(t.aerial)beam.position.set(t.x,t.group.position.y+t.aerial.height,t.z);

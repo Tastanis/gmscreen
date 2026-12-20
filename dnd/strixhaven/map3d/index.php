@@ -190,9 +190,9 @@ require_once '../../version.php';
 <section id="pinnedScroll" aria-labelledby="pinnedSchool" hidden><header><h2 id="pinnedSchool"></h2><button class="scroll-close" type="button" aria-label="Close campus scroll">×</button></header><div class="scroll-entries"></div></section>
 <span id="scrollStatus" class="scroll-a11y" role="status"></span>
 <script type="module">
-import {installCampusTable,tableMargin} from './campus-scrolls.js?v=7';
+import {installCampusTable,tableMargin} from './campus-scrolls.js?v=8';
 import { pentaFalls } from './penta-falls.js';
-import { furygale, rainStorm, spireGallery, spireRelay, rainspouts } from './prismari-storm.js';
+import { furygale, vortexOffsets, rainStorm, spireGallery, spireRelay, rainspouts } from './prismari-storm.js?v=2';
 import { conjurot } from './conjurot.js';
 import { draftfire } from './draftfire.js';
 import { draftcoil, archive as archiveEntrance } from './draftcoil.js';
@@ -255,7 +255,10 @@ import { weldParts, useThornOutline, bakeStatic } from './static-mesh.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { configureArbitrationSteps, footprintHexes, markSilverquillLot, sites as wardSites, firstRoofs, registerSilverquillHexes, installSilverquill, installSilverquillHouses } from './silverquill.js?city=14';
 import {tableSource} from './table-clock.js';
-import {installDaylight} from './campus-daylight.js';
+import {installDaylight} from './campus-daylight.js?v=2';
+import {raisePrismari,bridgeStone} from './prismari-stone.js';
+import {sculptPrismari,ashFloor,lavaSurface} from './prismari-relief.js';
+import {afterDark,bakeLamplight,lampHeader,lampFloor,shadeWater} from './campus-lamplight.js';
 import {underlight,lightLorehold} from './lorehold-light.js';
 import {treeSchool,enrichFen,fungusBanks,mangrove as fenMangrove} from './living-boughs.js';
 import {spectralOrbit} from './spectator.js';
@@ -266,7 +269,7 @@ import {populate} from './campus-students.js';
 import {archive,plotRecord} from './silver-archive.js';
 import {installOutskirts} from './silver-exterior.js';
 import {raiseWard} from './silver-ward.js';
-import {local as cityLocal,inset as wardInset,guardPost,plot,outskirts,inWard,nearRoad,outsideLot,joinApproach,gradeDistrict,walks as wardWalks,world as wardWorld} from './civic-plan.js';
+import {local as cityLocal,inset as wardInset,guardPost,plot,outskirts,inWard,nearRoad,outsideLot,joinApproach,gradeDistrict as gradeCity,walks as wardWalks,world as wardWorld} from './civic-plan.js';
 import { installVellumGuard } from './vellum-guard.js?motion=11';
 import { movingShadow } from './shadow-region.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -939,7 +942,22 @@ const NOISE = (() => {
 })();
 const NH = 40;   // most hexes one highlighted thing can cover
 const farList = () => Array.from({ length: NH }, () => new THREE.Vector2(1e9, 1e9));
+// Both hand-sculpted districts run on the unmodified terrain pack.
+let prismariGround;
+function gradeDistrict(grid){
+  gradeCity(grid);
+  const [x,z]=Wp(FURY);
+  prismariGround=sculptPrismari(grid,{
+    hexAt,scale:S,grade:GRADE,wind:WIND,noise:nz,
+    storm:vortexOffsets.map(([a,b])=>[x+a,z+b]),
+    rivers:RIVERS,walk:WALKS[3],wander:WPATH,streams:STREAMS,
+    flows:[...OUTLETS,...VOLC.map(v=>v.path).filter(Boolean)]
+  });
+}
 const U = {
+  ...afterDark,
+  uChutes:{value:[...VOLC.map(v=>v.path),...OUTLETS].map(({pts})=>
+    new THREE.Vector4(pts[0],pts[1],pts[pts.length-2],pts[pts.length-1]).multiplyScalar(S))},
   uStrike: { value: new THREE.Vector3(0,0,20) },
   uMinerals: { value: GRADE }, uExtent: { value: new THREE.Vector2(MAP_W,MAP_D) },
   uTime: { value: 0 }, uR: { value: HEX_R }, uS: { value: S }, uGrid: { value: 0.4 }, uBump: { value: 0.9 },
@@ -952,6 +970,8 @@ const U = {
   uTerr: { value: null }, uTerrOn: { value: 0 },   // travel difficulty per hex (see the path tools), shown only while the path panel is open
 };
 const FRAG_HEAD = `
+${lampHeader}
+uniform vec4 uChutes[6];
 uniform vec3 uStrike;
 uniform sampler2D uMinerals; uniform vec2 uExtent;
 uniform float uTime, uR, uS, uGrid, uBump; uniform vec2 uOff, uTorus, uCen, uPoolR;
@@ -1043,44 +1063,7 @@ vec3 sxLava = vec3(0.0); float sxRough = vMat.z;
        +vec3(.6,.52,1.)*heat*(1.36+6.*exp(-.44*dist)));
     sxRough=mix(sxRough,.052+.127*rough.r+.18*frost,sk);
   }
-  // Prismari. Layered volcanic tuff under a wind-scoured layer of lilac pumice.
-  float coast = texture2D(uMinerals, wp/uExtent+.5).a;
-  if (coast>.025 && abs(vMat.y)<.015) {
-    float cov=smoothstep(.025,.995,coast)*(1.-smoothstep(.21,.51,diffuseColor.r));
-    vec2 plane=wp+vWPos.y*vec2(.38,-.62);
-    float mott=sxT(plane/367.), gravel=sxT(plane/58.);
-    float wall=1.-smoothstep(.5,.96,vWN.y);
-    float bed=vWPos.y*.27+dot(wp,vec2(.012,-.025))+mott*5.7+gravel*.66;
-    float edge=abs(fract(bed*.159)-.5);
-    float seams=1.-smoothstep(.015,.13,edge);
-    float glint=smoothstep(.59,.84,gravel+.21*(mott-.53));
-    float ash=smoothstep(.16,.8,mott*.6+dn*.45+gravel*.16-.07);
-    float h=smoothstep(40.,180.,vWPos.y);
-    vec3 floorCol=mix(vec3(.047,.035,.095),vec3(.154,.115,.193),ash);
-    vec3 shale=mix(vec3(.017,.015,.033),vec3(.085,.066,.103),ash);
-    vec3 stone=mix(floorCol,shale,max(.85*h,wall));
-    stone*=.82+.28*gravel+.12*sin(bed)-.33*seams;
-    stone+=glint*vec3(.039,.048,.101)*(.5+.5*wall);
-    // Thin dark fissures and a scattering of cold mica in the lit rock.
-    // Fade the fine layer before it aliases on the district view.
-    float detail=1.-smoothstep(.73,3.92,length(fwidth(plane)));
-    if(detail>0.){
-      vec2 samplePos = plane + vec2(3.2*mott,1.7*gravel);
-      vec3 plate=texture2D(uNoise,samplePos/148.).rgb;
-      vec3 grit=texture2D(uNoise,(samplePos+vec2(7.,3.)*plate.r)/19.).rgb;
-      float raw=plate.r+.103*grit.r+.05*gravel;
-      float fissure=(1.-smoothstep(.004,.025,abs(raw-.529)))*smoothstep(.24,.69,gravel);
-      float catchLight=(1.-smoothstep(.002,.017,abs(raw-.551)))*smoothstep(.19,.75,gravel);
-      float scale=1.08+.46*(plate.r-.5)+.62*(grit.r-.5)+.27*(grit.g-grit.b);
-      float mica=smoothstep(.72,.97,grit.r+.05*grit.b);
-      vec3 chipped=stone*(scale-.61*fissure+.22*catchLight);
-      chipped+=vec3(.06,.063,.107)*mica*(.2+wall+.6*plate.g);
-      stone=mix(stone,chipped,detail);
-    }
-    vec3 original=diffuseColor.rgb;
-    diffuseColor.rgb=mix(original,stone,mix(.75,.81,wall)*cov);
-    sxRough=mix(sxRough,.68+.18*gravel,cov);
-  }
+  ${ashFloor}
   // paved walkways and pool surrounds (analytic, so edges stay sharp)
   {
     float wd = 1e9; for (int i = 0; i < ${WALK_SEGS.length}; i++) wd = min(wd, sxSeg(wp, uSeg[i]));
@@ -1100,31 +1083,8 @@ vec3 sxLava = vec3(0.0); float sxRough = vMat.z;
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.40, 0.35) * (0.85 + 0.3 * sxT(wp / 15.0)), rim);
     }
   }
-  float lv = vMat.x;
-  if (lv > 0.02) {
-    // Hot channels under broken plates of floating glass. Flow tangent is
-    // downhill on the steep faces and slows to a drift on the caldera floor.
-    float slope=smoothstep(.04,.82,length(vWN.xz));
-    vec2 mv=vWN.xz*31.+vec2(.61,.32);
-    float ph=fract(uTime*.116),ph2=fract(ph+.5);
-    vec2 p=wp+vec2(.36,-.13)*vWPos.y;
-    float rip=sxT(p/94.+uTime*.009);
-    vec2 lp=(p+vec2(5.,-3.5)*(rip-.5))/142.;
-    float n=mix(sxT(lp-mv*ph/142.),sxT(lp-mv*ph2/142.+.514),abs(1.-2.*ph));
-    float scale=clamp((.45+.63*rip+.26*n)*lv,0.,1.);
-    float edge=smoothstep(.13,.47,scale);
-    float heat=smoothstep(.28,.9,scale);
-    float crust=n*.71+rip*.31-.18*slope-.121*heat;
-    float melt=1.-smoothstep(.23,.46,crust);
-    float line=1.-smoothstep(.014,.064,abs(.513-crust));
-    float spark=clamp(.56*line+1.1*melt+.03*rip,0.,1.);
-    vec3 red=vec3(.86,.053,.002);
-    vec3 yellow=vec3(2.11,.66,.047);
-    vec3 fire=mix(red,yellow,pow(spark,3.)*(.27+.67*heat));
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.045,.017,.02)*(.64+.65*rip),edge);
-    sxLava+=fire*edge*(.055+spark*(.64+.62*heat));
-    sxRough=mix(sxRough,.72-.33*melt,edge);
-  }
+  ${lampFloor}
+  ${lavaSurface}
 
   // hex grid, hover and selection (a thing can light up several hexes at once)
   vec2 hp = wp + uOff, hc = sxHexCenter(hp), hl = abs(hp - hc);
@@ -1150,6 +1110,7 @@ const FRAG_BUMP = `
   if (amt > 0.0) {
     vec2 p = vWPos.xz;
     vec2 g2 = (texture2D(uNoise, p / 260.0).gb - 0.5) * (uNG * 6.0 / 260.0) + (texture2D(uNoise, p / 60.0).gb - 0.5) * (uNG * 1.5 / 60.0);
+    amt*=1.-.42*texture2D(uMinerals,p/uExtent+.5).a;
     vec3 g = vec3(g2.x, 0.0, g2.y), nW = normalize(vWN);
     nW = normalize(nW - (g - dot(g, nW) * nW) * amt);
     normal = normalize(mat3(viewMatrix) * nW);
@@ -1323,7 +1284,7 @@ function buildWater() {
   const ripple = (m, amt, scale) => { m.onBeforeCompile = sh => { sh.uniforms.uNoise = U.uNoise; sh.uniforms.uTime = U.uTime; sh.uniforms.uNG = U.uNG;
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uNoise; uniform float uTime, uNG;')
       .replace('#include <color_fragment>', '#include <color_fragment>\n{ vec2 p = vSxW.xz / ' + scale.toFixed(1) + '; float c = texture2D(uNoise, p * 1.3 + uTime * 0.016).r * texture2D(uNoise, p * 0.9 - uTime * 0.012).r; diffuseColor.rgb *= 0.86 + 0.75 * c; }')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{ vec2 p = vSxW.xz / ' + scale.toFixed(1) + '; vec2 gr = (texture2D(uNoise, p + uTime * vec2(0.011, 0.007)).gb - 0.5) + (texture2D(uNoise, p * 2.7 - uTime * vec2(0.013, 0.019)).gb - 0.5) * 0.6; gr *= uNG * ' + amt.toFixed(4) + '; normal = normalize(mat3(viewMatrix) * normalize(vec3(-gr.x, 1.0, -gr.y))); }'); }; return m; };
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{ vec2 p = vSxW.xz / ' + scale.toFixed(1) + '; vec2 gr = (texture2D(uNoise, p + uTime * vec2(0.011, 0.007)).gb - 0.5) + (texture2D(uNoise, p * 2.7 - uTime * vec2(0.013, 0.019)).gb - 0.5) * 0.6; gr *= uNG * ' + amt.toFixed(4) + '; normal = normalize(mat3(viewMatrix) * normalize(vec3(-gr.x, 1.0, -gr.y))); }'); shadeWater(sh,U.uExtent); }; return m; };
   const wm = ripple(new THREE.MeshStandardMaterial({ map: tex, transparent: true, opacity: .9, roughness: .2, metalness: 0, envMapIntensity: 1.1 }), .006, 130);
   // Discard the painted holes in the swamp plane. Otherwise its clear
   // pixels still write depth and hide spray and lamps down in the shafts.
@@ -1749,25 +1710,7 @@ const texAuto = m => { if (m.userData.tex) return applyTex(m, m.userData.tex); i
   return m; };
 const nearWalk = (x, z, r) => { for (const p of WALKS) if (polyDist(p, x / S, z / S) < r / S) return true; return false; };
 
-// Prismari spire: the ground itself swept up by the wind and frozen - flared foot, arcing over downwind to a point
-function spireGeo(arc, seed) {
-  const r = mulberry32(seed), seg = 18, sides = 7, pos = [], col = [], idx = [];
-  const base = new THREE.Color(0x4a3a5e), mid = new THREE.Color(0x2a2236), tip = new THREE.Color(0x0e0c13), c = new THREE.Color();
-  const jit = Array.from({ length: sides }, () => 1 + .3 * (r() - .5));
-  for (let i = 0; i <= seg; i++) { const t = i / seg, th = t * arc, Rb = 1 / arc;
-    const cx = Rb * (1 - Math.cos(th)), cy = Rb * Math.sin(th);
-    const rad = .1 * Math.pow(1 - t, .9) * (1 + 2.2 * Math.pow(1 - t, 7)) + .003;        // wide foot that melts into the ground, needle tip
-    for (let k = 0; k < sides; k++) { const a = k / sides * Math.PI * 2 + t * 1.1, w = jit[k] * (1 + .12 * (r() - .5));
-      const e1 = Math.cos(a) * rad * w, e2 = Math.sin(a) * rad * .62 * w;                 // thinner across the wind: a fin, not a cone
-      pos.push(cx + e1 * Math.cos(th), cy - e1 * Math.sin(th), e2);
-      if (t < .3) c.lerpColors(base, mid, t / .3); else c.lerpColors(mid, tip, sstep(.3, .9, t));
-      const v = .88 + .24 * r(); col.push(c.r * v, c.g * v, c.b * v); } }
-  for (let i = 0; i < seg; i++) for (let k = 0; k < sides; k++) { const a = i * sides + k, b = i * sides + (k + 1) % sides, d = a + sides, e = b + sides; idx.push(a, d, b, b, d, e); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setIndex(idx); g.computeVertexNormals(); return g;
-}
-
-function buildProps() {
+function buildProps(poolBeacons) {
   highlandSoil(terrainMat,Wp(BEAST),Wp(CHALK));
   const fenCtx={time:U.uTime,scale:FXSCALE,anim,camera,active:()=>!UNDER.on,heightAt};
   // trees are tiny on screen and there are thousands, so they are low-poly with shared vertices
@@ -2358,7 +2301,6 @@ function buildProps() {
     village.vantage={offset:[5,62,0],angle:-1.47,tilt:0.732};
   }
   const hexW = (q, r) => { const h = hexAt(q, r); return [h.x, h.z]; };
-  const ARCW = hexW(2, 42), DCW = hexW(2, 41);
   const basalt = solid(0x221b1a, .85, { flatShading: true }), lavaG = glowM(0xff5512, 3.2), fireG = glowM(0xffa030, 3.4), copper = new THREE.MeshStandardMaterial({ color: 0xb8683a, roughness: .35, metalness: .7 });
   const emberSt = size => ({ c: [2.8, 1.1, .3], size, drift: 1.2, speed: 1.6 });
   const VW = [VOLC[0].x * S, VOLC[0].z * S];
@@ -4545,7 +4487,7 @@ function buildProps() {
   }
 
   // ================= scenery =================
-  const L = { conifer: [], broad: [], mangrove: [], dead: [], bog: [], box: [], spire: [], sp: [[], [], []] };
+  const L = { conifer: [], broad: [], mangrove: [], dead: [], bog: [], box: [], spire: [] };
   const sc = () => .8 + rng() * .7, tintv = () => { const v = .8 + rng() * .4; return [v, v, v * (.9 + rng() * .2)]; };
   const rnd = () => [(rng() - .5) * MAP_W * .98, (rng() - .5) * MAP_D * .98];
   // the Sanguine Sluice takes every hex its channels run through that nothing else has claimed
@@ -4579,22 +4521,7 @@ function buildProps() {
     if (WT[WITH] > .55 && h > -1.6 * S && h < 3.4 * S && fbm(x / 170 + 3, z / 170, 2) > -.25 && L.mangrove.length < 5000 && free(x, z) && !nearWalk(x, z, 14))
       { const e = sstep(X(.64) * S, X(.725) * S, x), t = tintv(); L.mangrove.push({ x, y: h - .6, z, s: rng() < .03 ? 3.3 + rng() * 1.5 : rng() < .1 ? 1.9 + rng() * 1.4 : .7 + rng() * .9, ry: rng() * 6.3, tint: [t[0], t[1] * (1 - .25 * e), t[2] * (1 - .5 * e)] }); }
     else if (WT[BOG] > .55 && h > -2.4 * S && rng() < .42 && free(x, z)) L.bog.push({ x, y: h - .5, z, s: 1.3 + rng() * 1.7, ry: rng() * 6.3, rz: (rng() - .5) * .45, rx: (rng() - .5) * .3, tint: tintv() }); }
-  // Prismari spires: the purple stone itself swept up by the wind. Nearly all stand in Furygale, with only a handful elsewhere.
-  const rngS = mulberry32(20261003); for (let i = 0; i < 129989; i++) rngS();   // the spires draw from their own stream, wound on to where it stood when this field was approved
-  const tintvS = () => { const v = .8 + rngS() * .4; return [v, v, v * (.9 + rngS() * .2)]; }, rndS = () => [(rngS() - .5) * MAP_W * .98, (rngS() - .5) * MAP_D * .98];
-  const PH = Wp(PRISHALL), FW = Wp(FURY), FR = 165 * S;
-  const lavaNear = (x, z) => { for (const p of OUTLETS) if (polyDist(p, x / S, z / S) < 24) return true; for (const v of VOLC) if (v.path && polyDist(v.path, x / S, z / S) < 24) return true; return false; };
-  const REACH = [.514, .673, .357];                                                             // how far each spire shape leans downwind, per unit of size
-  const pushSpire = (x, z, s) => { const gi = Math.floor(rngS() * 3), h = heightAt(x, z), sy = s * (.85 + .5 * rngS()), sz = s * (.8 + .5 * rngS()), ry = -WIND_A + (rngS() - .5) * 1.7, tint = tintvS();
-    let lo = h, hi = h; for (let j = 0; j < 6; j++) { const hh = heightAt(x + Math.cos(j * 1.047) * s * .27, z + Math.sin(j * 1.047) * s * .27); lo = Math.min(lo, hh); hi = Math.max(hi, hh); }
-    if (polyDist(WPATH, x / S, z / S) < 34) return;                                             // the Wanderer's road is kept clear
-    if (hi - lo > s * .5) return;                                                               // too steep to root a spire: it would hang in the air on the downhill side
-    for (const f of [0, .5, 1]) if (lavaNear(x + Math.cos(ry) * REACH[gi] * s * f, z - Math.sin(ry) * REACH[gi] * s * f)) return;   // never rooted in, or leaning out over, a lava flow
-    L.sp[gi].push({ x, y: Math.min(h - s * .035, lo - s * .01), z, sx: s, sy, sz, ry, tint }); };
-  for (let n = 0; n < 150; n++) { const a = rngS() * 6.283, d = FR * Math.pow(rngS(), .7), x = FW[0] + Math.cos(a) * d * 1.05, z = FW[1] + Math.sin(a) * d * .9;
-    if (Math.abs(x) > MAP_W / 2 - 20 || !free(x, z) || Math.hypot(x - ARCW[0], z - ARCW[1]) < 120 || Math.hypot(x - DCW[0], z - DCW[1]) < 100) continue; /* keeps the Archive door and the DraftCoil clear */ const big = rngS(); pushSpire(x, z, 26 + 70 * big + 210 * Math.pow(big, 6) * (1 - d / FR * .6)); }
-  for (let n = 0, c = 0; n < 8000 && c < 14; n++) { const [x, z] = rndS(); weightsW(x, z); if (WT[PRIS] < .7 || heightAt(x, z) < 9 * S || nearWalk(x, z, 30) || z > Z(.86) * S) continue;
-    if (Math.hypot(x - FW[0], z - FW[1]) < FR * 1.4 || Math.hypot(x - PH[0], z - PH[1]) < 170 || !free(x, z)) continue; pushSpire(x, z, 40 + 110 * rngS()); c++; }
+  const PH=Wp(PRISHALL), FW=Wp(FURY);
 
   // The round Rose Stage extends beyond its original center hex. Leave a walking
   // strip outside its wall and allow for each tree's crown and leaning branches.
@@ -4636,9 +4563,8 @@ function buildProps() {
   }
   const marble = new THREE.MeshStandardMaterial({ roughness: .22, metalness: 0, envMapIntensity: 1 });
   instanced(new THREE.BoxGeometry(1, 1, 1), marble, L.box); instanced(new THREE.ConeGeometry(1, 1, 4), marble, L.spire);
-  const spireMat = applyTex(new THREE.MeshStandardMaterial({vertexColors:true, roughness:.56, flatShading:true,envMapIntensity:.9,side:THREE.DoubleSide}),'rock');
-  const spires = [spireGeo(1.15, 11), spireGeo(1.75, 23), spireGeo(.75, 37)];
-  spires.forEach((g, i) => instanced(g, spireMat, L.sp[i]));
+  const crags=raisePrismari(scene,{...prismariGround,heightAt,noise:U.uNoise,time:U.uTime,
+    random:mulberry32,low:LOW});
 
   // Conjurot Hall. All three towers share a single campus landmark.
   const conjurotPlace=addThing('Conjurot Hall','🎨',PH,1,95,g=>conjurot(g,prismari),
@@ -4692,8 +4618,8 @@ function buildProps() {
     place.view=distance; place.vantage={offset,angle,tilt};
   }
 
-  // the black bridge where the Prismari walkway crosses the mountain river: an arched span of obsidian, with the same wind-swept spires as the rest of Prismari growing from its flanks and its abutments
-  { const mid = Wp(BR2.p), dir = BR2.dir, len = 150, half = len / 2, ry = -Math.atan2(dir[1], dir[0]), br = mulberry32(77), HL = half + 16;
+  // the black bridge where the Prismari walkway crosses the mountain river: an arched span of obsidian, with low, raked buttresses on the four cutwaters
+  { const mid = Wp(BR2.p), dir = BR2.dir, len = 150, half = len / 2, ry = -Math.atan2(dir[1], dir[0]), HL = half + 16;
     const eA = [mid[0] - dir[0] * half, mid[1] - dir[1] * half], eB = [mid[0] + dir[0] * half, mid[1] + dir[1] * half];
     const y = Math.max(heightAt(eA[0], eA[1]), heightAt(eB[0], eB[1]), 4) + 2, obsM = solid(0x16121c, .32, { flatShading: true });
     const deckY = x => y + 8 * (1 - (x / HL) * (x / HL)), toW = (x, z) => [mid[0] + x * dir[0] - z * dir[1], mid[1] + x * dir[1] + z * dir[0]];                 // the deck rises gently to the middle
@@ -4707,12 +4633,7 @@ function buildProps() {
       for (const sx of [-1, 1]) { M(g, new THREE.BoxGeometry(28, 46, 34), obsM, sx * (HL - 12), y - 22.5, 0); M(g, new THREE.CylinderGeometry(9, 15, 44, 6), obsM, sx * (HL - 30), y - 24, 0, { sz: 1.5 });   // abutments and cutwaters
         for (const sd of [-1, 1]) { const px = sx * (HL - 16), py = deckY(px), w = toW(px, sd * 14); M(g, new THREE.CylinderGeometry(1.8, 3.2, 15, 4), obsM, px, py + 7, sd * 14, { ry: .785 }); NS(M(g, new THREE.OctahedronGeometry(2.2, 0), seam, px, py + 17.5, sd * 14));
           lanternPts.push([w[0], py + 17.5, w[1], { c: [1.6, .8, 2.6], size: 10, drift: .3, speed: .6 }]); } }
-      // spires: small ones sweeping up from the flanks of the span, great ones rooted in the banks at each end, all leaning with the wind
-      const sg = [], windL = -WIND_A - ry, addSp = (q, x, yy, z, ryy, sz, sy2) => { const ge = spires[q].clone(); dummy.position.set(x, yy, z); dummy.rotation.set(0, ryy, 0); dummy.scale.set(sz, sy2, sz * .8); dummy.updateMatrix(); ge.applyMatrix4(dummy.matrix); sg.push(ge); };
-      for (let i = -5; i <= 5; i++) for (const sd of [-1, 1]) { if ((i + sd + 12) % 3 === 0) continue; const x = i * HL / 5.6, sz = 20 + 9 * Math.abs(i) + 12 * br();
-        addSp((i + 6 + (sd > 0 ? 1 : 0)) % 3, x, deckY(x) - sz * .25, sd * (11 + sz * .1), windL + (br() - .5) * 1.2, sz, sz * (.9 + .5 * br())); }
-      for (const sx of [-1, 1]) for (const sd of [-1, 1]) { const x = sx * (HL + 6 + 10 * br()), z = sd * (24 + 8 * br()), w = toW(x, z), sz = 70 + 40 * br(); addSp((sx + sd + 2) % 3, x, heightAt(w[0], w[1]) - sz * .04, z, windL + (br() - .5) * .9, sz, sz * (1 + .3 * br())); }
-      g.add(new THREE.Mesh(mergeGeometries(sg), spireMat));
+      bridgeStone(g,HL,deckY,crags.mat,mulberry32);
     }, { y: 0, ry, top: y + 60, seg: [eA[0], eA[1], eB[0], eB[1]], view: 480 });
     if (reefThing) { for (const h of brT.hexes) hexOwner.delete(hexKey(h.q, h.r)); brT.group.userData.thing = reefThing; things.splice(things.indexOf(brT), 1);
       for(const x of [-75,75])for(const side of [-1,1]){
@@ -4880,6 +4801,11 @@ function buildProps() {
       for (const r of [POOL_IN * S - 7, POOL_OUT * S + 7]) { const n = Math.round((a1 - a0) * r / 15); for (let i = 0; i <= n; i++) { const p = PP(r, a0 + (a1 - a0) * i / n); posts.push({ x: p[0], y: GY + 2, z: p[1], sx: 1.7, sy: 4.4, sz: 1.7 }); } }
       for (const a of [a0 - 7 / rM, a1 + 7 / rM]) for (let i = 1; i < 6; i++) { const p = PP(POOL_IN * S - 7 + (bw * 2 + 14) * i / 6, a); posts.push({ x: p[0], y: GY + 2, z: p[1], sx: 1.7, sy: 4.4, sz: 1.7 }); } }
     instanced(new THREE.BoxGeometry(1, 1, 1), cream, posts);
+    // Reuse the actual balustrade end posts at the mouths of the walks.
+    for(const pl of POOLS)for(const sign of [-1,1])for(const r of [POOL_IN*S-7,POOL_OUT*S+7]){
+      const [x,z]=PP(r,pl.mid+sign*pl.half);
+      poolBeacons.push([x,GY+4.46,z]);
+    }
 
     // north-west pool: three tiered fountains
     { const pl = POOLS[0]; for (const f of [-.55, 0, .55]) { const p = PP(rM, pl.mid + pl.half * f), b = f === 0 ? 1.35 : 1;
@@ -4919,7 +4845,7 @@ function buildProps() {
     pd.traverse(m => { if (m.isMesh) { m.castShadow = m.material !== jet; m.receiveShadow = true; } }); }
 
   blanks.clear();
-  return { trees: L.conifer.length + L.broad.length + L.mangrove.length + L.dead.length, spires: L.sp[0].length + L.sp[1].length + L.sp[2].length, things: things.length };
+  return { trees: L.conifer.length + L.broad.length + L.mangrove.length + L.dead.length, spires: crags.count, things: things.length };
 }
 
 // ------------------------------------------------------------------ per-campus light, and the little lights that live in the dark ones
@@ -8380,7 +8306,7 @@ setTimeout(async () => {
   daylight=installDaylight({scene,sun,hemi,sky:skyMat,tex:GRADE,width:MAP_W,height:MAP_D,
     weights:(x,z)=>{weightsW(x,z);return WT},subscribe:tableSource($('sx-sundial').dataset.user)});
   if(packed)terrainCache.fresh=packed; const kept=buildTerrain(cache); const t1 = performance.now();
-  buildWater(); buildFrame(); const t1b = performance.now(); const stats = buildProps(); registerSilverquillHexes(things, hexOwner, hexAt, hexKey, worldToHex); hallsSetup(); installSilverquill(things, camera, renderer, anim);
+  buildWater(); buildFrame(); const t1b = performance.now(); const poolBeacons=[], stats = buildProps(poolBeacons); registerSilverquillHexes(things, hexOwner, hexAt, hexKey, worldToHex); hallsSetup(); installSilverquill(things, camera, renderer, anim);
   installOutskirts({things,renderer,scene,camera,anim,time:U.uTime,heightAt,sites:wardSites});
   prime=spectralOrbit({scene,camera,anim,time:U.uTime,torus:things.find(t=>t.name==='Torus Hall'),movers});
   lightLorehold({scene,things,anim,camera,time:U.uTime,heightAt,
@@ -8396,6 +8322,9 @@ setTimeout(async () => {
   // Campaign, save and model keys predate the corrected printed name.
   const manor=things.find(t=>t.campus==='Silverquill'&&t.name==='Ashgrave Mannor');
   if(manor)manor.displayName='Ashgrave Manor';
+  bakeLamplight({width:MAP_W,depth:MAP_D,lamps:lanternPts,things,heightAt,low:LOW,heatAt:prismariGround.heatAt,
+    walks:WALKS,scale:S,posts:poolBeacons,scene,time:U.uTime,bridge:Wp(BR2.p)});
+  prismariGround=null;
   campusTable=installCampusTable({scene,renderer,things,width:MAP_W,depth:MAP_D,anim,
     travel:t=>flyTarget({thing:t}),overview:()=>glide(HOME_POS.clone(),HOME_TGT.clone()),canNavigate:()=>!UNDER.on&&!PS.on&&!document.body.classList.contains('touring')}); const t1c = performance.now(); buildFx(); buildSmoke(); buildLabels();
   const t2 = performance.now(); window.__times = { terrain: Math.round(t1 - t0), water: Math.round(t1b - t1), props: Math.round(t1c - t1b), rest: Math.round(t2 - t1c), frames: [] };
