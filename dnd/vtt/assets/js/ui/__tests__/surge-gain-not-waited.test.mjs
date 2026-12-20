@@ -21,6 +21,7 @@ function boardWith({ cached = null } = {}) {
     CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init?.detail; } },
     window: { vttSheetWriteInOrder: (id, send) => send() },
     globalThis: { vttUndo: { recordSheet: (change) => log.undo.push(change.delta) } },
+    sheetTurnContext: () => 'captured-action',
     routes: {},
     console: { warn() {} },
     getPlacementFromStore: (id) => (id === 'sharon-token' ? { id, name: 'Sharon' } : null),
@@ -29,7 +30,7 @@ function boardWith({ cached = null } = {}) {
     tokenLabel: (token) => token.name,
     characterSummaryCache: new Map(cached === null ? [] : [['sharon', { hero: { surges: cached } }]]),
     announceToChat: (line) => log.chat.push(line),
-    confirmCharacterWrite: (endpoint, action, fields, options) => new Promise((resolve, reject) => { log.sent.push({ action, delta: fields.delta, noUndo: options?.noUndo === true }); answers.push({ resolve, reject }); }),
+    confirmCharacterWrite: (endpoint, action, fields, options) => new Promise((resolve, reject) => { log.sent.push({ action, delta: fields.delta, turnContext: options?.turnContext }); answers.push({ resolve, reject }); }),
   };
   const handle = new Function('deps', `with (deps) { ${board.slice(from, to)}; return handleAutomationSurgeGainRequest; }`)(deps);
   const gain = (amount) => new Promise((resolve, reject) => { handle({ detail: { payload: { placementId: 'sharon-token', amount }, resolve, reject } }); });
@@ -46,7 +47,7 @@ test('the first gain on a page that does not know the count is waited for, as be
   answers[0].resolve({ surges: 3, name: 'Sharon' });
   await soon();
   assert.deepEqual(answered, { applied: 1, current: 3, name: 'Sharon' });
-  assert.deepEqual(log.sent, [{ action: 'sync-surges', delta: '1', noUndo: false }]);
+  assert.deepEqual(log.sent, [{ action: 'sync-surges', delta: '1', turnContext: undefined }]);
 });
 
 test('with the count known, a gain is answered at once and sent behind; the server\'s count is taken when it comes', async () => {
@@ -54,8 +55,8 @@ test('with the count known, a gain is answered at once and sent behind; the serv
   assert.deepEqual(await gain(1), { applied: 1, current: 3, name: 'Sharon' });
   assert.deepEqual(await gain(2), { applied: 2, current: 5, name: 'Sharon' }, 'a second before the first is answered counts from the first');
   assert.deepEqual(log.sent.map((sent) => sent.delta), ['1', '2']);
-  assert.ok(log.sent.every((sent) => sent.noUndo), 'filed for undo here, at once, not when the answer comes');
-  assert.deepEqual(log.undo, [1, 2]);
+  assert.ok(log.sent.every((sent) => sent.turnContext === 'captured-action'), 'both gains retain the originating action');
+  assert.deepEqual(log.undo, [], 'predicted gains never make a second history request');
   assert.deepEqual(log.told, [], 'nothing reads the sheet again until the server has it');
   answers[0].resolve({ surges: 3 });
   answers[1].resolve({ surges: 6 });   // someone else gave her one meanwhile
@@ -70,7 +71,7 @@ test('a gain the server does not take is said in chat, and the next one is waite
   answers[0].reject(new Error('no'));
   await soon();
   assert.deepEqual(log.chat, ['Sharon: +1 surge could not be saved. Put it right on the sheet by hand.']);
-  assert.deepEqual(log.undo, [1, -1]);
+  assert.deepEqual(log.undo, [], 'a rejection cannot create a spurious refund');
   let answered = null;
   gain(1).then((result) => { answered = result; });
   await soon();

@@ -114,10 +114,12 @@ try {
     // once and saves it behind); one naming a turn that never was is filed where the fight stands.
     $patch('cal', ['hp' => ['current' => '27', 'max' => '30']], 'GM', ['undoLabel' => 'Late bite', 'undoGroup' => 'ug-late', 'undoTurn' => ['round' => 1, 'combatantId' => 'gob']]);
     $patch('cal', ['hp' => ['current' => '26', 'max' => '30']], 'GM', ['undoLabel' => 'No such turn', 'undoGroup' => 'ug-none', 'undoTurn' => ['round' => 1, 'combatantId' => 'nobody']]);
+    $patch('gob', ['tempStamina' => 4], 'GM', ['undoGroup'=>'ug-late', 'undoLabel'=>'Late follow-up']);
     $filed = array_column(array_filter($history()['steps'], static fn (array $step): bool => !$step['undone']), null, 'label');
     $gobEnd = array_values(array_filter($history()['steps'], static fn (array $step): bool => !$step['undone'] && ($step['after']['type'] ?? '') === 'turn.complete' && $step['combatantId'] === 'gob'));
     historyCheck(($filed['Late bite']['combatantId'] ?? null) === 'gob' && $filed['Late bite']['turnKey'] === end($gobEnd)['turnKey'], 'A change made in a turn and saved just after it ended is filed in that turn');
     historyCheck(($filed['No such turn']['combatantId'] ?? null) === '', 'A change naming a turn that never was is filed where the fight stands');
+    historyCheck($filed['Late follow-up']['turnKey'] === $filed['Late bite']['turnKey'], 'A later effect in the same group remains on that turn');
     $patch('cal', ['hp' => ['current' => '28', 'max' => '30']], 'GM');
 
     // Only this round and the one before it are kept.
@@ -176,6 +178,12 @@ try {
     $journal->cap('scene');
     $kept = (int) $pdo->query("SELECT COUNT(*) FROM vtt_undo_steps WHERE world_id = 'cap-world'")->fetchColumn();
     historyCheck($kept === UndoJournal::MOST, 'Never more than MOST steps in a scene: ' . $kept);
+    $journal->record('scene', 'e|1|x|1', 'g400', '', 'tail', 'GM', 3500, 'placement', 'gob', ['hp'=>2], ['hp'=>3], 1);
+    historyCheck(!$journal->actionFacts('scene', 'g400'), 'Never retain a detached suffix of an evicted action');
+    foreach (['live','closed','removed'] as $scene) $journal->record($scene, 'e|1|x|1', 'long-pause', '', 'paused', 'GM', 1, 'placement', 'gob', ['hp'=>2], ['hp'=>3], 1);
+    $journal->prune(7 * 86400000, ['live'=>['active'=>true], 'closed'=>['active'=>false], 'removed'=>['active'=>true]]);
+    $journal->retireScene('removed');
+    historyCheck(count($journal->history('live')) === 1 && !$journal->history('closed') && !$journal->history('removed'), 'A week between games must not erase live undo');
     unset($journal, $pdo);
 
     echo "History: kept by round and turn with its sums, between turns too; back to a point puts turns, rounds and Malice back; two rounds kept, never more than " . UndoJournal::MOST . " steps passed.\n";

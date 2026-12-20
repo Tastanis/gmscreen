@@ -4,14 +4,14 @@ import {chooseTeleportHeight,teleportDistance} from './teleport-choice.js';
 import {normalizeTeleportPrice,teleportReach,teleportCostQuestion, squaresFrom, squaresWalked } from './teleport-cost.js';
 import {abilityLogEntry,withAbilityLogEntry,createAbilityLogGuard} from './ability-log.js';
 import {boardConditionDuration} from '../state/normalize/automation-words.js';
-import {questionIsForThisPage,questionsKeptAtRoundStart,withAnsweredHeroPrompt,heroPromptWasAnswered,questionAfterPopup,dismissalEndsOffer,ownerQuestionRoute,newOwnerQuestion,ownerQuestionText,ownerQuestionWaitingText,withOwnerAnswer,readOwnerAnswer,DIRECTOR_USER_ID} from './owner-question.js';
+import {questionIsForThisPage,questionsKeptAtRoundStart,withAnsweredHeroPrompt,heroPromptWasAnswered,finishResourcePrompt,questionAfterPopup,dismissalEndsOffer,ownerQuestionRoute,newOwnerQuestion,ownerQuestionText,ownerQuestionWaitingText,withOwnerAnswer,readOwnerAnswer,DIRECTOR_USER_ID} from './owner-question.js';
 import {scopedFlagKey as buildScopedFlagKey,withScopedFlag,withoutScopedFlag} from './scoped-flags.js';
 import {malicePipFills,malicePipColour} from './malice-pips.mjs';
 import {newForcedMoveRecord,isForcedMoveRecord,forcedMoveRecordFresh,amendForcedMoveRecord,describeAmendedForcedMove} from './forced-move-record.js';
 import { intersectsFloor, resolveSupportSurfaces } from './floor-support.js';
 import { isTestDummy, dummyOf, dummyHeroOf, dummyIdFor, isDummyId, dummyPlacementId, dummyName, newDummyRecord } from './test-dummy.mjs';
 import { footprintGap, followSquare } from './grab-geometry.mjs';
-import { postUndo, undoChatLines, inUndoGroup, currentUndoTag, noteUndo, currentUndoCause, isBookkeepingStep } from '../services/undo-client.js';
+import { postUndo, newGroupId, undoChatLines, inUndoGroup, currentUndoTag, sheetTurnContext, noteUndo, currentUndoCause, isBookkeepingStep } from '../services/undo-client.js';
 import { createHistoryPanel } from './history-panel.js';
 import { coverFor } from './cover-check.mjs';
 import { objectRules, entryGaps, creaturesAlong } from './object-tokens.mjs';
@@ -40,7 +40,7 @@ import {spendCharacterRecoveries} from '../services/recovery-spend.js';
 import {confirmResourceWrite} from '../services/resource-write.js';
 import {spendZoneUpkeep} from '../services/zone-upkeep.js';
 import {runZoneBoundary} from '../services/zone-boundary.js';
-import {executeClaimedZoneEntry,assertZoneEntryOutcomesConfirmed} from '../services/zone-entry-claims.js';
+import {executeClaimedZoneEntry,assertZoneEntryOutcomesConfirmed,confirmedZoneSender} from '../services/zone-entry-claims.js';
 import {assertPersistentZoneStillActive} from './persistent-zone-lifecycle.js';
 import {resolvePersistentZoneLevelId,doesPersistentZoneOverlapPlacement,doesPersistentZoneMovementEnter,countPersistentZoneSquares} from './persistent-zone-geometry.js';
 import {normalizeAutomationAuraId,createAutomationAuraId,cloneAutomationAuraRecord,getAutomationAuraRecords,getRenderableAurasForPlacement} from './token-aura-records.js';
@@ -77,7 +77,7 @@ import { blockedByWallText, blockedText, isWallRefusal, refusalKind } from './wa
 import { buildAutomationTargetPromptHtml } from './automation-target-prompt.js';
 import { getAutomationMoveRangePresentation } from './automation-move-display.js';
 import {
-  applyTriggerReadyState,
+  applyTriggerReadyState, readyOffers, offerKey, changeReadyOffer, waitingPopups,
   clearTriggerReadyState,
   shouldExpireReadyTriggerAtTurnEnd,
   syncTriggeredActionIndicator,
@@ -218,7 +218,7 @@ import {
   writeSheetStamina,
   subscribeToStaminaSync,
 } from '../services/stamina-sync-service.js';
-import { placementStaminaChange } from '../sync-v2/placement-stamina.js';
+import { placementStaminaChange, damageReceipt, reducePastDamage } from '../sync-v2/placement-stamina.js';
 import {
   cloneArraySimple,
   mergeArrayByIdWithTimestamp,
@@ -1069,6 +1069,7 @@ export function mountBoardInteractions(store, routes = {}) {
   }
 
   function applyConfirmedTokenMovement(sceneId, placementId, placement, context = {}) {
+    globalThis.vttHistory?.changed?.();
     const previous =
       boardApi.getState?.()?.boardState?.placements?.[sceneId]?.find(
         (entry) => entry?.id === placementId
@@ -1116,6 +1117,7 @@ export function mountBoardInteractions(store, routes = {}) {
   }
 
   function reconcileTokenMovementSnapshot(snapshot, context = {}) {
+    globalThis.vttHistory?.changed?.();
     // A snapshot (page load, recovery, a conflict's fresh state) is not a change: it is only recorded, so a map
     // opened with a finished fight's conditions still on it sends the sheets nothing.
     heroConditionTracker.primeSnapshot(snapshot);
@@ -1187,6 +1189,7 @@ export function mountBoardInteractions(store, routes = {}) {
   const PARTY_VITALS_SETTLE_MS = 3000;
   let partyVitalsStamp = '', partyVitalsBusy = false;
   const partyVitalsSeen = new Map();     // last observed sheet, including unconfirmed mirrors
+  const partyVitalsLink = new Map();     // scene + token that held the previous observation
   const failedMirrors = new Map();       // token and sheet as seen before the failed write
   const mirrorWarnings = new Map();      // one save notice per hero, scene and placement
   const staminaReview = new Set();       // a conflicting edit or an uncertain sheet write
@@ -1200,6 +1203,7 @@ export function mountBoardInteractions(store, routes = {}) {
   const heroConditionMirror = createConditionMirror({ endpoint: typeof routes?.sheet === 'string' ? routes.sheet : null });
   const heroConditionTracker = createConditionTracker();
   function applyConfirmedPlacementBatch(snapshot, mutations, context = {}) {
+    globalThis.vttHistory?.changed?.();
     notifyCoordinateView();
     try { sayUndoNotice(context?.event); } catch (error) { /* a notice is a help, never a stop */ }
     for (const mutation of mutations) {
@@ -1221,6 +1225,18 @@ export function mountBoardInteractions(store, routes = {}) {
     const activeMutations = mutations.filter(
       (mutation) => mutation?.sceneId === activeSceneId
     );
+    for (const mutation of activeMutations) {
+      const sheetBefore = context?.event?.payload?.sheetStaminaBefore;
+      if (isGmUser() && Number.isFinite(sheetBefore) && mutation?.placementId && mutation.changedFields?.includes('hp')) {
+        fireManualStaminaTriggers({
+          placementId: mutation.placementId, before: sheetBefore, after: mutation.placement?.hp?.current,
+          kind: 'sheetSync', source: 'Character sheet stamina sync',
+        });
+      }
+      if (mutation?.placementId && mutation.changedFields?.includes('readyTriggerPayloads')) {
+        dispatchTriggerStateChanged(mutation.placementId);
+      }
+    }
     if (activeSceneId && activeMutations.length && tokenLayer && viewState.mapLoaded) {
       const overlayOnlyFields = new Set([
         'hp', 'stamina', 'currentStamina', 'conditions', 'overlays',
@@ -1438,6 +1454,7 @@ export function mountBoardInteractions(store, routes = {}) {
   }
 
   function applyConfirmedCombat(snapshot, combat, transition, context = {}) {
+    globalThis.vttHistory?.changed?.();
     const sceneId = context?.event?.sceneId;
     if (!sceneId || !combat || typeof combat !== 'object') {
       return;
@@ -2399,41 +2416,30 @@ export function mountBoardInteractions(store, routes = {}) {
     const placement = placementId ? getPlacementFromStore(placementId) : null;
     return placement ? tokenLabel(placement) : '';
   }
-  // Hero sheet counters the server cannot see: the page that changed them reports them while a turn runs.
+  // Snapshot the action when a sheet write is queued, before its ability leaves the screen.
   if (typeof window !== 'undefined') {
     window.vttUndo = {
-      recordSheet(change = {}) {
-        // Kept through a fight, between turns as well (the History window, December 2, 2026).
-        if (!combatActive) return;
-        const sceneId = getActiveSceneId();
-        const characterId = String(change.characterId || '').trim();
-        const delta = Math.trunc(Number(change.delta) || 0);
-        if (!sceneId || !characterId || !delta) return;
-        const holder = getPlacementsForActiveScene().find((placement) => getCharacterSheetProfileIdForPlacement(placement) === characterId);
-        postUndo(turnUndoEndpoint(), {
-          action: 'record', sceneId, operationId: `sheet-${globalThis.crypto?.randomUUID?.() || Date.now().toString(36)}`,
-          payload: { characterId, counter: change.counter, delta, characterName: holder ? tokenLabel(holder) : undoActorName(characterId), ...currentUndoTag() },
-        }).then(() => historyPanel?.changed?.()).catch((error) => console.warn('[VTT] could not keep a sheet change for undo', error));
-      },
+      group: inUndoGroup,
+      context: () => combatActive ? { sceneId: getActiveSceneId(), encounterId: combatEncounterId } : null,
     };
   }
-  async function reverseSheetSteps(steps) {
-    const endpoint = typeof routes?.sheet === 'string' ? routes.sheet : null;
-    if (!endpoint) return;
-    for (const step of steps) {
-      const character = String(step.after?.character || step.entityId || '');
-      const delta = -(Math.trunc(Number(step.after?.delta) || 0));
-      if (!character || !delta) continue;
-      const counter = step.after?.counter;
-      const [action, fields] = counter === 'recoveries' ? ['sync-vitals', { character, recoveriesDelta: String(delta) }]
-        : counter === 'surges' ? ['sync-surges', { character, delta: String(delta) }]
-          : counter === 'victories' ? ['sync-victories', { character, delta: String(delta) }]
-            : ['sync-resource', { character, delta: String(delta) }];
-      try {
-        await confirmCharacterWrite(endpoint, action, fields, { noUndo: true });
-      } catch (error) {
-        console.warn('[VTT] could not give back a sheet change', error);
-      }
+  async function waitForUndoWrites() {
+    if (!await maliceChanges.settled()) throw new Error('Check the last Malice payment before using Undo.');
+    const saved = await globalThis.vttAllSheetWritesSettled?.();
+    if (saved?.includes(false)) throw new Error('Check the unconfirmed sheet change before using Undo.');
+    await tokenMovementRuntime?.settleTokenChanges?.();
+    const settled = await Promise.all([...sheetSyncQueue.values()].map(entry => entry.dispatch()));
+    if (settled.includes(false)) throw new Error('Check the pending sheet change before using Undo.');
+  }
+  async function submitTurnUndo(request) {
+    try {
+      return await postUndo(turnUndoEndpoint(), request);
+    } catch (error) {
+      if (!error.uncertain) throw error;
+      // The save may have succeeded. Never select the preceding action in response to a transport failure.
+      const receipt = await postUndo(turnUndoEndpoint(), { ...request, action: 'status', original: request.action }).catch(() => null);
+      if (!receipt?.recorded) throw new Error('Undo not confirmed. Check History and the sheet before trying again.');
+      return { events: [], undo: { replayed: true } };
     }
   }
   let turnUndoBusy = false;
@@ -2445,36 +2451,46 @@ export function mountBoardInteractions(store, routes = {}) {
     try {
       const sceneId = getActiveSceneId();
       if (!sceneId) return;
+      if (globalThis.vttUndoGroup?.id) throw new Error('Finish or cancel the current action before using Undo.');
+      await waitForUndoWrites();
       const whose = getCombatantLabel(activeCombatantId) || '';
+      const preview = fromStep === null ? (await postUndo(turnUndoEndpoint(), { action: 'count', sceneId })).result : null;
       if (whole && fromStep === null) {
-        const count = await postUndo(turnUndoEndpoint(), { action: 'count', sceneId });
-        const actions = Number(count?.result?.actions) || 0;
+        const actions = Number(preview?.actions) || 0;
         if (!actions) { updateStatus('Nothing of yours to undo this turn.'); return; }
         const yes = await confirmBoardAction(`Undo everything you have done in ${whose ? `${whose}'s` : 'this'} turn so far (${actions} action${actions === 1 ? '' : 's'})? What others did stays.`, { title: 'Undo my actions', confirmText: 'Undo them', cancelText: 'Keep', danger: true });
         if (!yes) return;
       }
-      const result = await postUndo(turnUndoEndpoint(), {
+      if (getActiveSceneId() !== sceneId || (said?.sceneId && said.sceneId !== sceneId)) throw new Error('Scene changed. Open History and select the action again.');
+      const result = await submitTurnUndo({
+        sheetSettlement: 'server', expectedStamp: said?.stamp ?? preview?.stamp, expectedTurn: preview?.turnKey ?? undefined,
         action: fromStep !== null ? 'back' : whole ? 'turn' : 'step', sceneId, ...(fromStep !== null ? { fromStep } : {}),
         operationId: `undo-${globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`}`,
         socketId: tokenMovementRuntime?.getSocketId?.() || undefined,
       });
-      await tokenMovementRuntime?.ingestEvents?.(result.events);
       const undo = result.undo || {};
+      if (undo.replayed) {
+        await tokenMovementRuntime?.recover?.();
+        partyVitalsStamp = '';
+        knownSurges.clear();
+        characterSummaryCache.clear();
+        dispatchTokenSelectionSummary();
+        historyPanel?.changed?.();
+        updateStatus('The server confirmed the previous Undo.');
+        return;
+      }
+      await tokenMovementRuntime?.ingestEvents?.(result.events);
       // A turn or round put back (going back in the history) is the fight's own change: nothing of a token's to follow.
       const steps = (Array.isArray(undo.steps) ? undo.steps : []).filter((step) => step.kind !== 'combat');
       const turnsBack = (Array.isArray(undo.steps) ? undo.steps : []).filter((step) => step.kind === 'combat').length;
-      // A hero's Stamina lives on the sheet too: it follows the token back.
-      steps.forEach((step) => {
-        if (step.kind !== 'placement' || !step.before) return;
-        const tempKnown = 'tempStamina' in step.before || 'tempStamina' in (step.after || {});
-        const tempWas = Math.max(0, Number.parseInt(step.before.tempStamina, 10) || 0), tempIs = Math.max(0, Number.parseInt(step.after?.tempStamina, 10) || 0);
-        if (!('hp' in step.before) && !(tempKnown && tempWas !== tempIs)) return;
-        const was = Number.parseInt(step.before.hp?.current, 10), is = Number.parseInt(step.after?.hp?.current, 10);
-        const temp = tempKnown ? { temp: tempWas, tempChanged: tempWas !== tempIs } : {};
-        if (Number.isFinite(was) && Number.isFinite(is) && was !== is) syncPlacementHitPointsToSheet(step.entityId, { current: String(was), max: step.before.hp?.max }, { before: is, ...temp });
-        else if (tempKnown && tempWas !== tempIs) syncPlacementHitPointsToSheet(step.entityId, { current: step.before.hp?.current ?? step.after?.hp?.current, max: step.before.hp?.max ?? step.after?.hp?.max }, { before: Number.isFinite(was) ? was : is, ...temp });
-      });
-      await reverseSheetSteps(steps.filter((step) => step.kind === 'sheet'));
+      // The server already settled the counters and linked Stamina. Re-read; never send a second delta.
+      partyVitalsStamp = '';
+      const affected = new Set(steps.map(step => step.kind === 'sheet' ? step.entityId
+        : step.kind === 'placement' ? heroProfileOf(getPlacementFromStore(step.entityId)) : '').filter(Boolean));
+      for (const characterId of affected) {
+        knownSurges.delete(characterId);
+        document.dispatchEvent(new CustomEvent('vtt:character-sheet-updated', { detail: { characterId, change: 'undo' } }));
+      }
       // A move undone gives its movement back (Brandon, November 9, 2026): only a placement step that moved the token,
       // only if it is that token's last counted move this turn. Damage or a condition undone gives nothing back.
       for (const step of steps) {
@@ -2502,6 +2518,7 @@ export function mountBoardInteractions(store, routes = {}) {
       updateStatus((lines[0] || (skipped.length ? 'Nothing could be undone: it changed again since.' : 'Undone.')) + (others.length ? ` (${others.join(', ')} was told.)` : ''));
       historyPanel?.changed?.();
     } catch (error) {
+      historyPanel?.changed?.();
       updateStatus(error?.message || 'Undo failed.');
       if (fromStep !== null) throw error;
     } finally {
@@ -2524,6 +2541,7 @@ export function mountBoardInteractions(store, routes = {}) {
     },
     goBack: (stepId, said) => performTurnUndo(true, { fromStep: stepId, said }),
     canGoBack: () => isGmUser(),
+    scene: getActiveSceneId,
     nameOf: undoTokenName,
     hideStamina: (id) => { const placement = id ? getPlacementFromStore(id) : null; return placement ? shouldHideEnemyHitPointValues(placement) : false; },
     actorName: undoActorName,
@@ -3132,7 +3150,7 @@ export function mountBoardInteractions(store, routes = {}) {
 
   // `entersSpace`: a creature came onto (or within N of) a token's squares by any movement. Fired once per move,
   // with how near it came to every other token.
-  function fireEntersSpace(movingId, from, to, { path = [], kind = 'walk', sceneId = getActiveSceneId() } = {}) {
+  function fireEntersSpace(movingId, from, to, { path = [], undoGroup = '', kind = 'walk', sceneId = getActiveSceneId() } = {}) {
     if (!movingId || !from || !to) return;
     const perWatcher = new Map();
     for (const watcher of getPlacementsForActiveScene()) {
@@ -3142,7 +3160,7 @@ export function mountBoardInteractions(store, routes = {}) {
     }
     if (!perWatcher.size) return;
     try {
-      triggerFire('entersSpace', { placementId: movingId, sourceId: movingId, kind, sceneId, from, to, perWatcher });
+      triggerFire('entersSpace', { placementId: movingId, sourceId: movingId, undoGroup, kind, sceneId, from, to, perWatcher });
     } catch (error) {
       console.warn('[VTT] entersSpace trigger failed', error);
     }
@@ -3436,10 +3454,12 @@ export function mountBoardInteractions(store, routes = {}) {
   let maliceCount = 0;
   // The Director's Malice changes on their way to the server, one amount at a time (malice-changes.mjs).
   const maliceChanges = createMaliceChanges({
-    submit: (amount) => {
-      const { activeSceneId } = getActiveSceneCombatState(boardApi.getState?.() ?? {});
-      if (!activeSceneId || !combatActive) return null;
-      return tokenMovementRuntime.submitCombatCommand('combat.patch', activeSceneId, { patch: { maliceDelta: amount } })
+    submit: (amount, context) => {
+      const { sceneId, encounterId, tag } = context;
+      if (!sceneId || !combatActive || encounterId !== combatEncounterId || sceneId !== getActiveSceneId()) {
+        throw new Error('Scene or combat changed before the Malice payment.');
+      }
+      return tokenMovementRuntime.submitCombatCommand('combat.patch', sceneId, { patch: { maliceDelta: amount }, expectedEncounterId: encounterId }, tag)
         .then((result) => { clearSyncFailure(); return result?.event?.payload?.combat ?? null; });
     },
     show: (value) => { maliceCount = value; updateMaliceDisplay(); if (malicePanelOpen) renderMalicePanel(); },
@@ -3852,6 +3872,7 @@ export function mountBoardInteractions(store, routes = {}) {
   // adjusts the resource bar), invalidate the local sheet cache and ask the
   // panel to re-fetch so the change shows up live.
   document.addEventListener('vtt:character-sheet-updated', (event) => {
+    globalThis.vttHistory?.changed?.();
     const characterId = event?.detail?.characterId;
     if (characterId && characterSummaryCache instanceof Map) {
       characterSummaryCache.delete(characterId);
@@ -3917,7 +3938,7 @@ export function mountBoardInteractions(store, routes = {}) {
         && !objectRulesFor(watcher) && !objectRulesFor(movingPlacement)) {
         const watcherTeam = getCombatantTeam(watcher.id) || normalizeCombatTeam(watcher.team);
         if (!movingTeam || !watcherTeam || movingTeam !== watcherTeam) {
-          markTriggerReady(watcher.id, '__opportunityAttack__', movingId);
+          markTriggerReady(watcher.id, '__opportunityAttack__', movingId, { opportunity: true, undoGroup: detail.undoGroup });
         }
       }
     }
@@ -3932,7 +3953,7 @@ export function mountBoardInteractions(store, routes = {}) {
       const walked = stops.slice(1).reduce((sum, stop, index) => sum + automationChebyshevDistance(stops[index], stop), 0);
       const movedDistance = distanceWithFloorHeight(walked, from, to, getActiveSceneTokenLevelState(state));
       triggerFire('move', {
-        placementId: movingId,
+        placementId: movingId, undoGroup: detail.undoGroup,
         sourceId: movingId,
         // Every square it walked, the start first ("you can teleport them at any point during the move").
         squares: squaresWalked(stops),
@@ -3962,7 +3983,7 @@ export function mountBoardInteractions(store, routes = {}) {
     } catch (err) {
       console.warn('[VTT] automation-aura enter check failed', err);
     }
-    fireEntersSpace(movingId, from, to, { path: Array.isArray(detail.path) ? detail.path : [], kind: detail.kind === 'normal' ? 'walk' : detail.kind, sceneId });
+    fireEntersSpace(movingId, from, to, { undoGroup: detail.undoGroup, path: Array.isArray(detail.path) ? detail.path : [], kind: detail.kind === 'normal' ? 'walk' : detail.kind, sceneId });
   });
 
   function checkPersistentZoneEntries(movingId, from, to, movement = {}) {
@@ -3995,7 +4016,7 @@ export function mountBoardInteractions(store, routes = {}) {
     const pendingEntries=[];
     for (const zone of zones) {
       if (!zone || !Array.isArray(zone.triggers) || !zone.triggers.includes('onEnter')) continue;
-      if (!doesAutomationTargetFilterMatch(moverNow,zone.affects || 'creature')
+      if (!zoneAffectsPlacement(zone, moverNow)
         || !doesPersistentZoneMovementEnter(zone,fromFootprint,toFootprint,movement.kind)) continue;
       if (movement.movementOperationId) {
         // The server owns the combat boundary. Player-local sets are not reset
@@ -4355,9 +4376,12 @@ export function mountBoardInteractions(store, routes = {}) {
             entry.tokenId,
             entry.abilityId || null,
             payload?.sourceId || null,
-            entry.resolveMode === 'popup' || entry.resolveMode === 'run'
-              ? { eventType, payload, popup: true, at: Date.now(), ...(entry.resolveMode === 'run' ? { run: true } : {}) }
-              : { eventType, payload }
+            {
+              eventType, payload, at: Date.now(), triggerName: entry.abilityName || '',
+              ...(Number.isInteger(entry.triggerIndex) ? { triggerIndex: entry.triggerIndex } : {}),
+              ...(['popup', 'run'].includes(entry.resolveMode) ? { popup: true } : {}),
+              ...(entry.resolveMode === 'run' ? { run: true } : {}),
+            }
           );
           // Post a chat line so the player knows which trigger fired. Useful
           // for debugging predicate matches and for surfacing the trigger so
@@ -4515,7 +4539,7 @@ export function mountBoardInteractions(store, routes = {}) {
     if (!placementId) return;
     const beforeValue = parsePlacementStaminaValue(before);
     const afterValue = parsePlacementStaminaValue(after);
-    if (beforeValue === null || afterValue === null || beforeValue === afterValue) return;
+    if (beforeValue === null || afterValue === null || (beforeValue === afterValue && !damage)) return;
     const damageSourceId = damage && typeof damage.sourceId === 'string' ? damage.sourceId : '';
     Promise.all([
       registerAuthoredTriggersForPlacement(placementId),
@@ -4528,6 +4552,7 @@ export function mountBoardInteractions(store, routes = {}) {
           targetId: placementId,
           sourceId: damageSourceId,
           amount: damage.amount,
+          damagePools: damage.damagePools,
           originalAmount: damage.originalAmount ?? damage.amount,
           damageType: damage.damageType || '',
           abilityName: source,
@@ -4542,6 +4567,7 @@ export function mountBoardInteractions(store, routes = {}) {
         };
         triggerFire('damage', hit);
         triggerFire('damageDealt', hit);
+        if (!delta) return;
       }
       triggerFire('staminaChange', {
         placementId,
@@ -5114,7 +5140,7 @@ export function mountBoardInteractions(store, routes = {}) {
     return heroicResourcePromptQueue;
   }
 
-  function showMaintainPrompt({ placement, maintained, gain, resourceName, current }) {
+  function showMaintainPrompt({ placement, maintained, gain, resourceName, current, closeWhen }) {
     return new Promise((resolve) => {
       const who = tokenLabel(placement) || 'Hero';
       const host = document.createElement('div');
@@ -5157,6 +5183,13 @@ export function mountBoardInteractions(store, routes = {}) {
       };
       host.addEventListener('change', paint);
       paint();
+      const watch = closeWhen && window.setInterval(() => {
+        if (closeWhen()) {
+          window.clearInterval(watch);
+          host.remove();
+          resolve({ applied: false, closed: true });
+        }
+      }, 500);
       let confirming = false;
       const done = async (applied) => {
         if (confirming) return;
@@ -5168,6 +5201,7 @@ export function mountBoardInteractions(store, routes = {}) {
           if (!override) return;
         }
         const again = maintained.filter((item, index) => host.querySelector(`[data-again="${index}"]`)?.checked);
+        if (watch) window.clearInterval(watch);
         host.remove();
         resolve({ applied, kept: keptNow, again });
       };
@@ -5420,9 +5454,7 @@ export function mountBoardInteractions(store, routes = {}) {
           const kept = isController && eventType === 'turnStart' && (!rule.autoApply || rule.maintenanceOffer)
             ? keepHeroResourcePromptRecord({ eventType, payload, placement, profileId, recipientUserId: currentUserId, rule, eventTargetId, undoGroup, timing, claimedBy: currentUserId })
             : null;
-          // Yes is written on the token the moment it is given, before the gain is saved: the same question open on
-          // another page is closed there and cannot give the gain a second time.
-          const outcome = { taken: false, onTaken: kept ? () => removePendingHeroResourcePromptRecord(placement.id, kept.id, { answered: true }) : null };
+          const outcome = kept ? resourceOfferOutcome(placement.id, kept) : null;
           try {
             await offerHeroicResourceRule({
               eventType,
@@ -5440,7 +5472,7 @@ export function mountBoardInteractions(store, routes = {}) {
               outcome,
             });
           } finally {
-            if (kept) removePendingHeroResourcePromptRecord(placement.id, kept.id, { answered: outcome.taken });
+            if (kept && !outcome.attempted) removePendingHeroResourcePromptRecord(placement.id, kept.id, { answered: false, sceneId: outcome.sceneId });
           }
         } else {
           routeHeroicResourcePromptToOwner({
@@ -5625,7 +5657,7 @@ export function mountBoardInteractions(store, routes = {}) {
 
   async function runPendingHeroResourcePrompt(placementId, record, { takeover = false } = {}) {
     // A gain that was offered: whether it was taken (Yes) or left (Cancel, or the offer no longer stood).
-    const outcome = { taken: false, offered: false, onTaken: () => removePendingHeroResourcePromptRecord(placementId, record.id, { answered: true }) };
+    const outcome = resourceOfferOutcome(placementId, record);
     // Everything that comes through here was written on the token by another page (or left for the Director): it
     // arrives unasked, so the player gets a second to see it before a click can land on it.
     holdClicksFor(record?.id || `${placementId}:${record?.eventType || ''}:${record?.createdAt || ''}`);
@@ -5683,34 +5715,48 @@ export function mountBoardInteractions(store, routes = {}) {
       // leaves it on the token for that player. Anybody's Cancel takes the question off but does not say it was
       // answered, so the same question still open on another page can be answered Yes there.
       const after = questionAfterPopup({ offered: outcome.offered, taken: outcome.taken, takeover });
-      if (after.remove) removePendingHeroResourcePromptRecord(placementId, record.id, { answered: after.answered });
+      if (after.remove && !outcome.attempted) removePendingHeroResourcePromptRecord(placementId, record.id, { answered: after.answered, sceneId: outcome.sceneId });
     }
   }
 
   function claimPendingHeroResourcePromptRecord(placementId, recordId, userId) {
     if (!placementId || !recordId || !userId) return;
-    updatePlacementById(placementId, (target) => {
-      if (!Array.isArray(target.pendingHeroResourcePrompts)) return;
-      target.pendingHeroResourcePrompts = target.pendingHeroResourcePrompts.map((r) => (r && r.id === recordId && !r.claimedBy ? { ...r, claimedBy: userId } : r));
-    });
+    tokenMovementRuntime.changeTrigger(getActiveSceneId(), placementId, target => {
+      const pending = target.pendingHeroResourcePrompts;
+      if (!Array.isArray(pending) || !pending.some(r => r?.id === recordId && !r.claimedBy)) return null;
+      return { pendingHeroResourcePrompts: pending.map(r => r?.id === recordId && !r.claimedBy ? { ...r, claimedBy: userId } : r) };
+    }, { undoReplay: true }).catch(error => reportSyncFailure(error, 'Resource prompt'));
   }
 
   // `answered`: the question was answered Yes (the gain was given) or done; false for a Cancel, which takes the
   // question off the token but leaves the same question on another page free to be answered.
-  function removePendingHeroResourcePromptRecord(placementId, recordId, { answered = true } = {}) {
-    if (!placementId || !recordId) return;
-    const now = getPlacementFromStore(placementId);
-    const onToken = Array.isArray(now?.pendingHeroResourcePrompts) && now.pendingHeroResourcePrompts.some((r) => r && r.id === recordId);
-    if (!onToken && (!answered || heroPromptWasAnswered(now?.answeredHeroResourcePrompts, recordId))) return;   // nothing to write
-    updatePlacementById(placementId, (target) => {
-      const existing = Array.isArray(target.pendingHeroResourcePrompts)
-        ? target.pendingHeroResourcePrompts
-        : [];
-      const next = existing.filter((r) => r && r.id !== recordId);
-      if (next.length !== existing.length) target.pendingHeroResourcePrompts = next.length ? next : null;
-      // Answered: a second page with the same question open does not give it again.
-      if (answered) target.answeredHeroResourcePrompts = withAnsweredHeroPrompt(target.answeredHeroResourcePrompts, recordId);
-    });
+  function removePendingHeroResourcePromptRecord(placementId, recordId, { answered = true, sceneId = getActiveSceneId() } = {}) {
+    if (!placementId || !recordId || sceneId !== getActiveSceneId()) return;
+    tokenMovementRuntime.changeTrigger(sceneId, placementId, target => finishResourcePrompt(target, recordId, answered),
+      { undoReplay: true }).catch(error => reportSyncFailure(error, 'Dismiss question'));
+  }
+
+  function resourceOfferOutcome(placementId, record) {
+    const sceneId = getActiveSceneId();
+    const group = record.undoGroup || newGroupId();
+    const outcome = { taken: false, attempted: false, offered: false, sceneId, group };
+    outcome.take = async () => {
+      if (outcome.attempted) return outcome.taken;
+      outcome.attempted = true;
+      if (sceneId !== getActiveSceneId()) return false;
+      try {
+        const won = await tokenMovementRuntime.changeTrigger(sceneId, placementId,
+          target => finishResourcePrompt(target, record.id, true), { ...currentUndoTag(), undoGroup: group });
+        if (!won) updateStatus('That question was already answered on another page.');
+        else if (sceneId !== getActiveSceneId()) updateStatus('The map changed. Check the resource before continuing.');
+        outcome.taken = won && sceneId === getActiveSceneId();
+      } catch (error) {
+        handledHeroResourcePromptIds.delete(record.id);
+        reportSyncFailure(error, 'Resource answer not confirmed. Check the prompt before trying again');
+      }
+      return outcome.taken;
+    };
+    return outcome;
   }
 
   async function offerHeroicResourceRule({ eventType, payload, placement, profileId, sheet, resource, rule, eventTargetId, timing, undoGroup = '', sentence = '', routed = false, freshSheet = false, stillOffered = null, outcome = null }) {
@@ -5784,7 +5830,7 @@ export function mountBoardInteractions(store, routes = {}) {
     }) || `${action} ${amount} ${resourceName}: ${ruleReason}.`;
     // "Goblin was force moved. Gain 2 Clarity?" (Brandon: "Someone got pushed. Do you want to gain a x. Yes cancel.")
     const happened = sentence || heroicResourceEventSentence(eventType, payload, placement);
-    const question = `${happened && !/\{(target|source)\}/.test(rule.prompt || '') && eventType !== 'turnStart' ? `${happened} ` : ''}${message.replace(/[.!]\s*$/, '')}?`;
+    const question = `${happened && !/\{(target|source)\}/.test(rule.prompt || '') && eventType !== 'turnStart' ? `${happened} ` : ''}${message.replace(/[.!?]+\s*$/, '')}?`;
     if (rule.limit?.markOn === 'offered') {
       markHeroicResourceRuleLimit(rule, placement.id, eventTargetId);
     }
@@ -5796,13 +5842,14 @@ export function mountBoardInteractions(store, routes = {}) {
         amount = Math.max(0, Number(resolveHeroicResourceAmount(rule.effect.amount, context).amount) || 0);
         shouldRollAfterPrompt = false;
       }
-      const choice = await queueMaintainPrompt({ placement, maintained, gain: amount, resourceName, current: change.current });
+      const choice = await queueMaintainPrompt({ placement, maintained, gain: amount, resourceName, current: change.current, closeWhen: answeredElsewhere });
       if (!choice?.applied) return;
       // People take a while to answer, and the Director moves on meanwhile (Brandon, November 23, 2026: "there has to
       // be account for pause"): the answer counts for as long as this fight goes on, whoever's turn it now is. It
       // was dropped without a word once the next creature's turn had begun. After the fight it is said, not hidden.
       if (!combatActive || sceneId !== getActiveSceneId() || offeredEncounter !== combatEncounterId) { updateStatus('The fight is over: that start-of-turn choice was not applied.'); return; }
       if (answeredElsewhere()) { updateStatus(`${resourceName}: that question was already answered on another page, so nothing more was added.`); return; }
+      if (outcome?.take && !await outcome.take()) return;
       const fresh = getPlacementFromStore(placement.id);
       if (!fresh) return;
       const { remaining, dropped, upkeep } = reconcileMaintenanceChoice(getMaintainedAbilities(fresh), maintained, choice.kept);
@@ -5837,11 +5884,9 @@ export function mountBoardInteractions(store, routes = {}) {
       if (answeredElsewhere()) { updateStatus(`${resourceName}: that question was already answered on another page, so nothing more was added.`); return; }
     }
     if (!isCurrent()) { updateStatus('That resource offer has expired.'); return; }
-    if (outcome) {
-      outcome.taken = true;
-      try { outcome.onTaken?.(); } catch (error) { console.warn('[VTT] resource question could not be marked answered', error); }
-    }
-    return inCausingUndoGroup(undoGroup, `${tokenLabel(placement) || 'Hero'}: ${resourceName}`, () => takeHeroicResourceRule({ eventType, placement, profileId, sheet, rule, eventTargetId, amount, change, shouldRollAfterPrompt, context, action, resourceName, opening }));
+    // The answer must win the token revision before changing resources, rolling dice or paying upkeep.
+    if (outcome?.take && !await outcome.take()) return;
+    return inCausingUndoGroup(outcome?.group || undoGroup, `${tokenLabel(placement) || 'Hero'}: ${resourceName}`, () => takeHeroicResourceRule({ eventType, placement, profileId, sheet, rule, eventTargetId, amount, change, shouldRollAfterPrompt, context, action, resourceName, opening }));
   }
 
   // The gain (or loss, or damage) taken: the limit used now, then the write, all under the causing action's undo.
@@ -5922,14 +5967,29 @@ export function mountBoardInteractions(store, routes = {}) {
     }
   }
 
+  // A trigger may light up while the rest of an ability is running. Its hit needs its
+  // own accepted receipt, including on a revision retry. Promises stay local to this page.
+  const damageSaves = new WeakMap();
+  function trackDamage(placementId, result) {
+    const trace = damageReceipt(result, placementId);
+    if (trace && result.savePromise) {
+      const group = currentUndoCause();
+      damageSaves.set(trace, Promise.resolve(result.savePromise).then(saved => ({
+        pools: damageReceipt(result, placementId, saved),
+        group: group || saved?.event?.operationId || '',
+      }), () => null));
+    }
+    return trace;
+  }
+
   function markTriggerReady(placementId, abilityId, sourceId = null, eventSnapshot = null) {
     if (!placementId || typeof boardApi.updateState !== 'function') return false;
     // The action that set this trigger off: used, it is undone with that action (services/undo-client.js). A hero's
     // trigger is run with the whole snapshot, a monster's with what happened (`payload`), so both carry it.
-    const cause = eventSnapshot && typeof eventSnapshot === 'object' ? currentUndoCause() : '';
+    const cause = currentUndoCause(eventSnapshot);
     if (cause) {
       eventSnapshot = { ...eventSnapshot, undoGroup: cause,
-        ...(eventSnapshot.payload && typeof eventSnapshot.payload === 'object' ? { payload: { ...eventSnapshot.payload, undoGroup: cause } } : {}) };
+        ...(eventSnapshot?.payload && typeof eventSnapshot.payload === 'object' ? { payload: { ...eventSnapshot.payload, undoGroup: cause } } : {}) };
     }
     const state = boardApi.getState?.() ?? {};
     const activeSceneId = state.boardState?.activeSceneId ?? null;
@@ -5947,99 +6007,133 @@ export function mountBoardInteractions(store, routes = {}) {
       ? activeRep
       : null;
     const markRound = combatActive ? combatRound : null;
-    let updated = false;
-    let nextReady = [];
-    let nextSources = {};
-    let nextPayloads = {};
-    boardApi.updateState?.((draft) => {
-      const scenePlacements = ensureScenePlacementDraft(draft, activeSceneId);
-      const target = scenePlacements.find((item) => item && item.id === placementId);
-      if (!target) return;
-      const readyState = applyTriggerReadyState(target, {
-        abilityId,
-        sourceId,
-        eventSnapshot,
-        markRound,
-        markCombatantId,
-      });
-      if (!readyState) return;
-      target._lastModified = Date.now();
-      nextReady = readyState.readyTriggerAbilities;
-      nextSources = readyState.readyTriggerSources;
-      nextPayloads = readyState.readyTriggerPayloads;
-      updated = true;
-    });
-    if (!updated) return false;
-    markPlacementDirty(activeSceneId, placementId);
-    let ops = null;
-    if (USE_DELTA_SAVES && (placementsV2Enabled || !hasNonPlacementDirtyState())) {
-      ops = [{
-        type: 'placement.update',
-        sceneId: activeSceneId,
-        placementId,
-        patch: {
-          hasReadyTrigger: true,
-          readyTriggerAbilities: nextReady,
-          readyTriggerSources: nextSources,
-          readyTriggerPayloads: nextPayloads,
-          triggerMarkRound: markRound,
-          triggerMarkCombatantId: markCombatantId,
-          triggerSetAtPhase: null,
-        },
-      }];
-    }
-    persistBoardStateSnapshot({}, ops);
-    dispatchTriggerStateChanged(placementId);
+    const snapshot = {
+      ...(eventSnapshot || { opportunity: abilityId === '__opportunityAttack__' }),
+      offerId: newGroupId(),
+      at: eventSnapshot?.at || Date.now(),
+    };
+    const tag = currentUndoTag();
+    if (cause) tag.undoGroup = cause;
+    const pending = damageSaves.get(snapshot.payload?.damagePools);
+    const publish = async () => {
+      if (pending) {
+        const receipt = await pending;
+        const damagePools = receipt?.pools;
+        if (!damagePools) return false;
+        const amount = damagePools.regular + damagePools.temporary;
+        if (amount <= 0) return false;
+        if (receipt.group) {
+          tag.undoGroup = snapshot.undoGroup = receipt.group;
+          snapshot.payload = { ...snapshot.payload, undoGroup: receipt.group };
+        }
+        snapshot.payload = { ...snapshot.payload, damagePools, amount };
+      }
+      return tokenMovementRuntime.changeTrigger(activeSceneId, placementId, (target, turn) => {
+        if (markCombatantId && (turn?.activeCombatantId !== markCombatantId || Number(turn?.round) !== Number(markRound))) return null;
+        return applyTriggerReadyState(target, { abilityId, sourceId, eventSnapshot: snapshot, markRound, markCombatantId });
+      }, tag);
+    };
+    publish().then(ok => {
+      if (ok) dispatchTriggerStateChanged(placementId);
+    }).catch(error => reportSyncFailure(error, 'Ready reaction'));
     return true;
   }
 
   function clearTriggerReady(placementId, abilityId) {
-    if (!placementId || typeof boardApi.updateState !== 'function') return false;
-    const state = boardApi.getState?.() ?? {};
-    const activeSceneId = state.boardState?.activeSceneId ?? null;
-    if (!activeSceneId) return false;
-    let updated = false;
-    let nextReady = [];
-    let nextHas = false;
-    let nextSources = {};
-    let nextPayloads = {};
-    boardApi.updateState?.((draft) => {
-      const scenePlacements = ensureScenePlacementDraft(draft, activeSceneId);
-      const target = scenePlacements.find((item) => item && item.id === placementId);
-      if (!target) return;
-      const readyState = clearTriggerReadyState(target, abilityId);
-      if (!readyState) return;
-      target._lastModified = Date.now();
-      nextReady = readyState.readyTriggerAbilities;
-      nextHas = readyState.hasReadyTrigger;
-      nextSources = readyState.readyTriggerSources;
-      nextPayloads = readyState.readyTriggerPayloads;
-      updated = true;
-    });
-    if (!updated) return false;
-    markPlacementDirty(activeSceneId, placementId);
-    let ops = null;
-    if (USE_DELTA_SAVES && (placementsV2Enabled || !hasNonPlacementDirtyState())) {
-      ops = [{
-        type: 'placement.update',
-        sceneId: activeSceneId,
-        placementId,
-        patch: {
-          hasReadyTrigger: nextHas,
-          readyTriggerAbilities: nextReady,
-          readyTriggerSources: nextSources,
-          readyTriggerPayloads: nextPayloads,
-          ...(nextHas ? {} : {
-            triggerMarkRound: null,
-            triggerMarkCombatantId: null,
-            triggerSetAtPhase: null,
-          }),
-        },
-      }];
-    }
-    persistBoardStateSnapshot({}, ops);
-    dispatchTriggerStateChanged(placementId);
+    const sceneId = getActiveSceneId();
+    if (!placementId || !sceneId) return false;
+    const visible = getPlacementFromStore(placementId);
+    const keys = new Set((abilityId ? [abilityId] : visible?.readyTriggerAbilities || []).flatMap(id =>
+      readyOffers(visible, id).map(offerKey)));
+    tokenMovementRuntime.changeTrigger(sceneId, placementId, target => {
+      // A delayed "clear all" must not remove a hit that was never on this screen.
+      const ids = abilityId ? [abilityId] : target.readyTriggerAbilities || [];
+      if (ids.some(id => readyOffers(target, id).some(offer => !keys.has(offerKey(offer))))) return null;
+      return clearTriggerReadyState(target, abilityId);
+    }, { undoReplay: true }).then(() => dispatchTriggerStateChanged(placementId))
+      .catch(error => reportSyncFailure(error, 'Clear reactions'));
     return true;
+  }
+
+  function offerDescription(snapshot, token) {
+    const data = snapshot.payload || {};
+    const origin = getPlacementFromStore(snapshot.offerSource || data.sourceId);
+    const source = origin ? tokenLabel(origin) : '';
+    if (['damage', 'damageDealt'].includes(snapshot.eventType) && data.amount) {
+      const recipient = getPlacementFromStore(data.placementId || data.targetId);
+      const target = recipient ? tokenLabel(recipient) : '';
+      return [source, data.abilityName, target && target !== tokenLabel(token) ? `on ${target}` : '', `${data.amount} ${data.damageType ? data.damageType + ' ' : ''}damage`].filter(Boolean).join(' · ');
+    }
+    return heroicResourceEventSentence(snapshot.eventType, data, token) || [source, data.abilityName || snapshot.eventType].filter(Boolean).join(' · ');
+  }
+
+  function chooseReaction(token, offers, title) {
+    if (offers.length <= 1) return Promise.resolve(offers[0]);
+    return new Promise(resolve => {
+      const host = document.createElement('div');
+      const previous = document.activeElement;
+      host.className = 'heroic-resource-prompt';
+      host.innerHTML = `<div class="heroic-resource-prompt__modal heroic-resource-prompt--maintain" role="dialog" aria-modal="true" aria-label="Choose a trigger">
+        <header class="heroic-resource-prompt__header"><h2>${escapeHtml(title || 'Choose a trigger')}</h2></header>
+        <div class="heroic-resource-prompt__body">
+          <p>Which event are you responding to?</p>
+          <div class="maintain-list" style="max-height:45vh;overflow:auto">
+            ${offers.map((offer, i) => `<button type="button" class="maintain-row btn btn--ghost" data-offer="${i}">${i + 1}. ${escapeHtml(offerDescription(offer, token) || 'Trigger')}</button>`).join('')}
+          </div>
+        </div>
+        <div class="heroic-resource-prompt__actions"><button type="button" class="btn btn--ghost" data-cancel>Cancel</button></div>
+      </div>`;
+      const done = value => { host.remove(); previous?.focus?.({ preventScroll: true }); resolve(value); };
+      host.addEventListener('keydown', event => {
+        event.stopPropagation();
+        if (event.key === 'Escape') done(null);
+        if (event.key === 'Tab') {
+          const list = [...host.querySelectorAll('button')];
+          event.preventDefault();
+          list[(list.indexOf(document.activeElement) + (event.shiftKey ? -1 : 1) + list.length) % list.length].focus();
+        }
+      });
+      host.querySelector('[data-cancel]').onclick = () => done(null);
+      host.querySelectorAll('[data-offer]').forEach(button => { button.onclick = () => done(offers[Number(button.dataset.offer)]); });
+      document.body.appendChild(host);
+      host.querySelector('button').focus();
+    });
+  }
+
+  // Both trays and both popup routes compete for the exact event. Only a confirmed removal can start the runner.
+  async function takeReadyTrigger(placementId, abilityId, { token, snapshot, name } = {}) {
+    const sceneId = getActiveSceneId();
+    const displayed = token || getPlacementFromStore(placementId);
+    if (!sceneId || !displayed || !abilityId) return null;
+    const offers = readyOffers(displayed, abilityId);
+    let chosen = snapshot || (offers.length ? await chooseReaction(displayed, offers, name) : {});
+    if (!chosen || sceneId !== getActiveSceneId()) return null;
+    const key = offerKey(chosen);
+    const reactionGroup = newGroupId();
+    const sourceId = chosen.offerSource || chosen.payload?.sourceId || displayed.readyTriggerSources?.[abilityId] || '';
+    const cause = chosen.undoGroup || chosen.payload?.undoGroup || '';
+    try {
+      const claimed = await tokenMovementRuntime.changeTrigger(sceneId, placementId,
+        target => {
+          // Another undo may have reassigned this hit to temporary Stamina while the chooser was open.
+          chosen = readyOffers(target, abilityId).find(offer => offerKey(offer) === key) || chosen;
+          return changeReadyOffer(target, { abilityId, key });
+        },
+        { ...currentUndoTag(), undoGroup: reactionGroup, undoLabel: name || '', undoCause: cause });
+      dispatchTriggerStateChanged(placementId);
+      if (!claimed || sceneId !== getActiveSceneId()) {
+        updateStatus(claimed ? 'Scene changed. Review the reaction in History.' : 'That reaction has already been taken or expired.');
+        return null;
+      }
+      const trigger = chosen.opportunity || !Object.keys(chosen).length ? null : {
+        ...chosen, reactionGroup,
+        ...(chosen.payload ? { payload: { ...chosen.payload, reactionGroup, triggerIndex: chosen.triggerIndex } } : {}),
+      };
+      return { snapshot: trigger, sourceId };
+    } catch (error) {
+      reportSyncFailure(error, 'Reaction not confirmed. Check the trigger tray');
+      return null;
+    }
   }
 
   window.AbilityTriggerBus = {
@@ -6048,6 +6142,7 @@ export function mountBoardInteractions(store, routes = {}) {
     fire: triggerFire,
     markReady: markTriggerReady,
     clearReady: clearTriggerReady,
+    takeReady: takeReadyTrigger,
   };
 
   // ---------- Token-attached automation auras ----------
@@ -7052,7 +7147,25 @@ export function mountBoardInteractions(store, routes = {}) {
 
   function isPlacementInsideZone(zone, placement) {
     return doesPersistentZoneOverlapPlacement(zone,placement)
-      && doesAutomationTargetFilterMatch(placement,zone.affects || 'creature');
+      && zoneAffectsPlacement(zone, placement);
+  }
+
+  // A monster's enemies are the heroes. Use the side of the caster who holds the area
+  // on both entry and turn ticks, including outside combat (also checked by claimZoneEntry).
+  function zoneAffectsPlacement(zone, placement) {
+    const caster = getPlacementFromStore(zone.casterId);
+    const filter = String(zone.affects || 'creature').trim().toLowerCase();
+    if (!['enemy', 'ally', 'self', 'source', 'selforally', 'self or ally', 'selfandally', 'self and ally'].includes(filter)) return true;
+    if (!caster) return false;
+    const side = (token) => {
+      const meta = token.metadata || {};
+      const team = String(token.team ?? token.combatTeam ?? meta.team ?? meta.combatTeam ?? '').trim().toLowerCase();
+      if (['ally', 'allies', 'player', 'players', 'hero', 'heroes'].includes(team)) return 'ally';
+      if (['enemy', 'enemies', 'monster', 'monsters', 'foe'].includes(team)) return 'enemy';
+      return token.monster || token.monsterId || meta.monster || meta.monsterId ? 'enemy' : 'ally';
+    };
+    return doesAutomationTargetFilterMatch({ id: placement.id, team: side(placement) }, filter,
+      { id: caster.id, team: side(caster) });
   }
 
   async function applyPersistentZoneEffectsToPlacements(zone, placements, reason, {strict=false,sceneId=null} = {}) {
@@ -7062,17 +7175,13 @@ export function mountBoardInteractions(store, routes = {}) {
     if (strict && (!Array.isArray(zone.effects) || zone.effects.some(effect=>!effect || !['damage','condition','note','other'].includes(effect.kind)))) {
       throw new Error('This zone includes effects that require manual review.');
     }
-    const dispatchEffect=(eventName,payload)=>{
-      if (strict && getActiveSceneId()!==sceneId) return Promise.reject(new Error('Scene changed during zone execution.'));
-      if (strict) assertPersistentZoneStillActive(zone,getActivePersistentZones());
-      return new Promise((resolve,reject)=>{
-        const timer=strict?setTimeout(()=>reject(new Error('Zone effect acknowledgement timed out.')),30000):null;
-        const done=result=>{clearTimeout(timer);if(strict && (!result || result.applied===false))reject(new Error('Zone effect was not confirmed.'));else resolve(result);};
-        document.dispatchEvent(new CustomEvent(eventName,{detail:{payload,resolve:done,reject:error=>{
-          clearTimeout(timer);if(strict)reject(error || new Error('Zone effect failed.'));else resolve(null);
-        }}}));
-      });
-    };
+    const dispatchEffect = strict
+      ? confirmedZoneSender(sceneId, (eventName, payload) => {
+        if (getActiveSceneId() !== sceneId) throw new Error('Scene changed during zone execution.');
+        assertPersistentZoneStillActive(zone, getActivePersistentZones());
+        return dispatchBoardCustom(eventName, 'payload', payload);
+      })
+      : (eventName, payload) => dispatchBoardCustom(eventName, 'payload', payload).catch(() => null);
     // One interpreter (November 26, 2026). An area had its own, which knew only damage and conditions, read the
     // characteristic by its letter only (so "Reason" added nothing: O Flower Aid dealt 0), and dropped a condition's
     // amount, damage type and riders. An area's effects now run through the same code as an aura's, a condition
@@ -7088,7 +7197,7 @@ export function mountBoardInteractions(store, routes = {}) {
       markPredicate: 'targetInPersistentZoneJudgedByZoneCaster',
       dispatch: dispatchEffect,
       damageDetails: {},
-      afterDamage: strict ? (target) => flushPendingPlacementSheetSync(target.id, sceneId) : null,
+      // Damage awaits the board and sheet together when the area asks for confirmation.
       // "For each square of the area" (a damage effect with perSquare): the squares of it this creature stands in.
       squaresFor: (target) => countPersistentZoneSquares(zone, getPlacementFromStore(target.id) || target),
     });
@@ -8240,6 +8349,7 @@ export function mountBoardInteractions(store, routes = {}) {
       targetIds: [],
       abilityId,
       registrationKey: `authored:${blockIndex}`,
+      triggerIndex: blockIndex,
       abilityName: action?.name || 'Triggered Ability',
       // A popup trigger ("when it dies") doesn't wait on, or use, the triggered action unless the JSON says so.
       freeTriggered: isFreeTriggeredActionLabel(action?.actionLabel || action?.type || action?.kind || '')
@@ -8921,6 +9031,7 @@ export function mountBoardInteractions(store, routes = {}) {
       if (document.visibilityState === 'hidden') {
         flushBoardStateWithKeepalive({ unloading: false });
       } else if (document.visibilityState === 'visible') {
+        if (isGmUser()) readPartyVitals();
         // When the tab becomes visible again, re-save any dirty state that
         // failed to persist while the tab was hidden (sendBeacon / keepalive
         // fetch failures).  This ensures changes are never silently lost.
@@ -10971,7 +11082,7 @@ export function mountBoardInteractions(store, routes = {}) {
           }
           // Undoing a push takes back what the push itself did: the wall it broke (mended by the server with the
           // move) and the damage its collisions dealt. What happened to the creature afterwards is left alone.
-          const givenBack = last.groupMove ? 0 : await giveBackCollisionDamage(last.operationId, placementId);
+          const givenBack = last.groupMove ? 0 : await giveBackCollisionDamage(last.operationId);
           if (!last.groupMove) await undoGrabFollows(last.operationId);
           updateStatus(last.groupMove ? 'Group movement undone, including all floor changes.'
             : `Movement undone, including its floor change.${givenBack ? ` ${givenBack} Stamina given back.` : ''}`);
@@ -15108,6 +15219,7 @@ export function mountBoardInteractions(store, routes = {}) {
       combatActive = normalized.active;
       combatRound = normalized.round;
       combatIntentHistory = [...normalized.intentHistory];
+      if (combatEncounterId !== (normalized.encounterId ?? null)) maliceChanges.reset();
       combatEncounterId = normalized.encounterId ?? null;
       if (isGmUser()) {
         combatTimerService.updateRound(combatRound);
@@ -16014,7 +16126,9 @@ export function mountBoardInteractions(store, routes = {}) {
     // The Director's change goes to the server as "add" or "take", by itself, and never rides along on another
     // combat change. A set that is only this page catching up (sync: false) sends nothing.
     if (combatV2Enabled) {
-      if (isGmUser() && options.sync !== false) maliceChanges.send(change);
+      if (isGmUser() && options.sync !== false) {
+        maliceChanges.send(change, { sceneId: getActiveSceneId(), encounterId: combatEncounterId, tag: currentUndoTag() });
+      }
     } else {
       markCombatFieldDirty('malice');
     }
@@ -18505,13 +18619,11 @@ export function mountBoardInteractions(store, routes = {}) {
     if (!placement?.id) return;
     if (!placement.monster) { maybePromptHeroTriggerPopups(placement); return; }
     if (!isGmUser()) return;
-    const payloads = placement.readyTriggerPayloads && typeof placement.readyTriggerPayloads === 'object' ? placement.readyTriggerPayloads : {};
-    Object.keys(payloads).forEach((abilityId) => {
-      const snapshot = payloads[abilityId];
-      if (!snapshot || snapshot.popup !== true) return;
-      const key = `${placement.id}|${abilityId}|${snapshot.at || ''}`;
+    waitingPopups(placement).forEach(({ abilityId, snapshot }) => {
+      const key = `${placement.id}|${abilityId}|${offerKey(snapshot)}`;
       if (promptedTriggerPopups.has(key)) return;
       promptedTriggerPopups.add(key);
+      if (promptedTriggerPopups.size > 512) promptedTriggerPopups.delete(promptedTriggerPopups.values().next().value);
       promptTriggerPopup(placement.id, abilityId, snapshot).catch((error) => console.warn('[VTT] trigger popup failed', error));
     });
   }
@@ -18519,19 +18631,19 @@ export function mountBoardInteractions(store, routes = {}) {
   // A hero's trigger that asks (resolve "popup"): the hero's player is asked "Use it now?", the Director when the
   // player's page has not taken it up within a while; yes runs it as the ready trigger it is.
   function maybePromptHeroTriggerPopups(placement) {
-    const payloads = placement.readyTriggerPayloads && typeof placement.readyTriggerPayloads === 'object' ? placement.readyTriggerPayloads : {};
+    const waiting = waitingPopups(placement);
+    if (!waiting.length) return;
     const profileId = getAutomationProfileIdForPlacement(placement.id);
     if (!profileId) return;
     const ownerId = getLinkedProfileUserIdForPlacement(placement.id) || normalizeProfileId(profileId);
     const me = normalizeProfileId(getCurrentUserId());
-    Object.keys(payloads).forEach((abilityId) => {
-      const snapshot = payloads[abilityId];
-      if (!snapshot || snapshot.popup !== true) return;
+    waiting.forEach(({ abilityId, snapshot }) => {
       const turn = questionIsForThisPage({ askedUserId: ownerId, askedAt: snapshot.at, currentUserId: me, isDirector: isGmUser() });
       if (!turn.show) return;
-      const key = `${placement.id}|${abilityId}|${snapshot.at || ''}`;
+      const key = `${placement.id}|${abilityId}|${offerKey(snapshot)}`;
       if (promptedTriggerPopups.has(key)) return;
       promptedTriggerPopups.add(key);
+      if (promptedTriggerPopups.size > 512) promptedTriggerPopups.delete(promptedTriggerPopups.values().next().value);
       promptHeroTriggerPopup(placement.id, abilityId, snapshot, profileId, { takeover: turn.takeover }).catch((error) => console.warn('[VTT] hero trigger popup failed', error));
     });
   }
@@ -18541,9 +18653,8 @@ export function mountBoardInteractions(store, routes = {}) {
     const placement = getPlacementFromStore(placementId);
     if (!placement) return;
     const entry = (triggerRegistry.byToken.get(placementId) || []).find((item) => item.abilityId === abilityId);
-    const name = entry?.abilityName || 'Triggered ability';
-    const clear = () => document.dispatchEvent(new CustomEvent('vtt:clear-trigger-ready', { detail: { placementId, abilityId } }));
-    const happened = heroicResourceEventSentence(snapshot?.eventType, snapshot?.payload || {}, placement);
+    const name = entry?.abilityName || snapshot?.triggerName || 'Triggered ability';
+    const happened = offerDescription(snapshot, placement);
     // An offer, not a question that must be answered: a notice at the top of the board with "Use it" and a × that
     // dismisses it. It does not ask about using it later (Brandon, November 26, 2026: "It shouldn't ask to use it
     // later. I'm just saying if they do click it after the move is resolved."). Dismissed, the trigger is as ready as
@@ -18551,7 +18662,7 @@ export function mountBoardInteractions(store, routes = {}) {
     // asked (the Director's page would otherwise ask after a while). The turn ends, or it is used from the tray
     // meanwhile: the notice goes away by itself.
     const answer = await offerReadyTrigger({
-      placementId, abilityId, at: snapshot?.at,
+      placementId, abilityId, at: offerKey(snapshot),
       title: `${tokenLabel(placement) || 'Hero'}: ${name}`,
       detail: happened || entry?.condition || '',
       fallbackQuestion: `${tokenLabel(placement) || 'Hero'}: ${name}${entry?.condition ? ` (${entry.condition})` : ''}.${happened ? ` ${happened}` : ''} Use it now?`,
@@ -18561,17 +18672,17 @@ export function mountBoardInteractions(store, routes = {}) {
     // December 1, 2026: "if a player is thinking, it goes away. That isnt right ... if i say no to doing it it needs
     // to stay on theres. Only if i say yes does it pull the popup away from theres"). The player's own dismissal
     // still ends the asking for everybody.
-    if (answer === 'dismissed') { if (dismissalEndsOffer({ takeover })) keepReadyTriggerWithoutAsking(placementId, abilityId, snapshot?.at); return; }
-    clear();
-    const result = await window.VTTCharacterAbilities?.run?.({ characterId: profileId, sourceToken: cloneJsonSafe(getPlacementFromStore(placementId) || placement), abilityId, name, triggerPayload: snapshot }).catch(() => null);
+    if (answer === 'dismissed') { if (dismissalEndsOffer({ takeover })) keepReadyTriggerWithoutAsking(placementId, abilityId, offerKey(snapshot)); return; }
+    const claimed = await takeReadyTrigger(placementId, abilityId, { snapshot, name });
+    if (!claimed) return;
+    const result = await window.VTTCharacterAbilities?.run?.({ characterId: profileId, sourceToken: cloneJsonSafe(getPlacementFromStore(placementId) || placement), abilityId, name, triggerPayload: claimed.snapshot }).catch(() => null);
     if (!result?.ran) showConditionBanner(`${name}: ${result?.reason === 'no-automation' ? 'it has no automation, use it by hand' : 'not found on the sheet, use it by hand'}.`, { tone: 'reminder' });
   }
 
   // Whether a trigger that asked is still waiting for its answer on the token: gone when the turn ends, when it is
   // used from the tray, or when its player dismissed the offer (it is then ready, but nobody is asked any more).
   function readyTriggerStillAsks(placementId, abilityId, at) {
-    const waiting = getPlacementFromStore(placementId)?.readyTriggerPayloads?.[abilityId];
-    return Boolean(waiting) && waiting.popup === true && String(waiting.at || '') === String(at || '');
+    return readyOffers(getPlacementFromStore(placementId), abilityId).some(waiting => waiting.popup === true && offerKey(waiting) === at);
   }
   function offerReadyTrigger({ placementId, abilityId, at, title, detail, fallbackQuestion }) {
     return new Promise((resolve) => {
@@ -18602,19 +18713,15 @@ export function mountBoardInteractions(store, routes = {}) {
         if (readyTriggerStillAsks(placementId, abilityId, at)) return;
         try { dismissConditionBanner(bannerId, { suppressCallback: true }); } catch (error) { /* already gone */ }
         finish('gone');
-      }, 1000);
+      }, 250);
     });
   }
   // Dismissed: the trigger stays ready on the token, marked as no longer asking.
   function keepReadyTriggerWithoutAsking(placementId, abilityId, at) {
     if (!readyTriggerStillAsks(placementId, abilityId, at)) return;
-    try {
-      updatePlacementById(placementId, (target) => {
-        const payloads = target.readyTriggerPayloads && typeof target.readyTriggerPayloads === 'object' ? target.readyTriggerPayloads : null;
-        if (!payloads?.[abilityId]) return;
-        target.readyTriggerPayloads = { ...payloads, [abilityId]: { ...payloads[abilityId], popup: false } };
-      });
-    } catch (error) { console.warn('[VTT] ready trigger could not be kept', error); }
+    tokenMovementRuntime.changeTrigger(getActiveSceneId(), placementId,
+      target => changeReadyOffer(target, { abilityId, key: at, dismiss: true }), { undoReplay: true })
+      .catch(error => reportSyncFailure(error, 'Keep reaction in tray'));
   }
 
   async function promptTriggerPopup(placementId, abilityId, snapshot) {
@@ -18626,18 +18733,24 @@ export function mountBoardInteractions(store, routes = {}) {
     const ability = list.find((item) => item?.name === name);
     const entry = (triggerRegistry.byToken.get(placementId) || []).find((item) => item.abilityId === abilityId);
     const when = entry?.condition ? ` (${entry.condition})` : '';
-    const clear = () => document.dispatchEvent(new CustomEvent('vtt:clear-trigger-ready', { detail: { placementId, abilityId } }));
-    if (!ability || !window.MonsterAbilityRunner?.start) { clear(); return; }
+    if (!ability || !window.MonsterAbilityRunner?.start) return;
     // resolve "run" (traps): no question, a chat line.
     const runs = snapshot?.run === true;
-    if (runs) announceToChat(`${tokenLabel(placement) || 'A trap'}: ${name}${triggerCauseText(snapshot?.eventType, snapshot?.payload || {})}.`);
-    const yes = runs || await confirmBoardAction(`${tokenLabel(placement) || 'A creature'}: ${name}${when}. Use it now?`, { title: name, confirmText: 'Use it', cancelText: 'Skip' });
-    clear();
-    if (!yes) return;
-    window.MonsterAbilityRunner.start(placement.monster, ability, category, placement, {
-      triggerPayload: snapshot?.payload && typeof snapshot.payload === 'object' ? snapshot.payload : null,
+    const yes = runs || await confirmBoardAction(`${tokenLabel(placement) || 'A creature'}: ${name}${when}. ${offerDescription(snapshot, placement)} Use it now?`, { title: name, confirmText: 'Use it', cancelText: 'Skip' });
+    if (!yes) {
+      tokenMovementRuntime.changeTrigger(getActiveSceneId(), placementId,
+        target => changeReadyOffer(target, { abilityId, key: offerKey(snapshot) }), { undoReplay: true })
+        .catch(error => reportSyncFailure(error, 'Skip reaction'));
+      return;
+    }
+    await window.MonsterAbilityRunner.start(placement.monster, ability, category, placement, {
+      skipTriggeredConfirm: true, // The GM just confirmed this exact offer, or it is an authored trap.
       suggestedTargetId: snapshot?.payload?.sourceId || snapshot?.payload?.placementId || '',
-      ...(runs ? { skipTriggeredConfirm: true } : {}),
+      claimReady: async () => {
+        const taken = await takeReadyTrigger(placementId, abilityId, { snapshot, name });
+        if (taken && runs) announceToChat(`${tokenLabel(placement) || 'A trap'}: ${name}${triggerCauseText(snapshot?.eventType, snapshot?.payload || {})}.`);
+        return taken;
+      },
     });
   }
 
@@ -19403,7 +19516,7 @@ export function mountBoardInteractions(store, routes = {}) {
     return true;
   }
 
-  function handleAutomationConsumeTriggeredActionRequest(event) {
+  async function handleAutomationConsumeTriggeredActionRequest(event) {
     const detail = event?.detail ?? {};
     const payload = detail.payload && typeof detail.payload === 'object' ? detail.payload : {};
     const resolve = typeof detail.resolve === 'function' ? detail.resolve : null;
@@ -19418,39 +19531,18 @@ export function mountBoardInteractions(store, routes = {}) {
       resolve?.({ blocked: true, reason: 'missing-scene' });
       return;
     }
-    let updated = false;
-    let blocked = false;
-    boardApi.updateState?.((draft) => {
-      const scenePlacements = ensureScenePlacementDraft(draft, activeSceneId);
-      const target = scenePlacements.find((item) => item && item.id === placementId);
-      if (!target) return;
-      if (target.triggeredActionReady === false || target.triggeredActionUsedThisRound === true) {
-        blocked = true;
-        return;
-      }
-      target.triggeredActionReady = false;
-      target.triggeredActionUsedThisRound = true;
-      target._lastModified = Date.now();
-      updated = true;
-    });
-    if (!updated || blocked) {
-      resolve?.({ blocked: true, reason: blocked ? 'already-used' : 'not-found' });
-      return;
+    try {
+      const accepted = await tokenMovementRuntime.changeTrigger(activeSceneId, placementId, target =>
+        target.triggeredActionReady === false || target.triggeredActionUsedThisRound ? null
+          : { triggeredActionReady: false, triggeredActionUsedThisRound: true });
+      dispatchTriggerStateChanged(placementId);
+      refreshTokenSettings();
+      if (accepted) resolve?.({ consumed: true });
+      else resolve?.({ blocked: true, reason: getPlacementFromStore(placementId) ? 'already-used' : 'not-found' });
+    } catch (error) {
+      reportSyncFailure(error, 'Triggered action');
+      resolve?.({ blocked: true, reason: 'save-failed' });
     }
-    markPlacementDirty(activeSceneId, placementId);
-    let ops = null;
-    if (USE_DELTA_SAVES && (placementsV2Enabled || !hasNonPlacementDirtyState())) {
-      ops = [{
-        type: 'placement.update',
-        sceneId: activeSceneId,
-        placementId,
-        patch: { triggeredActionReady: false, triggeredActionUsedThisRound: true },
-      }];
-    }
-    persistBoardStateSnapshot({}, ops);
-    dispatchTriggerStateChanged(placementId);
-    refreshTokenSettings();
-    resolve?.({ consumed: true });
   }
 
   async function refundAutomationTriggeredAction(payload = {}) {
@@ -20947,8 +21039,14 @@ export function mountBoardInteractions(store, routes = {}) {
       }
     }
     // A protector takes their part of it first (stamina-rules.js); what is left is this creature's.
-    const amount = payload.redirected === true ? askedAmount : await damageKeptAfterProtector(payload.placementId, askedAmount,
-      (toId, part) => dispatchBoardCustom('vtt:automation-apply-damage', 'payload', { ...payload, placementId: toId, amount: part, redirected: true }));
+    let amount = askedAmount;
+    if (payload.redirected !== true) {
+      try {
+        amount = await damageKeptAfterProtector(payload.placementId, askedAmount,
+          (toId, part) => dispatchBoardCustom('vtt:automation-apply-damage', 'payload', { ...payload, placementId: toId, amount: part, redirected: true }),
+          Boolean(payload.confirmSceneId));
+      } catch (error) { reject?.(error); return; }
+    }
     // All of it went to the protector: this creature was not hit (its weakness adds nothing to no damage).
     if (!amount) {
       const untouched = getZeroDamageResult(payload.placementId);
@@ -20981,7 +21079,13 @@ export function mountBoardInteractions(store, routes = {}) {
       reject?.(new Error('Unable to update stamina for that token.'));
       return;
     }
-    saveBehindAbility(result, `${tokenLabel(getPlacementFromStore(payload.placementId)) || 'A creature'}: ${adjustedAmount} damage`);
+    const saving = saveBehindAbility(result, `${tokenLabel(getPlacementFromStore(payload.placementId)) || 'A creature'}: ${adjustedAmount} damage`);
+    if (payload.confirmSceneId) {
+      try {
+        await saving;
+        await flushPendingPlacementSheetSync(payload.placementId, payload.confirmSceneId);
+      } catch (error) { reject?.(error); return; }
+    }
     const resultPlacement = getPlacementFromStore(payload.placementId);
     if (!isAutomationPlacementHidden(resultPlacement)) {
       flashAutomationTargetToken(payload.placementId);
@@ -21001,6 +21105,7 @@ export function mountBoardInteractions(store, routes = {}) {
     // anything watching for stamina deltas.
     try {
       const surgeEventFields = {
+        damagePools: trackDamage(payload.placementId, result),
         includesSurge: Boolean(payload.includesSurge || payload.surgeSpent || payload.surgeCount),
         surgeSpent: Number.parseInt(payload.surgeSpent ?? payload.surgeCount ?? 0, 10) || 0,
         surgeDamage: Number.parseInt(payload.surgeDamage ?? 0, 10) || 0,
@@ -21118,9 +21223,8 @@ export function mountBoardInteractions(store, routes = {}) {
     if (Number.isInteger(known) && typeof inOrder === 'function') {
       const predicted = Math.max(0, known + amount);
       knownSurges.set(profileId, predicted);
-      // Filed for Ctrl+Z now, while the ability that caused it is still the one being done.
-      try { globalThis.vttUndo?.recordSheet?.({ characterId: profileId, counter: 'surges', delta: amount }); } catch (error) { /* undo is a help, not a need */ }
-      const sending = inOrder(profileId, () => confirmCharacterWrite(endpoint, 'sync-surges', { character: profileId, delta: String(amount) }, { noUndo: true }));
+      const turnContext = sheetTurnContext();
+      const sending = inOrder(profileId, () => confirmCharacterWrite(endpoint, 'sync-surges', { character: profileId, delta: String(amount) }, { turnContext }));
       surgeGainsOnTheirWay.set(profileId, (surgeGainsOnTheirWay.get(profileId) || 0) + 1);
       sending.then((result) => {
         if (!Number.isInteger(result?.surges)) throw new Error('Saved surge count was not confirmed.');
@@ -21134,7 +21238,7 @@ export function mountBoardInteractions(store, routes = {}) {
         console.warn('[VTT] Failed to apply surge gain', error);
         surgeGainsOnTheirWay.set(profileId, (surgeGainsOnTheirWay.get(profileId) || 1) - 1);
         knownSurges.delete(profileId);
-        try { globalThis.vttUndo?.recordSheet?.({ characterId: profileId, counter: 'surges', delta: -amount }); } catch (ignored) { /* as above */ }
+        // A rejected save created no undo row. A lost acknowledgement is settled by the server receipt.
         announceToChat(`${tokenLabel(placement) || 'A hero'}: ${amount > 0 ? '+' : ''}${amount} surge${Math.abs(amount) === 1 ? '' : 's'} could not be saved. Put it right on the sheet by hand.`);
       }).then(() => {
         if (characterSummaryCache instanceof Map) characterSummaryCache.delete(profileId);
@@ -21163,6 +21267,38 @@ export function mountBoardInteractions(store, routes = {}) {
     }
   }
 
+  // This is a correction to an earlier hit. It is not healing, a new grant of
+  // temporary points, or another event that could set off an unrelated trigger.
+  async function returnDamageToPools(placementId, pools, take = 0) {
+    const sceneId = getActiveSceneId();
+    const token = getPlacementFromStore(placementId);
+    const change = !getMinionSquadForPlacement(placementId) && reducePastDamage(token, pools, take);
+    if (!change || !sceneId || staminaHydrationSceneId === sceneId) {
+      return { needsReview: true, reason: 'Check regular and temporary Stamina with the GM.' };
+    }
+    const { before, after } = change;
+    const hp = { current: String(after.current), max: token.hp?.max ?? '' };
+    if (change.change > 0) {
+      const restored = updatePlacementById(placementId, target => {
+        target.hp = hp;
+        if (after.temp) target.tempStamina = after.temp;
+        else delete target.tempStamina;
+        if (target.overlays?.hitPoints) target.overlays.hitPoints.value = { ...hp };
+      }, { sceneId, returnSavePromise: true, staminaIntent: { mode: 'refund', current: before.current, temp: before.temp } });
+      if (!restored?.updated || !restored.savePromise) throw new Error('Could not confirm that damage reduction.');
+      syncPlacementHitPointsToSheet(placementId, hp, {
+        savePromise: restored.savePromise, before: before.current, temp: after.temp, tempChanged: after.temp !== before.temp,
+      });
+      await awaitSuccessfulPlacementSave(restored);
+      await flushPendingPlacementSheetSync(placementId, sceneId);
+      if (!isAutomationPlacementHidden(token)) floatStaminaDelta(placementId, change.change, 'heal');
+    }
+    return {
+      name: tokenLabel(token), change: change.change, current: after.current, max: after.max, temp: after.temp,
+      hideHitPointValues: !shouldRevealPlacementHitPointValues(token, { isGm: false }),
+    };
+  }
+
   async function handleAutomationHealRequest(event) {
     const detail = event?.detail ?? {};
     const payload = detail.payload && typeof detail.payload === 'object' ? detail.payload : {};
@@ -21171,6 +21307,16 @@ export function mountBoardInteractions(store, routes = {}) {
     const amount = parseDamageHealAmount(payload.amount);
     if (!payload.placementId || !amount) {
       reject?.(new Error('Automation heal request is missing a target or amount.'));
+      return;
+    }
+    if (payload.damageRefund) {
+      const { pools, take } = payload.damageRefund;
+      try {
+        resolve?.(await returnDamageToPools(payload.placementId, pools, take));
+      } catch (error) {
+        reportSyncFailure(error, 'Damage reduction');
+        resolve?.({ needsReview: true, reason: 'Check History and both Stamina pools before applying anything else.' });
+      }
       return;
     }
     const beforePlacement = getPlacementFromStore(payload.placementId);
@@ -21325,9 +21471,14 @@ export function mountBoardInteractions(store, routes = {}) {
     // creature adds its numbers to the first, which keeps its own duration. Any other repeat changes nothing.
     const stacked = conditionPayload.stacks === true && condition.rider ? stackBuffOnPlacement(placementId, condition) : null;
     const result = stacked || applyConditionToPlacement(placementId, condition, { returnSavePromise: true });
-    if (result?.updated) saveBehindAbility(result, `${tokenLabel(getPlacementFromStore(placementId)) || 'A creature'}: ${name}`);
+    if (result?.updated) {
+      const saving = saveBehindAbility(result, `${tokenLabel(getPlacementFromStore(placementId)) || 'A creature'}: ${name}`);
+      if (payload.confirmSceneId) {
+        try { await saving; } catch (error) { reject?.(error); return; }
+      }
+    }
     if (!result?.updated) {
-      resolve?.({ applied: false, name });
+      resolve?.({ applied: false, name, alreadyPresent: result?.alreadyPresent === true });
       return;
     }
     const placement = getPlacementFromStore(placementId);
@@ -21572,7 +21723,7 @@ export function mountBoardInteractions(store, routes = {}) {
         after: result.current,
         kind: 'damage',
         source: 'Manual damage',
-        damage: { amount: adjustedAmount, originalAmount, damageType: normalizedType, sourceId },
+        damage: { amount: adjustedAmount, originalAmount, damageType: normalizedType, sourceId, damagePools: trackDamage(placementId, result) },
       });
     }
     return {
@@ -22520,7 +22671,7 @@ export function mountBoardInteractions(store, routes = {}) {
   }
   // A hit on a protected creature: its protector's part is sent to the protector (who takes it as their own hit,
   // with their own immunities), and what is left comes back for the creature itself.
-  async function damageKeptAfterProtector(placementId, amount, sendToProtector) {
+  async function damageKeptAfterProtector(placementId, amount, sendToProtector, requireConfirmation = false) {
     const placement = getPlacementFromStore(placementId);
     const guard = protectorFor(conditionsOfToken(placement), placementId);
     const guardToken = guard ? getPlacementFromStore(guard.id) : null;
@@ -22528,7 +22679,10 @@ export function mountBoardInteractions(store, routes = {}) {
     const { kept, moved } = splitDamage(amount, guard.share);
     if (!moved) return amount;
     announceToChat(`${tokenLabel(guardToken)} takes ${kept ? `${moved} of ` : ''}the damage meant for ${tokenLabel(placement)}${guard.label ? ` (${guard.label})` : ''}.`);
-    try { await sendToProtector(guard.id, moved); } catch (error) { console.warn('[VTT] protector damage', error); }
+    try { await sendToProtector(guard.id, moved); } catch (error) {
+      if (requireConfirmation) throw error;
+      console.warn('[VTT] protector damage', error);
+    }
     return kept;
   }
   // "The target dies": a monster's Stamina goes to 0 and it is marked dead; a hero's goes to 0 and they are dying.
@@ -23556,6 +23710,7 @@ export function mountBoardInteractions(store, routes = {}) {
   }
 
   async function applyAutomationCollisionDamage(placementId, amount, damageType, { movedId = '' } = {}) {
+    const sceneId = getActiveSceneId();
     if (movedId && placementId === movedId) {
       const cut = await forcedMovementDamageReduction(placementId);
       if (cut.amount > 0 && amount > 0) {
@@ -23572,40 +23727,41 @@ export function mountBoardInteractions(store, routes = {}) {
     if (adjustedAmount <= 0) {
       return getZeroDamageResult(placementId);
     }
+    if (!sceneId || getActiveSceneId() !== sceneId) throw new Error('Scene changed. Check collision damage.');
     noteUndo(placementId, damageSum({ asked: amount, type: damageType, resolution, from: 'collision' }));
     const result = applyDamageHealToPlacement(placementId, 'damage', adjustedAmount);
     if (!result) throw new Error('Collision damage could not be saved. Check the target and resolve the pending outcome.');
-    if (result) {
-      saveBehindAbility(result, `${tokenLabel(getPlacementFromStore(placementId)) || 'A creature'}: ${adjustedAmount} damage from a collision`);
-      floatStaminaDelta(placementId, adjustedAmount, 'damage');
-    }
-    return result;
+    floatStaminaDelta(placementId, adjustedAmount, 'damage');
+    await saveBehindAbility(result, `${tokenLabel(getPlacementFromStore(placementId)) || 'A creature'}: ${adjustedAmount} damage from a collision`);
+    await flushPendingPlacementSheetSync(placementId, sceneId);
+    return { ...result, damagePools: damageReceipt(result, placementId, await result.savePromise) };
   }
 
-  // Brandon, October 12, 2026: "I need a way to undo a breakthrough". The damage a push dealt by what it hit or
-  // broke through is healed again when the push is undone: to the creature pushed and to any it struck, by the
-  // amounts the server recorded for that move, with the same weakness and immunity as when they were dealt.
-  // Never more than the creature's maximum. A fall's damage and conditions are not touched. Returns the total.
-  async function giveBackCollisionDamage(operationId, movedId = '') {
+  // Undo Move restores what each collision actually spent. A later immunity, another
+  // floor, or a change to the creature's forced movement protection cannot rewrite the hit.
+  async function giveBackCollisionDamage(operationId) {
     let total = 0;
+    const review = [];
     try {
       for (const dealt of await collisionDamageDealt(operationId)) {
-        if (!getPlacementFromStore(dealt.targetId)) continue;
-        // What it really took: the pushed creature's own cut to forced-movement damage first, as when it was dealt
-        // (applyAutomationCollisionDamage), then weakness and immunity. Never more than that is given back.
-        let recorded = Math.max(0, Number(dealt.amount) || 0);
-        if (movedId && dealt.targetId === movedId) { const cut = await forcedMovementDamageReduction(dealt.targetId); if (cut.amount > 0) recorded = Math.max(0, recorded - cut.amount); }
-        const adjustment = await getAutomationDamageAdjustment(dealt.targetId, dealt.damageType);
-        const amount = recorded > 0 ? resolveAutomationDamageAmount({ amount: recorded, vulnerability: adjustment.vulnerability, immunity: adjustment.immunity }).amount : 0;
-        const result = amount > 0 ? applyDamageHealToPlacement(dealt.targetId, 'heal', amount) : null;
-        if (!result) continue;
-        await awaitSuccessfulPlacementSave(result);
-        floatStaminaDelta(dealt.targetId, amount, 'heal');
-        total += amount;
+        const token = getPlacementFromStore(dealt.targetId);
+        try {
+          const result = token && dealt.damagePools && await returnDamageToPools(dealt.targetId, dealt.damagePools);
+          if (!result || result.needsReview) review.push(token ? tokenLabel(token) : 'a missing target');
+          else total += result.change;
+        } catch (error) {
+          console.warn('[VTT] Review collision damage', error);
+          review.push(tokenLabel(token));
+        }
       }
     } catch (error) {
-      console.warn('[VTT] A push was undone but its damage could not all be given back', error);
+      console.warn('[VTT] Could not read the push receipts', error);
+      review.push('the targets of this push');
     }
+    if (review.length) showConditionBanner('Movement undone. Check collision damage.', {
+      description: `Check regular and temporary Stamina for ${review.join(', ')} in History before making a correction.`,
+      tone: 'reminder',
+    });
     return total;
   }
 
@@ -24408,6 +24564,16 @@ export function mountBoardInteractions(store, routes = {}) {
       if (USE_DELTA_SAVES && (placementsV2Enabled || !hasNonPlacementDirtyState())) {
         const patch = (forcedDestination||teleportChoice) ? {...(buildPlacementUpdatePatch(beforeSnapshot, afterSnapshot)||{}),column:afterSnapshot.column,row:afterSnapshot.row} : buildPlacementUpdatePatch(beforeSnapshot, afterSnapshot);
         if (patch) {
+          // A genuine hit/edit against the selected hero can be saved in one server request.
+          // Hydrating a copy, switching scenes and changing the maximum are never a new hit.
+          if (staminaIntent && (staminaIntent.mode !== 'set' || staminaIntent.typed)
+              && (patch.hp || Object.hasOwn(patch, 'tempStamina'))) {
+            const hero = heroProfileOf(beforeSnapshot);
+            const linked = hero && currentHeroToken(hero);
+            if (linked?.sceneId === activeSceneId && linked.placement.id === placementId) {
+              staminaIntent = { ...staminaIntent, hero };
+            }
+          }
           updateOps = [
             {
               type: 'placement.update',
@@ -24754,7 +24920,7 @@ export function mountBoardInteractions(store, routes = {}) {
         }
         target.hp = hitPoints;
       },
-      { returnSavePromise: true }
+      { returnSavePromise: true, staminaIntent: { mode: 'set', typed: true } }
     );
     // A squad shares one Stamina pool: a hand edit on one member is an edit to the pool.
     const editedSquad = getMinionSquadForPlacement(activeTokenSettingsId);
@@ -24893,10 +25059,16 @@ export function mountBoardInteractions(store, routes = {}) {
     clearTimeout(entry.timerId);
     entry.changes.push(Promise.resolve(savePromise).then(saved => {
       if (saved?.success === false) return null;
+      if (saved?.event?.payload?.sheetSettled === true) {
+        // The accepted token event also saved the hero. Only wake local readers.
+        partyVitalsStamp = '';
+        broadcastStaminaSync({ character: name, fromToken: true });
+        return null;
+      }
       if (Array.isArray(saved?.staminaChanges)) {
         return saved.staminaChanges.find(c => c.placementId === payload.placementId && c.sceneId === sceneId) ?? null;
       }
-      // Undo already has a server receipt and therefore no new board save.
+      // Compatibility with older single-field token operations.
       return { sceneId, placementId: payload.placementId, now: payload.currentStamina, before: payload.before,
         temp: payload.tempStamina, ...(payload.tempChanged ? { tempSet: payload.tempStamina } : {}) };
     }, () => null));
@@ -24914,7 +25086,12 @@ export function mountBoardInteractions(store, routes = {}) {
         const latest = mirrorState(currentHeroToken(key), answer.party?.[key]);
         if (!latest || latest.same || latest.placementId !== expected.placementId || latest.sceneId !== expected.sceneId
           || latest.board.some((value, i) => value !== expected.board[i])) return;
-        await applySheetStaminaToTokens(key, ...latest.sheet);
+        // An old discrepancy is not a reason to erase a later hit, even after a quiet interval.
+        if (isGmUser() && latest.key === expected.key && latest.board[0] === latest.sheet[0] && latest.board[2] === latest.sheet[2]) {
+          await applySheetStaminaToTokens(key, ...latest.sheet);
+        } else {
+          staminaReview.add(key);
+        }
       } catch (error) {
         // The board and the sheet already accepted the change. Only a read
         // failed, so let the next Director poll check for a remaining mismatch.
@@ -25062,7 +25239,7 @@ export function mountBoardInteractions(store, routes = {}) {
     if (!profileId) {
       return;
     }
-
+    const baseline = JSON.stringify([placement.hp?.current, placement.hp?.max, placement.tempStamina ?? 0]);
     try {
       let url = null;
       if (typeof window !== 'undefined' && window?.location?.href) {
@@ -25099,43 +25276,15 @@ export function mountBoardInteractions(store, routes = {}) {
         return;
       }
 
-      // A newly dropped token must exist canonically before its stamina
-      // patch can be accepted.
-      if (pendingSavePromise && typeof pendingSavePromise.then === 'function') {
-        try {
-          await pendingSavePromise;
-        } catch (waitError) {
-          // Swallow: a failed prior save is not a reason to abandon the
-          // stamina update. The next dirty-flush cycle will retry.
-        }
-      }
-
-      // Scene hydration is intentionally active-scene-only. If routing
-      // changed while the sheet request was in flight, leave the now-dormant
-      // placement alone and let its next activation refresh it.
-      if (getActiveSceneId() !== sceneId) {
-        return;
-      }
-
-      // Update the placement with character sheet stamina
-      updatePlacementById(placementId, (target) => {
-        const currentHp = target.hp && typeof target.hp === 'object' ? target.hp : { current: '', max: '' };
-        target.hp = {
-          current: currentStamina !== undefined ? String(currentStamina) : currentHp.current,
-          max: staminaMax !== undefined ? String(staminaMax) : currentHp.max,
-        };
-        if (tempStamina !== undefined) {
-          if (Number.parseInt(tempStamina, 10) > 0) target.tempStamina = Number.parseInt(tempStamina, 10);
-          else delete target.tempStamina;
-        }
-
-        if (target.overlays && typeof target.overlays === 'object') {
-          if (!target.overlays.hitPoints || typeof target.overlays.hitPoints !== 'object') {
-            target.overlays.hitPoints = {};
-          }
-          target.overlays.hitPoints.value = target.hp;
-        }
-      });
+      // A drop must have succeeded. A pending hit or a changed primary wins over an older fetch.
+      if (pendingSavePromise && (await pendingSavePromise)?.success === false) return;
+      const selected = currentHeroToken(profileId);
+      const token = selected?.placement;
+      if (getActiveSceneId() !== sceneId || selected?.sceneId !== sceneId || token?.id !== placementId
+        || sheetSyncQueue.has(profileId) || mirrorBusy.has(profileId) || staminaReview.has(profileId)
+        || baseline !== JSON.stringify([token.hp?.current, token.hp?.max, token.tempStamina ?? 0])) return;
+      // The Director initializes a fresh encounter or a new token. A player opening a view never seeds a scene.
+      if (isGmUser()) await applySheetStaminaToTokens(profileId, currentStamina, staminaMax, tempStamina);
     } catch (error) {
       console.warn('[VTT] Failed to fetch character stamina for placement', error);
     }
@@ -25151,8 +25300,11 @@ export function mountBoardInteractions(store, routes = {}) {
       return;
     }
 
-    const pcPlacements = placements.filter(placement => placement?.id && heroProfileOf(placement)
-      && !placement.hidden && !placement.isHidden && !placement.flags?.hidden);
+    const pcPlacements = placements.filter(placement => {
+      const id = heroProfileOf(placement);
+      const selected = id && currentHeroToken(id);
+      return placement?.id && selected?.sceneId === sceneId && selected.placement.id === placement.id;
+    });
 
     await Promise.all(
       pcPlacements.map((placement) => fetchAndApplyCharacterStamina(placement.id, sceneId))
@@ -25174,12 +25326,8 @@ export function mountBoardInteractions(store, routes = {}) {
     return trackedHydration;
   }
 
-  /**
-   * Handles stamina-sync broadcasts originating from the character sheet or
-   * the VTT character summary panel.
-   * Finds the current hero token by profile and updates its HP
-   * without re-syncing back to the sheet (prevents oscillation loops).
-   */
+  // The sheet save updates a known matching token even with no browser open.
+  // A broadcast is a wake-up signal, never permission to replay its totals.
   function handleSheetStaminaBroadcast(event) {
     const payload = event?.data;
     if (!payload || payload.type !== 'stamina-sync' || !isPlacementStaminaSyncSource(payload.source)) {
@@ -25191,25 +25339,18 @@ export function mountBoardInteractions(store, routes = {}) {
       return;
     }
 
-    // Other VTTs receive the token change through the board stream. An older
-    // sheet acknowledgement must never undo a second hit on another page.
-    if (payload.fromToken || sheetSyncQueue.has(characterId) || mirrorBusy.has(characterId)
-      || failedMirrors.has(characterId) || staminaReview.has(characterId)) return;
-    applySheetStaminaToTokens(characterId, payload.currentStamina, payload.staminaMax, payload.tempStamina);
+    if (payload.fromToken || document.visibilityState === 'hidden') return;
+    tokenMovementRuntime?.recover?.()?.catch?.(error => console.warn('[VTT] Could not refresh Stamina', error));
+    if (isGmUser()) readPartyVitals();
   }
 
-  /**
-   * Puts a sheet's Stamina on its hero's token, without sending it back to the sheet: the token on the players'
-   * scene first, else the Director's open scene (late October 2026, the same order as conditions:
-   * services/condition-sync-service.js findHeroToken). From a sheet page or the side panel in this browser (the
-   * broadcast), from the sheet's answer to a token's own write, and, on the Director's page, from the party read
-   * that catches changes made on other devices.
-   */
-  async function applySheetStaminaToTokens(character, currentStamina, staminaMax, tempStamina = undefined) {
+  // Confirm the values under the same server locks as a sheet edit. A delayed reply, a different primary
+  // or another GM's correction cannot be copied onto an independently changed token.
+  async function applySheetStaminaToTokens(character, currentStamina, staminaMax, tempStamina = undefined, use = 'sheet') {
     const characterId = normalizeProfileId(character);
-    if (!characterId || mirrorBusy.has(characterId)) return false;
-    const heroToken = findHeroToken(boardApi.getState?.()?.boardState ?? {}, characterId, heroProfileOf);
-    if (!heroToken) return true;
+    if (!isGmUser() || !characterId || mirrorBusy.has(characterId) || !routes?.sheet) return false;
+    const heroToken = currentHeroToken(characterId);
+    if (!heroToken) return false;
     const { placement, sceneId } = heroToken;
     const state = mirrorState(heroToken, {
       hasStamina: true,
@@ -25219,35 +25360,35 @@ export function mountBoardInteractions(store, routes = {}) {
     });
     if (!state) return false;
     if (state.same) return true;
-    const [current, max, temp] = state.sheet;
-    const hp = { current: String(current), max: String(max) };
+    const review = { sceneId, placementId: placement.id, board: state.board, sheet: state.sheet, use };
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
     mirrorBusy.add(characterId);
     try {
-      const update = updatePlacementById(placement.id, target => {
-        target.hp = hp;
-        if (temp) target.tempStamina = temp;
-        else delete target.tempStamina;
-        if (target.overlays && typeof target.overlays === 'object') {
-          target.overlays.hitPoints = { ...target.overlays.hitPoints, value: { ...hp } };
-        }
-      }, { sceneId, returnSavePromise: true, staminaIntent: { mode: 'set' } });
-      const saved = await update?.savePromise;
-      if (!update?.updated || saved?.success !== true) {
-        if (isGmUser()) rememberFailedMirror(characterId, state, saved?.error);
+      const body = new URLSearchParams({ action: 'review-stamina', character: characterId, review: JSON.stringify(review) });
+      const response = await fetch(routes.sheet, { method: 'POST', credentials: 'same-origin', body, signal: controller.signal });
+      const saved = response.ok && await response.json();
+      if (!saved?.success) {
+        staminaReview.add(characterId);
+        partyVitalsStamp = '';
         return false;
       }
       failedMirrors.delete(characterId);
       updateMirrorWarning(characterId, state);
-      if (sceneId === getActiveSceneId()) fireManualStaminaTriggers({
-        placementId: placement.id, before: state.board[0], after: current,
-        kind: 'sheetSync', source: 'Character sheet stamina sync',
-      });
+      if (use === 'token') {
+        const vitals = { hasStamina: true, currentStamina: state.board[0], staminaMax: state.sheet[1], tempStamina: state.board[2] };
+        partyVitalsSeen.set(characterId, vitals);
+        broadcastStaminaSync({ character: characterId, ...vitals, fromToken: true });
+      }
+      await tokenMovementRuntime?.recover?.();
       return true;
     } catch (error) {
-      if (isGmUser()) rememberFailedMirror(characterId, state, error);
+      if (use === 'sheet') rememberFailedMirror(characterId, state, error);
+      else staminaReview.add(characterId);
       reportSyncFailure(error, 'Token Stamina');
       return false;
     } finally {
+      clearTimeout(timer);
       mirrorBusy.delete(characterId);
     }
   }
@@ -25288,7 +25429,7 @@ export function mountBoardInteractions(store, routes = {}) {
       const activeLabel = sceneName?.textContent?.trim();
       const scene = scenes.find(s => s.id === state.sceneId)?.name
         || (state.sceneId === getActiveSceneId() && activeLabel !== 'No Active Scene' && activeLabel) || state.sceneId;
-      const note = staminaReview.has(profileId) ? 'Sync paused. Check both values before replacing the token’s Stamina.'
+      const note = staminaReview.has(profileId) ? 'Sync paused. Check both values and choose which to keep.'
         : failedMirrors.has(profileId) ? 'Save unconfirmed. Checking both values before retrying.' : '';
       rows.push({ ...state, profileId, name, scene, note });
     }
@@ -25314,7 +25455,7 @@ export function mountBoardInteractions(store, routes = {}) {
     }
   }
 
-  async function repairHeroStamina(row) {
+  async function repairHeroStamina(row, use = 'sheet') {
     if (!isGmUser() || !routes?.sheet) return 'Only the Director can update this token.';
     if (partyVitalsBusy) return 'A refresh is in progress. Try again shortly.';
     const key = row.profileId;
@@ -25333,13 +25474,13 @@ export function mountBoardInteractions(store, routes = {}) {
         failedMirrors.delete(key);
         return 'The token or sheet changed. Review the latest values and try again.';
       }
-      if (!await applySheetStaminaToTokens(key, ...state.sheet)) {
+      if (!await applySheetStaminaToTokens(key, ...state.sheet, use)) {
         staminaReview.add(key);
         return 'The update was not confirmed. Check the values again.';
       }
       staminaReview.delete(key);
       failedMirrors.delete(key);
-      return 'Updated the selected token.';
+      return use === 'token' ? 'Updated the sheet from this token.' : 'Updated the selected token.';
     } finally {
       partyVitalsStamp = '';
       partyVitalsBusy = false;
@@ -25364,12 +25505,14 @@ export function mountBoardInteractions(store, routes = {}) {
         const key = character.toLowerCase();
         if (vitals?.hasStamina !== true) {
           partyVitalsSeen.delete(key);
+          partyVitalsLink.delete(key);
           failedMirrors.delete(key);
           continue;
         }
         const token = currentHeroToken(key);
         const state = mirrorState(token, vitals);
-        const previous = partyVitalsSeen.get(key);
+        const link = state && JSON.stringify([state.sceneId, state.placementId]);
+        const previous = link && link === partyVitalsLink.get(key) ? partyVitalsSeen.get(key) : null;
         const failed = failedMirrors.get(key);
         const decision = mirrorDecision({
           state, failed, blocked: staminaReview.has(key),
@@ -25377,6 +25520,7 @@ export function mountBoardInteractions(store, routes = {}) {
           busy: sheetSyncQueue.has(key) || mirrorBusy.has(key) || pendingStaminaChecks.has(key) || !!heroTokenJustChanged(key),
         });
         if (decision === 'wait') { held = true; continue; }
+        partyVitalsLink.set(key, link);
         partyVitalsSeen.set(key, vitals);
         if (decision === 'review') {
           failedMirrors.delete(key);
@@ -27773,6 +27917,7 @@ export function mountBoardInteractions(store, routes = {}) {
 
     const normalized = ensurePlacementCondition(condition);
     let didChange = false;
+    let alreadyPresent = false;
     const result = updatePlacementById(placementId, (target) => {
       const conditions = ensurePlacementConditions(target?.conditions ?? target?.condition ?? null);
       const hadConditions = conditions.length > 0;
@@ -27780,6 +27925,7 @@ export function mountBoardInteractions(store, routes = {}) {
       if (normalized) {
         const hasDuplicate = conditions.some((existing) => areConditionsEqual(existing, normalized));
         if (hasDuplicate) {
+          alreadyPresent = true;
           return;
         }
         conditions.push(normalized);
@@ -27815,7 +27961,7 @@ export function mountBoardInteractions(store, routes = {}) {
       dispatchTokenSelectionSummary();
     }
 
-    return returnSavePromise ? { updated, savePromise: result?.savePromise ?? null } : updated;
+    return returnSavePromise ? { updated, alreadyPresent, savePromise: result?.savePromise ?? null } : updated;
   }
 
   function applyConditionToPlacements(placementIds, condition) {

@@ -479,7 +479,7 @@
         return escapeHtml(text).replace(/\n+/g, '<br>');
     }
 
-    function launchAbility(categoryKey, index, options) {
+    async function launchAbility(categoryKey, index, options) {
         if (!state.monster || !state.placement) return;
         var abilities = abilitiesFor(state.monster, categoryKey);
         var ability = abilities[index];
@@ -489,24 +489,15 @@
             return;
         }
         var runnerOptions = {};
+        var placement = state.placement, monster = state.monster;
         var triggerId = options && options.clearsTrigger ? options.clearsTrigger : '';
         if (triggerId) {
-            var sources = state.placement.readyTriggerSources && typeof state.placement.readyTriggerSources === 'object'
-                ? state.placement.readyTriggerSources
-                : {};
-            var payloads = state.placement.readyTriggerPayloads && typeof state.placement.readyTriggerPayloads === 'object'
-                ? state.placement.readyTriggerPayloads
-                : {};
-            var snapshot = payloads[triggerId];
-            runnerOptions.suggestedTargetId = sources[triggerId] || '';
-            runnerOptions.triggerPayload = snapshot && typeof snapshot === 'object'
-                ? (snapshot.payload && typeof snapshot.payload === 'object' ? snapshot.payload : snapshot)
-                : null;
-            document.dispatchEvent(new CustomEvent('vtt:clear-trigger-ready', {
-                detail: { placementId: state.placement.id, abilityId: triggerId }
-            }));
+            if (!window.AbilityTriggerBus?.takeReady) return;
+            runnerOptions.claimReady = function () {
+                return window.AbilityTriggerBus.takeReady(placement.id, triggerId, { token: placement, name: ability.name });
+            };
         }
-        window.MonsterAbilityRunner.start(state.monster, ability, categoryKey, state.placement, runnerOptions);
+        window.MonsterAbilityRunner.start(monster, ability, categoryKey, placement, runnerOptions);
     }
 
     function openFor(placement, monster) {

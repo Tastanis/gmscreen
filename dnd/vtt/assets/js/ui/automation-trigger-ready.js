@@ -7,6 +7,46 @@ export function cloneTriggerSnapshot(eventSnapshot) {
   }
 }
 
+
+/** The newest snapshot stays at the original key for existing readers. Older offers never nest. */
+export function readyOffers(placement, abilityId) {
+  const head = placement?.readyTriggerPayloads?.[abilityId];
+  if (!head || typeof head !== 'object') return [];
+  const { earlierOffers, ...latest } = head;
+  return [...(Array.isArray(earlierOffers) ? earlierOffers : []), latest];
+}
+
+export function offerKey(snapshot) {
+  return snapshot?.offerId || String(snapshot?.at || 'legacy');
+}
+
+export function waitingPopups(placement) {
+  return Object.keys(placement?.readyTriggerPayloads || {}).flatMap(abilityId =>
+    readyOffers(placement, abilityId).filter(offer => offer.popup === true).map(snapshot => ({ abilityId, snapshot })));
+}
+
+/** Re-evaluate against the confirmed token at dispatch, including after a revision clash.
+ * A missing offer is never permission to use an ability or to remove another event. */
+export function changeReadyOffer(placement, { abilityId, key, dismiss = false }) {
+  if (!placement?.readyTriggerAbilities?.includes(abilityId)) return null;
+  const offers = readyOffers(placement, abilityId);
+  if (!offers.length && key === 'legacy') return clearTriggerReadyState(placement, abilityId);
+  const index = offers.findIndex(offer => offerKey(offer) === key);
+  if (index < 0) return null;
+  if (dismiss) {
+    if (!offers[index].popup) return null;
+    offers[index] = { ...offers[index], popup: false };
+  } else {
+    offers.splice(index, 1);
+  }
+  if (!offers.length) return clearTriggerReadyState(placement, abilityId);
+  const head = offers.pop();
+  const sourceId = head.offerSource || head.payload?.sourceId || '';
+  const readyTriggerPayloads = { ...placement.readyTriggerPayloads, [abilityId]: offers.length ? { ...head, earlierOffers: offers } : head };
+  const readyTriggerSources = { ...placement.readyTriggerSources, [abilityId]: sourceId };
+  return { readyTriggerPayloads, readyTriggerSources };
+}
+
 export function applyTriggerReadyState(placement, {
   abilityId = null,
   sourceId = null,
@@ -30,7 +70,14 @@ export function applyTriggerReadyState(placement, {
     ? { ...placement.readyTriggerPayloads }
     : {};
   if (abilityId && eventSnapshot && typeof eventSnapshot === 'object') {
-    payloads[abilityId] = cloneTriggerSnapshot(eventSnapshot);
+    const earlier = readyOffers(placement, abilityId);
+    if (eventSnapshot.offerId && earlier.some(item => item.offerId === eventSnapshot.offerId)) return null;
+    if (earlier.length >= 64) throw new Error('64 reactions are waiting for this ability. Review them before adding another.');
+    const snapshot = cloneTriggerSnapshot(eventSnapshot);
+    delete snapshot.earlierOffers;
+    if (sourceId) snapshot.offerSource = sourceId;
+    if (earlier.length) snapshot.earlierOffers = earlier;
+    payloads[abilityId] = snapshot;
   }
 
   const round = Number.isFinite(Number(markRound)) ? Math.max(0, Math.trunc(Number(markRound))) : null;

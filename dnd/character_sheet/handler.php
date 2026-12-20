@@ -3,6 +3,8 @@ require_once __DIR__ . "/AtomicJsonFile.php";
 require_once __DIR__ . "/CharacterWriteReceipts.php";
 require_once __DIR__ . "/SheetChanges.php";
 require_once __DIR__ . "/AbilityCatalog.php";
+// Turn Undo uses the same lock, backups and revision notices without starting a second web request.
+if (defined('SHEET_STORAGE_ONLY') && SHEET_STORAGE_ONLY) return;
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
@@ -463,23 +465,70 @@ function backupCharacterSheetData($dataDir, $dataFile) {
     }
 }
 
-function saveCharacterSheetData($dataDir, $dataFile, $data) {
+function saveCharacterSheetData($dataDir, $dataFile, $data, ?string $payment = null, ?string $hero = null, ?array $review = null, ?array $audit = null) {
     if (!is_dir($dataDir)) {
         mkdir($dataDir, 0755, true);
     }
 
-    backupCharacterSheetData($dataDir, $dataFile);
-    // One copy a day beside the per-write ones, and a line in the change record for every field that differs
-    // from what the file holds now: when, who, which request, old value, new value (SheetChanges).
-    SheetChanges::dailyCopy($dataDir, $dataFile);
+    $tokenOnly = ($review['use'] ?? '') === 'sheet';
+    if (!$tokenOnly) {
+        backupCharacterSheetData($dataDir, $dataFile);
+        SheetChanges::dailyCopy($dataDir, $dataFile);
+    }
     $before = is_readable($dataFile) ? json_decode((string) file_get_contents($dataFile), true) : null;
-    $written = AtomicJsonFile::write($dataFile, $data);
+    $write = static fn() => $tokenOnly || AtomicJsonFile::write($dataFile, $data);
+    $change = null;
+    if ($payment && isset($_POST['turnContext']) && ($_POST['source'] ?? '') === 'vtt') {
+        require_once __DIR__ . '/../vtt/lib/TurnSheets.php';
+        $change = TurnSheets::payment($before ?? [], $data, $payment, (string) $_POST['turnContext']);
+    }
+    // A save is the only reliable time to compare the previous sheet with the routed token.
+    // Opening a map or receiving a delayed BroadcastChannel message is not a new sheet edit.
+    $withBoard = null;
+    $boardEvent = null;
+    $actor = (string) ($GLOBALS['currentUser'] ?? '');
+    if ($hero && $actor !== '' && is_file(__DIR__ . '/../vtt/lib/TurnSheets.php')) {
+        require_once __DIR__ . '/../vtt/lib/TurnSheets.php';
+        $from = TurnSheets::sheetPool($before[$hero] ?? []);
+        $to = TurnSheets::sheetPool($data[$hero] ?? []);
+        $database = trim((string) getenv('VTT_SYNC_V2_DATABASE')) ?: (__DIR__ . '/../vtt/storage/sync-v2.sqlite');
+        if ($from && $to && ($from !== $to || $review !== null) && is_file($database)) {
+            $turn = isset($_POST['turnContext']) && ($_POST['source'] ?? '') === 'vtt' ? TurnSheets::turnTag((string) $_POST['turnContext']) : null;
+            $withBoard = static function (array $snapshot) use (&$boardEvent, $hero, $from, $to, $actor, $change, $review, $turn) {
+                $boardEvent = TurnSheets::mirror(vttSyncV2Store(), $snapshot, $hero, $from, $to, $actor, $change, $review, $turn);
+                return $boardEvent ? TurnSheets::selected(vttSyncV2Store(), $snapshot['state'], $hero)['placementId'] : null;
+            };
+        }
+    }
+    if ($review !== null && !$withBoard) throw new InvalidArgumentException('The map or sheet is unavailable. Refresh before reviewing.');
+    if ($change || $withBoard) {
+        require_once __DIR__ . '/../vtt/api/v2/_common.php';
+        $written = vttSyncV2Store()->saveWithSheetStep($change, $actor, $write, $withBoard);
+        if ($boardEvent) sheet_push_placement($boardEvent);
+    } else {
+        $written = $write();
+    }
+    if ($tokenOnly) return $written;
     if ($written && is_array($before)) {
-        SheetChanges::record($dataDir, (string) ($GLOBALS['currentUser'] ?? ''), (string) ($GLOBALS['action'] ?? ''), $before, $data, array_keys($data));
+        [$writer, $reason] = $audit ?? [(string) ($GLOBALS['currentUser'] ?? ''), (string) ($GLOBALS['action'] ?? '')];
+        SheetChanges::record($dataDir, $writer, $reason, $before, $data, array_keys($data));
     }
     // Each hero whose sheet changed gets a new revision, so pages showing it reload (live editing, October 2026).
     if ($written) sheet_push_update(SheetLive::noteWrite($dataDir, $dataFile, $before, $data));
     return $written;
+}
+
+// Publish only after both saves. If delivery is interrupted ordinary board recovery replays the same event.
+function sheet_push_placement(array $event) {
+    register_shutdown_function(static function () use ($event) {
+        if (function_exists('fastcgi_finish_request')) @fastcgi_finish_request();
+        try {
+            require_once __DIR__ . '/../vtt/lib/SyncV2PusherTransport.php';
+            SyncV2PusherTransport::publishAudiences($event, vttSyncV2ProjectEventForUser($event, ['isGM' => false]), null);
+        } catch (Throwable $error) {
+            error_log('[Sheet] Token notice failed: ' . $error->getMessage());
+        }
+    });
 }
 
 /**
@@ -535,6 +584,11 @@ function sheet_user_label($user) {
 }
 
 function sendJsonResponse($payload) {
+    // The save is complete. Notification callbacks at shutdown may wait on the network.
+    if (is_resource($GLOBALS['characterSheetWriteLock'] ?? null)) {
+        fclose($GLOBALS['characterSheetWriteLock']);
+        if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+    }
     header('Content-Type: application/json');
     echo json_encode($payload);
     exit;
@@ -698,7 +752,7 @@ try {
 $characterSheetWriteLock = null;
 if (
     $requestMethod === 'POST'
-    && in_array($action, array('save-fields', 'respite', 'sync-stamina', 'sync-surges', 'sync-resource', 'sync-vitals', 'sync-victories', 'sync-hero-tokens', 'sync-conditions'), true)
+    && in_array($action, array('review-stamina', 'save-fields', 'respite', 'sync-stamina', 'sync-surges', 'sync-resource', 'sync-vitals', 'sync-victories', 'sync-hero-tokens', 'sync-conditions'), true)
 ) {
     // Every mutation below is a read-modify-write of shared JSON. Hold one
     // request-wide lock so simultaneous player autosaves and VTT resource
@@ -820,7 +874,7 @@ switch ($action) {
         }
         $allSheets[$requestedCharacter] = $normalizedSheet;
         $saveResponse = CharacterWriteReceipts::record($allSheets, $saveOperationId, $currentUser, $requestedCharacter, $action, $saveInput, array('success' => true, 'applied' => count($changes)));
-        if (saveCharacterSheetData($dataDir, $dataFile, $allSheets)) {
+        if (saveCharacterSheetData($dataDir, $dataFile, $allSheets, null, $requestedCharacter)) {
             // A page that keeps a revision is told the new one (it reloads if somebody else wrote in between).
             sendJsonResponse($baseRevision === null ? $saveResponse : $saveResponse + array('revision' => SheetLive::revision($dataDir, $dataFile, $requestedCharacter)));
         } else {
@@ -834,7 +888,7 @@ switch ($action) {
         $allSheets = loadCharacterSheetData($dataDir, $dataFile, $characters);
         $rested = SheetChanges::respite($allSheets[$requestedCharacter]);
         $allSheets[$requestedCharacter] = $rested['sheet'];
-        if (!saveCharacterSheetData($dataDir, $dataFile, $allSheets)) {
+        if (!saveCharacterSheetData($dataDir, $dataFile, $allSheets, null, $requestedCharacter)) {
             sendJsonResponse(array('success' => false, 'error' => 'Failed to save the respite'));
         }
         $sheet = AbilityCatalog::resolveSheet($rested['sheet'], AbilityCatalog::forSheet($dataDir, $rested['sheet']));
@@ -855,6 +909,22 @@ switch ($action) {
             ),
             'speed' => $speed,
         ));
+        break;
+
+    case 'review-stamina':
+        if (!$is_gm) throw new InvalidArgumentException('Only the Director can reconcile Stamina.');
+        $review = json_decode((string) ($requestData['review'] ?? ''), true, 8);
+        if (!is_array($review)) throw new InvalidArgumentException('Review the latest values before changing Stamina.');
+        $allSheets = loadCharacterSheetData($dataDir, $dataFile, $characters);
+        if (($review['use'] ?? '') === 'token') {
+            // TurnSheets::mirror verifies the exact token and both triples under the board lock before any write.
+            $allSheets[$requestedCharacter]['hero']['vitals']['currentStamina'] = SheetChanges::whole($review['board'][0] ?? null);
+            $allSheets[$requestedCharacter]['hero']['vitals']['tempStamina'] = SheetChanges::whole($review['board'][2] ?? null);
+        }
+        if (!saveCharacterSheetData($dataDir, $dataFile, $allSheets, null, $requestedCharacter, $review)) {
+            throw new RuntimeException('Stamina update failed.');
+        }
+        sendJsonResponse(['success' => true]);
         break;
 
     case 'sync-stamina':
@@ -1044,7 +1114,7 @@ switch ($action) {
                 'name'=>$sheet['hero']['name'] !== '' ? $sheet['hero']['name'] : $requestedCharacter,
                 'surges'=>(int)$sheet['hero']['surges'],
             ]);
-            if (!saveCharacterSheetData($dataDir, $dataFile, $allSheets)) {
+            if (!saveCharacterSheetData($dataDir, $dataFile, $allSheets, $surgeOperationId)) {
                 sendJsonResponse(array('success' => false, 'error' => 'Failed to save surges'));
             }
         }
@@ -1094,7 +1164,9 @@ switch ($action) {
         if ($replayed !== null) sendJsonResponse($replayed);
         $finishResource = function(array $response, bool $changed = false) use (&$allSheets, $resourceOperationId, $currentUser, $requestedCharacter, $action, $resourceInput, $dataDir, $dataFile): void {
             $response = CharacterWriteReceipts::record($allSheets, $resourceOperationId, $currentUser, $requestedCharacter, $action, $resourceInput, $response);
-            if ($changed || $resourceOperationId !== null) saveCharacterSheetData($dataDir, $dataFile, $allSheets);
+            if (($changed || $resourceOperationId !== null) && !saveCharacterSheetData($dataDir, $dataFile, $allSheets, $resourceOperationId)) {
+                throw new RuntimeException('Failed to save resource.');
+            }
             sendJsonResponse($response);
         };
         if (!isset($sheet['hero']) || !is_array($sheet['hero'])) $sheet['hero'] = [];
@@ -1152,7 +1224,9 @@ switch ($action) {
                 'success'=>true, 'spent'=>$spent, 'currentRecoveries'=>$current-$spent,
                 ...($spent === 0 ? ['reason'=>'insufficient'] : []),
             ]);
-            if ($spent > 0 || $recoveryOperationId !== null) saveCharacterSheetData($dataDir, $dataFile, $allSheets);
+            if (($spent > 0 || $recoveryOperationId !== null) && !saveCharacterSheetData($dataDir, $dataFile, $allSheets, $recoveryOperationId)) {
+                throw new RuntimeException('Failed to save recoveries.');
+            }
             sendJsonResponse($response);
         }
         if (!empty($requestData['useRecovery'])) {
@@ -1167,7 +1241,7 @@ switch ($action) {
             if ($used['spent'] > 0) $allSheets[$requestedCharacter] = $used['sheet'];
             unset($used['sheet']);
             $response = CharacterWriteReceipts::record($allSheets, $useOperationId, $currentUser, $requestedCharacter, $action, $useInput, ['success'=>true, ...$used]);
-            if (($used['spent'] > 0 || $useOperationId !== null) && !saveCharacterSheetData($dataDir, $dataFile, $allSheets)) {
+            if (($used['spent'] > 0 || $useOperationId !== null) && !saveCharacterSheetData($dataDir, $dataFile, $allSheets, $useOperationId, $requestedCharacter)) {
                 sendJsonResponse(array('success' => false, 'error' => 'Failed to save the recovery'));
             }
             sendJsonResponse($response);
@@ -1189,7 +1263,7 @@ switch ($action) {
                 'currentRecoveries'=>SheetChanges::counter($sheet, 'hero.vitals.currentRecoveries'),
                 'tempStamina'=>SheetChanges::temp($sheet),
             ]);
-            if (!saveCharacterSheetData($dataDir, $dataFile, $allSheets)) {
+            if (!saveCharacterSheetData($dataDir, $dataFile, $allSheets, $deltaOperationId, $requestedCharacter)) {
                 sendJsonResponse(array('success' => false, 'error' => 'Failed to save vital values'));
             }
             sendJsonResponse($response);
@@ -1217,7 +1291,7 @@ switch ($action) {
                 'currentRecoveries'=>SheetChanges::counter($sheet, 'hero.vitals.currentRecoveries'),
                 'tempStamina'=>SheetChanges::temp($sheet),
             ]);
-            if (!saveCharacterSheetData($dataDir, $dataFile, $allSheets)) {
+            if (!saveCharacterSheetData($dataDir, $dataFile, $allSheets, $tempOperationId, $requestedCharacter)) {
                 sendJsonResponse(array('success' => false, 'error' => 'Failed to save temporary Stamina'));
             }
             sendJsonResponse($response);
@@ -1247,7 +1321,7 @@ switch ($action) {
         }
         $allSheets[$requestedCharacter] = $sheet;
 
-        if (!saveCharacterSheetData($dataDir, $dataFile, $allSheets)) {
+        if (!saveCharacterSheetData($dataDir, $dataFile, $allSheets, null, $requestedCharacter)) {
             sendJsonResponse(array('success' => false, 'error' => 'Failed to save vital values'));
         }
         sendJsonResponse(array(
@@ -1278,7 +1352,7 @@ switch ($action) {
         $allSheets[$requestedCharacter] = $sheet;
         $victoryResponse = CharacterWriteReceipts::record($allSheets, $victoryId, $currentUser, $requestedCharacter, $action,
             $victoryInput, ['success'=>true, 'victories'=>(int)$sheet['hero']['victories']]);
-        if (!saveCharacterSheetData($dataDir, $dataFile, $allSheets)) {
+        if (!saveCharacterSheetData($dataDir, $dataFile, $allSheets, $victoryId)) {
             sendJsonResponse(array('success' => false, 'error' => 'Failed to save victories'));
         }
         sendJsonResponse($victoryResponse);

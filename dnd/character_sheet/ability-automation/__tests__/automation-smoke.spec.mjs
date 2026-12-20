@@ -170,6 +170,7 @@ test('browser smoke: damage trigger marks caster token ready and clear removes t
       placementId: 'caster-1',
       sourceId: 'enemy-1',
       amount: 11,
+      damagePools: { placementId: 'caster-1', regular: 3, temporary: 8, after: 17, tempAfter: 0 },
       damageType: 'corruption',
     }));
 
@@ -182,6 +183,7 @@ test('browser smoke: damage trigger marks caster token ready and clear removes t
     assert.equal(casterSnapshot.readyTriggerSources['half-damage'], 'enemy-1');
     assert.equal(casterSnapshot.readyTriggerPayloads['half-damage'].eventType, 'damage');
     assert.equal(casterSnapshot.readyTriggerPayloads['half-damage'].payload.amount, 11);
+    assert.equal(casterSnapshot.readyTriggerPayloads['half-damage'].payload.damagePools.temporary, 8);
 
     await page.evaluate(() => window.__automationSmoke.clearReady('caster-1', 'half-damage'));
     assert.equal(await readyIndicator.count(), 0);
@@ -201,6 +203,7 @@ test('browser smoke: ready damage trigger payload resolves halveTriggeringDamage
       placementId: 'caster-1',
       sourceId: 'enemy-1',
       amount: 11,
+      damagePools: { placementId: 'caster-1', regular: 3, temporary: 8, after: 17, tempAfter: 0 },
       damageType: 'corruption',
     }));
 
@@ -215,6 +218,7 @@ test('browser smoke: ready damage trigger payload resolves halveTriggeringDamage
     assert.deepEqual(healCalls[0].payload, {
       placementId: 'caster-1',
       amount: 5,
+      damageRefund: { pools: { placementId: 'caster-1', regular: 3, temporary: 8, after: 17, tempAfter: 0 }, take: 6 },
       allowTempHp: false,
       abilityName: 'Half Damage',
     });

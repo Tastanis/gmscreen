@@ -1,5 +1,5 @@
 import {showHeroTokenConfirmation} from './hero-token-confirmation.js';
-import {recordSheetUndo} from '../services/undo-client.js';
+import {sheetTurnContext} from '../services/undo-client.js';
 import {staminaState, damageStamina, healStamina, gainTempStamina} from '../../../../character_sheet/parts/stamina-math.js';
 // The panel draws the same sheet parts as the full sheet, at panel width (October 2026): the status, then Skills &
 // traits / Features / Record. No Abilities tab: the board's ability bar below has them.
@@ -1165,7 +1165,7 @@ export function mountCharacterSummaryPanel(routes = {}, userContext = {}) {
     }));
   }
 
-  abilityTray.addEventListener('click', (event) => {
+  abilityTray.addEventListener('click', async (event) => {
     const target = event.target instanceof Element ? event.target : null;
     if (!target) {
       return;
@@ -1252,51 +1252,33 @@ export function mountCharacterSummaryPanel(routes = {}, userContext = {}) {
       if (action && hasAbilityAutomation(action.automation)) {
         event.preventDefault();
         event.stopPropagation();
-        // If this ability was injected because a trigger condition was met
-        // (e.g. opp-attack), clear that trigger from the placement now so
-        // the blue "!" disappears and the player can't fire it twice.
         const clearsTrigger = abilityItem.dataset.clearsTrigger || '';
-        const sourcePlacementId = activeToken?.id || '';
-        // The mover that triggered the opp-attack is stored on the token at
-        // mark-ready time. Capture it BEFORE dispatching the clear (which
-        // wipes the sources map). The target picker pulses this token red.
-        const suggestedTargetId = (clearsTrigger && activeToken?.readyTriggerSources && typeof activeToken.readyTriggerSources === 'object')
-          ? (activeToken.readyTriggerSources[clearsTrigger] || '')
-          : '';
-        // The firing-event payload (damage amount, etc.) is also stashed on
-        // the placement at mark-ready time. Capture it BEFORE the clear
-        // dispatch so trigger-aware effects like halveTriggeringDamage know
-        // what damage event armed them.
-        const triggerSnapshot = (clearsTrigger && activeToken?.readyTriggerPayloads && typeof activeToken.readyTriggerPayloads === 'object')
-          ? activeToken.readyTriggerPayloads[clearsTrigger]
-          : null;
-        const triggerPayload = triggerSnapshot && typeof triggerSnapshot === 'object' ? triggerSnapshot : null;
-        if (clearsTrigger && sourcePlacementId) {
-          if (activeToken && typeof activeToken === 'object') {
-            activeToken.readyTriggerAbilities = (Array.isArray(activeToken.readyTriggerAbilities) ? activeToken.readyTriggerAbilities : [])
-              .filter((id) => id !== clearsTrigger);
-            if (activeToken.readyTriggerSources && typeof activeToken.readyTriggerSources === 'object') {
-              delete activeToken.readyTriggerSources[clearsTrigger];
-            }
-            if (activeToken.readyTriggerPayloads && typeof activeToken.readyTriggerPayloads === 'object') {
-              delete activeToken.readyTriggerPayloads[clearsTrigger];
-            }
-            activeToken.hasReadyTrigger = activeToken.readyTriggerAbilities.length > 0;
-            if (!activeToken.hasReadyTrigger) {
-              activeToken.triggerMarkRound = null;
-              activeToken.triggerMarkCombatantId = null;
-            }
-          }
-          document.dispatchEvent(new CustomEvent('vtt:clear-trigger-ready', {
-            detail: { placementId: sourcePlacementId, abilityId: clearsTrigger },
-          }));
-        }
+        const token = activeToken, sheet = activeSheet, characterId = activeCharacterId;
+        const sourcePlacementId = token?.id || '';
         const itemRect = abilityItem.getBoundingClientRect();
+        let suggestedTargetId = '', triggerPayload = null;
+        if (clearsTrigger && sourcePlacementId) {
+          if (window.AbilityTriggerBus?.takeReady) {
+            const claimed = await window.AbilityTriggerBus.takeReady(sourcePlacementId, clearsTrigger, { token, name: action.name });
+            if (!claimed) return;
+            suggestedTargetId = claimed.sourceId;
+            triggerPayload = claimed.snapshot;
+          } else if (!window.AbilityTriggerBus) {
+            // Standalone character-sheet previews have no shared map.
+            suggestedTargetId = token.readyTriggerSources?.[clearsTrigger] || '';
+            triggerPayload = token.readyTriggerPayloads?.[clearsTrigger] || null;
+            token.readyTriggerAbilities = (token.readyTriggerAbilities || []).filter(id => id !== clearsTrigger);
+            token.hasReadyTrigger = Boolean(token.readyTriggerAbilities.length);
+            if (token.readyTriggerPayloads) delete token.readyTriggerPayloads[clearsTrigger];
+            if (token.readyTriggerSources) delete token.readyTriggerSources[clearsTrigger];
+            document.dispatchEvent(new CustomEvent('vtt:clear-trigger-ready', { detail: { placementId: sourcePlacementId, abilityId: clearsTrigger } }));
+          } else return;
+        }
         activeAbilityCategory = null;
         hideAbilityPreview(abilityPreview);
         renderCurrentAbilityTray();
-        startAbilityAutomation(activeSheet, action, action._fromCategory || abilityItem.dataset.abilityCategory, activeToken, {
-          characterId: activeCharacterId,
+        startAbilityAutomation(sheet, action, action._fromCategory || abilityItem.dataset.abilityCategory, token, {
+          characterId,
           routes,
           suggestedTargetId,
           triggerPayload,
@@ -1777,6 +1759,7 @@ function renderAbilityItem(action, categoryKey, index, opts = {}) {
   // tight row; it can crush the title/meta columns.
   const actionId = action?._stableActionId || getStableActionId(action, categoryKey, index);
   const triggerId = action?._injectedTriggerId || (actionId && ready.includes(actionId) ? actionId : '');
+  const prior = opts.activeToken?.readyTriggerPayloads?.[triggerId]?.earlierOffers?.length || 0;
   return `
     <button
       class="vtt-character-ability-item${automated ? ' vtt-character-ability-item--automated' : ''}${triggerId ? ' vtt-character-ability-item--trigger-ready' : ''}"
@@ -1789,7 +1772,7 @@ function renderAbilityItem(action, categoryKey, index, opts = {}) {
     >
       <span class="vtt-character-ability-item__mark" aria-hidden="true">${escapeHtml(getAbilityIcon(categoryKey))}</span>
       <span class="vtt-character-ability-item__text">
-        <span class="vtt-character-ability-item__name">${escapeHtml(name)}</span>
+        <span class="vtt-character-ability-item__name">${escapeHtml(name)}${prior ? ` · ${prior + 1} triggers` : ''}</span>
         ${meta ? `<span class="vtt-character-ability-item__meta">${escapeHtml(meta)}</span>` : ''}
       </span>
       ${renderAbilityCostBadge(action)}
@@ -4083,16 +4066,18 @@ async function saveCharacterSummaryResources(sheet, options = {}) {
     body.set('delta', String(amount));
   }
 
-  const payload = await postCounter(endpoint, body, { onChecking: options.onChecking });
+  const tag = sheetTurnContext();
+  if (tag) body.set('turnContext', tag);
+  const send = () => postCounter(endpoint, body, { onChecking: options.onChecking });
+  const inOrder = typeof window !== 'undefined' && window.vttSheetWriteInOrder;
+  const payload = await (inOrder ? inOrder(characterId, send) : send());
   if (!payload?.success) {
     console.warn('[VTT] Character summary resource save failed', payload?.error);
     options.onError?.(String(payload?.error || 'Server rejected the save.'));
     return false;
   }
-  if (['surges', 'resource', 'victories'].includes(change)) recordSheetUndo({ characterId, counter: change, delta: amount });
-  // A Recovery spent is kept for turn undo like the other counters (the healing is the token's own step).
+  if (tag) globalThis.vttHistory?.changed?.();
   const spent = change === 'recovery' ? Math.max(0, Math.trunc(Number(payload.spent) || 0)) : null;
-  if (spent) recordSheetUndo({ characterId, counter: 'recoveries', delta: -spent });
   // The server's answer is what is returned: a Recovery the server did not spend (none left) changed nothing.
   if (spent === 0) return payload;
   if (options.broadcast !== false && typeof BroadcastChannel === 'function') {
@@ -4130,13 +4115,17 @@ const sheetWritesOnTheirWay = new Map();
 function sheetWritesSettled(characterId) {
   return sheetWritesOnTheirWay.get(String(characterId || '')) || Promise.resolve();
 }
-if (typeof window !== 'undefined') window.vttSheetWritesSettled = sheetWritesSettled;
+if (typeof window !== 'undefined') {
+  window.vttSheetWritesSettled = sheetWritesSettled;
+  window.vttAllSheetWritesSettled = () => Promise.all([...sheetWritesOnTheirWay.values()]);
+}
 // Another change to a hero's sheet that is not waited for (the board's surge gain): sent after the hero's changes
 // already on their way, and waited for by whatever reads the sheet back, as the heroic resource's are.
 function sheetWriteInOrder(characterId, send) {
   const id = String(characterId || '');
   const mine = (sheetWritesOnTheirWay.get(id) || Promise.resolve()).then(send);
-  const tracked = mine.then(() => {}, () => {}).then(() => { if (sheetWritesOnTheirWay.get(id) === tracked) sheetWritesOnTheirWay.delete(id); });
+  const tracked = mine.then(answer => answer !== false && answer?.success !== false, () => false)
+    .finally(() => { if (sheetWritesOnTheirWay.get(id) === tracked) sheetWritesOnTheirWay.delete(id); });
   sheetWritesOnTheirWay.set(id, tracked);
   return mine;
 }
@@ -4151,17 +4140,16 @@ async function saveCharacterHeroicResource(sheet, options = {}) {
   // The number before a spend counts toward this turn's most (Discipline Mastery lasts the turn).
   noteResourceLevel(characterId, resource.value, { before: options.before });
   if (change === 0) return true;
-  // Filed for Ctrl+Z now, while the ability that caused it is still the one being done.
-  recordSheetUndo({ characterId, counter: 'resource', delta: change });
+  const turnContext = sheetTurnContext();
   const before = sheetWritesOnTheirWay.get(characterId) || Promise.resolve();
   const mine = before
-    .then(() => sendCharacterHeroicResource(sheet, { ...options, alreadyFiled: true, change, isLast: () => sheetWritesOnTheirWay.get(characterId) === mine }))
+    .then(() => sendCharacterHeroicResource(sheet, { ...options, turnContext, queued: true, change, isLast: () => sheetWritesOnTheirWay.get(characterId) === mine }))
     .catch((error) => { console.warn('[VTT] Heroic resource sync failed', error); return false; })
     .then((saved) => {
       if (sheetWritesOnTheirWay.get(characterId) === mine) sheetWritesOnTheirWay.delete(characterId);
       if (!saved) {
         resource.value = (Number.parseInt(resource.value ?? 0, 10) || 0) - change;
-        recordSheetUndo({ characterId, counter: 'resource', delta: -change });
+        // No History row was predicted. Only an accepted save can be reversed.
         const title = resource.title || sheet?.sidebar?.resource?.title || 'heroic resource';
         const who = sheet?.hero?.name || sheet?.name || characterId;
         postAutomationChat({ message: `${who}: ${change > 0 ? '+' : ''}${change} ${title} was not confirmed. Check the saved total before adjusting the sheet.` }).catch(() => {});
@@ -4180,7 +4168,7 @@ async function sendCharacterHeroicResource(sheet, options = {}) {
   const characterId = typeof options.characterId === 'string' ? options.characterId : '';
   const resource = sheet?.hero?.resource;
   if (!characterId || !resource || typeof resource !== 'object') return false;
-  if (!options.alreadyFiled) noteResourceLevel(characterId, resource.value, { before: options.before });
+  if (!options.queued) noteResourceLevel(characterId, resource.value, { before: options.before });
   const routeConfig = options.routes && typeof options.routes === 'object' ? options.routes : {};
   const endpoint = typeof routeConfig.sheet === 'string' && routeConfig.sheet
     ? routeConfig.sheet
@@ -4190,19 +4178,21 @@ async function sendCharacterHeroicResource(sheet, options = {}) {
   body.set('character', characterId);
   body.set('source', 'vtt');
   const held = Number.parseInt(resource.value ?? 0, 10) || 0;
-  if (options.alreadyFiled) body.set('delta', String(options.change));
+  if (options.queued) body.set('delta', String(options.change));
   else if (Number.isFinite(options.before)) body.set('delta', String(held - options.before));
   else body.set('value', String(held));
+  const tag = options.turnContext ?? sheetTurnContext();
+  if (tag && body.has('delta')) body.set('turnContext', tag);
   const payload = await postCounter(endpoint, body);
   if (!payload?.success) {
     console.warn('[VTT] Heroic resource sync failed', payload?.error);
     return false;
   }
   // The server's number is taken, unless a later change of this page's is still on its way (its answer has it).
-  if (Number.isFinite(payload?.resource) && (!options.alreadyFiled || options.isLast?.() !== false)) {
+  if (Number.isFinite(payload?.resource) && (!options.queued || options.isLast?.() !== false)) {
     resource.value = payload.resource;
   }
-  if (!options.alreadyFiled && Number.isFinite(options.before) && held !== options.before) recordSheetUndo({ characterId, counter: 'resource', delta: held - options.before });
+  if (tag) globalThis.vttHistory?.changed?.();
   if (options.broadcast !== false && typeof BroadcastChannel === 'function') {
     const channel = new BroadcastChannel(CHARACTER_SHEET_SYNC_CHANNEL);
     channel.postMessage({

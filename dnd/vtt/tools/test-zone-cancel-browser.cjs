@@ -1,4 +1,5 @@
 const {chromium}=require('playwright');
+const {frameStairs,dragToCell}=require('./floor-gestures.cjs');
 const assert=require('node:assert/strict');
 const origin='http://127.0.0.1:8129';
 (async()=>{
@@ -15,6 +16,8 @@ const origin='http://127.0.0.1:8129';
       await page.waitForFunction(()=>document.querySelector('[data-connection-status]')?.textContent.includes('Connected'));pages.push(page);
     }
     const [gm,pc]=pages,sceneId=manifest.test_scene_id;
+    await Promise.all(pages.map(frameStairs));
+    const tag=(page,id)=>page.locator(`[data-vtt3d-zone="${id}"]`);
     const snapshot=async()=>(await(await gm.request.get(origin+'/dnd/vtt/api/v2/snapshot.php')).json()).snapshot;
     const claims=async()=>(await(await gm.request.get(origin+'/dnd/vtt/api/v2/zone-entries.php')).json()).claims;
     async function until(check) {const deadline=Date.now()+15000;while(!await check()){if(Date.now()>deadline)throw Error('Timed out waiting for queued zone cancellation');await new Promise(resolve=>setTimeout(resolve,100));}}
@@ -22,9 +25,9 @@ const origin='http://127.0.0.1:8129';
     for(const amount of [3,4]) {
       const zone=await gm.evaluate(amount=>new Promise(resolve=>document.dispatchEvent(new CustomEvent('vtt:automation-register-persistent-zone',{detail:{resolve,payload:{
         casterId:'floor-cal',abilityName:`Queued ${amount}`,triggers:['onEnter'],tickAt:'never',effects:[{kind:'damage',amount}],
-        area:{template:{column:5,row:0,width:1,height:1,levelId:'level-0'}},
+        area:{template:{column:amount===3?4:6,row:0,width:1,height:1,levelId:'level-0'}},
       }}}))),amount);
-      assert.equal(zone.registered,true);zones.push(zone);await pc.locator(`[data-zone-id="${zone.zoneId}"]`).waitFor();
+      assert.equal(zone.registered,true);zones.push(zone);await tag(pc,zone.zoneId).waitFor();
     }
     const initial=Number((await snapshot()).state.placements[sceneId]['floor-cal'].hp.current);
     await pc.evaluate(()=>{
@@ -35,17 +38,20 @@ const origin='http://127.0.0.1:8129';
       };
       document.addEventListener('vtt:automation-apply-damage',hold,true);
     });
-    const token=pc.locator('#vtt-token-layer [data-placement-id="floor-cal"]');await token.hover();const box=await token.boundingBox();
-    await pc.mouse.move(box.x+box.width/2,box.y+box.height/2);await pc.mouse.down();
-    await pc.mouse.move(box.x+box.width/2+6*box.width,box.y+box.height/2,{steps:30});await pc.mouse.up();
+    const token=pc.locator('#vtt-token-layer [data-placement-id="floor-cal"]');
+    await dragToCell(pc,token,8,0);
     await pc.waitForFunction(()=>Boolean(window.releaseZoneEffect));
     await until(async()=>(await claims()).length===2);
     const heldName=await pc.evaluate(()=>window.heldZoneName);
     const heldAmount=heldName.includes('Queued 3')?3:4;
     const removed=zones[heldAmount===3?1:0];
-    const node=gm.locator(`[data-zone-id="${removed.zoneId}"]`);await node.locator('.vtt-persistent-zone__badge').hover();
-    await node.locator('[data-zone-end]').click();
-    await pc.locator(`[data-zone-id="${removed.zoneId}"]`).waitFor({state:'detached'});
+    const node=tag(gm,removed.zoneId);
+    await node.locator('.vtt3d-zone-tag__badge').hover();
+    const end=node.locator('.vtt3d-zone-tag__end');
+    await end.click();
+    assert.equal(await end.textContent(),'End?');
+    await end.click();
+    await tag(pc,removed.zoneId).waitFor({state:'detached'});
     await pc.evaluate(()=>window.releaseZoneEffect());
     await until(async()=>(await claims()).some(claim=>claim.zoneId===removed.zoneId&&claim.status==='needs_review'));
     await until(async()=>(await claims()).length===1);

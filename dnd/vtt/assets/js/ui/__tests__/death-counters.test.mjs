@@ -27,7 +27,9 @@ test('trigger resolve modes: written, auto, popup for its own death, click other
 });
 
 test('popup triggers mark the snapshot, do not use the triggered action, and the GM page asks once', () => {
-  assert.match(board, /entry\.resolveMode === 'popup' \|\| entry\.resolveMode === 'run'\s*\? \{ eventType, payload, popup: true, at: Date\.now\(\)/);
+  assert.match(board, /eventType, payload, at: Date\.now\(\), triggerName: entry\.abilityName/);
+  assert.match(board, /\['popup', 'run'\]\.includes\(entry\.resolveMode\) \? \{ popup: true \}/);
+  assert.match(board, /entry\.resolveMode === 'run' \? \{ run: true \}/);
   assert.match(board, /\|\| \(\(resolveMode === 'popup' \|\| resolveMode === 'run'\) && block\.usesTriggeredAction !== true\)/);
   const asked = section('  function maybePromptTriggerPopups(', '  async function promptTriggerPopup(');
   assert.match(asked, /!isGmUser\(\)/);

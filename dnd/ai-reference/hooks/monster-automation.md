@@ -65,7 +65,7 @@ Flow:
 
 1. Scene loads / placement changes → trigger cards with `match.event` register on the bus. Listener id is `placementId:category:abilityName`.
 2. A matching event fires (see event catalog below) → the monster token gets the blue `!` ready marker, the tray row highlights, and chat posts "trigger is READY".
-3. GM selects the monster and clicks the highlighted ability → confirm dialog → the runner resolves the trigger card's `effects` with the captured event payload (so `eventActor`, `halveTriggeringDamage`, `amountFrom` all work).
+3. The GM confirms a highlighted ability, chooses the event if several are waiting and claims that offer on the confirmed placement. The runner receives the matched trigger card and payload. Another client cannot claim the same pending offer. Damage reductions use the saved Stamina pools. A canceled tray confirmation leaves the offer available.
 4. The GM can also fire a triggered action manually at any time (no ready marker) — it executes immediately after the confirm dialog.
 
 Ready markers expire at turn end (standard trigger lifetime rules). Trigger cards in ANY category register (a `passive` trait with a `trigger` card arms too); only the `triggered_action` category consumes the round's triggered action, and only when its `resource_cost` doesn't say "free".
@@ -202,5 +202,4 @@ The PHP player sanitizer now sends a narrow `automationTraits` block and structu
 `monsterTriggerHooks` before removing the full enemy monster snapshot. Hydration
 retains these inputs. Potency, Stability and defenses use them; player stat panels
 must not render them. Shared damage chat suppresses enemy defense arithmetic.
-Authored trigger cards have separate registration keys within the ability. Monster
-main-action event kind is `main`; villain actions remain `villain`.
+Authored trigger cards have separate registration keys within the ability. A pending offer stores its structured trigger index. Monster main-action event kind is `main` and villain actions remain `villain`. Areas use the caster's side to interpret `enemy` and `ally` on entry and recurring ticks. An unrestricted creature area can still affect the caster. Authored effects that explicitly target self continue to do so.

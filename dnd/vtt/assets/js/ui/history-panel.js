@@ -232,13 +232,28 @@ export function joinHistory(heldSteps, answer) {
  * The History window. `load(have)` reads the record (the answer of undo.php "history"); `goBack(stepId)` undoes
  * from a step on; `canGoBack` is the Director's; `confirm(message, options)` asks first.
  */
-export function createHistoryPanel({ documentRef = globalThis.document, load, goBack, canGoBack = false, nameOf = () => '', hideStamina = () => false, actorName = (id) => id, confirm = async () => true } = {}) {
+/** A delayed step can share an action with a step before the clicked row. Include it explicitly in the preview. */
+export function rewindBoundary(steps, requested) {
+  const first = new Map();
+  for (const step of steps) {
+    if (!step.undone && step.groupId && !first.has(step.groupId)) first.set(step.groupId, step.id);
+  }
+  let start = requested;
+  for (let i = steps.length - 1; i >= 0 && steps[i].id >= start; i--) {
+    if (!steps[i].undone) start = Math.min(start, first.get(steps[i].groupId) ?? start);
+  }
+  return start;
+}
+
+export function createHistoryPanel({ documentRef = globalThis.document, load, scene = () => '', goBack, canGoBack = false, nameOf = () => '', hideStamina = () => false, actorName = (id) => id, confirm = async () => true } = {}) {
   const doc = documentRef;
   let node = null, body = null, statusLine = null;
   let held = { stamp: '', steps: [], now: {} };
   let rounds = [];
   let loading = false, again = false, timer = null, later = null;
   const openState = new Map();   // what the reader opened or shut by hand, kept while the window lives
+  const allowed = () => typeof canGoBack === 'function' ? canGoBack() : canGoBack;
+  let currentScene = '';
 
   const make = (tag, className, text) => { const element = doc.createElement(tag); if (className) element.className = className; if (text !== undefined) element.textContent = text; return element; };
   const timeOf = (at) => { try { return at ? new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' }) : ''; } catch (error) { return ''; } };
@@ -250,12 +265,21 @@ export function createHistoryPanel({ documentRef = globalThis.document, load, go
     button.setAttribute('aria-label', button.title);
     button.addEventListener('click', async (event) => {
       event.preventDefault(); event.stopPropagation();
-      const { actions, turns } = countBack(rounds, stepId);
-      const yes = await confirm(`Go back to before ${what}? This undoes ${actions} action${actions === 1 ? '' : 's'}${turns > 1 ? ` across ${turns} turns, and whose turn it is` : ''}.`,
+      if (!allowed() || !node || currentScene !== scene()) { await refresh(); return; }
+      const stamp = held.stamp, sceneId = currentScene;
+      const from = rewindBoundary(held.steps, stepId);
+      const { actions, turns } = countBack(rounds, from);
+      const extra = from === stepId ? '' : ' A delayed change belongs to an earlier action. This will also undo that whole action and everything since it.';
+      const yes = await confirm(`Go back to before ${what}?${extra} This undoes ${actions} action${actions === 1 ? '' : 's'}${turns > 1 ? ` across ${turns} turns, and whose turn it is` : ''}.`,
         { title: 'Go back', confirmText: 'Go back', cancelText: 'Keep', danger: true });
-      if (!yes) return;
+      if (!yes || !node) return;
+      if (stamp !== held.stamp || sceneId !== scene()) {
+        say('History changed. Check the list and choose again.');
+        await refresh();
+        return;
+      }
       say('Going back…');
-      try { await goBack(stepId, { what, actions, turns }); say(''); } catch (error) { say(error?.message || 'Could not go back.'); }
+      try { await goBack(from, { what, actions, turns, stamp, sceneId }); say(''); } catch (error) { say(error?.message || 'Could not go back.'); }
       refresh();
     });
     return button;
@@ -280,7 +304,7 @@ export function createHistoryPanel({ documentRef = globalThis.document, load, go
     if (action.sum) head.append(make('span', 'vtt-history__sum', action.sum));
     if (action.roll) head.append(make('span', 'vtt-history__roll', action.roll));
     if (action.note) head.append(make('span', 'vtt-history__note', action.note));
-    if (canGoBack) head.append(backButton(action.id, `“${action.title || 'this change'}”`));
+    if (allowed()) head.append(backButton(action.id, `“${action.title || 'this change'}”`));
     row.append(head);
     for (const line of action.lines) {
       const item = make('div', `vtt-history__line is-${line.tone || 'quiet'}`);
@@ -308,7 +332,7 @@ export function createHistoryPanel({ documentRef = globalThis.document, load, go
       for (const turn of round.turns) {
         const turnTitle = make('span', 'vtt-history__turn-title', turn.title);
         const turnCount = make('span', 'vtt-history__count', turn.current ? 'now' : `${turn.count}`);
-        const back = canGoBack && turn.backTo !== null && !turn.between ? backButton(turn.backTo, `${turn.title}'s turn`) : null;
+        const back = allowed() && turn.backTo !== null && !turn.between ? backButton(turn.backTo, `${turn.title}'s turn`) : null;
         // Open: the running turn, and what has been done since the last turn ended while none runs.
         const lastOfRound = round.current && !held.now?.turnKey && turn === round.turns[round.turns.length - 1];
         const turnFold = fold(`t${round.round}:${turn.key}:${turn.between ? turn.backTo : ''}`, turn.current || lastOfRound, [turnTitle, turnCount, back], `vtt-history__turn${turn.current ? ' is-current' : ''}`);
@@ -323,10 +347,18 @@ export function createHistoryPanel({ documentRef = globalThis.document, load, go
   function say(text) { if (statusLine) { statusLine.textContent = text || ''; statusLine.hidden = !text; } }
 
   async function refresh() {
-    if (!node) return;
+    if (!node || doc.visibilityState === 'hidden') return;
     if (loading) { again = true; return; }
     loading = true;
+    const windowAtStart = node;
+    const sceneAtStart = scene();
     try {
+      if (currentScene !== sceneAtStart) {
+        held = { stamp: '', steps: [], now: {} };
+        currentScene = sceneAtStart;
+        openState.clear();
+        draw();
+      }
       // Asked for from the newest step held: the answer is then only what is newer ("part"), put together here with
       // what is held. If the two do not come to the count the server gives, the whole list is read instead.
       const newest = held.stamp && held.steps.length ? Number(held.steps[held.steps.length - 1].id) || 0 : 0;
@@ -335,7 +367,7 @@ export function createHistoryPanel({ documentRef = globalThis.document, load, go
         const joined = joinHistory(held.steps, result);
         result = joined ? { ...result, steps: joined } : await load('', 0);
       }
-      if (!node) return;
+      if (!node || node !== windowAtStart || sceneAtStart !== scene()) { again = !!node; return; }
       const nowChanged = JSON.stringify(result?.now || {}) !== JSON.stringify(held.now || {});
       if (result?.same) { held.now = result.now || held.now; if (nowChanged) draw(); }
       else { held = { stamp: result?.stamp || '', steps: Array.isArray(result?.steps) ? result.steps : [], now: result?.now || {} }; draw(); }
@@ -385,7 +417,7 @@ export function createHistoryPanel({ documentRef = globalThis.document, load, go
     node.setAttribute('aria-label', 'History');
     const head = make('header', 'vtt-history__head');
     head.append(make('h3', 'vtt-history__name', 'History'));
-    head.append(make('span', 'vtt-history__hint', canGoBack ? '↶ goes back to before that point' : 'This round and the last'));
+    head.append(make('span', 'vtt-history__hint', allowed() ? '↶ goes back to before that point' : 'This round and the last'));
     const shut = make('button', 'vtt-history__close', '×'); shut.type = 'button'; shut.title = 'Close'; shut.setAttribute('aria-label', 'Close history');
     shut.addEventListener('click', close);
     head.append(shut);
@@ -409,10 +441,12 @@ export function createHistoryPanel({ documentRef = globalThis.document, load, go
     });
     node.addEventListener('pointerup', keepPlace);
     body.append(make('p', 'vtt-history__empty', 'Reading…'));
+    doc.addEventListener('visibilitychange', refresh);
     refresh();
   }
   function close() {
     if (!node) return;
+    doc.removeEventListener('visibilitychange', refresh);
     keepPlace();
     node.remove(); node = null; body = null; statusLine = null;
     if (timer) { clearTimeout(timer); timer = null; }
@@ -420,5 +454,11 @@ export function createHistoryPanel({ documentRef = globalThis.document, load, go
     held = { stamp: '', steps: [], now: {} };
   }
 
-  return { open, close, toggle: () => (node ? close() : open()), isOpen: () => Boolean(node), changed, refresh };
+  function watchScene() {
+    return node && doc.visibilityState !== 'hidden' ? scene() : '';
+  }
+  function notice(which, stamp) {
+    if (which && which === watchScene() && (which !== currentScene || stamp !== held.stamp) && !loading && !timer) changed();
+  }
+  return { open, close, toggle: () => (node ? close() : open()), isOpen: () => Boolean(node), changed, refresh, watchScene, notice };
 }

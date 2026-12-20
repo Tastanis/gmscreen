@@ -46,10 +46,13 @@ test('the vision setting is asked for again only once the last ask was answered'
 
 test('what the party explored is read and sent one request at a time', () => {
   const source = read('../../../../board3d/sight-test.mjs');
-  assert.match(source, /if \(!scene \|\| memoryLoading === scene\) return;\s*memoryLoading = scene;/);
+  assert.match(source, /if \(!scene \|\| memoryLoading === scene \|\| document\.hidden \|\| globalThis\.navigator\?\.onLine === false\) return;\s*memoryLoading = scene;/);
   assert.match(source, /\.finally\(\(\) => \{ if \(memoryLoading === scene\) memoryLoading = ''; \}\);/);
   assert.match(source, /if \(unsent\.size && !exploreSending\) \{/);
-  assert.match(source, /\.catch\(\(\) => cells\.forEach\(\(c\) => unsent\.add\(c\)\)\)\s*\.finally\(\(\) => \{ exploreSending = false; \}\);/, 'squares that were not taken go back to be sent again');
+  assert.match(source, /if \(document\.hidden \|\| globalThis\.navigator\?\.onLine === false \|\| !LOOKS\[look\]\.memory \|\| !on\) return;/);
+  assert.match(source, /window\.addEventListener\('online', catchUp\)/);
+  assert.match(source, /if \(memoryForgotten === null\) return;/);
+  assert.match(source, /\.catch\(\(\) => \{ if \(scene === memoryScene && pending === unsent\) cells\.forEach\(\(c\) => unsent\.add\(c\)\); \}\)\s*\.finally\(\(\) => \{ exploreSending = false; \}\);/, 'failed squares are requeued only on the unchanged map, never after Forget');
 });
 
 test('the heroes\' Stamina is read one sheet after another, and a read never answered gives way', async () => {

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { boardConditionDuration } from '../../state/normalize/automation-words.js';
+import { confirmedZoneSender } from '../../services/zone-entry-claims.js';
 
 // One interpreter for effects that run with nobody at the controls (November 26, 2026). An area had its own, which
 // knew only damage and conditions, read a characteristic by its letter only (the schema writes the whole word, so
@@ -20,7 +21,7 @@ function zoneRunner() {
   const sent = [];
   const said = [];
   const deps = {
-    boardConditionDuration,
+    boardConditionDuration, confirmedZoneSender,
     getActiveSceneId: () => 'scene',
     assertPersistentZoneStillActive() {},
     getActivePersistentZones: () => [],
@@ -44,7 +45,7 @@ function zoneRunner() {
         : { applied: true, name: 'Guard' });
     } },
   };
-  const run = new Function('deps', `with (deps) { ${section('  async function applyPersistentZoneEffectsToPlacements(', '  function dispatchAutomationBoardEvent(')}; return applyPersistentZoneEffectsToPlacements; }`)(deps);
+  const run = new Function('deps', `with (deps) { ${section('  function dispatchBoardCustom(', '  const rollTraitSheetRequests =')} ${section('  async function applyPersistentZoneEffectsToPlacements(', '  function dispatchAutomationBoardEvent(')}; return applyPersistentZoneEffectsToPlacements; }`)(deps);
   return { run, sent, said };
 }
 const zone = (effects) => ({ id: 'z', casterId: 'zepha', abilityName: 'O Flower Aid, O Earth Defend', attributeBonuses: { Reason: 3 }, effects });
@@ -75,6 +76,7 @@ test('at a turn\'s start or end an area runs only what can be confirmed; elsewhe
   await assert.rejects(strict.run(zone([{ kind: 'heal', amount: 2 }]), guard, 'turn-start', { strict: true, sceneId: 'scene' }), /manual review/);
   await strict.run(zone([{ kind: 'damage', amount: 2 }, { kind: 'note', text: 'Difficult terrain for enemies.' }]), guard, 'turn-start', { strict: true, sceneId: 'scene' });
   assert.equal(strict.sent.length, 1);
+  assert.equal(strict.sent[0].confirmSceneId, 'scene');
   assert.deepEqual(strict.said, ['Guard takes 2, Difficult terrain for enemies.']);
   const loose = zoneRunner();
   await loose.run(zone([{ kind: 'temporaryStamina', amount: 4 }]), guard, 'enter');

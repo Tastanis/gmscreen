@@ -4,8 +4,8 @@ declare(strict_types=1);
 // Turn undo (Brandon, October 2026). POST { action, sceneId, operationId, payload }:
 //   "step"   — undo your own newest action of the running turn (Ctrl+Z), with what it set off; anyone in the game;
 //   "turn"   — undo every action of your own in the running turn (Ctrl+Shift+Z);
-//   "count"  — how many actions of your own the running turn has to undo;
-//   "record" — a hero sheet counter change made during the turn (the sheet is not part of the board's log);
+//   Sheet history is written with the authenticated counter change in character_sheet/handler.php.
+//   "status" — check a lost acknowledgement without repeating a reversal.
 //   "history" — every step kept for the scene (this round and the one before it), for the History window;
 //   "back"   — undo a step of the history and everything after it, whatever turn it was in (the Director).
 require_once __DIR__ . '/_common.php';
@@ -26,7 +26,7 @@ try {
         vttSyncV2Respond(200, ['success' => true, 'result' => $store->undoTurnCount($request, $actor)]);
     }
     if ($action === 'record') {
-        vttSyncV2Respond(200, ['success' => true, 'result' => $store->recordSheetUndoStep($request, $actor)]);
+        vttSyncV2Respond(409, ['success' => false, 'error' => 'This VTT tab is obsolete. Reload before changing counters.']);
     }
     if ($action === 'history') {
         // Only the Director is sent just what is new: what a player may see of the list changes with what is hidden
@@ -48,6 +48,10 @@ try {
         }
         vttSyncV2Respond(200, ['success' => true, 'result' => $history]);
     }
+    if ($action === 'status') {
+        $recorded = $store->undoAccepted($request, $actor, ($request['original'] ?? '') !== 'step', isset($request['fromStep']) ? (int) $request['fromStep'] : null);
+        vttSyncV2Respond(200, ['success' => true, 'recorded' => $recorded]);
+    }
     if ($action !== 'step' && $action !== 'turn' && $action !== 'back') {
         vttSyncV2Respond(422, ['success' => false, 'error' => 'Unknown undo action.']);
     }
@@ -59,9 +63,21 @@ try {
         if ($fromStep === false) vttSyncV2Respond(422, ['success' => false, 'error' => 'Which step to go back to is missing.']);
     }
 
-    $result = $store->undoTurnSteps($request, $actor, $action !== 'step', $fromStep);
+    // Older tabs would issue a second refund and mirror the restored HP again. Refuse them explicitly.
+    if (($request['sheetSettlement'] ?? null) !== 'server' || empty($request['expectedStamp'])) {
+        vttSyncV2Respond(409, ['success' => false, 'error' => 'Refresh the VTT before using Undo or History.']);
+    }
+    require_once __DIR__ . '/../../lib/TurnSheets.php';
+    $result = TurnSheets::withStorage($actor, 'undo', static function ($write) use ($store, $actor, $request, $action, $fromStep) {
+        $settle = static function (array $undo, array $before, array $after) use ($store, $actor, $write): void {
+            $pools = TurnSheets::changedPools($store, $undo, $before, $after);
+            if (!$pools && !in_array('sheet', array_column($undo['steps'], 'kind'), true)) return;
+            $write(static fn($sheets) => TurnSheets::reverse($sheets, $undo, $pools, $actor));
+        };
+        return $store->undoTurnSteps($request, $actor, $action !== 'step', $fromStep, $settle);
+    });
     if (($result['status'] ?? '') === 'conflict') {
-        vttSyncV2Respond(409, ['success' => false, 'error' => 'The board changed while undoing. Try again.']);
+        vttSyncV2Respond(409, ['success' => false, 'error' => 'History changed. Nothing undone. Review the latest actions first.']);
     }
     $socketId = isset($request['socketId']) && is_string($request['socketId']) && trim($request['socketId']) !== '' ? trim($request['socketId']) : null;
     $events = [];
@@ -73,12 +89,21 @@ try {
 
     // A player is not told what a hidden token was or became.
     $undo = $result['undo'];
+    foreach (['steps','skipped'] as $list) {
+        foreach ($undo[$list] as $i => $row) {
+            if ($row['kind'] === 'sheet') {
+                $undo[$list][$i]['before'] = array_intersect_key($row['before'], array_flip(['name','character','counter']));
+            }
+        }
+    }
     if (!$isGm) {
-        $placements = $store->getSnapshot()['state']['placements'][$undo['sceneId']] ?? [];
-        $veil = static function (array $step) use ($placements): array {
+        $state = $store->getSnapshot()['state'];
+        $placements = $state['placements'][$undo['sceneId']] ?? [];
+        $config = $state['sceneConfig'][$undo['sceneId']] ?? [];
+        $veil = static function (array $step) use ($placements, $config): array {
             if ($step['kind'] !== 'placement') return $step;
             $placement = $placements[$step['entityId']] ?? null;
-            if (is_array($placement) && !vttSyncV2PlacementHidden($placement)) return $step;
+            if (is_array($placement) && !vttSyncV2PlacementHiddenForPlayer($placement, $config)) return $step;
             return [...$step, 'hidden' => true, 'before' => [], 'after' => []];
         };
         $undo['steps'] = array_map($veil, $undo['steps']);

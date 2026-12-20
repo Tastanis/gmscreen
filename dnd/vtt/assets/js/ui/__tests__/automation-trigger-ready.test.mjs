@@ -2,10 +2,56 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  applyTriggerReadyState,
+  applyTriggerReadyState, changeReadyOffer, waitingPopups, readyOffers, offerKey,
   clearTriggerReadyState,
   shouldExpireReadyTriggerAtTurnEnd,
 } from '../automation-trigger-ready.js';
+
+describe('a reaction belongs to one offer', () => {
+  const hit = (p, id, amount) => applyTriggerReadyState(p, {
+    abilityId: 'block', sourceId: id, markCombatantId: 'archer', markRound: 1,
+    eventSnapshot: { offerId: id, at: 42, payload: { amount }, popup: true },
+  });
+
+  test('two hits in the same millisecond stay distinct. Either may be used once', () => {
+    for (const first of ['one', 'two']) {
+      const p = {};
+      hit(p, 'one', 11);
+      hit(p, 'two', 4);
+      assert.equal(hit(p, 'two', 4), null, 'delivery of an existing event is a no-op');
+      assert.deepEqual(waitingPopups(p).map(({ snapshot }) => snapshot.payload.amount), [11, 4]);
+      const other = first === 'one' ? 'two' : 'one';
+      Object.assign(p, changeReadyOffer(p, { abilityId: 'block', key: first }));
+      assert.deepEqual(readyOffers(p, 'block').map(offerKey), [other]);
+      assert.equal(p.readyTriggerSources.block, other);
+      assert.equal(changeReadyOffer(p, { abilityId: 'block', key: first }), null);
+      Object.assign(p, changeReadyOffer(p, { abilityId: 'block', key: other }));
+      assert.equal(p.hasReadyTrigger, false);
+      assert.equal(changeReadyOffer(p, { abilityId: 'block', key: other }), null);
+    }
+  });
+
+  test('putting away one popup leaves the reminder, other hits and the live token alone until accepted', () => {
+    const p = {};
+    hit(p, 'one', 11);
+    hit(p, 'two', 4);
+    const edit = changeReadyOffer({ ...p }, { abilityId: 'block', key: 'one', dismiss: true });
+    assert.equal(waitingPopups(p).length, 2);
+    Object.assign(p, edit);
+    assert.deepEqual(waitingPopups(p).map(({ snapshot }) => offerKey(snapshot)), ['two']);
+    assert.equal(readyOffers(p, 'block').length, 2);
+    assert.equal(p.triggerMarkCombatantId, 'archer');
+    assert.equal(changeReadyOffer(p, { abilityId: 'block', key: 'one', dismiss: true }), null);
+  });
+
+  test('reminders retained from before this update can be taken without discarding a later hit', () => {
+    const p = { readyTriggerAbilities: ['block'], readyTriggerPayloads: { block: { at: 99, payload: { amount: 3 } } } };
+    hit(p, 'new', 6);
+    Object.assign(p, changeReadyOffer(p, { abilityId: 'block', key: '99' }));
+    assert.deepEqual(readyOffers(p, 'block').map(offerKey), ['new']);
+    assert.equal(changeReadyOffer(p, { abilityId: 'block', key: 'legacy' }), null);
+  });
+});
 
 describe('applyTriggerReadyState mark context', () => {
   test('stamps the round and active combatant the trigger fired during', () => {

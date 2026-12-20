@@ -8,6 +8,42 @@ import {retryAfterMilliseconds} from '../retry-after.js';
 import {createPusherEventTransport} from '../event-stream.js';
 const response=(status,body,header=null)=>({status,ok:status>=200&&status<300,json:async()=>body,headers:{get:()=>header}});
 
+test('watching stays current without any input. Only a hidden document waits, then catches up once', async () => {
+ let listener, now = 0, pulls = 0, finish;
+ const doc = { hidden: false, addEventListener(name, fn) { assert.equal(name,'visibilitychange'); listener=fn; },
+  removeEventListener(name, fn) { assert.equal(listener, fn); listener=null; } };
+ const polling = createRecoveryPolling({ windowRef:{document:doc}, now:()=>now, getInterval:()=>2000,
+   recover:async()=>{ pulls++; if (pulls===3) await new Promise(done=>finish=done); } });
+ polling.start(); await polling.tick(); now=30000; await polling.tick();
+ assert.equal(pulls,2);
+ doc.hidden=true;listener();now=61000;await polling.tick();
+ assert.equal(pulls,2);
+ doc.hidden=false;listener();assert.equal(pulls,3);
+ doc.hidden=true;listener();doc.hidden=false;listener();
+ await polling.tick();assert.equal(pulls,3,'never overlap the ongoing read');
+ finish();await new Promise(done=>setImmediate(done));assert.equal(pulls,4,'catch up after an in-flight older read');
+ polling.stop();assert.equal(listener,null);
+});
+
+test('offline polling stops, reconnect catches up once and disposal removes its listener',async()=>{
+ let online, count=0;
+ const windowRef={navigator:{onLine:false},addEventListener(name,cb){assert.equal(name,'online');online=cb;},
+  removeEventListener(name,cb){assert.equal(name,'online');assert.equal(cb,online);online=null;}};
+ const polling=createRecoveryPolling({windowRef,recover:async()=>{count++;}});
+ polling.start();await polling.tick();assert.equal(count,0);
+ windowRef.navigator.onLine=true;online();assert.equal(count,1);
+ polling.stop();assert.equal(online,null);
+});
+
+test('History notices ride on normal sync only while open', async () => {
+ let scene=''; const calls=[],seen=[];
+ const client=createRecoveryClient({endpoint:'/state?scope=gm',history:{watchScene:()=>scene,notice:(...args)=>seen.push(args)},
+   fetchImpl:async url=>{calls.push(url);return response(200,{success:true,recovery:{events:[]},historyStamp:'31:20:4'});}});
+ await client.recoverAfter(4);scene='map a';await client.recoverAfter(4);
+ assert.deepEqual(calls,['/state?scope=gm&after=4','/state?scope=gm&after=4&historyScene=map%20a']);
+ assert.deepEqual(seen,[['map a','31:20:4']]);
+});
+
 test('poll cadence slows only while subscribed and returns to fallback after a disconnect', async () => {
  let time=0,calls=0,healthy=false;
  const polling=createRecoveryPolling({now:()=>time,getInterval:()=>healthy?2000:500,windowRef:{setInterval(){return 1;},clearInterval(){}},recover:async()=>{calls++;}});

@@ -41,11 +41,14 @@ try {
         $recovery['snapshot'] = vttSyncV2ScopeDesigns($recovery['snapshot'], $designs);
     }
 
+    $historyScene = $_GET['historyScene'] ?? '';
+    $history = is_string($historyScene) && $historyScene !== '' && strlen($historyScene) <= 200
+        ? ['historyStamp' => vttSyncV2Store()->historyStamp($historyScene)] : [];
     vttSyncV2Respond(200, [
         'success' => true,
         'mode' => vttSyncV2DomainEnabled('token_movement') ? 'live' : 'shadow',
         'recovery' => $recovery,
-    ]);
+    ] + $history);
 } catch (Throwable $error) {
     vttSyncV2HandleFailure($error);
 }

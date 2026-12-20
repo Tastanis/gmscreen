@@ -212,10 +212,10 @@
         };
 
         // Monster-flavored spendResource: rejects PC-only resources with chat note.
-        function spendResource(spec) {
+        function spendResource(spec, context) {
             // The runner passes the ability itself for its initial cost. Malice
             // is already reserved by start(); only explicit spend effects belong here.
-            if (spec === action) return { skipped: true, reason: 'handled-ability-cost' };
+            if (context?.abilityCost || spec === action) return { skipped: true, reason: 'handled-ability-cost' };
             var resource = spec && spec.resource ? String(spec.resource).toLowerCase() : '';
             if (resource === 'heroic' || resource === 'recovery' || resource === 'recoveries') {
                 postChat({
@@ -329,7 +329,7 @@
         });
     }
 
-    async function ensureMalice(monster, ability, category, placement) {
+    async function checkMalice(ability, category) {
         var cost = parseMaliceCost(ability.resource_cost, category);
         if (cost <= 0) {
             return { proceed: true, cost: 0 };
@@ -347,6 +347,14 @@
             );
             if (!ok) return { proceed: false, cost: cost };
         }
+        return { proceed: true, cost: cost };
+    }
+
+    function payMalice(monster, ability, placement, checked) {
+        if (!checked.cost || checked.skippedSpend) return checked;
+        var tracker = window.MaliceTracker;
+        var current = tracker.get();
+        var cost = checked.cost;
         // Said with the ability it pays for: the Null's Discipline comes from the Director using an ability that costs Malice.
         var debit = tracker.spend(cost, { sourceId: (placement && placement.id) || '', abilityName: ability.name || '' });
         // Spending below zero is explicitly allowed by the GM, but a later
@@ -377,14 +385,25 @@
             }
         }
 
-        var maliceResult = { proceed: true, cost: 0 };
-        if (category !== VILLAIN_CATEGORY) {
-            maliceResult = await ensureMalice(monster, ability, category, placement);
-            if (!maliceResult.proceed) {
-                return { aborted: true, reason: 'malice-cancelled' };
-            }
-        }
+        var checked = category === VILLAIN_CATEGORY ? { proceed: true, cost: 0 } : await checkMalice(ability, category);
+        if (!checked.proceed) return { aborted: true, reason: 'malice-cancelled' };
 
+        // A GM who cancels the confirmation leaves the offer intact. Only the winning tab can pay.
+        if (options && options.claimReady) {
+            var taken = await options.claimReady();
+            if (!taken) return { aborted: true, reason: 'trigger-unavailable' };
+            options = Object.assign({}, options, {
+                suggestedTargetId: taken.sourceId || options.suggestedTargetId,
+                triggerPayload: taken.snapshot?.payload || taken.snapshot
+            });
+            delete options.claimReady;
+        }
+        var run = function () { return launch(monster, ability, category, placement, options, checked); };
+        return window.vttUndo?.group ? window.vttUndo.group(ability.name, run, options?.triggerPayload) : run();
+    }
+
+    async function launch(monster, ability, category, placement, options, checked) {
+        var maliceResult = payMalice(monster, ability, placement, checked);
         var context = buildMonsterContext(monster, ability, category, placement);
         var captainBonus = captainBonusFor(placement);
         var feature = captainBonus && captainBonus.feature ? captainBonus.feature : null;

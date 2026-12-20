@@ -1107,6 +1107,7 @@ test('runner can arm a structured trigger and resolve it from a captured trigger
           placementId: 'caster-1',
           sourceId: 'enemy-1',
           amount: 11,
+          damagePools: { placementId: 'caster-1', regular: 3, temporary: 8, after: 17, tempAfter: 0 },
           damageType: 'corruption',
         },
       },
@@ -1116,6 +1117,7 @@ test('runner can arm a structured trigger and resolve it from a captured trigger
     assert.deepEqual(resolved.calls.applyHeal[0], {
       placementId: 'caster-1',
       amount: 5,
+      damageRefund: { take: 6, pools: { placementId: 'caster-1', regular: 3, temporary: 8, after: 17, tempAfter: 0 } },
       allowTempHp: false,
       abilityName: 'Half Damage',
     });

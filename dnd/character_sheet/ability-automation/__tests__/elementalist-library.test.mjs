@@ -350,7 +350,8 @@ test('an entry that takes no action is listed with the passives, and still runs 
   const panel = readFileSync(new URL('../../../vtt/assets/js/ui/character-summary-panel.js', import.meta.url), 'utf8');
   assert.match(panel, /const takesNoAction = \(action\) => \/no action\/i\.test\(String\(action\?\.actionLabel \|\| ''\)\);/);
   assert.match(panel, /return \[\.\.\.heroPassives\(sheet\), \.\.\.moved\];/);
-  assert.match(panel, /startAbilityAutomation\(activeSheet, action, action\._fromCategory \|\| abilityItem\.dataset\.abilityCategory, activeToken, \{/);
+  assert.match(panel, /const token = activeToken, sheet = activeSheet, characterId = activeCharacterId;/, 'keep the hero that opened the prompt');
+  assert.match(panel, /startAbilityAutomation\(sheet, action, action\._fromCategory \|\| abilityItem\.dataset\.abilityCategory, token, \{/);
 });
 
 test('a sheet\'s plain copy of a universal action gives way to it; one with its own recipe is kept', async () => {

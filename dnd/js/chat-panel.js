@@ -308,10 +308,17 @@
             }
         }
 
+        // Our POST can overtake the other players' earlier lines. Retain the same
+        // tail the server has by timestamp. Pending lines cannot evict a saved one.
+        function trimHistory(list, limit) {
+            const saved = [], local = [];
+            for (const line of list) (line.pending || line.error ? local : saved).push(line);
+            saved.sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+            list.splice(0, list.length, ...saved.slice(-limit), ...local.slice(-limit));
+        }
+
         function trimMessages() {
-            if (messages.length > MAX_MESSAGES) {
-                messages = messages.slice(-MAX_MESSAGES);
-            }
+            trimHistory(messages, MAX_MESSAGES);
         }
 
         function getParticipantLabel(id) {
@@ -830,7 +837,7 @@
                 if (message.pending) {
                     timestamp.textContent = 'Sending…';
                 } else if (message.error) {
-                    timestamp.textContent = 'Failed';
+                    timestamp.textContent = 'Unconfirmed';
                 } else {
                     timestamp.textContent = formatTimestamp(message.timestamp);
                 }
@@ -896,9 +903,7 @@
 
             const store = ensureWhisperStore(targetId);
             store.push(normalized);
-            if (store.length > MAX_WHISPER_MESSAGES) {
-                store.splice(0, store.length - MAX_WHISPER_MESSAGES);
-            }
+            trimHistory(store, MAX_WHISPER_MESSAGES);
             renderWhisperMessages(targetId);
         }
 
@@ -909,17 +914,14 @@
             }
 
             const store = ensureWhisperStore(targetId);
-            const index = store.findIndex((entry) => entry.id === tempId);
+            const index = store.findIndex((entry) => entry.id === tempId || entry.id === normalized.id);
             if (index !== -1) {
                 store[index] = normalized;
             } else {
                 store.push(normalized);
             }
 
-            store.sort((a, b) => new Date(a.timestamp || 0) - new Date(b.timestamp || 0));
-            if (store.length > MAX_WHISPER_MESSAGES) {
-                store.splice(0, store.length - MAX_WHISPER_MESSAGES);
-            }
+            trimHistory(store, MAX_WHISPER_MESSAGES);
 
             renderWhisperMessages(targetId);
         }
@@ -1028,7 +1030,8 @@
             }
 
             const store = ensureWhisperStore(partnerId);
-            const existingIndex = normalized.id ? store.findIndex((entry) => entry.id === normalized.id) : -1;
+            const own = noticeDelivery(serverMessage);
+            const existingIndex = normalized.id ? store.findIndex((entry) => entry.id === normalized.id || entry.id === own) : -1;
             const wasPending = existingIndex !== -1 ? Boolean(store[existingIndex].pending) : false;
 
             if (existingIndex !== -1) {
@@ -1036,11 +1039,7 @@
             } else {
                 store.push(normalized);
             }
-
-            store.sort((a, b) => new Date(a.timestamp || 0) - new Date(b.timestamp || 0));
-            if (store.length > MAX_WHISPER_MESSAGES) {
-                store.splice(0, store.length - MAX_WHISPER_MESSAGES);
-            }
+            trimHistory(store, MAX_WHISPER_MESSAGES);
 
             if (normalized.direction === 'incoming' && notify && !headless) {
                 const isNewMessage = existingIndex === -1 || wasPending;
@@ -1331,6 +1330,9 @@
             window.clearInterval(fetchTimer);
             fetchTimer = null;
             ensureInterval();
+            if (!document.hidden) fetchMessages(true);
+        });
+        window.addEventListener('online', () => {
             if (!document.hidden) fetchMessages(true);
         });
 
@@ -1653,7 +1655,7 @@
             meta.appendChild(userSpan);
 
             const timeSpan = document.createElement('span');
-            timeSpan.textContent = formatTimestamp(message.timestamp);
+            timeSpan.textContent = message.error ? 'Unconfirmed' : message.pending ? 'Sending…' : formatTimestamp(message.timestamp);
             meta.appendChild(timeSpan);
 
             const body = document.createElement('div');
@@ -1728,7 +1730,8 @@
                 return;
             }
 
-            const index = messages.findIndex((msg) => msg.id === normalized.id);
+            const own = noticeDelivery(serverMessage);
+            const index = messages.findIndex((msg) => msg.id === normalized.id || msg.id === own);
             if (index !== -1) {
                 const existing = messages[index] || {};
                 messages[index] = Object.assign({}, existing, normalized, { pending: false, error: false });
@@ -2018,8 +2021,15 @@
                 });
 
                 chatPusherChannel = chatPusherClient.subscribe(config.channel);
+                // A single action can publish many lines. Pull them together, keeping
+                // the existing safety poll for hidden pages and catch-up on return.
+                let notification = null;
                 chatPusherChannel.bind('chat-updated', () => {
-                    fetchMessages(true);
+                    if (notification !== null || document.hidden) return;
+                    notification = window.setTimeout(() => {
+                        notification = null;
+                        if (!document.hidden) fetchMessages(true);
+                    }, 120);
                 });
 
                 chatPusherClient.connection.bind('connected', () => {
@@ -2096,9 +2106,11 @@
                     continue;
                 }
 
-                if (idToIndex.has(normalized.id)) {
-                    const idx = idToIndex.get(normalized.id);
+                const own = noticeDelivery(message);
+                if (idToIndex.has(normalized.id) || idToIndex.has(own)) {
+                    const idx = idToIndex.get(normalized.id) ?? idToIndex.get(own);
                     messages[idx] = Object.assign({}, messages[idx], normalized, { pending: false, error: false });
+                    idToIndex.set(normalized.id, idx);
                 } else {
                     messages.push(Object.assign({}, normalized, { pending: false, error: false }));
 
@@ -2146,6 +2158,7 @@
         }
 
         async function fetchMessages(fresh = false) {
+            if (window.navigator?.onLine === false) return;
             if (fetchInProgress) {
                 if (fresh) refreshRequested = true;
                 return;
@@ -2402,6 +2415,48 @@
             return mine;
         }
 
+        // Polling can see our saved line before the POST finishes. It is an equally
+        // good acknowledgement and can release the next line without a second send.
+        const awaitingChat = new Map();
+        function noticeDelivery(message) {
+            const key = message.user === currentUser && message.clientMessageId;
+            if (!key) return null;
+            awaitingChat.get(key)?.({ success: true, message });
+            return key;
+        }
+
+        async function deliverChat(body, id, generation, { media, dated }) {
+            const budget = media ? 60000 : dated ? 15000 : 5000;
+            const observed = new Promise(resolve => awaitingChat.set(id, resolve));
+            // Only ordinary messages get a single transport retry. Project slots
+            // and uploads keep their own confirmation and recovery flows.
+            const attempts = media || dated ? 1 : 2;
+            try {
+                for (let attempt = 1; attempt <= attempts; attempt++) {
+                    if (generation !== clearGeneration) return null;
+                    const controller = new AbortController();
+                    let timer;
+                    try {
+                        const deadline = new Promise((_, reject) => {
+                            timer = window.setTimeout(() => reject(new Error('Chat delivery unconfirmed.')), budget);
+                        });
+                        const post = fetch(CHAT_ENDPOINT, { method: 'POST', body, signal: controller.signal })
+                            .then(response => response.ok ? response.json() : { success: false, error: 'Chat request failed.' });
+                        // Include the response body in the deadline. Some transports can
+                        // stall after sending headers or ignore cancellation.
+                        return await Promise.race([post, observed, deadline]);
+                    } catch (error) {
+                        if (attempt === attempts || navigator.onLine === false) throw error;
+                    } finally {
+                        window.clearTimeout(timer);
+                        controller.abort();
+                    }
+                }
+            } finally {
+                awaitingChat.delete(id);
+            }
+        }
+
         async function sendChatMessage({ message = '', imageUrl = '', thumbnailUrl = '', media = null, type = 'text', payload = null, target = '', speaker = '', onOptimistic = null, onSuccess = null, onError = null }) {
             const text = typeof message === 'string' ? message.trim() : '';
             const displayText = getDisplayText(text);
@@ -2417,7 +2472,8 @@
                 return false;
             }
 
-            const tempId = `temp-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+            const generation = clearGeneration;
+            const tempId = `temp-${window.crypto?.randomUUID?.() || Date.now() + '-' + Math.random().toString(16).slice(2)}`;
             const optimisticMessage = {
                 id: tempId,
                 timestamp: new Date().toISOString(),
@@ -2467,6 +2523,7 @@
             try {
                 const params = new URLSearchParams();
                 params.append('action', 'chat_send');
+                params.append('clientMessageId', tempId);
                 if (text !== '') {
                     params.append('message', text);
                 }
@@ -2500,17 +2557,10 @@
                     body.append('clip', media.clip, 'clip');
                     body.append('preview', media.preview, 'preview.jpg');
                 }
-                const response = await sentInOrder(() => fetch(CHAT_ENDPOINT, {
-                    method: 'POST', body,
-                    // Dated rolls can be retried by request ID without rolling twice.
-                    signal: payloadObject?.slot ? window.AbortSignal?.timeout?.(15000) : undefined,
+                const data = await sentInOrder(() => deliverChat(body, tempId, generation, {
+                    media: Boolean(media), dated: Boolean(payloadObject?.slot),
                 }));
-
-                if (!response.ok) {
-                    throw new Error('Network response was not ok');
-                }
-
-                const data = await response.json();
+                if (generation !== clearGeneration) return false;
                 if (data && data.success && data.message) {
                     // Only a complete history poll advances the cursor. An
                     // acknowledgement can overtake another participant's line.
@@ -2539,6 +2589,7 @@
                 }
                 showChatToast(data && data.error ? data.error : 'Failed to send message', 'error');
             } catch (error) {
+                if (generation !== clearGeneration) return false;
                 if (isWhisper) {
                     if (typeof onError === 'function') {
                         onError(error);
@@ -2548,7 +2599,7 @@
                     markMessageError(tempId);
                     if (typeof onError === 'function') onError(error);
                 }
-                showChatToast('Failed to send message', 'error');
+                showChatToast('Delivery unconfirmed. Check chat before resending.', 'error');
             }
 
             return false;

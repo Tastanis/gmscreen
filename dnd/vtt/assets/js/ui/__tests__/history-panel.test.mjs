@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { layOutHistory, historyLines, countBack, joinHistory } from '../history-panel.js';
+import { rewindBoundary, layOutHistory, historyLines, countBack, joinHistory } from '../history-panel.js';
 import { currentUndoTag, currentUndoTurn, noteUndo, takeUndoNotes, setUndoRoll, inUndoGroup } from '../../services/undo-client.js';
 
 const names = { cal: 'Cal', gob: 'Goblin' };
@@ -117,6 +117,14 @@ test('the window asks the server only when open, and the Table has the button', 
   assert.match(embed, /if \(id === 'history'\) \{ window\.vttHistory\?\.toggle\?\.\(\);/);
 });
 
+test('a rewind includes entire earlier actions crossed by late saves', () => {
+  const events = ['first', 'second', 'first', 'third', 'second', 'fourth'].map((groupId, index) => ({ id: index + 1, groupId }));
+  assert.equal(rewindBoundary(events, 6), 6);
+  assert.equal(rewindBoundary(events, 4), 1);
+  events[2].undone = true;
+  assert.equal(rewindBoundary(events, 4), 2);
+});
+
 // Stress test, December 3, 2026 (ten rounds, fourteen in the fight): an open History window read its whole list again,
 // some 140 KB, about four times a turn. It now asks only for what is newer than it holds.
 test('an open History window is sent only what is new, and reads the whole list if the two do not add up', () => {
@@ -164,7 +172,7 @@ test('a change says whose turn it was made in, and is listed in that turn before
   const board = readFileSync(new URL('../board-interactions.js', import.meta.url), 'utf8');
   assert.match(board, /globalThis\.vttUndoTurn = \(\) => \(combatActive && activeCombatantId\s+\? \{ round: combatRound, combatantId: getRepresentativeIdFor\(activeCombatantId\) \|\| activeCombatantId \} : null\);/);
   const runtime = readFileSync(new URL('../../sync-v2/token-movement-runtime.js', import.meta.url), 'utf8');
-  assert.match(runtime, /if \(move && typeof move === 'object' && !turnWhenMade\.has\(move\)\) turnWhenMade\.set\(move, currentUndoTurn\(\)\);/, 'a move too, read when it is made');
+  assert.match(runtime, /if \(move && typeof move === 'object' && !turnWhenMade\.has\(move\)\) turnWhenMade\.set\(move, currentUndoTag\(\)\);/, 'movement captures the turn and action together');
   // End Turn is not made to wait for saves (speed first): the server files a late change in the turn it names.
   assert.doesNotMatch(runtime, /TURN_CHANGES/);
   assert.match(readFileSync(new URL('../../../../lib/SyncV2Store.php', import.meta.url), 'utf8'), /turnJustEnded\(\$sceneId, \$moment\['encounter'\], \$round, \$combatant, \$now - UndoJournal::LATE_MS\) \?\? \$moment/);

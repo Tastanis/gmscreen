@@ -86,7 +86,9 @@ test('C: conditions change the speed shown and the ring, and say why; nothing is
   assert.match(rulerSource, /showShiftWarning\(\{ shift: shiftWarning, prone: proneWarning \}\)/);
   assert.match(zones, /return Math\.max\(cost, enemy\) \+ crawl;/, 'on top of difficult terrain or an enemy\'s square, by the book (November 10, 2026)');
   const board3 = readFileSync(new URL('../../ui/board-interactions.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  assert.match(board3, /if \(movedId && dealt\.targetId === movedId\) \{ const cut = await forcedMovementDamageReduction\(dealt\.targetId\);/, 'R3: undo gives back only what the pushed creature took after its cut');
+  assert.match(board3, /if \(movedId && placementId === movedId\) \{\s*const cut = await forcedMovementDamageReduction\(placementId\);/);
+  assert.match(board3, /damagePools: damageReceipt\(result, placementId, await result\.savePromise\)/);
+  assert.match(board3, /await returnDamageToPools\(dealt\.targetId, dealt\.damagePools\)/, 'R3: undo uses what was actually spent after the cut');
   assert.match(board3, /&& !\(request\.wallCells \|\| \[\]\)\.some\(/, 'R6: a square past a wall on the push line is a push into it, not a warning');
   assert.match(board3, /if \(Number\.isFinite\(lastMoveOutcome\?\.beyondLeft\)\) budget = lastMoveOutcome\.beyondLeft;/, 'R4: a slide\'s later legs are cut to what the break left');
 });

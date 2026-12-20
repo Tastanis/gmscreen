@@ -244,8 +244,23 @@ try {
     loadCheck($status !== 200 || (count($times) >= 1 && preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ [A-Za-z.]+ total=\d+ store=\d+ publish=\d+ parts=\d+\/\d+$/', end($times)) === 1), 'An answered command leaves one line of timings: ' . json_encode([$status, $times]));
     loadCheck(count($times) >= 1, 'At least one command here was answered and timed: ' . json_encode($status));
     loadCheck($ask('', 'POST', 'vtt/api/v2/vision.php', ['explore' => 'scene-1', 'cells' => ['7,7']])[0] === 401 && count(glob("$base/turn-*.lock")) === 2, 'Nobody signed in is refused, and takes no turn');
-    // Everything else that changes something keeps the session to the end, as it always has.
-    $held('cal', 'POST', 'chat_handler.php', $form(['action' => 'chat_send', 'message' => 'hello', 'target' => 'all']), 'held', 'Sending a chat message', static fn ($s, $a) => $s === 200 && is_array($a));
+    // Sending is serialized by the chat file, independently of a player's other requests.
+    $held('cal', 'POST', 'chat_handler.php', $form(['action' => 'chat_send', 'message' => 'hello', 'target' => 'all']), 'released', 'Sending a chat message');
+    $chat = static fn($actor, $text, $id, $extra = []) => $ask($actor, 'POST', 'chat_handler.php',
+        $form(['action'=>'chat_send','message'=>$text,'clientMessageId'=>$id] + $extra))[1];
+    $line = $chat('cal','first','test-send-00001');
+    $again = $chat('cal','first','test-send-00001');
+    loadCheck($line['success'] && !empty($again['replayed']) && $again['message']['id'] === $line['message']['id'], 'Lost reply returns the original chat line.');
+    loadCheck(!$chat('cal','second','test-send-00001')['success'], 'An id must not silently confirm different text.');
+    loadCheck($chat('GM','first','test-send-00001')['message']['id'] !== $line['message']['id'], 'A second sender has independent ids.');
+    $private = ['type'=>'whisper','target'=>'GM'];
+    $whisper = $chat('cal','private','test-send-00002',$private);
+    loadCheck($whisper['success'] && $chat('cal','private','test-send-00002',$private)['replayed'], 'A whisper is delivered once.');
+    $other = $ask('sharon', 'POST', 'chat_handler.php', $form(['action'=>'chat_fetch']))[1];
+    loadCheck($other['success'] && !in_array('private', array_column($other['messages'],'message'), true), 'Whispers stay private.');
+    $saved = json_decode(file_get_contents("$site/data/chat_messages.json"), true);
+    loadCheck(count($saved) === 4, 'Retried lines and mismatched ids do not create extra messages.');
+    // Other writes keep the session as before.
     $held('cal', 'POST', 'character_sheet/handler.php', $form(['action' => 'load', 'character' => 'cal']), 'held', 'A sheet request sent as a change', static fn ($s, $a) => $s === 200 && is_array($a));
     $held('cal', 'POST', 'character_sheet/inventory_handler.php', $form(['action' => 'not-an-action']), 'held', 'An inventory change', static fn ($s, $a) => $s === 200 && is_array($a));
     [, $answer] = $ask('cal', 'GET', 'vtt/api/v2/vision.php?explored=scene-1');

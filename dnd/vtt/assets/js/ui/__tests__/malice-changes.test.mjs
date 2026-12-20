@@ -74,10 +74,40 @@ test('a change that is not taken puts the pips back to what is stored and drops 
   assert.equal(changes.busy, false);
 });
 
+test('independent actions remain reversible even while waiting behind another payment', async () => {
+  const site = server(), tags = [];
+  const changes = createMaliceChanges({ submit: (amount, context) => { tags.push(context?.tag?.undoGroup); return site.submit(amount); } });
+  changes.send(-1);
+  changes.send(-2, {tag:{undoGroup:'one'}});
+  changes.send(-3, {tag:{undoGroup:'two'}});
+  changes.send(3, {tag:{undoGroup:'two'}});
+  let complete = false;
+  const waiting = changes.settled().then(ok => { assert.equal(ok, true); complete = true; });
+  await tick();
+  for (let i = 0; i < 4; i++) { assert.equal(complete, false); await site.answer(); }
+  await waiting;
+  assert.deepEqual(tags, [undefined, 'one', 'two', 'two']);
+  assert.deepEqual(site.asked, [-1,-2,-3,3]);
+  assert.equal(site.stored.malice, 7);
+});
+
+test('old encounter acknowledgements cannot overwrite a new scene or finish a pending undo', async () => {
+  const site = server(), shown = [];
+  const changes = createMaliceChanges({submit:site.submit, show: value => shown.push(value)});
+  changes.send(-2); await tick();
+  const settled = changes.settled();
+  changes.reset();
+  changes.heard(2, 1);
+  await site.answer();
+  assert.equal(await settled, false);
+  assert.deepEqual(shown, []);
+  assert.equal(changes.heard(2, 1), 2);
+});
+
 test('the board sends Malice as amounts, alone, and clears the pips when combat ends', () => {
   const board = readFileSync(new URL('../board-interactions.js', import.meta.url), 'utf8');
-  assert.match(board, /submitCombatCommand\('combat\.patch', activeSceneId, \{ patch: \{ maliceDelta: amount \} \}\)/, 'an amount for the server to apply');
-  assert.match(board, /if \(combatV2Enabled\) \{\s*if \(isGmUser\(\) && options\.sync !== false\) maliceChanges\.send\(change\);\s*\} else \{\s*markCombatFieldDirty\('malice'\);\s*\}/, 'under the shared store Malice is never marked to ride along on another combat change');
+  assert.match(board, /submitCombatCommand\('combat\.patch', sceneId, \{ patch: \{ maliceDelta: amount \}, expectedEncounterId: encounterId \}, tag\)/, 'an amount with its original action');
+  assert.match(board, /maliceChanges\.send\(change, \{ sceneId: getActiveSceneId\(\), encounterId: combatEncounterId, tag: currentUndoTag\(\) \}\);/, 'capture the scene and action when the cost is paid');
   assert.match(board, /const settled = maliceChanges\.heard\(normalized\.malice, Number\(normalized\.sequence\) \|\| 0\);\s*if \(settled !== null\) maliceCount = settled;/, 'incoming combat state does not overwrite a change still on its way');
   assert.match(board, /if \(!combatActive\) \{\s*maliceCount = 0;\s*maliceChanges\.reset\(\);/, 'combat over: nothing waits');
   assert.match(board, /if \(!combatActive\) \{\s*\/\/ Out of combat there is no Malice: the pips go, not only the box round them\.\s*malicePips\.innerHTML = '';/, 'and the pips are cleared (the tester: stored 0, both Director pages still showing 5)');

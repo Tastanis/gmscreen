@@ -57,6 +57,7 @@ test('a failed sheet mirror retries the same pair only. Loading, a hit, a new sc
   const previousSheet = JSON.stringify([20, 30, 0]);
   assert.equal(mirrorDecision({ state }), 'observe');
   assert.equal(mirrorDecision({ state, previousSheet }), 'update');
+  assert.equal(mirrorDecision({ state: read({ hp: '16' }), previousSheet }), 'review', 'a later hit cannot be overwritten by the sheet');
   assert.equal(mirrorDecision({ state, previousSheet, busy: true }), 'wait');
   assert.equal(mirrorDecision({ state, failed: state }), 'retry');
   assert.equal(mirrorDecision({ state: read({ hp: '15' }), failed: state }), 'observe');

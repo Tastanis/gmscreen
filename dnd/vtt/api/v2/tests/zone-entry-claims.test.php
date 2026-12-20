@@ -11,6 +11,10 @@ try {
     $board=['placements'=>['scene'=>[
         ['id'=>'mover','team'=>'ally','column'=>0,'row'=>0,'width'=>1,'height'=>1,'hp'=>['current'=>20,'max'=>20]],
         ['id'=>'caster','team'=>'ally','column'=>9,'row'=>9,'persistentZones'=>[$zone]],
+        ['id'=>'monster','team'=>'enemy','column'=>9,'row'=>8,'persistentZones'=>[
+            [...$zone,'id'=>'hostile','affects'=>'enemy'], [...$zone,'id'=>'friends','affects'=>'ally'],
+            [...$zone,'id'=>'caster-only','affects'=>'self'],
+        ]],
     ]],'sceneState'=>['scene'=>[]]];
     $store->migrateLegacyPlacements($board);$store->migrateLegacyBoardDomains($board);
     $move=function(string $op,int $column,string $actor='cal',string $kind='walk')use(&$store):void{
@@ -84,10 +88,15 @@ try {
     checkClaim($arrival['claimed'],'Teleport arrival enters the destination zone without tracing intervening cells.');
     $entry=$store->unresolvedZoneEntries('GM',true)[0];
     checkClaim($entry['movement']['movementKind']==='teleport','Recovery retains the trusted teleport kind.');
+    $entryFor = fn($id) => $store->claimZoneEntry([...$request,'zoneId'=>$id,'movementOperationId'=>'claim-teleport-arrive'],'GM',true);
+    deniedClaim(fn() => $entryFor('friends'));
+    deniedClaim(fn() => $entryFor('caster-only'));
+    checkClaim($entryFor('hostile')['claimed'], 'A monster zone targeting enemies affects the approaching hero.');
+    unset($entryFor);
     $from=['column'=>0,'row'=>0,'width'=>1,'height'=>1,'levelId'=>'level-0'];
     checkClaim(!ZoneEntryClaims::enters(['squares'=>[['column'=>3,'row'=>3]]],[...$from,'row'=>4],[...$from,'column'=>4]),'Tangent corner does not enter.');
     echo "Zone claims: trusted actor/movement, durable round uniqueness, cross-client dedupe, stale/forced rejection and no effects passed.\n";
 } finally {
-    unset($move, $store);
+    unset($entryFor, $move, $store);
     foreach (['', '-wal', '-shm'] as $suffix) if (is_file($path . $suffix)) unlink($path . $suffix);
 }

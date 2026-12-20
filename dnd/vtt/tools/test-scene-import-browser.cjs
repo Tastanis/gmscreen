@@ -26,11 +26,11 @@ const duplicateMode=process.argv.includes('--duplicate');
     const packageData=(await(await gm.request.get(origin+'/dnd/vtt/api/v2/scene-export.php?sceneId='+manifest.test_scene_id)).json()).package;
     const originalName=packageData.scene.name;
     packageData.scene.name='Import regression copy';
-    assert.equal((await pc.request.post(endpoint,{data:{package:packageData,operationId:'denied-import-001',allowPlayerBrowsing:true}})).status(),403);
+    assert.equal((await pc.request.post(endpoint,{data:{package:packageData,operationId:'denied-import-001'}})).status(),403);
     assert.equal((await gm.request.get(endpoint)).status(),405);
-    assert.equal((await gm.request.post(endpoint,{data:{package:packageData,operationId:'no-consent-001'}})).status(),422);
+    assert.equal((await gm.request.post(endpoint,{data:{package:packageData,operationId:''}})).status(),422);
     const bad=structuredClone(packageData); bad.scene.mapUrl='data:text/html,<script>bad</script>';
-    assert.equal((await gm.request.post(endpoint,{data:{package:bad,operationId:'bad-image-001',allowPlayerBrowsing:true}})).status(),422);
+    assert.equal((await gm.request.post(endpoint,{data:{package:bad,operationId:'bad-image-001'}})).status(),422);
     assert.deepEqual(await snapshot(),before);
     await gm.locator('[data-settings-launch="scenes"]').click();
     if(duplicateMode){
@@ -49,8 +49,9 @@ const duplicateMode=process.argv.includes('--duplicate');
     await copyName.fill('Renamed reusable encounter');
     const install=panel.getByRole('button',{name:'Import as new scene',exact:true});
     assert.equal(await install.count(),1,await panel.textContent());
-    assert.equal(await install.isDisabled(),true);
-    await panel.getByRole('checkbox').check();
+    // New copies start off the player map. Importing never requires a browse opt-in.
+    assert.equal(await panel.getByRole('checkbox').count(),0);
+    assert.equal(await install.isEnabled(),true);
     let accepted,requests=0;
     await gm.route(endpoint,async route=>{
       requests++;
@@ -83,6 +84,20 @@ const duplicateMode=process.argv.includes('--duplicate');
     assert.ok(Object.keys(after.state.placements[id]).every(key=>!oldIds.has(key)));
     const catalog=(await(await gm.request.get(origin+'/dnd/vtt/api/scenes.php')).json()).data;
     assert.equal(catalog.items.filter(s=>s.id===id).length,1);
+    assert.equal(catalog.items.find(s=>s.id===id).playerVisible,false);
+    // The lightweight sync state can include other scenes. Check what the player
+    // is actually shown, including after GM-only activation and a hard refresh.
+    const assertPlayerMap=async()=>{
+      const projection=(await(await pc.request.get(origin+'/dnd/vtt/api/v2/snapshot.php?designs=own')).json()).snapshot;
+      assert.equal(projection.state.routing.activeSceneId,manifest.test_scene_id);
+      assert.equal(projection.state.sceneConfig?.[id]?.environment,undefined);
+      const count=Object.keys(projection.state.placements?.[id]??{}).length;
+      console.log('Other-scene tokens in lightweight player sync:',count);
+      await pc.waitForFunction(()=>window.vtt3dRenderer?.ready && window.vtt3dBridge?.getContext()?.sceneId);
+      assert.equal(await pc.evaluate(()=>window.vtt3dBridge.getContext().sceneId),manifest.test_scene_id);
+      assert.equal(await pc.locator('[data-settings-launch="scenes"]:visible').count(),0);
+    };
+    await assertPlayerMap();
     await gm.screenshot({path:'.playwright-mcp/scene-import-result.png'});
     assert.equal(await gm.evaluate(()=>window.sceneImportNavigationMarker),'same-page','Import must not reload the browser.');
     await panel.getByRole('button',{name:'Open copy for GM',exact:true}).click();
@@ -94,6 +109,8 @@ const duplicateMode=process.argv.includes('--duplicate');
     await gm.waitForFunction(()=>document.querySelector('[data-connection-status]')?.textContent.includes('Connected'));
     const opened=await snapshot();
     assert.equal(opened.state.routing.activeSceneId,id);
+    await pc.reload();
+    await assertPlayerMap();
     assert.deepEqual(opened.state.placements[id],after.state.placements[id],'Opening and reloading preserve copied tokens.');
     assert.deepEqual(opened.state.placements[manifest.test_scene_id],before.state.placements[manifest.test_scene_id]);
     assert.deepEqual(errors,[]);

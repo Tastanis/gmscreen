@@ -1,6 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {executeClaimedZoneEntry,zoneEntryRequest,assertZoneEntryOutcomesConfirmed} from '../../services/zone-entry-claims.js';
+import {executeClaimedZoneEntry,zoneEntryRequest,assertZoneEntryOutcomesConfirmed,confirmedZoneSender} from '../../services/zone-entry-claims.js';
+
+test('a refused condition after a saved hit leaves the claim for review with both steps named', async () => {
+  const calls = [];
+  const dispatch = confirmedZoneSender('board', async (event, payload) => {
+    assert.equal(payload.confirmSceneId, 'board');
+    if (event === 'condition') throw new Error('Dazed save failed.');
+    return { amount: 3 };
+  });
+  const result = await executeClaimedZoneEntry({sceneId:'board',placementId:'hero'}, async () => {
+    await dispatch('hit', { placementId: 'hero', amount: 5 });
+    await dispatch('condition', { placementId: 'hero', condition: { name: 'Dazed' } });
+  }, { api: async body => {
+    calls.push(body);
+    return { claimed:true, claimId:'entry' };
+  } });
+  assert.equal(result.status, 'needs_review');
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].status, 'needs_review');
+  assert.match(calls[1].reason, /Dazed.*3 damage/);
+});
+
+test('a legitimate immunity, ward or existing condition completes. A missing response does not', async () => {
+  const effect = { placementId: 'hero', condition: { name: 'Dazed' } };
+  for (const field of ['immune', 'negated', 'alreadyPresent']) {
+    const send = confirmedZoneSender('board', async () => ({ applied: false, [field]: true }));
+    assert.equal((await send('condition', effect))[field], true);
+  }
+  await assert.rejects(confirmedZoneSender('board', async () => ({ applied: false }))('condition', effect), /No acknowledgement/);
+  await assert.rejects(confirmedZoneSender('board', () => new Promise(() => {}), { timeoutMs: 2 })('condition', effect), /timed out/);
+});
 
 test('movement automation continues only after resolved entry outcomes',()=>{
   assert.doesNotThrow(()=>assertZoneEntryOutcomesConfirmed([undefined,[],[{status:'completed'},{status:'dismissed'}]]));

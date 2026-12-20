@@ -64,12 +64,14 @@ shared catalog lock, preserving already-saved entries with the receipt marker.
 Player event delivery applies the same hidden-token/floor projection as snapshots.
 The reducer installs only a new scene and emits focused domain change flags.
 The GM HTTP/UI importer is now exposed via `api/v2/scene-import.php` after store-level
-file validation and explicit player-browsing acknowledgment. It creates a browsable
-scene without activation; the UI retains operation IDs on retries. The runtime's
+file validation. New scenes start with playerVisible false. Show Players controls
+the party map. The UI retains operation IDs on retries. The runtime's
 recovery path must confirm all four imported domains before local catalog refresh
 and Open copy for GM become available. Failure retains the same request for retry.
-Browser QA also covers failed catalog refresh and opening tokens without navigation.
-Private encounter drafts remain future work.
+Browser QA covers both import and duplication, including catalog refresh failure
+and opening the copy without navigation. The player stays on the previous scene.
+The player sync snapshot can still include ordinary placements on other maps.
+The catalog flag alone does not make all encounter details private.
 
 Keep the VTT's game features, assets, token library, automation, character
 sheets, and visual design. Replace the multiplayer synchronization spine in
@@ -1843,3 +1845,58 @@ Only viewer-specific recovery may cover a private test notice. Keep the
 existing fallback polling cadence, subscription checks and failure backoff.
 A slow save and an unconfirmed or refused write remain inspectable in both
 board views. A successful retry clears its own warning only.
+
+## Table reliability follow-up - 1.20.20, build 677
+
+### Phase checklist
+
+- [x] Compete for the same offer from a GM and player page. Keep independent
+  offers through reload. Check delayed reductions, temporary Stamina, two
+  simultaneous hits and a sheet save with its response withheld.
+- [x] Rewind within and across turns. Exercise rejected payments, lost replies,
+  stale History selections, interleaved hits, prior-round retention and reset
+  balances on disposable sheets and databases.
+- [x] Check monster and hero zones, retired scene records, a stalled chat
+  send, burst delivery and foreground recovery with independent clients.
+- [ ] Verify a real private-channel reconnect and the hosting write paths
+  with a GM and two players after deployment. Local push events are simulated.
+
+### Decisions
+
+Sync V2 remains the only placement authority. An offer lives on its token. The
+confirmed revision and offer ID decide which client may use it. A conflict can
+recheck that specific ID once. A later hit has its own ID, source, trigger card,
+damage split and undo group. A reaction uses an explicit cause. No timing
+heuristic attaches it to a nearby action. Closing a hero reminder keeps the
+offer in the tray. Distinct manual uses still require table judgment.
+
+Journal actual sheet counter deltas under the sheet lock. Take that lock before
+the world write transaction. Verify the encounter, current turn and History
+stamp when supplied. A GM rewind requires an existing standing step and starts
+at an action boundary. Ctrl+Z affects the actor's action with linked responses.
+A retained hit or unrelated condition is replayed only when its inputs are
+known. An uncertain balance, replaced pool or partial rollback aborts the
+transaction. Prior unverifiable payments need review. Keep the current and
+previous rounds, limited to 3,000 steps per scene, and trim complete groups.
+Age out closed fights after three days and retire deleted scenes. While History
+is open its stamp rides existing recovery reads, including sheet-only updates.
+
+A single primary linked token can request `staminaHero` on an ordinary placement
+batch. Confirm the route and both versions while locked. The accepted event
+reports `sheetSettled` so a new client skips its second sheet write. Replays
+return the original acknowledgement. Keep the older adapter for a response
+without that flag. Sheet edits and Respite mirror only a matching primary
+token. A divergent copy needs a GM choice against the displayed pair. Opening
+another scene never reconciles by itself. The character JSON and the world
+database remain separate files. The sheet receipt binds the actor, operation,
+token, and change. If a hit or undo stops after the sheet is saved, a matching
+retry can finish the board update only when the affected balances are still
+the same. Recheck both stores after a host interruption or an expired receipt.
+
+Treat hidden tabs and offline browsers separately from quiet foreground
+players. Coalesce hints, recover on visibility and reconnect, and let a stalled
+text send expire without wedging the queue. A text retry uses the same
+sender-scoped ID. Uploads and dated actions have separate budgets. Deleting a
+scene retires unresolved zone and collision records in its transaction.
+Historical orphans cannot displace active cases from the review list. Media
+deletion remains a separate owner-reviewed operation.

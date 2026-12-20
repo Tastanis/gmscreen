@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   ownerQuestionRoute, newOwnerQuestion, ownerQuestionText, ownerQuestionWaitingText, withOwnerAnswer, readOwnerAnswer,
   OWNER_ANSWERS_KEEP, OWNER_ANSWER_MAX_AGE_MS, DIRECTOR_AFTER_MS, questionIsForThisPage, questionsKeptAtRoundStart,
-  withAnsweredHeroPrompt, heroPromptWasAnswered, HERO_PROMPT_ANSWERS_KEEP, questionAfterPopup, dismissalEndsOffer,
+  withAnsweredHeroPrompt, finishResourcePrompt, heroPromptWasAnswered, HERO_PROMPT_ANSWERS_KEEP, questionAfterPopup, dismissalEndsOffer,
 } from '../owner-question.js';
 
 // Brandon, November 25, 2026: questions "often get attributed to the wrong player instead of to who they should".
@@ -136,18 +136,30 @@ test("only a Yes closes a question for everybody; the Director's No leaves the p
   assert.equal(dismissalEndsOffer(), true);
 });
 
+test("a single answer on the latest token preserves other prompts and does not grant twice", () => {
+  const token = { pendingHeroResourcePrompts: [{id:'first'}, {id:'second'}] };
+  const cancelled = finishResourcePrompt(token, 'first', false);
+  assert.deepEqual(cancelled, { pendingHeroResourcePrompts: [{id:'second'}] });
+  const won = finishResourcePrompt({ ...token, ...cancelled }, 'first', true);
+  assert.ok(heroPromptWasAnswered(won.answeredHeroResourcePrompts, 'first'));
+  assert.equal(finishResourcePrompt({ ...token, ...cancelled, ...won }, 'first', true), null);
+  const answer = finishResourcePrompt(token, 'first', true);
+  assert.deepEqual(answer.pendingHeroResourcePrompts, [{id:'second'}]);
+  assert.equal(finishResourcePrompt({ ...token, ...answer }, 'first', true), null);
+});
+
 test("the board: the Director's copy of a waiting question is not claimed, a Cancel is not an answer, and a Yes closes the others", async () => {
   const { readFileSync } = await import("node:fs");
   const src = readFileSync(new URL("../board-interactions.js", import.meta.url), "utf8");
   assert.ok(src.includes("if (!claimedBy && !turn.takeover) claimPendingHeroResourcePromptRecord(placement.id, record.id, currentUserId);"), "the Director showing a player's question does not put his name on it");
   assert.ok(src.includes("runPendingHeroResourcePrompt(placement.id, record, { takeover: turn.takeover })"));
   assert.ok(src.includes("const after = questionAfterPopup({ offered: outcome.offered, taken: outcome.taken, takeover });"));
-  assert.ok(src.includes("if (after.remove) removePendingHeroResourcePromptRecord(placementId, record.id, { answered: after.answered });"));
-  assert.ok(src.includes("if (kept) removePendingHeroResourcePromptRecord(placement.id, kept.id, { answered: outcome.taken });"), "this page's own turn-start question: Cancel is not an answer either");
-  assert.ok(src.includes("if (answered) target.answeredHeroResourcePrompts = withAnsweredHeroPrompt(target.answeredHeroResourcePrompts, recordId);"));
-  assert.ok(src.includes("try { outcome.onTaken?.(); }"), "a Yes is written on the token before the gain is saved");
+  assert.ok(src.includes("if (after.remove && !outcome.attempted) removePendingHeroResourcePromptRecord(placementId, record.id, { answered: after.answered, sceneId: outcome.sceneId });"));
+  assert.ok(src.includes("if (kept && !outcome.attempted) removePendingHeroResourcePromptRecord(placement.id, kept.id, { answered: false, sceneId: outcome.sceneId });"));
+  assert.ok(src.includes("target => finishResourcePrompt(target, record.id, true)"));
+  assert.ok(src.includes("if (outcome?.take && !await outcome.take()) return;"), "a Yes is confirmed before the gain is saved");
   assert.ok(src.includes("}, isCurrent, { closeWhen: answeredElsewhere });"), "an open popup is put away when its question was answered Yes elsewhere");
-  assert.ok(src.includes("if (dismissalEndsOffer({ takeover })) keepReadyTriggerWithoutAsking(placementId, abilityId, snapshot?.at);"), "a trigger's offer: the Director's dismissal leaves the player's");
+  assert.ok(src.includes("if (dismissalEndsOffer({ takeover })) keepReadyTriggerWithoutAsking(placementId, abilityId, offerKey(snapshot));"), "a trigger's offer: the Director's dismissal leaves the player's");
   assert.ok(src.includes("promptHeroTriggerPopup(placement.id, abilityId, snapshot, profileId, { takeover: turn.takeover })"));
 });
 
@@ -155,7 +167,7 @@ test("the board reads answers from the list and says when one is dropped", async
   const { readFileSync } = await import("node:fs");
   const src = readFileSync(new URL("../board-interactions.js", import.meta.url), "utf8");
   assert.equal(src.split("() => heroResourcePromptNotYetAnswered(").length - 1, 2, "both hero resource askers use the answered list");
-  assert.ok(src.includes("target.answeredHeroResourcePrompts = withAnsweredHeroPrompt(target.answeredHeroResourcePrompts, recordId);"), "taking a question off marks it answered");
+  assert.ok(src.includes("target => finishResourcePrompt(target, recordId, answered)"));
   assert.ok(!src.includes("if (answeredElsewhere()) return;"), "a dropped Yes is never silent");
   assert.ok(src.includes("questionsKeptAtRoundStart(placement.pendingHeroResourcePrompts, { now: nowMs, round })"), "round start knows the new round");
   assert.ok(src.includes("...(questionsChanged.has(id) ? { pendingHeroResourcePrompts:"), "round start writes only the lists it changed");

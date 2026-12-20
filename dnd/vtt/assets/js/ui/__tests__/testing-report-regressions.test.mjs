@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { damageReceipt } from '../../sync-v2/placement-stamina.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { normalizePlacementEntry } from '../../state/normalize/placements.js';
@@ -72,7 +73,8 @@ test('automation damage emits the zero-stamina transition at once; a save the se
     parseHitPointNumber: Number, ensurePlacementHitPoints: hp => hp,
     registerAuthoredTriggersForPlacement: async () => {}, getAutomationDamageAdjustment: async () => ({ immunity: 0, vulnerability: 0 }),
     resolveAutomationDamageAmount: ({amount}) => ({amount, immunity: 0}),
-    applyDamageHealToPlacement: () => ({current: -2, max: 20, name: 'Enemy'}),
+    damageReceipt,
+    applyDamageHealToPlacement: () => ({previous: 3, current: -2, max: 20, name: 'Enemy'}),
     awaitSuccessfulPlacementSave: async () => { if (failed) throw Error('conflict'); },
     tokenLabel: () => 'Enemy', announceToChat: (line) => said.push(line),
     noteUndo: () => {}, normalizeAutomationDamageType: (type) => String(type || ''),   // the sum kept for the History window
@@ -83,9 +85,10 @@ test('automation damage emits the zero-stamina transition at once; a save the se
     applyDeathRule: () => false, // no rise-again rule on this creature (death-counters.test.mjs covers the rule)
     damageKeptAfterProtector: async (id, amount) => amount, // nobody protects this creature (stamina-rules.test.mjs covers that)
   };
-  const handler = new Function('deps', `with(deps) { ${section(board, '  function saveBehindAbility(', '  const knownSurges = new Map(), surgeGainsOnTheirWay = new Map();')} return handleAutomationDamageRequest; }`)(deps);
+  const handler = new Function('deps', `with(deps) { ${section(board, '  const damageSaves = new WeakMap();', '  function markTriggerReady(')} ${section(board, '  function saveBehindAbility(', '  const knownSurges = new Map(), surgeGainsOnTheirWay = new Map();')} return handleAutomationDamageRequest; }`)(deps);
   const detail = {payload:{placementId:'enemy',amount:5},resolve:value=>resolved=value,reject:error=>rejected=error};
   await handler({detail});
+  assert.deepEqual(events.find(event => event.name === 'damage').payload.damagePools, { placementId: 'enemy', regular: 5, temporary: 0 });
   assert.equal(events.find(event => event.name === 'staminaZero').payload.before, 3);
   assert.equal(events.find(event => event.name === 'staminaChange').payload.delta, -5);
   assert.equal(resolved.hideHitPointValues, true);

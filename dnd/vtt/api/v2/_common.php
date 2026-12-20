@@ -917,6 +917,7 @@ function vttSyncV2ProjectPlacementEventForUser(array $event, array $auth): array
     if (($auth['isGM'] ?? false) === true) {
         return $event;
     }
+    unset($event['payload']['sheetStaminaBefore']);
     $snapshot = vttSyncV2Store()->getSnapshot();
     $projected = [];
     foreach (($event['payload']['mutations'] ?? []) as $mutation) {

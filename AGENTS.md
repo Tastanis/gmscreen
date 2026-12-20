@@ -133,9 +133,9 @@ Scene imports use a Sync V2 transaction plus `vtt_scene_imports` catalog outbox.
 Hold the shared catalog lock before installation/recovery; acknowledge only after
 the catalog save. Never replay the source package to recover catalog metadata.
 Deletion cancels pending catalog recovery. `api/v2/scene-import.php` is GM-only,
-validates packages at the store boundary and requires explicit player-browsing
-acknowledgment. Imported scenes are browsable without activating them. Do not label
-this operation as a private encounter draft. Retain the same operation ID on retries.
+validates packages at the store boundary and creates scenes with playerVisible
+false. Show Players controls activation for the party. Ordinary token data for
+other scenes can still be present in player sync. Retain the same ID on retries.
 The Duplicate scene control exports directly into the same import preview. Keep
 the submitted request body immutable through retries; renaming is allowed before
 the first request, not after an uncertain accepted response.
@@ -338,8 +338,8 @@ console.log('Button element:', document.getElementById('import-character-btn'));
   board-state lock around the entire catalog read/modify/write sequence. Future
   import/duplication must respect that boundary, not lock only the final save.
   Scene import preview is read-only. Its structural/reference checks do not
-  authorize direct snapshot installation; the pending installer still needs
-  canonical validation, new IDs, reference remapping, and transactional recovery.
+  authorize direct snapshot installation. The installer performs canonical
+  validation, allocates new IDs, remaps references and provides recovery.
 - Character-card temporary stamina currently reflects the saved stamina above
   maximum convention. Capped healing and recovery must preserve existing overflow.
 - Ground/Fly/Hover is explicit token runtime state, not ability-authoring JSON.
@@ -1514,3 +1514,19 @@ uses disposable actors in `shared-elementalist-hooks.test.mjs`.
 - Run dnd/tests/project_calendar_test.php and dnd/tests/campaign_api_test.php
   alongside the schedule and campaign JavaScript tests. Keep test changes
   to the clock, follower roster, chat and project points in disposable data.
+
+### VTT table reliability - 1.20.20, build 677
+
+- Read the matching section of docs/vtt-sync-v2/README.md for the current
+  trigger, history, visibility and sheet settlement rules. Keep the sheet
+  lock ahead of the world transaction. Never send a second Stamina delta
+  after a confirmed sheetSettled event. Only resolve a disagreement via
+  the displayed token and sheet pair. Preserve current PCs and uploaded media.
+- Run the PHP undo-journal, mixed-undo, history, sheet-stamina, scene-effects
+  and zone-entry-claims checks on disposable databases. Test simultaneous
+  clicks, reload, the 11 then 4 hit example with temporary points and a
+  canceled response. Keep GM and player views separate during verification.
+- The forced-zone browser check uses the 3D landing chooser and an external
+  source for a slide. A same-source slide uses the voluntary movement path.
+  VTT_TEST_LEGACY_SHEET=1 exercises out-of-order fallback sheet writes in
+  the two-window save check. Also run it normally for combined saves.

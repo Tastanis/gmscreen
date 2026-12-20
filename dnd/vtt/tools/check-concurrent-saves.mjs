@@ -43,11 +43,12 @@ export function seedSaveCheck(site, php, extensions, env) {
   assert.equal(seed.status, 0, seed.stderr || seed.stdout);
 }
 
-// Introduce the same collision on a linked PC, then deliver the two sheet
-// requests in reverse order. Count intermediate writes as well as final HP.
+// Two concurrent linked-hero hits. Hold the first accepted response until the second
+// save is confirmed. Also allow testing the legacy independent sheet adapter.
 async function checkHeroHits(pages) {
   const commands = '**/api/v2/commands.php', sheets = '**/character_sheet/handler.php*';
-  const statuses = [], writes = new Set();
+  const legacy = process.env.VTT_TEST_LEGACY_SHEET === '1';
+  const statuses = [], writes = new Set(), settled = [];
   let clicked, posted, arrived = 0;
   const barrier = new Promise(resolve => { clicked = resolve; });
   const laterHit = new Promise(resolve => { posted = resolve; });
@@ -66,6 +67,19 @@ async function checkHeroHits(pages) {
         if (hit(route.request())) {
           if (++arrived === 2) clicked();
           await barrier;
+          const request = route.request().postDataJSON();
+          if (legacy) {
+            delete request.payload.staminaHero;
+            return route.continue({ postData: JSON.stringify(request) });
+          }
+          const response = await route.fetch();
+          if (response.status() === 200) {
+            const result = await response.json();
+            settled.push({ id: request.operationId, hero: request.payload.staminaHero, confirmed: result.event?.payload?.sheetSettled });
+            if (settled.length === 1) await laterHit;
+            else posted();
+          }
+          return route.fulfill({ response });
         }
         return route.continue();
       });
@@ -98,8 +112,15 @@ async function checkHeroHits(pages) {
     const token = (await response.json()).snapshot.state.placements.sample.hero;
     assert.deepEqual([Number(token.hp.current), Number(token.tempStamina) || 0], [18, 0]);
     assert.deepEqual(statuses.sort(), [200, 200, 409], 'No compensating write of an intermediate sheet total');
-    assert.equal(writes.size, 2);
-    assert.ok(!writes.has(null));
+    if (legacy) {
+      assert.equal(writes.size, 2);
+      assert.ok(!writes.has(null));
+    } else {
+      assert.equal(writes.size, 0, 'a combined save should never post another sheet delta');
+      assert.equal(settled.length, 2);
+      assert.equal(new Set(settled.map(save => save.id)).size, 2);
+      assert.ok(settled.every(save => save.id && save.hero === 'cal' && save.confirmed === true));
+    }
   } finally {
     clearTimeout(release);
     clicked();

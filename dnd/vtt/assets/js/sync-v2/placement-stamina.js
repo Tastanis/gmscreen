@@ -19,6 +19,50 @@ export function placementStaminaChange(token, { mode, amount, ignoreFloor = fals
   return { before, after, patch };
 }
 
+// Only damage that actually landed can be reduced. Keep the split from the accepted
+// operation, including a retry that used different amounts of temporary Stamina.
+export function damageReceipt(result, placementId, saved = null) {
+  const accepted = saved?.staminaChanges?.find(change => change.placementId === placementId);
+  if (!result || saved?.success === false || result.squadKills != null) return null;
+  const before = Number(accepted?.before ?? result.previous);
+  const after = Number(accepted?.now ?? result.current);
+  const tempBefore = Number(accepted?.tempBefore ?? result.previousTemp ?? 0);
+  const tempAfter = Number(accepted?.temp ?? result.temp ?? 0);
+  if (![before, after, tempBefore, tempAfter].every(Number.isSafeInteger)
+      || before < after || tempBefore < tempAfter || tempAfter < 0) return null;
+  return {
+    placementId, regular: before - after, temporary: tempBefore - tempAfter,
+    // For a hit paid partly out of temporary Stamina, later damage may have reached
+    // regular Stamina. Reverse that spillover before putting blue points back.
+    ...(tempBefore > tempAfter ? { after, tempAfter } : {}),
+  };
+}
+
+export function reducePastDamage(token, paid, take = 0) {
+  const current = Number.parseInt(token?.hp?.current, 10);
+  const temp = Number(token?.tempStamina || 0);
+  if (!paid || !token?.id || token.id !== paid.placementId
+      || ![paid.regular, paid.temporary, take, temp].every(n => Number.isSafeInteger(n) && n >= 0)
+      || !Number.isSafeInteger(current)) return null;
+  const before = staminaState(token.hp, temp);
+  const refund = Math.max(0, paid.regular + paid.temporary - take);
+  let after;
+  if (!paid.temporary || !refund) {
+    after = healStamina(before, refund);
+  } else {
+    if (![paid.after, paid.tempAfter].every(Number.isSafeInteger) || paid.tempAfter < 0
+        || before.current > paid.after || before.temp > paid.tempAfter
+        || (before.current < paid.after && before.temp > 0)) return null;
+    // Re-run the reduced hit and any subsequent damage from the original pools.
+    // An intervening replacement or recovery needs a ruling, never a guessed heal.
+    const subsequent = paid.after - before.current + paid.tempAfter - before.temp;
+    const original = { ...before, current: paid.after + paid.regular, temp: paid.tempAfter + paid.temporary };
+    if (original.max != null && original.current > original.max) return null;
+    after = damageStamina(original, take + subsequent);
+  }
+  return { before, after, change: after.current - before.current + after.temp - before.temp };
+}
+
 // Older callers supplied just the difference in token fields. Explicit edits
 // and mirrors carry mode "set" and must never be guessed to be hits.
 export function legacyStaminaChange(token, patch) {

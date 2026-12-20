@@ -15,6 +15,14 @@ final class ZoneEntryClaims
             PRIMARY KEY(world_id, claim_id),
             UNIQUE(world_id, scene_id, zone_id, placement_id, boundary)
         )');
+        $pdo->exec("CREATE INDEX IF NOT EXISTS idx_zone_review ON vtt_zone_entry_claims(world_id,created_at,claim_id) WHERE status IN ('pending','needs_review')");
+    }
+
+    public function retireScene(string $sceneId): void
+    {
+        $query = $this->pdo->prepare("UPDATE vtt_zone_entry_claims SET status='dismissed'
+            WHERE world_id=? AND scene_id=? AND status IN ('pending','needs_review')");
+        $query->execute([$this->worldId, $sceneId]);
     }
 
     /** Caller holds BEGIN IMMEDIATE and has validated identity and current state. */
@@ -35,14 +43,15 @@ final class ZoneEntryClaims
         return ['claimed'=>true,'claimId'=>$claimId,'status'=>'pending','createdAt'=>$now];
     }
 
-    public function unresolved(string $actorId, bool $isGm): array
+    public function unresolved(string $actorId, bool $isGm, ?callable $exists = null): array
     {
         $sql="SELECT claim_id,scene_id,zone_id,placement_id,actor_id,status,evidence_json,created_at FROM vtt_zone_entry_claims WHERE world_id=? AND status IN ('pending','needs_review')";
         $args=[$this->worldId];
         if (!$isGm) {$sql.=' AND lower(actor_id)=?';$args[]=strtolower(trim($actorId));}
-        $query=$this->pdo->prepare($sql.' ORDER BY created_at ASC,claim_id ASC LIMIT 200');$query->execute($args);
+        $query=$this->pdo->prepare($sql.' ORDER BY created_at ASC,claim_id ASC');$query->execute($args);
         $results=[];
-        foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        while (count($results) < 200 && ($row = $query->fetch(PDO::FETCH_ASSOC))) {
+            if ($exists && !$exists($row['scene_id'])) continue;
             $evidence=json_decode($row['evidence_json'],true,512,JSON_THROW_ON_ERROR);
             $results[]=['claimId'=>$row['claim_id'],'sceneId'=>$row['scene_id'],'zoneId'=>$row['zone_id'],
                 'placementId'=>$row['placement_id'],'actorId'=>$row['actor_id'],'status'=>$row['status'],

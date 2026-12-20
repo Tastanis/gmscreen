@@ -3785,13 +3785,8 @@
     return parsed < 0;
   }
 
-  // Soak half of the triggering damage by HEALING the caster back the missing
-  // portion. The board has already applied the full damage by the time the
-  // trigger resolves (damage flows: applyDamageHealToPlacement → triggerFire
-  // → markReady → user clicks → resolves). Healing the difference is the only
-  // way to retroactively report "you took half damage" without re-architecting
-  // the damage pipeline. `rounding: "up"` means the player still takes the
-  // larger half (book-default for Resist the Unnatural / Unearthly Reflexes).
+  // A delayed response reverses only the part of the hit the target did not have to take.
+  // The board receives the accepted hit's regular and temporary pools through the existing adapter.
   // "You take no damage from the triggering ability and ignore its effects" (ability-ward.js). The damage that set
   // the trigger off is given back, what that ability already put on the reactor is taken off, and a ward on the
   // reactor lets nothing more of it land until the ability has finished.
@@ -3807,8 +3802,12 @@
     }
     const amount = asInt(payload.amount, 0);
     const hitId = payload.placementId || payload.targetId || "";
+    let reduction;
     if (effect.damage !== false && amount > 0 && hitId === self.id && typeof state.context.applyHeal === "function") {
-      await state.context.applyHeal({ placementId: self.id, amount, allowTempHp: false, abilityName: state.action.name || "Ability" });
+      reduction = await state.context.applyHeal({
+        placementId: self.id, amount, allowTempHp: false, abilityName: state.action.name || "Ability",
+        damageRefund: { pools: payload.damagePools || null, take: 0 },
+      });
     }
     const drop = boardFn(state, "removeConditionsFromAbility");
     const dropped = effect.effects !== false && drop ? await drop({ placementId: self.id, sourceId, abilityName }) : null;
@@ -3820,7 +3819,11 @@
       }, [{ id: self.id, name: self.name || state.heroName || "" }], {});
     }
     const said = [];
-    if (effect.damage !== false && amount > 0 && hitId === self.id) said.push(`takes none of the ${amount} damage`);
+    if (effect.damage !== false && amount > 0 && hitId === self.id) {
+      said.push(reduction?.needsReview || !state.context.applyHeal
+        ? `needs a GM check to cancel ${amount} damage. ${reduction?.reason || "Check both Stamina pools."}`
+        : `takes none of the ${amount} damage`);
+    }
     if (effect.effects !== false) said.push(`ignores ${abilityName ? `${abilityName}'s` : "its"} effects${dropped?.removed ? ` (${dropped.removed} taken off)` : ""}`);
     await postChat(state.context, { message: `${who}: ${state.heroName} ${said.join(" and ") || "is unaffected"}.` });
   }
@@ -3864,9 +3867,16 @@
     const result = await state.context.applyHeal({
       placementId,
       amount: refund,
+      damageRefund: { pools: payload.damagePools || null, take: taken },
       allowTempHp: false,
       abilityName: state.action.name || "Ability",
     });
+    if (result?.needsReview) {
+      await postChat(state.context, {
+        message: `${state.heroName} - ${state.action.name || "Ability"}: reduce ${originalAmount} damage to ${taken}. ${result.reason}`,
+      });
+      return;
+    }
     const targetName = result?.name || state.heroName || "Caster";
     const display = result?.max !== null && result?.max !== undefined
       ? `${result.current}/${result.max}`
@@ -3874,7 +3884,7 @@
         ? `${result.current}`
         : "?";
     await postChat(state.context, {
-      message: `${state.heroName} - ${state.action.name || "Ability"}: ${targetName} takes ${taken} of ${originalAmount} (refunded ${refund} stamina${result?.hideHitPointValues ? "" : `; ${display}`}).`,
+      message: `${state.heroName} - ${state.action.name || "Ability"}: ${targetName} takes ${taken} of ${originalAmount} (refunded ${result?.change ?? refund} Stamina${result?.hideHitPointValues ? "" : `; ${display}${result?.temp ? ` +${result.temp} temporary` : ''}`}).`,
     });
   }
 
@@ -6786,10 +6796,10 @@
     const structured = (blocks || []).filter((block) => block?.type === "trigger" && block.match);
     if (!structured.length) return { block: null, index: -1 };
     const eventType = getTriggerPayloadEventType(state).toLowerCase();
-    const matched = eventType
-      ? structured.find((block) => String(block.match?.event || "").toLowerCase() === eventType)
-      : null;
-    const block = matched || structured[0];
+    const triggerIndex = state.triggerPayload?.triggerIndex ?? state.triggerPayload?.payload?.triggerIndex;
+    const exact = Number.isInteger(triggerIndex) ? structured[triggerIndex] : null;
+    const matches = block => String(block?.match?.event || "").toLowerCase() === eventType;
+    const block = exact && (!eventType || matches(exact)) ? exact : (eventType && structured.find(matches)) || structured[0];
     return { block, index: (blocks || []).indexOf(block) };
   }
 
@@ -7384,11 +7394,11 @@
     if (globalThis.vttUndoGroup?.id) return openRun(options);
     // Not from Math.random: that would use up a die meant for the roll.
     undoGroupCount += 1;
-    const id = globalThis.crypto?.randomUUID ? `ug-${globalThis.crypto.randomUUID()}` : `ug-${Date.now().toString(36)}-${undoGroupCount.toString(36)}`;
     // A triggered action goes with the action it answers when that one is undone (services/undo-client.js): the
-    // ready trigger carries that action's group. One that cannot say is taken to answer the turn's newest action.
+    // ready trigger carries that action's group. An unidentified trigger stays independent.
     const trigger = options?.triggerPayload && typeof options.triggerPayload === "object" ? options.triggerPayload : null;
     const cause = String(trigger?.undoGroup || trigger?.payload?.undoGroup || "");
+    const id = trigger?.reactionGroup || (globalThis.crypto?.randomUUID ? `ug-${globalThis.crypto.randomUUID()}` : `ug-${Date.now().toString(36)}-${undoGroupCount.toString(36)}`);
     const kind = String(options?.actionType || options?.action?.actionType || options?.action?.kind || options?.action?.type || "").toLowerCase();
     const triggered = Boolean(trigger || options?.manualTriggerResolution || kind.includes("trigger"));
     globalThis.vttUndoGroup = { id, label: options?.action?.name || "", ...(cause ? { cause } : {}), ...(triggered ? { triggered: true } : {}) };
@@ -7553,7 +7563,7 @@
         if (used && ownTurn && !extra?.taken && !await askAutomationPrompt(state, { question: "You already used your " + kind + " action this turn. Use this ability anyway?", yesLabel: "Use anyway", noLabel: "Cancel" }, [])) return;
       }
       if (!isArmingOnly && !embeddedResolve && typeof state.context.spendResource === "function") {
-        const spendResult = await state.context.spendResource(state.action);
+        const spendResult = await state.context.spendResource(state.action, { abilityCost: true });
         if (spendResult?.canceled) {
           closeRunner();
           return;

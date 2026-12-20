@@ -1,6 +1,5 @@
-// Turn undo, the page side (Brandon, October 2026). The server keeps every change made during a running turn
-// (vtt/lib/UndoJournal.php); this tags the changes of one action with one group, reports hero sheet changes the
-// server cannot see, and words the chat line for what was undone ("↶ Undid 10 damage to Goblin 1 — Zepha").
+// The server keeps confirmed changes. These helpers group one action for Undo,
+// carry the identity of an actual trigger and word the chat summary.
 //
 // Whose Undo takes back what (Brandon, December 3, 2026: "a player is taking a turn, and while they're taking a
 // turn, I move a bad guy or I add some hit points ... and the player hits undo, it will undo my move ... I guess if
@@ -8,7 +7,7 @@
 // it set off, never what someone else did meanwhile. A triggered action says which action it answers (`cause`,
 // carried on the ready trigger from the page where that action was made), so it goes with it whoever ran it.
 
-function newGroupId() {
+export function newGroupId() {
   const random = globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${(newGroupId.count = (newGroupId.count || 0) + 1).toString(36)}`;
   return `ug-${random}`;
 }
@@ -18,19 +17,15 @@ export function currentUndoTag() {
   const group = globalThis.vttUndoGroup;
   if (!group || typeof group.id !== 'string' || !group.id) return currentUndoTurn();
   // History: the roll of the action this change belongs to goes with it.
-  lastGroup = { id: group.id, at: Date.now() };
   return { ...currentUndoTurn(), undoGroup: group.id, ...(group.label ? { undoLabel: String(group.label).slice(0, 80) } : {}), ...(group.roll ? { undoRoll: String(group.roll).slice(0, 240) } : {}),
     ...(typeof group.cause === 'string' && group.cause && group.cause !== group.id ? { undoCause: group.cause } : {}), ...(group.triggered ? { undoTriggered: true } : {}) };
 }
 
-// The action something happening now is part of, or has only just come from: the one running on this page, or the
-// one this page last saved a change for a moment ago (a move's triggers are looked for just after the move is saved).
-let lastGroup = null;
-const CAUSE_KEPT_MS = 4000;
-export function currentUndoCause() {
-  const running = globalThis.vttUndoGroup?.id;
-  if (typeof running === 'string' && running) return running;
-  return lastGroup && Date.now() - lastGroup.at < CAUSE_KEPT_MS ? lastGroup.id : '';
+// A delayed movement carries its accepted group. Never infer causality from how recently
+// something else finished on this page. A direct hit can supply its saved operation ID.
+export function currentUndoCause(snapshot) {
+  const cause = snapshot?.undoGroup || snapshot?.payload?.undoGroup || globalThis.vttUndoGroup?.id;
+  return typeof cause === 'string' ? cause : '';
 }
 
 // History: whose turn it was when a change was made ({ undoTurn: { round, combatantId } }; nothing between turns or
@@ -73,10 +68,11 @@ export function setUndoRoll(text) {
 }
 
 /** Runs `fn` as one action for undo (one Ctrl+Z). Inside an action already running, it is part of that one. */
-export async function inUndoGroup(label, fn) {
+export async function inUndoGroup(label, fn, trigger = null) {
   if (globalThis.vttUndoGroup?.id) return fn();
-  const id = newGroupId();
-  globalThis.vttUndoGroup = { id, label: label || '' };
+  const id = trigger?.reactionGroup || newGroupId();
+  const cause = trigger?.undoGroup || trigger?.payload?.undoGroup;
+  globalThis.vttUndoGroup = { id, label: label || '', ...(cause ? { cause } : {}), ...(trigger ? { triggered: true } : {}) };
   try {
     return await fn();
   } finally {
@@ -84,13 +80,10 @@ export async function inUndoGroup(label, fn) {
   }
 }
 
-/** A hero sheet counter changed (heroic resource, surges, recoveries, victories): kept for the running turn. */
-export function recordSheetUndo(change) {
-  try {
-    globalThis.vttUndo?.recordSheet?.(change);
-  } catch (error) {
-    console.warn('[VTT] undo record failed', error);
-  }
+/** Freeze the action before deferred writes lose their context. The server derives the actual change. */
+export function sheetTurnContext() {
+  const context = globalThis.vttUndo?.context?.();
+  return context?.sceneId ? JSON.stringify({ ...context, ...currentUndoTag() }) : '';
 }
 
 // Turn bookkeeping on a token: a ready "!" trigger, which actions it has used. Undone with the rest, named only when
@@ -189,18 +182,26 @@ export function undoChatLines(steps, { nameOf = () => '', actorNameOf = (id) => 
 }
 
 export async function postUndo(endpoint, body, fetchImpl = globalThis.fetch) {
-  const response = await fetchImpl(endpoint, {
-    method: 'POST',
-    credentials: 'same-origin',
-    cache: 'no-store',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok || result?.success !== true) {
-    const error = new Error(result?.error || `Undo was not accepted (${response.status}).`);
-    error.status = response.status;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  try {
+    const response = await fetchImpl(endpoint, {
+      method: 'POST', signal: controller.signal,
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result?.success !== true) {
+      const error = new Error(result?.error || `Undo was not accepted (${response.status}).`);
+      error.status = response.status;
+      if (!result?.error || response.status >= 500) error.uncertain = true;
+      throw error;
+    }
+    return result;
+  } catch (error) {
+    if (!error.status) error.uncertain = true;
     throw error;
-  }
-  return result;
+  } finally { clearTimeout(timeout); }
 }

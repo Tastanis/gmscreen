@@ -16,6 +16,18 @@ test('lost reservation response prevents execution',async()=>{
  await assert.rejects(settleCollisionEffects('accepted-op',()=>{applied=true;},{api}));assert.equal(applied,false);
 });
 
+test('a collision outcome remembers the regular and temporary split that was confirmed', async () => {
+ const paid = {placementId:'ally',regular:1,temporary:4,after:11,tempAfter:0};
+ let row = {targetId:'ally',amount:5,status:'pending'};
+ const api = async req => {
+   if (!req) return [row];
+   if (req.action === 'start') return {granted:true,amount:5};
+   row = {...row,status:req.status,details:{damagePools:req.damagePools}};
+ };
+ await settleCollisionEffects('op',async () => ({damagePools:paid}),{api});
+ assert.deepEqual((await collisionDamageDealt('op',{api}))[0].damagePools, paid);
+});
+
 test('authored collision damage type reaches the existing damage adapter',async()=>{
  const applied=[];
  const api=async r=>!r?[{targetId:'enemy',status:'pending'}]:r.action==='start'?{granted:true,amount:4,damageType:'fire'}:{status:'completed'};

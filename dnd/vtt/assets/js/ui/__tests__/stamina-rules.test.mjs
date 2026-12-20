@@ -69,7 +69,8 @@ test('the board: every damage path stops at the floor, and a protector is sent t
   assert.match(board, /function applyDamageHealToPlacement\(placementId, mode, amount, \{ allowTempHp = false, fireStaminaTriggers = true, ignoreFloor = false, byHand = false \} = \{\}\)/);
   assert.match(board, /const floor = staminaFloorFor\(conditionsOfToken\(now\)\);/);
   assert.match(board, /normalizedAmount = allowed\.amount;/);
-  assert.match(board, /const amount = payload\.redirected === true \? askedAmount : await damageKeptAfterProtector\(payload\.placementId, askedAmount,/);
+  assert.match(board, /let amount = askedAmount;\s*if \(payload\.redirected !== true\) \{\s*try \{\s*amount = await damageKeptAfterProtector\(payload\.placementId, askedAmount,/);
+  assert.match(board, /placementId: toId, amount: part, redirected: true \}\),\s*Boolean\(payload\.confirmSceneId\)\);/, 'zone damage confirms the protector’s share');
   assert.match(board, /const originalAmount = redirected \? askedAmount : await damageKeptAfterProtector\(placementId, askedAmount,/);
   assert.match(board, /if \(!originalAmount\) return getZeroDamageResult\(placementId\);/);
   assert.match(board, /const markedDead = !hero && isGmUser\(\) && !getMinionSquadForPlacement\(token\.id\);/, 'Dead is for monsters only, and the Director\'s to mark');

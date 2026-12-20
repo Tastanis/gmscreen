@@ -31,6 +31,57 @@ function chatIn({ onTable, setup }) {
   return { dom, frame };
 }
 
+test('a stalled chat response body cannot strand later lines, and its retry uses the original id', async () => {
+  const sent = [], timers = [];
+  const { dom, frame } = chatIn({ onTable: true, setup(w) {
+    const timeout = w.setTimeout.bind(w);
+    w.setTimeout = (fn, ms, ...args) => ms === 5000 ? timers.push(fn) : timeout(fn, ms, ...args);
+    w.fetch = async (_, { body }) => {
+      if (typeof body === 'string') return { ok:true, json:async () => ({ success:true, messages:[] }) };
+      const record = Object.fromEntries(body.entries());
+      sent.push(record);
+      if (sent.length === 1) return {ok:true, json:()=>new Promise(()=>{})};
+      return {ok:true, json:async()=>({success:true,message:{...record,user:'gm',id:'saved-'+sent.length,timestamp:new Date().toISOString()}})};
+    };
+  } });
+  try {
+    const work = Promise.all(['one', 'two'].map(message=>frame.dashboardChat.sendMessage({message})));
+    await new Promise(done=>setImmediate(done));
+    assert.equal(sent.length,1);
+    timers.shift()();
+    assert.deepEqual(await work,[true,true]);
+    assert.deepEqual(sent.map(s=>s.message),['one','one','two']);
+    assert.equal(sent[0].clientMessageId,sent[1].clientMessageId);
+    assert.notEqual(sent[1].clientMessageId,sent[2].clientMessageId);
+    assert.equal(frame.dashboardChat.getMessages().filter(m=>m.error||m.pending).length,0);
+  } finally { dom.window.close(); }
+});
+
+test('a poll can finish a stuck POST and the oldest confirmed message is trimmed by server time', async () => {
+  let first;
+  const { dom, frame } = chatIn({ onTable:true, setup(w) {
+    w.fetch = async (_, {body}) => {
+      if (typeof body === 'string') return {ok:true,json:async()=>({success:true,messages:[]})};
+      first=body.get('clientMessageId');
+      return new Promise(()=>{});
+    };
+  } });
+  try {
+    const api=frame.dashboardChat;
+    const sent=api.sendMessage({message:'tail'});
+    await new Promise(done=>setImmediate(done));
+    const line=i=>({user:'gm',message:'line '+i,id:'line-'+i,timestamp:new Date(1690000000000+i).toISOString()});
+    api.updateFromServer({...line(100),message:'tail',clientMessageId:first});
+    assert.equal(await sent,true);
+    for(let i=99;i>=0;i--) api.updateFromServer(line(i));
+    const rows=api.getMessages();
+    assert.equal(rows.length,100);
+    assert.equal(rows[0].id,'line-1');
+    assert.equal(rows.at(-1).id,'line-100');
+    assert.equal(rows.filter(m=>m.pending||m.error).length,0);
+  } finally { dom.window.close(); }
+});
+
 test('a hidden chat slows polling and checks immediately on return, even during a pending read', async () => {
   const intervals = [], replies = [];
   const { dom, frame } = chatIn({ onTable: true, setup(w) {

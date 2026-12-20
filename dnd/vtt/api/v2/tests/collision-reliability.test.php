@@ -16,7 +16,11 @@ try{
  reliability(!$s->collisionEffects($request,'cal',false,true)['granted'],'Reservation survives reopen');
  reliability($s->acceptTokenMove($move,'cal',false)['idempotent'],'Move retry creates no duplicate plan');
  reliability(count($s->collisionEffects([],'GM',true))===2,'GM can recover both unresolved targets');
- $s->collisionEffects([...$request,'action'=>'finish','status'=>'completed'],'cal',false,true);
+ $pools = ['placementId'=>'a','regular'=>1,'temporary'=>2,'after'=>16,'tempAfter'=>0];
+ $s->collisionEffects([...$request,'action'=>'finish','status'=>'completed','damagePools'=>$pools],'cal',false,true);
+ $s->collisionEffects([...$request,'action'=>'finish','status'=>'completed','damagePools'=>[...$pools,'regular'=>10]],'cal',false,true);
+ reliability($s->collisionEffects(['operationId'=>'collision-test-001'],'cal',false)[0]['details']['damagePools']===$pools,
+  'Only the first confirmed damage split is used for Undo Move');
  reliability(count($s->collisionEffects([],'GM',true))===1,'Completed target is omitted from recovery');
  // A stale collision preview (the obstacle has moved since) is not refused: the server's own answer is used
  // (Brandon, November 8, 2026). With the blocker gone, the push goes all the way and nobody is hit.

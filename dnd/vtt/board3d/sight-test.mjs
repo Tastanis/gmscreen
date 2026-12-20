@@ -217,9 +217,9 @@ export async function startSight({ readOnly = false } = {}) {
   let memoryLoading = '', exploreSending = false, listening = false;
   function loadMemory(scene) {
     if (scene !== memoryScene) { memoryData.fill(0); memoryTexture.needsUpdate = true; unsent = new Set(); memoryScene = scene; memoryForgotten = null; }
-    if (!scene || memoryLoading === scene) return;
+    if (!scene || memoryLoading === scene || document.hidden || globalThis.navigator?.onLine === false) return;
     memoryLoading = scene;
-    fetch(VISION_URL + '?explored=' + encodeURIComponent(scene), { credentials: 'same-origin', cache: 'no-store' }).then((r) => r.json()).then((j) => {
+    fetch(VISION_URL + '?explored=' + encodeURIComponent(scene), { credentials: 'same-origin', cache: 'no-store', signal: globalThis.AbortSignal?.timeout?.(12000) }).then((r) => r.json()).then((j) => {
       if (!j?.success || memoryScene !== scene) return;
       const forgotten = Number(j.forgotten) || 0;
       if (memoryForgotten !== null && forgotten !== memoryForgotten) { memoryData.fill(0); unsent = new Set(); }
@@ -229,17 +229,22 @@ export async function startSight({ readOnly = false } = {}) {
       memoryTexture.needsUpdate = true;
     }).catch(() => { /* next time */ }).finally(() => { if (memoryLoading === scene) memoryLoading = ''; });
   }
-  if (!readOnly) setInterval(() => { if (LOOKS[look].memory && on && memoryScene) loadMemory(memoryScene); }, 10000);   // what the rest of the party saw
+  if (!readOnly) setInterval(() => { if (!document.hidden && LOOKS[look].memory && on && memoryScene) loadMemory(memoryScene); }, 10000);   // what the rest of the party saw
   if (!readOnly) setInterval(() => {
-    if (!LOOKS[look].memory || !on) return;
+    if (document.hidden || globalThis.navigator?.onLine === false || !LOOKS[look].memory || !on) return;
     const scene = String(bridge.getContext().sceneId || '');
     if (scene !== memoryScene) { loadMemory(scene); return; }
-    if (unsent.size && !exploreSending) {   // squares seen meanwhile wait in `unsent` for the next turn of the timer
+    if (memoryForgotten === null) return; // wait for the current scene's reset counter
+    if (unsent.size && !exploreSending) {
+      const pending = unsent;
       const cells = [...unsent].slice(0, 5000); cells.forEach((c) => unsent.delete(c));
       exploreSending = true;
-      fetch(VISION_URL, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ explore: scene, cells, ...(memoryForgotten !== null ? { forgotten: memoryForgotten } : {}) }) })
-        .then((r) => r.json()).then((j) => { if (j?.success && Number(j.forgotten) !== memoryForgotten) loadMemory(scene); })   // the Director wiped it meanwhile
-        .catch(() => cells.forEach((c) => unsent.add(c)))
+      fetch(VISION_URL, { method: 'POST', signal: globalThis.AbortSignal?.timeout?.(12000), credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ explore: scene, cells, ...(memoryForgotten !== null ? { forgotten: memoryForgotten } : {}) }) })
+        .then((r) => r.json()).then((j) => {
+          if (!j?.success) throw new Error('Exploration was not confirmed.');
+          if (scene === memoryScene && Number(j.forgotten) !== memoryForgotten) loadMemory(scene);
+        })
+        .catch(() => { if (scene === memoryScene && pending === unsent) cells.forEach((c) => unsent.add(c)); })
         .finally(() => { exploreSending = false; });
     }
   }, 3000);
@@ -267,9 +272,9 @@ export async function startSight({ readOnly = false } = {}) {
       .catch(() => window.UIKit?.toast?.('Vision was not saved.', 'warning'));
   }
   function listen() {
-    if (document.hidden || listening) return;
+    if (document.hidden || listening || globalThis.navigator?.onLine === false) return;
     listening = true;
-    fetch(VISION_URL, { credentials: 'same-origin', cache: 'no-store' }).then((r) => r.json()).then((j) => {
+    fetch(VISION_URL, { credentials: 'same-origin', cache: 'no-store', signal: globalThis.AbortSignal?.timeout?.(12000) }).then((r) => r.json()).then((j) => {
       if (!j?.success || j.vision.updatedAt === heard) return;
       heard = j.vision.updatedAt; apply(j.vision);
     }).catch(() => { /* next time */ }).finally(() => { listening = false; });
@@ -277,7 +282,13 @@ export async function startSight({ readOnly = false } = {}) {
   if (!readOnly) {
     listen();
     setInterval(listen, 3000);
-    document.addEventListener('visibilitychange', listen);
+    const catchUp = () => {
+      if (document.hidden) return;
+      listen();
+      if (LOOKS[look].memory && on && memoryScene) loadMemory(memoryScene);
+    };
+    document.addEventListener('visibilitychange', catchUp);
+    window.addEventListener('online', catchUp);
   }
 
   let bound = null;   // everything made for one board view
@@ -514,6 +525,7 @@ export async function startSight({ readOnly = false } = {}) {
   }
 
   function tick() {
+    if (document.hidden) return;
     try {
       const view = api.view;
       if (!on || !view) { if (bound) release(); publish([]); return; }

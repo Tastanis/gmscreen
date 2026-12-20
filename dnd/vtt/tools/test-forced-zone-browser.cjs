@@ -1,5 +1,6 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
+const {frameStairs}=require('./floor-gestures.cjs');
 const origin='http://127.0.0.1:8129';
 (async()=>{
   const manifest=await fetch(origin+'/diagnostic-manifest.json').then(r=>r.json());assert.equal(manifest.test_fixture,'floor-regression');
@@ -23,17 +24,29 @@ const origin='http://127.0.0.1:8129';
     assert.equal((await tokenState()).persistentZones.length,2,'Registration callbacks confirm both zones are canonical before movement');
     const initial=Number((await tokenState()).hp.current),writes=[];
     page.on('request',request=>{if(request.url().endsWith('/commands.php')&&request.method()==='POST')writes.push(request.postDataJSON());});
+    async function clickDestination(column) {
+      const point=await page.evaluate(x=>{
+        const view=window.vtt3dRenderer.view;
+        const canvas=view.renderer.domElement.getBoundingClientRect();
+        const projected=view.project({x:x+0.5,y:0.5,z:0});
+        return {x:canvas.left+projected.x,y:canvas.top+projected.y};
+      },column);
+      await page.mouse.click(point.x,point.y);
+    }
     async function move(kind,column,expected='resolved') {
-      const token=page.locator('#vtt-token-layer [data-placement-id="floor-cal"]');await token.hover();const box=await token.boundingBox(),from=(await tokenState()).column;
+      await frameStairs(page);
       await page.evaluate(kind=>{
         window.moveAck={status:'pending'};
         document.dispatchEvent(new CustomEvent(kind==='teleport'?'vtt:automation-apply-teleport':'vtt:automation-force-move',{detail:{
-          payload:{targetId:'floor-cal',sourcePlacement:{id:'floor-cal'},distance:10,verb:'slide'},
+          // Same-source slides intentionally use the voluntary movement path. Exercise an external slide here.
+          payload:{targetId:'floor-cal',sourcePlacement:kind==='teleport'?{id:'floor-cal'}:
+            {id:'zone-source',column:1,row:0,width:1,height:1,levelId:'level-0',name:'Source'},distance:10,verb:'slide'},
           resolve:result=>{window.moveAck={status:'resolved',result};},reject:error=>{window.moveAck={status:'rejected',error:error.message};},
         }}));
       },kind);
-      await page.locator('[data-automation-move-ghost]').waitFor();
-      await page.mouse.click(box.x+box.width/2+(column-from)*box.width,box.y+box.height/2);
+      await page.locator('[data-skip-automation-move]').waitFor();
+      await clickDestination(column);
+      if(kind==='teleport')await page.locator('[data-teleport-choice] .vtt-teleport-choice__location').filter({hasText:'Ground'}).click({timeout:5000});
       await page.waitForFunction(()=>window.moveAck.status!=='pending');
       assert.equal(await page.evaluate(()=>window.moveAck.status),expected);await until(async()=>(await tokenState()).column===column);
     }
@@ -54,8 +67,7 @@ const origin='http://127.0.0.1:8129';
     assert.equal(await page.evaluate(()=>window.moveAck.status),'pending','Movement callback waits for its zone effects');
     assert.equal((await tokenState()).column,5,'Movement itself is already accepted');
     const countBefore=writes.length;
-    const ghost=await page.locator('[data-automation-move-ghost]').boundingBox();
-    await page.mouse.click(ghost.x+ghost.width/2,ghost.y+ghost.height/2);
+    await clickDestination(5);
     assert.equal(writes.length,countBefore,'A second click cannot submit another movement while resolving');
     await page.evaluate(()=>window.releaseZone());await arrival;
     assert.equal(Number((await tokenState()).hp.current),initial-3);
@@ -71,6 +83,16 @@ const origin='http://127.0.0.1:8129';
       area:{template:{column:6,row:0,width:1,height:1,levelId:'level-0'}},
     }}}))));
     const sheetUrl=origin+'/dnd/character_sheet/handler.php';
+    assert.equal(Number((await(await page.request.get(sheetUrl+'?action=sync-stamina&character=cal')).json()).currentStamina),initial-7);
+    assert.ok(writes.some(w=>w.payload?.staminaHero==='cal'),'Confirmed zone damage uses the combined sheet and board save');
+    // Exercise the older server response for the final entry only. The separate sheet
+    // adapter must still handle rejection, stalled writes and lost replies during rollout.
+    await page.route(origin+'/dnd/vtt/api/v2/commands.php',route=>{
+      const body=route.request().postDataJSON();
+      if(body?.payload?.staminaHero!=='cal')return route.continue();
+      delete body.payload.staminaHero;
+      return route.continue({postData:JSON.stringify(body)});
+    });
     const stallSheet=process.env.VTT_TEST_STALL_SHEET==='1';
     const loseSheetResponse=process.env.VTT_TEST_LOSE_SHEET_RESPONSE==='1';
     assert.ok(!(stallSheet && loseSheetResponse),'Choose either a stalled or lost response scenario');

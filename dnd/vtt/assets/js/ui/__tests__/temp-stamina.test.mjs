@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 
 import { staminaState, damageStamina, healStamina, gainTempStamina, staminaBarView, recoveryValueOf } from '../../../../../character_sheet/parts/stamina-math.js';
+import { damageReceipt, reducePastDamage, placementStaminaChange } from '../../sync-v2/placement-stamina.js';
 import { normalizePlacementEntry } from '../../state/normalize/placements.js';
 import { calculateHitPointsFillPercentage, formatHitPointsDisplayParts, syncTokenHitPoints, placementTempStamina } from '../token-hit-points.js';
 import { broadcastStaminaSync, writeSheetStamina } from '../../services/stamina-sync-service.js';
@@ -11,6 +12,40 @@ import { broadcastStaminaSync, writeSheetStamina } from '../../services/stamina-
 // Temporary Stamina is its own number (Director's ruling, October 2026, Draw Steel rules): damage takes it first,
 // gaining it keeps the higher, healing never touches it, it does not count toward winded or dying, and it ends with
 // combat. Older data that kept it as Stamina above the maximum is read the same way.
+
+test('late half damage and negation restore both pools, even after later damage', () => {
+  const token = (current, temp) => ({ id: 'pc', hp: { current: String(current), max: '30' }, tempStamina: temp });
+  for (const [start, temp] of [[30, 0], [30, 8], [20, 8], [20, 14], [20, 11], [2, 0], [0, 9], [-4, 2]]) {
+    for (const hit of [1, 2, 6, 11, 18]) {
+      const { before, after } = placementStaminaChange(token(start, temp), { mode: 'damage', amount: hit });
+      const paid = damageReceipt({ previous: start, previousTemp: temp, ...after }, 'pc');
+      for (const later of [0, 2, 4, 20]) {
+        const now = damageStamina(after, later);
+        for (const take of [0, Math.floor(hit / 2), Math.ceil(hit / 2)]) {
+          const reduced = reducePastDamage(token(now.current, now.temp), paid, take);
+          const want = damageStamina(before, take + later);
+          assert.deepEqual([reduced.after.current, reduced.after.temp, reduced.change], [want.current, want.temp, hit - take]);
+        }
+      }
+    }
+  }
+});
+
+test('reduction uses the accepted split, respects a Stamina floor, and refuses an ambiguous replacement', () => {
+  const token = {id:'pc', hp:{ current:'20', max:'30' }, tempStamina:3};
+  const view = {previous:20, current:9, previousTemp:0, temp:0};
+  const accepted = {staminaChanges:[{placementId:'pc', before:'20', now:'20', tempBefore:14, temp:3}]};
+  const paid = damageReceipt(view, 'pc', accepted);
+  assert.equal(reducePastDamage(token, paid, 6).after.temp, 8);
+  assert.equal(reducePastDamage({...token, tempStamina:17}, paid, 6), null);
+  assert.equal(reducePastDamage(token, null, 6), null);
+  assert.equal(reducePastDamage({...token, id:'other'}, paid, 6), null);
+  assert.equal(damageReceipt(view, 'pc', {success:false}), null);
+  const floor = damageReceipt({previous:3, current:1, previousTemp:1, temp:0}, 'pc');
+  const now = {id:'pc', hp:{current:'1', max:'30'}};
+  assert.equal(reducePastDamage(now, floor, 6).change, 0, 'a hit reduced to 6 still reaches the floor');
+  assert.equal(reducePastDamage(now, floor, 0).change, 3, 'negation returns only what was paid');
+});
 
 test('damage eats temporary Stamina first, the rest comes off Stamina', () => {
   assert.deepEqual(damageStamina({ current: 30, max: 40, temp: 5 }, 8), { current: 27, max: 40, temp: 0, absorbed: 5 });
@@ -107,5 +142,7 @@ test('the board: damage, healing and temporary Stamina follow the rules; tempora
   assert.match(clear, /delete target\.tempStamina;/);
   assert.match(clear, /body\.set\('tempStamina', '0'\);/);
   assert.doesNotMatch(board, /showHealOverflowPopup\(event, placement, action, \(choice\)/, 'healing no longer offers to become temporary Stamina');
-  assert.match(board, /applySheetStaminaToTokens\(characterId, payload\.currentStamina, payload\.staminaMax, payload\.tempStamina\);/);
+  const signal = board.slice(board.indexOf('function handleSheetStaminaBroadcast('), board.indexOf('function applySheetStaminaToTokens('));
+  assert.match(signal, /tokenMovementRuntime\?\.recover/);
+  assert.doesNotMatch(signal, /payload\.(currentStamina|tempStamina|staminaMax)/, 'old broadcasts cannot replay stale totals');
 });

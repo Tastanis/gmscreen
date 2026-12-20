@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/TurnReplay.php';
 
 /**
- * Turn undo journal (Brandon, October 2026). While a combatant's turn is running, every saved change to a token,
- * every Malice change, and every hero sheet counter change a page reports, is kept with what it was before, who
- * made it, and the action it belongs to (`group`: one ability use, one move, one damage entry). Ctrl+Z takes back the
- * turn's newest action, Ctrl+Shift+Z all of them; anyone in the game may.
+ * The server records confirmed changes, including the actual change to each sheet counter.
+ * Ctrl+Z undoes the actor's newest action and its identified responses. Ctrl+Shift+Z does
+ * the same for the actor's entire turn. Only the Director can rewind through turns.
  *
  * History (Brandon, December 2, 2026: "a history button ... shows every single thing that has been done along with
  * its calculation ... lay it out according to turns and rounds ... It will store the current round and the entire
@@ -21,7 +21,6 @@ final class UndoJournal
     /** Never restored: worked out by the server, or page bookkeeping that is not part of the game. */
     public const SKIP = ['id', '_entityRevision', '_movementUndo', '_lastModified', 'flags', 'metadata', 'authorIsGm', 'authorRole', 'authorId', 'gmAuthored'];
 
-    /** The fields of a move, restored together. */
     /** The most steps one scene may hold, whatever the round: the oldest go first. */
     public const MOST = 3000;
     /** How long after a turn ends a change made in it may still arrive and be filed in it. */
@@ -62,6 +61,13 @@ final class UndoJournal
             if (!in_array($column, $have, true)) $pdo->exec("ALTER TABLE vtt_undo_steps ADD COLUMN $column $type");
         }
         $pdo->exec('CREATE INDEX IF NOT EXISTS idx_vtt_undo_scene ON vtt_undo_steps (world_id, scene_id, id)');
+        $pdo->exec('CREATE INDEX IF NOT EXISTS idx_vtt_undo_operation ON vtt_undo_steps (world_id, operation_id) WHERE kind = \'sheet\'');
+        // No second copies of tokens, sheets or event payloads. A replay is an acknowledgement, never a new selection.
+        $pdo->exec('CREATE TABLE IF NOT EXISTS vtt_undo_receipts (
+            world_id TEXT NOT NULL, operation_id TEXT NOT NULL, request_key TEXT NOT NULL,
+            created_at INTEGER NOT NULL, PRIMARY KEY (world_id, operation_id)
+        )');
+        $pdo->exec('CREATE INDEX IF NOT EXISTS idx_vtt_undo_receipts_age ON vtt_undo_receipts (world_id, created_at)');
     }
 
     /**
@@ -122,6 +128,24 @@ final class UndoJournal
             $new[$key] = $is;
         }
         if ($old === []) return null;
+        // Keep the queue, sources and expiry together so successive offers can be reversed by ID.
+        if (array_key_exists('readyTriggerPayloads', $old)) {
+            foreach (TurnReplay::READY as $field) {
+                $old[$field] = $before[$field] ?? null;
+                $new[$field] = $after[$field] ?? null;
+            }
+        }
+        // Damage can cross both pools. Even a fully absorbed hit needs the ordinary total for a later undo.
+        if ((int) ($old['tempStamina'] ?? 0) > (int) ($new['tempStamina'] ?? 0) && isset($before['hp']['current'], $after['hp']['current'])) {
+            $old['hp'] = $before['hp'];
+            $new['hp'] = $after['hp'];
+        }
+        // The displayed number is derived from hp. Avoid treating it as an independent edit to the overlay settings.
+        if (isset($old['hp'], $old['overlays']['hitPoints']['value'], $new['overlays']['hitPoints']['value'])) {
+            $prior = $old['overlays'];
+            $prior['hitPoints']['value'] = $new['overlays']['hitPoints']['value'];
+            if ($prior === $new['overlays']) unset($old['overlays'], $new['overlays']);
+        }
         // A move is put back whole: where it stood, its floor, its height.
         if (array_intersect(array_keys($old), ['column', 'row'])) {
             foreach (self::POSITION as $key) {
@@ -150,6 +174,18 @@ final class UndoJournal
         int $revision, string $kind, string $entity, array $before, array $after, int $now, array $moment = [], string $note = '', string $roll = '',
         string $owner = '', string $cause = ''): void
     {
+        if ($kind === 'sheet') {
+            $check = $this->pdo->prepare("SELECT * FROM vtt_undo_steps WHERE world_id = ? AND operation_id = ? AND kind = 'sheet' LIMIT 1");
+            $check->execute([$this->world, $operation]);
+            if ($previous = $check->fetch(PDO::FETCH_ASSOC)) {
+                $kept = self::read($previous);
+                if ($kept['scene_id'] !== $scene || $kept['actor_id'] !== $actor || $kept['entity_id'] !== $entity
+                    || $kept['after']['delta'] !== $after['delta'] || $kept['after']['counter'] !== $after['counter']) {
+                    throw new InvalidArgumentException('That sheet operation was already recorded for a different change.');
+                }
+                return;
+            }
+        }
         $statement = $this->pdo->prepare('INSERT INTO vtt_undo_steps
             (world_id, scene_id, turn_key, group_id, label, operation_id, actor_id, revision, kind, entity_id, before_json, after_json, created_at,
              encounter_id, round, combatant_id, note, roll, owner_id, cause_group)
@@ -158,8 +194,7 @@ final class UndoJournal
             json_encode($before, JSON_THROW_ON_ERROR), json_encode($after, JSON_THROW_ON_ERROR), $now,
             (string) ($moment['encounter'] ?? ''), (int) ($moment['round'] ?? 0), (string) ($moment['combatant'] ?? ''), $note, $roll,
             $owner !== '' ? $owner : $actor, $cause === $group ? '' : $cause]);
-        if (random_int(1, 50) === 1) $this->prune($now);
-        if (random_int(1, 25) === 1) $this->cap($scene);
+        $this->cap($scene);
     }
 
     private static function read(array $row): array
@@ -179,12 +214,110 @@ final class UndoJournal
         $this->cap($scene);
     }
 
+    public function wasAccepted(string $operation, string $requestKey): bool
+    {
+        $check = $this->pdo->prepare('SELECT request_key FROM vtt_undo_receipts WHERE world_id = ? AND operation_id = ?');
+        $check->execute([$this->world, $operation]);
+        $prior = $check->fetchColumn();
+        if ($prior === false) return false;
+        if ($prior !== $requestKey) throw new InvalidArgumentException('That undo ID was already used for a different request.');
+        return true;
+    }
+
+    public function remember(string $operation, string $requestKey, int $now): void
+    {
+        $statement = $this->pdo->prepare('INSERT INTO vtt_undo_receipts VALUES (?, ?, ?, ?)');
+        $statement->execute([$this->world, $operation, $requestKey, $now]);
+        $statement = $this->pdo->prepare('DELETE FROM vtt_undo_receipts WHERE world_id = ? AND (created_at < ? OR rowid <= COALESCE(
+            (SELECT rowid FROM vtt_undo_receipts WHERE world_id = ? ORDER BY rowid DESC LIMIT 1 OFFSET 5000), 0))');
+        $statement->execute([$this->world, $now - 3 * 24 * 3600 * 1000, $this->world]);
+    }
+
+    /** The sheet forgets retry receipts sooner than a long fight forgets its payments. */
+    public function hasPayment(string $operation): bool
+    {
+        $check = $this->pdo->prepare("SELECT 1 FROM vtt_undo_steps WHERE world_id = ? AND operation_id = ? AND kind = 'sheet' LIMIT 1");
+        $check->execute([$this->world, $operation]);
+        return (bool) $check->fetchColumn();
+    }
+
+    /**
+     * A manual reset, respite or unrecorded payment breaks the chain. Verify the balance the sheet
+     * must still have and adjust later retained payments to start at the correct balance. Changes to
+     * this private bookkeeping commit only if the sheet and every other part of the action agree.
+     */
+    public function verifyPayments(array $rows): array
+    {
+        $chains = [];
+        $selected = [];
+        $first = PHP_INT_MAX;
+        foreach ($rows as $pos => $row) {
+            if ($row['kind'] !== 'sheet' || !isset($row['before']['balance']) || $row['after']['counter'] === 'stamina') continue;
+            $key = $row['entity_id'] . '|' . $row['after']['counter'];
+            $selected[$row['id']] = true;
+            $first = min($first, $row['id']);
+            if (!isset($chains[$key]) || $row['id'] < $chains[$key]['id']) {
+                $chains[$key] = ['pos' => $pos, 'id' => $row['id'], 'balance' => $row['before']['balance'], 'offset' => 0];
+            }
+        }
+        if (!$chains) return $rows;
+        $read = $this->pdo->prepare("SELECT * FROM vtt_undo_steps WHERE world_id = ? AND kind = 'sheet' AND id >= ? AND undone_at IS NULL ORDER BY id");
+        $read->execute([$this->world, $first]);
+        $update = $this->pdo->prepare("UPDATE vtt_undo_steps SET before_json = ? WHERE world_id = ? AND id = ? AND undone_at IS NULL");
+        foreach ($read->fetchAll(PDO::FETCH_ASSOC) as $raw) {
+            $step = self::read($raw);
+            $key = $step['entity_id'] . '|' . ($step['after']['counter'] ?? '');
+            if (!isset($chains[$key]) || $step['id'] < $chains[$key]['id']) continue;
+            $chain = &$chains[$key];
+            if (($step['before']['balance'] ?? null) !== $chain['balance']) {
+                throw new InvalidArgumentException('This counter was reset after the payment. Check the sheet before undoing.');
+            }
+            $delta = $step['after']['delta'];
+            $chain['balance'] += $delta;
+            if (isset($selected[$step['id']])) $chain['offset'] -= $delta;
+            elseif ($chain['offset'] !== 0) {
+                $step['before']['balance'] += $chain['offset'];
+                $chain['least'] = min($chain['least'] ?? PHP_INT_MAX, $chain['balance'] + $chain['offset']);
+                $update->execute([json_encode($step['before'], JSON_THROW_ON_ERROR), $this->world, $step['id']]);
+            }
+            unset($chain);
+        }
+        foreach ($chains as $check) {
+            $rows[$check['pos']]['before']['expected'] = $check['balance'];
+            if (isset($check['least'])) $rows[$check['pos']]['before']['least'] = $check['least'];
+        }
+        return $rows;
+    }
+
+    /** An earlier part of a group cannot be left behind by a rewind. The GM must see and confirm the wider range. */
+    public function assertBoundary(string $scene, string $encounter, int $from): void
+    {
+        $stmt = $this->pdo->prepare('SELECT encounter_id FROM vtt_undo_steps WHERE world_id = ? AND scene_id = ? AND id = ? AND undone_at IS NULL');
+        $stmt->execute([$this->world, $scene, $from]);
+        if ($stmt->fetchColumn() !== $encounter) throw new InvalidArgumentException('That step is no longer available. Refresh History and choose again.');
+        $stmt = $this->pdo->prepare('SELECT 1 FROM vtt_undo_steps WHERE world_id = ? AND scene_id = ? AND undone_at IS NULL
+            GROUP BY group_id HAVING MIN(id) < CAST(? AS INTEGER) AND MAX(id) >= CAST(? AS INTEGER) LIMIT 1');
+        $stmt->execute([$this->world, $scene, $from, $from]);
+        if ($stmt->fetchColumn()) throw new InvalidArgumentException('An action crosses this point. Choose its first step in History.');
+    }
+
     /** A scene never holds more than MOST steps, however long a round is made to run. */
     public function cap(string $scene): void
     {
-        $statement = $this->pdo->prepare('DELETE FROM vtt_undo_steps WHERE world_id = ? AND scene_id = ? AND id <= COALESCE(
-            (SELECT id FROM vtt_undo_steps WHERE world_id = ? AND scene_id = ? ORDER BY id DESC LIMIT 1 OFFSET ' . self::MOST . '), 0)');
-        $statement->execute([$this->world, $scene, $this->world, $scene]);
+        $statement = $this->pdo->prepare('SELECT id FROM vtt_undo_steps WHERE world_id = ? AND scene_id = ? ORDER BY id DESC LIMIT 1 OFFSET ' . self::MOST);
+        $statement->execute([$this->world, $scene]);
+        $through = (int) $statement->fetchColumn();
+        if (!$through) return;
+        // If the edge cuts an action in half, retain only the suffix beginning after that whole action.
+        $edge = $this->pdo->prepare('SELECT MAX(last) FROM (SELECT MIN(id) AS first, MAX(id) AS last FROM vtt_undo_steps
+            WHERE world_id = ? AND scene_id = ? GROUP BY group_id) WHERE first <= CAST(? AS INTEGER) AND last > CAST(? AS INTEGER)');
+        do {
+            $edge->execute([$this->world, $scene, $through, $through]);
+            $next = (int) $edge->fetchColumn();
+            if ($next > $through) $through = $next;
+        } while ($next);
+        $this->pdo->prepare('DELETE FROM vtt_undo_steps WHERE world_id = ? AND scene_id = ? AND id <= ?')
+            ->execute([$this->world, $scene, $through]);
     }
 
     /** History: every step kept for a scene, oldest first. */
@@ -215,6 +348,45 @@ final class UndoJournal
         $row = $statement->fetch(PDO::FETCH_ASSOC);
         if (!$row || (int) $row['created_at'] < $since) return null;
         return ['key' => (string) $row['turn_key'], 'encounter' => $encounter, 'round' => $round, 'combatant' => $combatant];
+    }
+
+    /** Move the selected changes past other players' later changes, preserving both sides of each retained step. */
+    public function prepareReplay(array &$rows): TurnReplay
+    {
+        $replay = new TurnReplay();
+        $first = PHP_INT_MAX;
+        foreach ($rows as $row) {
+            if ($row['kind'] === 'placement' && array_intersect(array_keys($row['after']), ['hp','tempStamina','conditions','condition','readyTriggerPayloads'])) {
+                $first = min($first, $row['id']);
+            }
+        }
+        if ($first === PHP_INT_MAX) return $replay;
+        $selected = array_fill_keys(array_column($rows, 'id'), true);
+        $retained = [];
+        foreach ($this->after($rows[0]['scene_id'], $first) as $step) {
+            if (isset($selected[$step['id']]) || $step['undone_at'] !== null || !in_array($step['kind'], ['placement','token'], true)) continue;
+            $retained[$step['entity_id']][$step['id']] = $step;
+        }
+        if (!$retained) return $replay;
+        $original = $retained;
+        foreach ($rows as &$take) {
+            if ($take['kind'] !== 'placement' || !isset($retained[$take['entity_id']])) continue;
+            foreach ($retained[$take['entity_id']] as &$keep) {
+                if ($keep['id'] > $take['id']) $replay->exchange($take, $keep);
+            }
+            unset($keep);
+        }
+        unset($take);
+        $update = $this->pdo->prepare('UPDATE vtt_undo_steps SET before_json = ?, after_json = ? WHERE world_id = ? AND id = ? AND undone_at IS NULL');
+        foreach ($retained as $entity => $list) {
+            foreach ($list as $id => $kept) {
+                $replay->refreshDamage($kept['before']);
+                $replay->refreshDamage($kept['after']);
+                if ($kept === $original[$entity][$id]) continue;
+                $update->execute([json_encode($kept['before'], JSON_THROW_ON_ERROR), json_encode($kept['after'], JSON_THROW_ON_ERROR), $this->world, $id]);
+            }
+        }
+        return $replay;
     }
 
     /** History: only the steps newer than the one a page already holds, oldest first. */
@@ -258,19 +430,21 @@ final class UndoJournal
     /** What is already kept of an action: who began it and what set it off. Null for one not seen before. */
     public function actionFacts(string $scene, string $group): ?array
     {
-        $statement = $this->pdo->prepare('SELECT actor_id, owner_id, cause_group FROM vtt_undo_steps WHERE world_id = ? AND scene_id = ? AND group_id = ? ORDER BY id ASC LIMIT 1');
+        $statement = $this->pdo->prepare('SELECT actor_id, owner_id, cause_group, undone_at, turn_key, encounter_id, round, combatant_id FROM vtt_undo_steps WHERE world_id = ? AND scene_id = ? AND group_id = ? ORDER BY id ASC LIMIT 1');
         $statement->execute([$this->world, $scene, $group]);
         $row = $statement->fetch(PDO::FETCH_ASSOC);
-        return $row ? ['owner' => (string) ($row['owner_id'] !== '' ? $row['owner_id'] : $row['actor_id']), 'cause' => (string) $row['cause_group']] : null;
+        if ($row && $row['undone_at'] !== null) {
+            throw new InvalidArgumentException('That action has already been undone. Refresh History before resolving its remaining effects.');
+        }
+        if (!$row) return null;
+        return [
+            'owner' => (string) ($row['owner_id'] !== '' ? $row['owner_id'] : $row['actor_id']),
+            'cause' => (string) $row['cause_group'],
+            'moment' => ['key' => (string) $row['turn_key'], 'encounter' => (string) $row['encounter_id'],
+                'round' => (int) $row['round'], 'combatant' => (string) $row['combatant_id']],
+        ];
     }
 
-    /** The newest action of a turn still standing that is not this one: what a triggered action is taken to answer. */
-    public function newestOtherAction(string $scene, string $turn, string $group): string
-    {
-        $statement = $this->pdo->prepare('SELECT group_id FROM vtt_undo_steps WHERE world_id = ? AND scene_id = ? AND turn_key = ? AND undone_at IS NULL AND kind != \'combat\' AND group_id != ? ORDER BY id DESC LIMIT 1');
-        $statement->execute([$this->world, $scene, $turn, $group]);
-        return (string) ($statement->fetchColumn() ?: '');
-    }
 
     /**
      * The turn's steps not yet undone, newest first. The turn beginning is not one of them (Ctrl+Z takes back what
@@ -284,7 +458,7 @@ final class UndoJournal
      */
     public function standing(string $scene, string $turn, bool $whole, ?string $owner = null): array
     {
-        $statement = $this->pdo->prepare('SELECT * FROM vtt_undo_steps WHERE world_id = ? AND scene_id = ? AND turn_key = ? AND undone_at IS NULL AND kind != \'combat\' ORDER BY id DESC LIMIT 500');
+        $statement = $this->pdo->prepare('SELECT * FROM vtt_undo_steps WHERE world_id = ? AND scene_id = ? AND turn_key = ? AND undone_at IS NULL AND kind != \'combat\' ORDER BY id DESC');
         $statement->execute([$this->world, $scene, $turn]);
         $rows = array_map([self::class, 'read'], $statement->fetchAll(PDO::FETCH_ASSOC));
         if ($rows === []) return $rows;
@@ -320,7 +494,7 @@ final class UndoJournal
     /** How many actions the running turn still has to undo: anyone's, or this person's own. */
     public function actionCount(string $scene, string $turn, ?string $owner = null): int
     {
-        $statement = $this->pdo->prepare('SELECT group_id, actor_id, owner_id FROM vtt_undo_steps WHERE world_id = ? AND scene_id = ? AND turn_key = ? AND undone_at IS NULL AND kind != \'combat\' ORDER BY id DESC LIMIT 500');
+        $statement = $this->pdo->prepare('SELECT group_id, actor_id, owner_id FROM vtt_undo_steps WHERE world_id = ? AND scene_id = ? AND turn_key = ? AND undone_at IS NULL AND kind != \'combat\' ORDER BY id DESC');
         $statement->execute([$this->world, $scene, $turn]);
         $owners = [];
         foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) $owners[(string) $row['group_id']] = self::ownerOf($row);
@@ -333,15 +507,25 @@ final class UndoJournal
     {
         $ids = array_values(array_filter(array_map('intval', $ids)));
         if ($ids === []) return;
-        $marks = implode(',', array_fill(0, count($ids), '?'));
-        $statement = $this->pdo->prepare("UPDATE vtt_undo_steps SET undone_at = ?, undone_by = ? WHERE world_id = ? AND id IN ($marks)");
-        $statement->execute([$now, $actor, $this->world, ...$ids]);
+        foreach (array_chunk(array_unique($ids), 800) as $part) {
+            $marks = implode(',', array_fill(0, count($part), '?'));
+            $statement = $this->pdo->prepare("UPDATE vtt_undo_steps SET undone_at = ?, undone_by = ? WHERE world_id = ? AND id IN ($marks) AND undone_at IS NULL");
+            $statement->execute([$now, $actor, $this->world, ...$part]);
+            if ($statement->rowCount() !== count($part)) throw new RuntimeException('History changed while undoing.');
+        }
     }
 
-    /** Old turns are not kept: a few days is plenty for a fight. */
-    public function prune(int $now): void
+    /** A weekly campaign may pause mid-turn. Age out closed fights only. Live fights have round and size caps. */
+    public function prune(int $now, array $combats): void
     {
-        $statement = $this->pdo->prepare('DELETE FROM vtt_undo_steps WHERE world_id = ? AND created_at < ?');
-        $statement->execute([$this->world, $now - 3 * 24 * 3600 * 1000]);
+        $active = array_keys(array_filter($combats, static fn ($fight) => !empty($fight['active'])));
+        $sql = 'DELETE FROM vtt_undo_steps WHERE world_id = ? AND created_at < ?';
+        if ($active) $sql .= ' AND scene_id NOT IN (' . implode(',', array_fill(0, count($active), '?')) . ')';
+        $this->pdo->prepare($sql)->execute([$this->world, $now - 3 * 24 * 3600 * 1000, ...$active]);
+    }
+
+    public function retireScene(string $scene): void
+    {
+        $this->pdo->prepare('DELETE FROM vtt_undo_steps WHERE world_id = ? AND scene_id = ?')->execute([$this->world, $scene]);
     }
 }

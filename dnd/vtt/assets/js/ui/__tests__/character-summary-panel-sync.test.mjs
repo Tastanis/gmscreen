@@ -56,7 +56,7 @@ async function withPanel({ token = {}, answers = {}, board = null } = {}, fn) {
     HTMLElement: dom.window.HTMLElement,
     MutationObserver: dom.window.MutationObserver,
     BroadcastChannel: FakeBroadcastChannel,
-    vttUndo: { recordSheet: (change) => state.undo.push(change) },
+    vttUndo: { context: () => ({ sceneId: 'arena', encounterId: 'first' }), recordSheet: (change) => state.undo.push(change) },
     fetch: async (url, options = {}) => {
       if (!options.method || options.method === 'GET') {
         state.requests.push({ action: new URL(url).searchParams.get('action') });
@@ -115,7 +115,11 @@ test('a Recovery spent is kept for turn undo', async () => {
   const answers = { 'sync-vitals': { success: true, spent: 1, currentStamina: 40, currentRecoveries: 1, recoveryValue: 13 } };
   await withPanel({ answers }, async (state) => {
     await state.click('[data-character-recovery]');
-    assert.deepEqual(state.undo, [{ characterId: 'cal', counter: 'recoveries', delta: -1 }]);
+    const post = state.requests.find(entry => entry.action === 'sync-vitals');
+    assert.equal(post.body.get('useRecovery'), '1');
+    assert.ok(post.body.get('operationId'));
+    assert.deepEqual(JSON.parse(post.body.get('turnContext')), { sceneId: 'arena', encounterId: 'first' });
+    assert.deepEqual(state.undo, [], 'the server records the actual payment once');
     assert.deepEqual(state.staminaBroadcasts().map((entry) => entry.message.currentStamina), [40]);
   });
 });

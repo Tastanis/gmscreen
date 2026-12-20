@@ -190,7 +190,8 @@ test('the hero\'s token: the players\' scene first, else the Director\'s open sc
   projected.sceneState.here.pcTokenAssociations.cal = 'copy';
   assert.equal(findHeroToken(projected, 'cal', profileOf).placement.id, 'copy');
   // The sheet's Stamina goes to that same token.
-  assert.match(board, /const heroToken = findHeroToken\(boardApi\.getState\?\.\(\)\?\.boardState \?\? \{\}, characterId, heroProfileOf\);/);
+  assert.match(board, /const heroToken = currentHeroToken\(characterId\);/);
+  assert.match(board, /function currentHeroToken\(key\) \{\s*return findHeroToken\(boardApi\.getState\?\.\(\)\?\.boardState \?\? \{\}, key, heroProfileOf\);/);
 });
 
 test('the delta sender: one write per burst, the ops in order, the newest revision; a failed write goes again', async () => {

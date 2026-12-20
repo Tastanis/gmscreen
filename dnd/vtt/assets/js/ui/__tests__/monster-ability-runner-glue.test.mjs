@@ -58,6 +58,36 @@ test('Malice-costed monster triggered actions spend Malice when fired', async ()
   assert.equal(result.completed, true);
 });
 
+test('a monster reaction asks before claiming and only the winning GM pays inside its undo action', async () => {
+  for (const reason of ['confirm','cost','lost','won']) {
+    const runtime = createRuntime({initialMalice:reason === 'cost' ? 1 : 5});
+    let claims = 0, prompts = 0;
+    const order = [];
+    runtime.window.UIKit.confirm = async () => {
+      prompts++;
+      return reason !== 'confirm' && !(reason === 'cost' && prompts === 2);
+    };
+    const debit = runtime.window.MaliceTracker.spend;
+    runtime.window.MaliceTracker.spend = n => { order.push('paid'); return debit(n); };
+    runtime.window.vttUndo = {group: async (name, work, trigger) => {
+      assert.equal(name, 'Rush');
+      assert.equal(trigger.reactionGroup, 'one');
+      order.push('start'); const value = await work(); order.push('end'); return value;
+    }};
+    const result = await runtime.window.MonsterAbilityRunner.start({name:'Monster',attributes:{}},
+      {name:'Rush',resource_cost:'2 Malice',automation:{schema:'ability-automation/v3',cards:[{type:'effect',effects:[]}]}},
+      'triggered_action',{id:'defender'}, {claimReady: async () => {
+        claims++;
+        return reason === 'lost' ? null : {sourceId:'p1',snapshot:{payload:{reactionGroup:'one',amount:11}}};
+      }});
+    assert.equal(claims, ['confirm','cost'].includes(reason) ? 0 : 1);
+    assert.deepEqual(runtime.spends, reason === 'won' ? [2] : []);
+    assert.deepEqual(order, reason === 'won' ? ['start','paid','end'] : []);
+    if (reason === 'won') assert.equal(runtime.openCalls[0].triggerPayload.amount, 11);
+    else assert.equal(result.aborted, true);
+  }
+});
+
 test('a canceled Malice-costed monster trigger refunds its exact spend', async () => {
   const runtime = createRuntime({ runnerResult: 'refund' });
   await runtime.window.MonsterAbilityRunner.start(

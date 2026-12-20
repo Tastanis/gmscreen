@@ -162,7 +162,11 @@ export function createCommandClient({
     }
 
     let applyResult;
-    try { applyResult = await eventStream.ingest(body.event, 'acknowledgement'); }
+    // Local movement listeners may run after the action has ended. Their exact origin belongs
+    // to this acknowledgement only, never to the next action or a remote replay.
+    const acknowledged = payload.undoGroup && (type === 'token.move' || type === 'placement.batch')
+      ? { ...body.event, localUndoGroup: payload.undoGroup } : body.event;
+    try { applyResult = await eventStream.ingest(acknowledged, 'acknowledgement'); }
     catch (error) {
       error.operationId = command.operationId;
       error.syncRecovery = true;

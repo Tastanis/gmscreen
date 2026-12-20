@@ -49,7 +49,7 @@ export function mountFallReview({context,placement,traits,damage,prone,climbing=
  const wake=()=>{if(disposed)return;wakePending=true;if(!busy&&!popup)schedule(0);};
  const tick=async()=>{
   if(disposed||busy)return;
-  if(popup||document.hidden){schedule(4000);return;}
+  if(popup||document.hidden||globalThis.navigator?.onLine===false){schedule(4000);return;}
   busy=true;wakePending=false;
   try{
    const c=context();if(!c?.userId)return;
@@ -130,8 +130,9 @@ export function mountFallReview({context,placement,traits,damage,prone,climbing=
  };
  const visible=()=>{if(!document.hidden)wake();};
  document.addEventListener('visibilitychange',visible);
+ globalThis.addEventListener?.('online',visible);
  schedule(0);
- const dispose=()=>{disposed=true;clearTimeout(timer);document.removeEventListener('visibilitychange',visible);popup?.remove();};
+ const dispose=()=>{disposed=true;clearTimeout(timer);document.removeEventListener('visibilitychange',visible);globalThis.removeEventListener?.('online',visible);popup?.remove();};
  dispose.wake=wake;
  return dispose;
 }

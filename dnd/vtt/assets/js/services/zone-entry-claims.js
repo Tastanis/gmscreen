@@ -7,6 +7,36 @@ export function assertZoneEntryOutcomesConfirmed(outcomes=[]) {
   }
 }
 
+// One receipt covers several steps. Name the step whose save is uncertain and the steps
+// already confirmed so the Director never has to guess whether to repeat the damage.
+export function confirmedZoneSender(sceneId, dispatch, { timeoutMs = 30000 } = {}) {
+  const saved = [];
+  return async (eventName, payload) => {
+    const label = payload.condition?.name || `${payload.amount} damage`;
+    let timer;
+    try {
+      const result = await Promise.race([
+        dispatch(eventName, { ...payload, confirmSceneId: sceneId }),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error('Save timed out.')), timeoutMs);
+        }),
+      ]);
+      if (!result || (result.applied === false && !result.immune && !result.negated && !result.alreadyPresent)) {
+        throw new Error('No acknowledgement.');
+      }
+      if (result.applied !== false) {
+        saved.push(payload.condition ? label : `${result.amount ?? payload.amount} damage`);
+      }
+      return result;
+    } catch (error) {
+      const prior = saved.length ? ` Already confirmed: ${saved.join(', ')}.` : '';
+      throw new Error(`Check ${label} on ${payload.placementId}.${prior} ${error?.message || 'Save unconfirmed.'}`);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+}
+
 async function executeInOrder(request,execute) {
   if (!request.sceneId || !request.placementId) return execute();
   const key=JSON.stringify([request.sceneId,request.placementId]);

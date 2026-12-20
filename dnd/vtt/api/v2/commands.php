@@ -76,11 +76,23 @@ try {
         $result = vttSyncV2Store()->undoMovementGroup($command,(string)($auth['user'] ?? ''),(bool)($auth['isGM'] ?? false));
     } elseif ($type === 'placement.batch' && vttSyncV2DomainEnabled('placements')) {
         $auth = vttSyncV2RequireAuthenticated();
-        $result = vttSyncV2Store()->acceptPlacementBatch(
-            $command,
-            (string) ($auth['user'] ?? ''),
-            (bool) ($auth['isGM'] ?? false)
-        );
+        $store = vttSyncV2Store();
+        $actor = (string) ($auth['user'] ?? '');
+        $isGm = (bool) ($auth['isGM'] ?? false);
+        $hero = $command['payload']['staminaHero'] ?? null;
+        if ($hero === null) {
+            $result = $store->acceptPlacementBatch($command, $actor, $isGm);
+        } else {
+            // Opt in only for the linked hero's hit, heal, grant or typed edit. Older clients still post a delta.
+            if (!is_string($hero) || $hero === '') throw new InvalidArgumentException('Missing linked hero.');
+            require_once __DIR__ . '/../../lib/TurnSheets.php';
+            $result = TurnSheets::withStorage($actor, 'sync-stamina', static function ($write) use ($store, $actor, $isGm, $command, $hero) {
+                $settle = static function ($action, $before, $after, $operation) use ($store, $hero, $write, $actor): void {
+                    $write(static fn($sheets) => TurnSheets::fromBoard($store, $sheets, $hero, $action, $before, $after, $actor, $operation));
+                };
+                return $store->acceptPlacementBatch($command, $actor, $isGm, settleStamina: $settle);
+            });
+        }
     } elseif ($type === 'token.move' && vttSyncV2DomainEnabled('token_movement')) {
         $auth = vttSyncV2RequireAuthenticated();
         $sceneId = trim((string) ($command['sceneId'] ?? ''));

@@ -11,7 +11,8 @@ export async function collisionDamageDealt(operationId,{api=collisionRequest}={}
  if(!operationId)return [];
  const records=await api(null,operationId);
  return (Array.isArray(records)?records:[]).filter(record=>record&&record.kind!=='fall'&&record.status==='completed'&&Number(record.amount)>0)
-  .map(record=>({targetId:record.targetId,amount:Number(record.amount),damageType:record.damageType||''}));
+  .map(record=>({targetId:record.targetId,amount:Number(record.amount),damageType:record.damageType||'',
+    ...(record.details?.damagePools ? { damagePools: record.details.damagePools } : {})}));
 }
 export async function settleCollisionEffects(operationId,apply,{api=collisionRequest}={}){
  if(!operationId)throw Error('Missing accepted movement receipt.');
@@ -22,7 +23,11 @@ export async function settleCollisionEffects(operationId,apply,{api=collisionReq
   const key={operationId,targetId:record.targetId};
   const claim=await api({...key,action:'start'});
   if(!claim.granted)throw Error('Collision damage needs review; it will not be replayed.');
-  try{await apply(record.targetId,claim.amount,claim.damageType||'');await api({...key,action:'finish',status:'completed'});}
+  try {
+   const result = await apply(record.targetId, claim.amount, claim.damageType || '');
+   const pools = result?.damagePools ?? (result?.change === 0 ? { placementId: record.targetId, regular: 0, temporary: 0 } : null);
+   await api({ ...key, action:'finish', status:'completed', ...(pools ? { damagePools:pools } : {}) });
+  }
   catch(error){try{await api({...key,action:'finish',status:'needs_review'});}catch{}throw error;}
  }
 }

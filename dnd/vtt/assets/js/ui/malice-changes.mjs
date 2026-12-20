@@ -13,33 +13,55 @@
 // meanwhile is kept aside, newest by the combat's own count of changes (its sequence). When the last change has
 // been answered the newest is shown: it includes this page's changes and anything another page did in between.
 //
-//   submit(amount)        sends one amount; resolves with the stored combat ({malice, sequence}) or nothing.
+//   submit(amount, context) sends one amount with its original scene, encounter and action.
 //   show(value)           the page shows this number (called when the last change has been answered).
 //   failed(error)         a change was not taken.
 export function createMaliceChanges({ submit, show = () => {}, failed = () => {} } = {}) {
-  let waiting = 0, flying = false, newest = null;
+  const waiting = [];
+  let flight = null, newest = null, generation = 0;
   const hear = (value, sequence) => {
     if (!Number.isFinite(value)) return;
     const at = Number.isFinite(sequence) ? sequence : 0;
     if (!newest || at >= newest.sequence) newest = { value: Math.max(0, Math.trunc(value)), sequence: at };
   };
-  const settle = () => { if (!flying && waiting === 0 && newest) show(newest.value); };
   function next() {
-    if (flying || waiting === 0) return;
-    const amount = waiting; waiting = 0; flying = true;
-    Promise.resolve().then(() => submit(amount))
-      .then((stored) => { if (stored) hear(Number(stored.malice), Number(stored.sequence)); })
-      // It was not taken: what was waiting behind it is dropped with it, and the pips go back to what is stored.
-      .catch((error) => { waiting = 0; failed(error); })
-      .finally(() => { flying = false; if (waiting !== 0) next(); else settle(); });
+    if (flight || !waiting.length) return;
+    const { amount, context } = waiting.shift();
+    const epoch = generation;
+    flight = Promise.resolve().then(() => epoch === generation && submit(amount, context))
+      .then((stored) => {
+        if (epoch !== generation) return false;
+        if (stored) hear(Number(stored.malice), Number(stored.sequence));
+        return true;
+      }, (error) => {
+        if (epoch === generation) { waiting.length = 0; failed(error); }
+        return false;
+      })
+      .finally(() => {
+        if (epoch !== generation) return;
+        flight = null;
+        if (waiting.length) next();
+        else if (newest) show(newest.value);
+      });
   }
   return {
-    /** The Director changed Malice by this much. */
-    send(amount) { const whole = Math.trunc(Number(amount) || 0); if (!whole) return; waiting += whole; next(); },
-    /** A stored number heard from the server. Returns it when it may be shown now, null while changes are unanswered. */
-    heard(value, sequence) { hear(Number(value), Number(sequence)); return flying || waiting !== 0 ? null : (newest ? newest.value : null); },
-    /** Combat is over, or another scene: nothing is waiting and nothing is remembered. */
-    reset() { waiting = 0; newest = null; },
-    get busy() { return flying || waiting !== 0; },
+    send(amount, context = null) {
+      const whole = Math.trunc(Number(amount) || 0);
+      if (!whole) return;
+      const last = waiting.at(-1);
+      // Adjacent pip clicks may combine. Each ability and its refund keep their own place in History.
+      if (last && !context?.tag?.undoGroup && JSON.stringify(last.context) === JSON.stringify(context)) {
+        last.amount += whole;
+        if (!last.amount) waiting.pop();
+      } else waiting.push({ amount: whole, context });
+      next();
+    },
+    async settled() {
+      while (flight) if (!await flight) return false;
+      return true;
+    },
+    heard(value, sequence) { hear(Number(value), Number(sequence)); return flight || waiting.length ? null : newest?.value ?? null; },
+    reset() { generation++; flight = null; waiting.length = 0; newest = null; },
+    get busy() { return Boolean(flight || waiting.length); },
   };
 }

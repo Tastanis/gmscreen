@@ -309,7 +309,7 @@ const board = {
 const react = (name, event, extra = {}) => runAbilityScenario({ ability: byName(name), scenario: { ...board, attributes, hero: hero(), heroName: 'Frunkle', event, ...extra } });
 
 test('Unearthly Reflexes: halves the damage that set it off, offers the Fury spend, then the shift', async () => {
-  const result = await react('Unearthly Reflexes', { type: 'damage', payload: { placementId: 'frunk', targetId: 'frunk', sourceId: 'enemy-1', amount: 9 } });
+  const result = await react('Unearthly Reflexes', { type: 'damage', payload: { placementId: 'frunk', targetId: 'frunk', sourceId: 'enemy-1', amount: 9, damagePools: { placementId: 'frunk', regular: 9, temporary: 0 } } });
   assert.deepEqual(result.registeredTriggers.map((entry) => entry.match), [{ event: 'damage', filter: { whose: 'self', minAmount: 1 } }]);
   assert.equal(result.ready.length, 1);
   const calls = result.resolved.calls;
@@ -320,7 +320,8 @@ test('Unearthly Reflexes: halves the damage that set it off, offers the Fury spe
   const [shift] = calls.forceMove;
   assert.deepEqual([shift.verbLabel, shift.distance, shift.upTo, shift.targetId], ['Shift', 2, true, 'frunk'], 'up to his Agility: he may stay');
   const messages = calls.postChat.map((entry) => entry.message).join('\n');
-  assert.match(messages, /takes 4 of 9 \(refunded 5 stamina/);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.applyHeal[0].damageRefund)), { pools: { placementId: 'frunk', regular: 9, temporary: 0 }, take: 4 });
+  assert.match(messages, /takes 4 of 9 \(refunded 5 Stamina/);
   assert.match(messages, /potency of the effects that came with this damage is 1 lower for you/);
 
   const trigger = byName('Unearthly Reflexes').automation.cards[0];

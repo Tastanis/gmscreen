@@ -41,6 +41,8 @@ final class SyncV2Store
     private ?UndoJournal $undoJournalInstance = null;
     /** True only while an undo is putting a turn or round back (combat.restore is never a page's to send). */
     private bool $restoringCombat = false;
+    /** Placement and combat commands can join one outer transaction for a rewind or a sheet save. */
+    private bool $joiningTurnTransaction = false;
     private int $eventRetention;
     private int $snapshotInterval;
     private int $snapshotRetention;
@@ -560,6 +562,11 @@ final class SyncV2Store
             $state = $snapshot['state'];
             $cancelImport = $this->pdo->prepare('UPDATE vtt_scene_imports SET pending_catalog = 0 WHERE world_id = ? AND scene_id = ?');
             $cancelImport->execute([$this->worldId, $sceneId]);
+            // Close unresolved effects in the same transaction. Keep final receipts to prevent
+            // an old movement from becoming eligible again, even if a scene id is reused.
+            (new ZoneEntryClaims($this->pdo, $this->worldId))->retireScene($sceneId);
+            (new CollisionEffects($this->pdo, $this->worldId))->retireScene($sceneId);
+            $this->undoJournal()->retireScene($sceneId);
             foreach (['placements', 'combat', 'templates', 'drawings', 'sceneConfig'] as $domain) {
                 if (is_array($state[$domain] ?? null)) {
                     unset($state[$domain][$sceneId]);
@@ -1103,11 +1110,11 @@ final class SyncV2Store
             throw new InvalidArgumentException('An authenticated actor ID is required.');
         }
 
-        $this->pdo->exec('BEGIN IMMEDIATE');
+        if (!$this->joiningTurnTransaction) $this->pdo->exec('BEGIN IMMEDIATE');
         try {
             $existing = $this->findEventByOperationId($normalized['operationId']);
             if ($existing !== null) {
-                $this->pdo->exec('COMMIT');
+                if (!$this->joiningTurnTransaction) $this->pdo->exec('COMMIT');
                 return ['status' => 'accepted', 'event' => $existing, 'idempotent' => true];
             }
             $snapshot = $this->getSnapshot();
@@ -1177,7 +1184,7 @@ final class SyncV2Store
                     $this->insertSnapshot($revision, $state, $serverTime);
                 }
                 $this->pruneEvents($revision);
-                $this->pdo->exec('COMMIT');
+                if (!$this->joiningTurnTransaction) $this->pdo->exec('COMMIT');
                 return ['status' => 'accepted', 'event' => $event, 'idempotent' => false];
             }
             $combat = $this->normalizeCombatState($state['combat'][$sceneId] ?? []);
@@ -1417,6 +1424,10 @@ final class SyncV2Store
                     // second Director page, or two changes arriving out of order put an old number back (Brandon,
                     // October 12, 2026: "Malice sometimes pops back"). Never below nought.
                     if ($field === 'maliceDelta') {
+                        if (array_key_exists('expectedEncounterId', $payload)
+                            && (empty($combat['active']) || $payload['expectedEncounterId'] !== ($combat['encounterId'] ?? null))) {
+                            throw new InvalidArgumentException('Combat changed before the Malice payment.');
+                        }
                         if (!is_int($value) || abs($value) > 1000) throw new InvalidArgumentException('A Malice change must be a whole number.');
                         $combat['malice'] = max(0, (int) ($combat['malice'] ?? 0) + $value);
                         continue;
@@ -1473,7 +1484,7 @@ final class SyncV2Store
                 $this->insertSnapshot($revision, $state, $serverTime);
             }
             $this->pruneEvents($revision);
-            $this->pdo->exec('COMMIT');
+            if (!$this->joiningTurnTransaction) $this->pdo->exec('COMMIT');
             return ['status' => 'accepted', 'event' => $event, 'idempotent' => false];
         } catch (Throwable $error) {
             $this->rollbackTransactionSilently();
@@ -1491,7 +1502,7 @@ final class SyncV2Store
      * Keeps token changes for turn undo when a turn is running in their scene. `$changes`: [sceneId, placementId,
      * before, after]. The action they belong to is the command's `undoGroup` (one ability use), else the command.
      */
-    private function journalUndoSteps(array $state, array $changes, array $command, string $actorId, int $revision, string $operationId, string $kind = 'placement'): void
+    private function journalUndoSteps(array $state, array $changes, array $command, string $actorId, int $revision, string $operationId, string $kind = 'placement', bool $pairedStamina = false): void
     {
         if ($changes === [] || ($command['payload']['undoReplay'] ?? false) === true) return;
         $group = UndoJournal::cleanId($command['payload']['undoGroup'] ?? '') ?: $operationId;
@@ -1501,12 +1512,9 @@ final class SyncV2Store
         $roll = UndoJournal::cleanNote($command['payload']['undoRoll'] ?? '');
         // One save can carry several tokens' changes: each has its own sum (`undoNotes`, by token).
         $notes = is_array($command['payload']['undoNotes'] ?? null) ? $command['payload']['undoNotes'] : [];
-        // Whose action this is and what set it off (UndoJournal::standing). An action is whoever's began it: a step
-        // another page adds to it (a gain it gave someone) stays that person's. A triggered action names the action
-        // it answers (`undoCause`, carried on the ready trigger); one that cannot say is taken to answer the newest
-        // action of the turn.
+        // An answer belongs to a named cause, never whichever unrelated change arrived most recently.
         $saidCause = UndoJournal::cleanId($command['payload']['undoCause'] ?? '');
-        $triggered = ($command['payload']['undoTriggered'] ?? false) === true;
+        // Legacy unlabelled reactions can be undone on their own.
         $facts = [];
         $now = $this->nowMilliseconds();
         foreach ($changes as $change) {
@@ -1527,24 +1535,85 @@ final class SyncV2Store
                 }
             }
             if (!isset($facts[$sceneId])) {
+                if ($saidCause !== '' && $saidCause !== $group) $this->undoJournal()->actionFacts($sceneId, $saidCause);
                 $facts[$sceneId] = $this->undoJournal()->actionFacts($sceneId, $group)
-                    ?? ['owner' => $actorId, 'cause' => $saidCause !== '' ? $saidCause : ($triggered ? $this->undoJournal()->newestOtherAction($sceneId, $moment['key'], $group) : '')];
+                    ?? ['owner' => $actorId, 'cause' => $saidCause];
+            }
+            // A delayed part of a known action belongs to the same turn as the payment,
+            // even after the general grace period. Never split its undo across rounds.
+            $origin = $facts[$sceneId]['moment'] ?? null;
+            if ($origin && $origin['encounter'] === $moment['encounter']) $moment = $origin;
+            if ($pairedStamina && $stepKind === 'placement' && array_intersect(['hp', 'tempStamina'], array_keys($after))) {
+                // Server-only journal metadata. A map switch must never turn a paired hit into a token-only refund.
+                $before['_settledHero'] = $this->linkedPlayerProfileForPlacement($state['placements'][$sceneId][$entityId] ?? []);
             }
             $this->undoJournal()->record($sceneId, $moment['key'], $group, $label, $operationId, $actorId, $revision, $stepKind, $entityId, $before, $after, $now, $moment,
                 UndoJournal::cleanNote($notes[$entityId] ?? '') ?: $note, $roll, $facts[$sceneId]['owner'], $facts[$sceneId]['cause']);
         }
+        if ($facts && random_int(1, 50) === 1) $this->undoJournal()->prune($now, $state['combat'] ?? []);
     }
 
     /** Ctrl+Shift+Z asks first: how many actions the running turn has to undo. */
     public function undoTurnCount(array $command, ?string $actorId = null): array
     {
         $sceneId = trim((string) ($command['sceneId'] ?? ''));
-        $snapshot = $this->getSnapshot();
-        $turn = UndoJournal::turnKey($snapshot['state']['combat'][$sceneId] ?? null);
-        return ['turn' => $turn !== null, 'actions' => $turn === null ? 0 : $this->undoJournal()->actionCount($sceneId, $turn, $actorId)];
+        $journal = $this->undoJournal();
+        $this->pdo->beginTransaction();
+        try {
+            $turn = UndoJournal::turnKey($this->getSnapshot()['state']['combat'][$sceneId] ?? null);
+            $result = ['turn' => $turn !== null, 'turnKey' => $turn, 'stamp' => $journal->stamp($sceneId),
+                'actions' => $turn === null ? 0 : $journal->actionCount($sceneId, $turn, $actorId)];
+            $this->pdo->commit();
+            return $result;
+        } catch (Throwable $error) {
+            $this->rollbackTransactionSilently();
+            throw $error;
+        }
     }
 
-    /** A hero sheet counter change during a turn (heroic resource, surges, recoveries), reported by the page that made it. */
+    public function undoAccepted(array $command, string $actor, bool $whole, ?int $fromStep): bool
+    {
+        return $this->undoJournal()->wasAccepted(UndoJournal::cleanId($command['operationId'] ?? '', 100),
+            $this->undoKey($command, $actor, $whole, $fromStep));
+    }
+
+    private function undoKey(array $command, string $actor, bool $whole, ?int $fromStep): string
+    {
+        return hash('sha256', json_encode([trim($actor), trim((string) ($command['sceneId'] ?? '')), $whole,
+            $fromStep, $command['expectedStamp'] ?? null, $command['expectedTurn'] ?? null], JSON_THROW_ON_ERROR));
+    }
+
+    /** The sheet lock is always taken before SQLite. Do not accept unauthenticated browser-supplied deltas. */
+    public function saveWithSheetStep(?array $command, string $actorId, callable $write, ?callable $withBoard = null): bool
+    {
+        $this->undoJournal();
+        $this->pdo->exec('BEGIN IMMEDIATE');
+        $this->joiningTurnTransaction = true;
+        try {
+            if ($command && $this->undoJournal()->hasPayment((string) $command['operationId'])) {
+                throw new InvalidArgumentException('This change was already saved. Refresh the sheet to check the total.');
+            }
+            $paired = $withBoard ? $withBoard($this->getSnapshot()) : null;
+            if (is_string($paired) && $paired !== '' && isset($command['payload']['vitals'])) {
+                // The placement step already owns the healing. Keep only the paired Recovery cost.
+                if ($command['payload']['counter'] === 'stamina') $command = null;
+                else {
+                    unset($command['payload']['vitals']);
+                    $command['payload']['pairedToken'] = $paired;
+                }
+            }
+            if ($command) $this->recordSheetUndoStep($command, $actorId);
+            if (!$write()) throw new RuntimeException('Sheet save failed. No changes recorded.');
+            $this->pdo->exec('COMMIT');
+            return true;
+        } catch (Throwable $error) {
+            $this->rollbackTransactionSilently();
+            throw $error;
+        } finally {
+            $this->joiningTurnTransaction = false;
+        }
+    }
+
     public function recordSheetUndoStep(array $command, string $actorId): array
     {
         $sceneId = trim((string) ($command['sceneId'] ?? ''));
@@ -1552,31 +1621,69 @@ final class SyncV2Store
         $character = UndoJournal::cleanId($payload['characterId'] ?? '');
         $counter = (string) ($payload['counter'] ?? '');
         $delta = $payload['delta'] ?? null;
-        if ($sceneId === '' || $character === '' || !in_array($counter, ['resource', 'surges', 'recoveries', 'stamina', 'victories'], true) || !is_int($delta) || $delta === 0 || abs($delta) > 1000) {
+        if ($sceneId === '' || $character === '' || !in_array($counter, ['resource', 'surges', 'recoveries', 'victories', 'stamina'], true) || !is_int($delta) || $delta === 0 || abs($delta) > 1000000) {
             throw new InvalidArgumentException('An undo record needs a scene, a character, a counter and a whole-number change.');
         }
         $snapshot = $this->getSnapshot();
+        $encounter = (string) ($snapshot['state']['combat'][$sceneId]['encounterId'] ?? '');
+        if (!empty($payload['encounterId']) && $encounter !== $payload['encounterId']) {
+            throw new InvalidArgumentException('Combat changed. Refresh before paying.');
+        }
         $before = ['counter' => $counter, 'character' => $character, 'name' => UndoJournal::cleanLabel($payload['characterName'] ?? '')];
-        $this->journalUndoSteps($snapshot['state'], [[$sceneId, $character, $before, [...$before, 'delta' => $delta]]],
+        if (is_int($payload['balance'] ?? null)) $before['balance'] = $payload['balance'];
+        if (isset($payload['vitals'])) $before['vitals'] = $payload['vitals'];
+        if (isset($payload['pairedToken'])) $before['pairedToken'] = $payload['pairedToken'];
+        $this->journalUndoSteps($snapshot['state'], [[$sceneId, $character, $before, [...array_intersect_key($before, array_flip(['counter','character','name'])), 'delta' => $delta]]],
             ['payload' => $payload], trim($actorId), (int) $snapshot['revision'], UndoJournal::cleanId($command['operationId'] ?? '') ?: ('sheet-' . bin2hex(random_bytes(6))), 'sheet');
         return ['recorded' => UndoJournal::moment($snapshot['state']['combat'][$sceneId] ?? null) !== null];
     }
 
-    /**
-     * Undo the running turn's newest action (`whole`: every action of the turn), with server authority: anyone in the
-     * game may, whatever the token. A step is put back only while what it changed is still as it left it; otherwise
-     * it is skipped and said so. Token fields are restored through the restore path of acceptPlacementBatch (no wall
-     * or permission checks), Malice by the opposite change; hero sheet steps are handed back for the page to reverse.
-     *
-     * @return array{status:string,events:array,undo:array,snapshot?:array,error?:string}
-     */
-    public function undoTurnSteps(array $command, string $actorId, bool $whole, ?int $fromStep = null): array
+    /** The result and selection of a rewind commit together. Retrying it cannot consume an older action. */
+    public function undoTurnSteps(array $command, string $actorId, bool $whole, ?int $fromStep = null, ?callable $settleSheets = null): array
     {
         $actorId = trim($actorId);
         $sceneId = trim((string) ($command['sceneId'] ?? ''));
         $operationId = UndoJournal::cleanId($command['operationId'] ?? '', 100);
         if ($actorId === '' || $sceneId === '' || strlen($operationId) < 8) throw new InvalidArgumentException('An undo needs an authenticated user, a scene and an operation ID.');
-        $snapshot = $this->getSnapshot();
+        $requestKey = $this->undoKey($command, $actorId, $whole, $fromStep);
+        $journal = $this->undoJournal();
+        $this->pdo->exec('BEGIN IMMEDIATE');
+        $this->joiningTurnTransaction = true;
+        try {
+            if ($journal->wasAccepted($operationId, $requestKey)) {
+                $this->pdo->exec('COMMIT');
+                return ['status' => 'accepted', 'idempotent' => true, 'events' => [],
+                    'undo' => ['sceneId' => $sceneId, 'whole' => $whole, 'steps' => [], 'skipped' => [], 'touched' => [], 'replayed' => true]];
+            }
+            $snapshot = $this->getSnapshot();
+            if ((isset($command['expectedStamp']) && $command['expectedStamp'] !== $journal->stamp($sceneId))
+                || (isset($command['expectedTurn']) && $command['expectedTurn'] !== UndoJournal::turnKey($snapshot['state']['combat'][$sceneId] ?? null))) {
+                return $this->rollbackConflict('History changed. Check the refreshed list and choose again.', $snapshot);
+            }
+            if ($fromStep !== null) {
+                $moment = UndoJournal::moment($snapshot['state']['combat'][$sceneId] ?? null);
+                if ($moment === null) throw new InvalidArgumentException('This encounter is no longer active.');
+                $journal->assertBoundary($sceneId, $moment['encounter'], $fromStep);
+            }
+            $result = $this->restoreTurnSteps($snapshot, $sceneId, $operationId, $actorId, $whole, $fromStep);
+            if (($result['status'] ?? '') !== 'accepted') {
+                $this->rollbackTransactionSilently();
+                return $result;
+            }
+            $journal->remember($operationId, $requestKey, $this->nowMilliseconds());
+            if ($settleSheets) $settleSheets($result['undo'], $snapshot['state'], $this->getSnapshot()['state']);
+            $this->pdo->exec('COMMIT');
+            return $result;
+        } catch (Throwable $error) {
+            $this->rollbackTransactionSilently();
+            throw $error;
+        } finally {
+            $this->joiningTurnTransaction = false;
+        }
+    }
+
+    private function restoreTurnSteps(array $snapshot, string $sceneId, string $operationId, string $actorId, bool $whole, ?int $fromStep): array
+    {
         $state = $snapshot['state'];
         $turn = UndoJournal::turnKey($state['combat'][$sceneId] ?? null);
         if ($fromStep !== null) {
@@ -1600,27 +1707,25 @@ final class SyncV2Store
         $malice = 0;
         $undone = [];
         $skipped = [];
+        $replay = $fromStep === null ? $this->undoJournal()->prepareReplay($rows) : null;
         foreach ($rows as $row) {
             if ($row['kind'] === 'placement') {
                 $id = (string) $row['entity_id'];
                 $current = array_key_exists($id, $working) ? $working[$id] : ($state['placements'][$sceneId][$id] ?? null);
                 if (!is_array($current)) { $skipped[] = [...$row, 'reason' => 'gone']; continue; }
-                // What can be given back. A field still as the step left it goes back to what it was. One changed again
-                // since is not overwritten (Brandon, December 3, 2026: "things aren't getting lost when they don't
-                // know they're happening"): Stamina and temporary Stamina give back only what this step took, a list
-                // of conditions loses only what this step added, and anything else (where it stands) is left alone.
+                // Only independently verified changes have been rebased. An unrecorded change
+                // must not be mistaken for another hit, a heal or a refundable payment.
                 $give = [];
                 $left = [];
                 foreach ($row['after'] as $key => $value) {
                     $has = $current[$key] ?? null;
                     $was = $row['before'][$key] ?? null;
-                    if (json_encode($has) === json_encode($value)) { $give[$key] = $was; continue; }
-                    $over = self::undoOver((string) $key, $was, $value, $has);
-                    if ($over === null) { $left[$key] = true; continue; }
-                    $give[$key] = $over[0];
-                    // Said as it happened: from what it was just now to what it is given back to.
-                    $row['before'][$key] = $over[0];
-                    $row['after'][$key] = $has;
+                    if (json_encode($has) === json_encode($value) || ($key === 'tempStamina' && (int) $value === (int) $has)
+                        || ($key === 'readyTriggerPayloads' && TurnReplay::matchPopups($value, $has, $was))) {
+                        $give[$key] = $was;
+                    } else {
+                        $left[$key] = true;
+                    }
                 }
                 // A move goes back whole or not at all.
                 if (array_intersect(array_keys($left), UndoJournal::POSITION)) {
@@ -1642,6 +1747,10 @@ final class SyncV2Store
                         foreach ($step['broke'] ?? [] as $wallId) if (is_string($wallId)) $mend[$wallId] = true;
                         break;
                     }
+                }
+                if (isset($give['hp'], $current['overlays']['hitPoints']['value']) && !array_key_exists('overlays', $give)) {
+                    $give['overlays'] = $current['overlays'];
+                    $give['overlays']['hitPoints']['value'] = $give['hp'];
                 }
                 foreach ($give as $key => $value) $current[$key] = $value;
                 $working[$id] = $current;
@@ -1685,6 +1794,17 @@ final class SyncV2Store
             }
         }
 
+        if ($skipped !== []) {
+            // A later move supersedes an isolated walk. Never take a payment, effect or a dependent
+            // response back alone when the remainder of that action can no longer be restored.
+            foreach ($skipped as $missed) {
+                if ($fromStep !== null || $undone || $missed['reason'] === 'gone'
+                    || $missed['kind'] !== 'placement' || array_diff(array_keys($missed['after']), UndoJournal::POSITION)) {
+                    throw new InvalidArgumentException('A later change prevents a complete undo. Nothing changed. Check History or undo the later action first.');
+                }
+            }
+        }
+
         // Whose work this undo takes back besides the undoer's own (an action theirs set off): each is told on their
         // own page. History's going back is the Director's and says so in chat; nobody is told one by one.
         $touched = [];
@@ -1699,6 +1819,17 @@ final class SyncV2Store
             $touched = array_map(static fn(array $labels): array => array_slice(array_values(array_unique($labels)), 0, 6), $touched);
         }
 
+        if ($replay?->changedDamage()) {
+            foreach ($state['placements'][$sceneId] ?? [] as $id => $token) {
+                $target = array_key_exists($id, $working) ? $working[$id] : $token;
+                if (empty($target['readyTriggerPayloads'])) continue;
+                $previous = $target['readyTriggerPayloads'];
+                $replay->refreshDamage($target);
+                if ($previous === $target['readyTriggerPayloads']) continue;
+                $working[$id] = $target;
+                $restores[$sceneId . '::' . $id]['readyTriggerPayloads'] = $target['readyTriggerPayloads'];
+            }
+        }
         $events = [];
         if ($restores !== [] || $putBack !== [] || $takeOff !== []) {
             $actions = [];
@@ -1720,13 +1851,12 @@ final class SyncV2Store
                 'baseRevision' => $snapshot['revision'], 'payload' => ['actions' => $actions, ...($touched !== [] ? ['undoNotice' => ['by' => $actorId, 'what' => $what, 'touched' => $touched]] : [])]],
                 $actorId, true, $snapshot['revision'], $restores);
             if (($result['status'] ?? '') !== 'accepted') return [...$result, 'events' => [], 'undo' => []];
+            if (!empty($result['idempotent'])) throw new InvalidArgumentException('That token undo ID was already used. Refresh History.');
             $events[] = $result['event'];
         }
         if ($mend !== []) {
             $mendEvents = [];
-            $this->pdo->exec('BEGIN IMMEDIATE');
-            try { $this->mendWalls($sceneId, array_keys($mend), $actorId, $operationId . ':mend', $mendEvents); $this->pdo->exec('COMMIT'); }
-            catch (Throwable $error) { $this->rollbackTransactionSilently(); throw $error; }
+            $this->mendWalls($sceneId, array_keys($mend), $actorId, $operationId . ':mend', $mendEvents);
             foreach ($mendEvents ?? [] as $mendEvent) $events[] = $mendEvent;
         }
         if ($fight !== null) {
@@ -1737,16 +1867,32 @@ final class SyncV2Store
             } finally {
                 $this->restoringCombat = false;
             }
-            if (($result['status'] ?? '') === 'accepted') $events[] = $result['event'];
+            if (($result['status'] ?? '') !== 'accepted' || !empty($result['idempotent'])) throw new InvalidArgumentException('The turn could not be restored. Refresh History.');
+            $events[] = $result['event'];
         }
         if ($malice !== 0) {
+            $total = (int) ($state['combat'][$sceneId]['malice'] ?? 0) + $malice;
+            if ($total < 0) throw new InvalidArgumentException('Later spending used this Malice. Undo the spending first.');
             $result = $this->acceptCombatCommand(['operationId' => $operationId . ':malice', 'type' => 'combat.patch', 'sceneId' => $sceneId,
-                'baseRevision' => 0, 'payload' => ['patch' => ['maliceDelta' => max(-1000, min(1000, $malice))], 'undoReplay' => true]], $actorId, true);
-            if (($result['status'] ?? '') === 'accepted') $events[] = $result['event'];
+                'baseRevision' => 0, 'payload' => ['patch' => ['malice' => $total], 'undoReplay' => true]], $actorId, true);
+            if (($result['status'] ?? '') !== 'accepted' || !empty($result['idempotent'])) throw new InvalidArgumentException('Malice could not be restored. Refresh History.');
+            $events[] = $result['event'];
+        }
+        $restoredState = $this->getSnapshot()['state'];
+        foreach ($rows as $row) {
+            if ($row['kind'] !== 'placement' || empty($row['before']['_settledHero'])) continue;
+            require_once __DIR__ . '/TurnSheets.php';
+            foreach ([$state, $restoredState] as $version) {
+                $link = TurnSheets::selected($this, $version, $row['before']['_settledHero']);
+                if (!$link || $link['sceneId'] !== $sceneId || $link['placementId'] !== $row['entity_id']) {
+                    throw new InvalidArgumentException('The primary token or player map changed. Return to the original map and review Stamina before undoing.');
+                }
+            }
         }
         // A skipped step is set aside too, or every later Ctrl+Z would stop at it and never reach older actions.
+        $undone = $this->undoJournal()->verifyPayments($undone);
         $this->undoJournal()->markUndone([...array_column($undone, 'id'), ...array_column($skipped, 'id')], $actorId, $this->nowMilliseconds());
-        $turn = UndoJournal::turnKey($this->getSnapshot()['state']['combat'][$sceneId] ?? null);
+        $turn = UndoJournal::turnKey($restoredState['combat'][$sceneId] ?? null);
         $describe = static fn(array $row): array => [
             'id' => $row['id'], 'kind' => $row['kind'], 'entityId' => $row['entity_id'], 'actorId' => $row['actor_id'], 'groupId' => $row['group_id'],
             'label' => $row['label'], 'before' => $row['kind'] === 'token' ? array_diff_key($row['before'], ['placement' => true]) : $row['before'], 'after' => $row['after'],
@@ -1766,54 +1912,31 @@ final class SyncV2Store
         ];
     }
 
-    /**
-     * Undoing a step on a field that has been changed again since: what to give it now, as [value], or null when it
-     * is to be left alone. `$was` and `$became` are the step's; `$has` is what the token has now.
-     */
-    private static function undoOver(string $key, mixed $was, mixed $became, mixed $has): ?array
-    {
-        $whole = static fn(mixed $value): ?int => is_int($value) ? $value : (is_string($value) && preg_match('/^-?\d{1,6}$/', trim($value)) === 1 ? (int) trim($value) : null);
-        if ($key === 'hp' && is_array($was) && is_array($became) && is_array($has)) {
-            $a = $whole($was['current'] ?? null);
-            $b = $whole($became['current'] ?? null);
-            $now = $whole($has['current'] ?? null);
-            if ($a === null || $b === null || $now === null || $a === $b) return null;
-            $next = $now + ($a - $b);
-            $max = $whole($has['max'] ?? null);
-            if ($max !== null && $max > 0 && $a > $b) $next = min($next, max($max, $now));
-            return [[...$has, 'current' => is_string($has['current']) ? (string) $next : $next]];
-        }
-        if ($key === 'tempStamina') {
-            $a = $whole($was ?? 0);
-            $b = $whole($became ?? 0);
-            $now = $whole($has ?? 0);
-            if ($a === null || $b === null || $now === null) return null;
-            $next = max(0, $now + ($a - $b));
-            return [is_string($has) ? (string) $next : $next];
-        }
-        if (in_array($key, ['conditions', 'condition'], true)) {
-            $list = static fn(mixed $value): ?array => $value === null ? [] : (is_array($value) && array_is_list($value) ? $value : null);
-            $a = $list($was);
-            $b = $list($became);
-            $now = $list($has);
-            if ($a === null || $b === null || $now === null) return null;
-            $keyOf = static fn(mixed $item): string => (string) json_encode($item);
-            $before = array_map($keyOf, $a);
-            $after = array_map($keyOf, $b);
-            // What the step put on comes off; what it took off goes back on; the rest stays as it is now.
-            $next = array_values(array_filter($now, static fn(mixed $item): bool => !(in_array($keyOf($item), $after, true) && !in_array($keyOf($item), $before, true))));
-            $have = array_map($keyOf, $next);
-            foreach ($a as $item) if (!in_array($keyOf($item), $after, true) && !in_array($keyOf($item), $have, true)) $next[] = $item;
-            return [$next];
-        }
-        return null;
-    }
 
     /**
      * History (Brandon, December 2, 2026): every step kept for a scene, oldest first, with what the page needs to
      * word it and no more. `have` is the stamp of what the page already holds: unchanged, nothing is sent again.
      */
+    public function historyStamp(string $sceneId): string
+    {
+        return $this->undoJournal()->stamp($sceneId);
+    }
+
     public function undoHistory(array $command): array
+    {
+        $this->undoJournal();
+        $this->pdo->beginTransaction();
+        try {
+            $result = $this->readUndoHistory($command);
+            $this->pdo->commit();
+            return $result;
+        } catch (Throwable $error) {
+            $this->rollbackTransactionSilently();
+            throw $error;
+        }
+    }
+
+    private function readUndoHistory(array $command): array
     {
         $sceneId = trim((string) ($command['sceneId'] ?? ''));
         if ($sceneId === '') throw new InvalidArgumentException('History needs a scene.');
@@ -1824,6 +1947,10 @@ final class SyncV2Store
         $stamp = $this->undoJournal()->stamp($sceneId);
         if (is_string($command['have'] ?? null) && $command['have'] === $stamp) return ['same' => true, 'stamp' => $stamp, 'now' => $now];
         $from = filter_var($command['from'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 0;
+        // Reversing one hit can redistribute a later hit between ordinary and temporary Stamina.
+        // Refresh retained sums after an undo. Ordinary new actions still use the small incremental answer.
+        $held = explode(':', is_string($command['have'] ?? null) ? $command['have'] : '');
+        if (isset($held[2]) && $held[2] !== explode(':', $stamp)[2]) $from = 0;
         // What is shown of a token's change; any other field is named and its value left out.
         $shown = ['hp', 'tempStamina', 'column', 'row', 'levelId', 'flightHeight', 'dead', 'hidden', 'malice', 'counter', 'character', 'name', 'delta', 'change',
             'round', 'activeCombatantId', 'type', 'combatantId', 'maliceGain', 'heroes', 'triggeredActionUsedThisRound', 'mainActionUsedThisTurn', 'maneuverUsedThisTurn'];
@@ -1833,6 +1960,7 @@ final class SyncV2Store
         $slim = static function (array $fields) use ($shown, $names): array {
             $kept = [];
             foreach ($fields as $key => $value) {
+                if ($key === '_settledHero') continue;
                 if ($key === 'conditions' || $key === 'condition') $kept[$key] = $names($value);
                 else $kept[$key] = in_array($key, $shown, true) ? $value : null;
             }
@@ -1910,7 +2038,8 @@ final class SyncV2Store
         bool $isGm,
         ?int $expectedWorldRevision = null,
         ?array $movementRestores = null,
-        ?string $groupUndoAnchor = null
+        ?string $groupUndoAnchor = null,
+        ?callable $settleStamina = null
     ): array {
         $normalized = $this->normalizePlacementBatch($command, $expectedWorldRevision === null ? 100 : 5000);
         $actorId = trim($actorId);
@@ -1918,12 +2047,12 @@ final class SyncV2Store
             throw new InvalidArgumentException('An authenticated actor ID is required.');
         }
 
-        $this->pdo->exec('BEGIN IMMEDIATE');
+        if (!$this->joiningTurnTransaction) $this->pdo->exec('BEGIN IMMEDIATE');
         try {
             $existing = $this->findEventByOperationId($normalized['operationId']);
             if ($existing !== null) {
                 if ($groupUndoAnchor !== null && (($existing['actorId'] ?? '') !== $actorId || ($existing['payload']['groupUndoAnchor'] ?? '') !== $groupUndoAnchor)) throw new InvalidArgumentException('Operation ID is already in use.');
-                $this->pdo->exec('COMMIT');
+                if (!$this->joiningTurnTransaction) $this->pdo->exec('COMMIT');
                 return ['status' => 'accepted', 'event' => $existing, 'idempotent' => true];
             }
             $snapshot = $this->getSnapshot();
@@ -2265,6 +2394,16 @@ final class SyncV2Store
                 ],
                 'serverTime' => $serverTime,
             ];
+            if ($settleStamina) {
+                if (!$only || $only['kind'] !== 'patch' || !array_intersect(['hp', 'tempStamina'], array_keys($only['patch']))) {
+                    throw new InvalidArgumentException('A linked Stamina edit needs one hero token.');
+                }
+                $event['payload']['sheetSettled'] = true;
+            }
+            // Only the server's own linked sheet update can identify this as a sheet change.
+            if ($this->joiningTurnTransaction && $movementRestores === null && isset($command['sheetStaminaBefore'])) {
+                $event['payload']['sheetStaminaBefore'] = $command['sheetStaminaBefore'];
+            }
             if ($groupUndoAnchor !== null) {
                 $event['payload']['groupUndoAnchor'] = $groupUndoAnchor;
                 $event['payload']['movementKind'] = 'undo';
@@ -2279,13 +2418,15 @@ final class SyncV2Store
                 if (count($kinds) === 1 && in_array($kinds[0], ['walk', 'shift'], true)) $event['payload']['movementKind'] = $kinds[0];
             }
             $this->insertEvent($event);
-            $this->journalUndoSteps($state, $undoChanges, $command, $actorId, $revision, $normalized['operationId']);
+            $this->journalUndoSteps($state, $undoChanges, $command, $actorId, $revision, $normalized['operationId'],
+                pairedStamina: $settleStamina !== null || ($this->joiningTurnTransaction && $movementRestores === null));
             $this->updateWorldState($revision, $state, $serverTime);
             if ($revision % $this->snapshotInterval === 0) {
                 $this->insertSnapshot($revision, $state, $serverTime);
             }
             $this->pruneEvents($revision);
-            $this->pdo->exec('COMMIT');
+            if ($settleStamina) $settleStamina($only, $snapshot['state'], $state, $normalized['operationId']);
+            if (!$this->joiningTurnTransaction) $this->pdo->exec('COMMIT');
             return ['status' => 'accepted', 'event' => $event, 'idempotent' => false];
         } catch (Throwable $error) {
             $this->rollbackTransactionSilently();
@@ -2612,12 +2753,26 @@ final class SyncV2Store
         }
     }
 
+    // Old releases left pending rows behind. Check the shared scene catalog only when
+    // there is a row to inspect. A missing creature or an inactive scene is still reviewable.
+    private function effectSceneExists(): Closure
+    {
+        $state = null;
+        return function (string $sceneId) use (&$state): bool {
+            $state ??= $this->getSnapshot()['state'];
+            foreach (['placements', 'combat', 'sceneConfig', 'templates', 'drawings'] as $domain) {
+                if (isset($state[$domain][$sceneId])) return true;
+            }
+            return false;
+        };
+    }
+
     public function collisionEffects(array $request,string $actor,bool $gm,bool $write=false):array {
         $ledger=new CollisionEffects($this->pdo,$this->worldId);
-        if(!$write)return $ledger->list($actor,$gm,$request['operationId']??null);
+        if (!$write) return $ledger->list($actor, $gm, $request['operationId'] ?? null, $this->effectSceneExists());
         $this->pdo->exec('BEGIN IMMEDIATE');
         try{
-            $result=$ledger->update($request,$actor,$gm);
+            $result = $ledger->update($request, $actor, $gm, $this->effectSceneExists());
             // Confirming a fall onto something breakable breaks it, in the same step as the claim, so
             // the outcome is applied once or not at all. A player may confirm their own fall.
             if(($result['granted']??false)&&($breaks=$ledger->breaks((string)$request['operationId'],(string)$request['targetId']))!==null){
@@ -2886,7 +3041,7 @@ final class SyncV2Store
     public function unresolvedZoneEntries(string $actorId,bool $isGm): array
     {
         if (trim($actorId)==='') throw new InvalidArgumentException('Authentication required.');
-        return (new ZoneEntryClaims($this->pdo,$this->worldId))->unresolved($actorId,$isGm);
+        return (new ZoneEntryClaims($this->pdo, $this->worldId))->unresolved($actorId, $isGm, $this->effectSceneExists());
     }
 
     public function finishZoneEntry(array $request,string $actorId,bool $isGm): array
@@ -2941,8 +3096,17 @@ final class SyncV2Store
                 if (!isset($levels[$floor]) || (!$isGm && (($levels[$floor]['hidden'] ?? false)===true || $this->placementIsHidden($item)))) throw new InvalidArgumentException('Zone or token floor is unavailable.');
             }
             if (($zone['createdAt'] ?? 0)>($event['serverTime'] ?? 0)) throw new InvalidArgumentException('Zone was created after that movement.');
-            $filter=strtolower(trim((string)($zone['affects'] ?? 'creature')));$team=$this->combatantTeam($mover);
-            if (($filter==='enemy' && $team!=='enemy') || (in_array($filter,['ally','selforally','self or ally','selfandally','self and ally'],true) && $team!=='ally')) throw new InvalidArgumentException('Zone does not affect this creature.');
+            // A zone is stored on its caster. Resolve sides relative to that token, just as for a turn tick.
+            $filter = strtolower(trim((string)($zone['affects'] ?? 'creature')));
+            $caster = $placements[$zone['casterId'] ?? ''] ?? $owner;
+            $sameSide = $this->combatantTeam($mover) === $this->combatantTeam($caster);
+            $affects = match ($filter) {
+                'enemy' => !$sameSide,
+                'ally', 'selforally', 'self or ally', 'selfandally', 'self and ally' => $sameSide,
+                'self', 'source' => ($caster['id'] ?? '') === $ids['placementId'],
+                default => true,
+            };
+            if (!$affects) throw new InvalidArgumentException('Zone does not affect this creature.');
             if (!ZoneEntryClaims::enters($zone,$receipt['from'],$receipt['to'],$receipt['movementKind'] ?? 'walk')) throw new InvalidArgumentException('Movement does not enter this zone.');
             $result=$ledger->reserve($receipt,$zone,$ids['movementOperationId'],trim($actorId));
             $this->pdo->exec('COMMIT');

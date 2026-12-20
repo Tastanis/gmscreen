@@ -17,16 +17,21 @@ export function createStaminaReview(root, { confirm, repair }) {
     render(latest);
   });
 
-  async function choose(row) {
+  async function choose(row, use = 'sheet') {
     if (working) return;
     working = true;
     status.textContent = '';
     let result = '';
     try {
-      const message = `Change ${row.name} on ${row.scene} from ${display(row.board)} to ${display(row.sheet)}? Only this token will change.`;
-      if (!await confirm(message, { title: 'Use sheet Stamina?', confirmText: 'Update token', cancelText: 'Cancel' })) return;
+      const message = use === 'token'
+        ? `Change ${row.name}’s sheet from ${display(row.sheet)} to ${display([row.board[0], row.sheet[1], row.board[2]])} using the token on ${row.scene}? The sheet sets the maximum.`
+        : `Change ${row.name} on ${row.scene} from ${display(row.board)} to ${display(row.sheet)}? Only this token will change.`;
+      const options = use === 'token'
+        ? { title: 'Use token Stamina?', confirmText: 'Update sheet' }
+        : { title: 'Use sheet Stamina?', confirmText: 'Update token' };
+      if (!await confirm(message, { ...options, cancelText: 'Cancel' })) return;
       status.textContent = 'Checking the token and sheet…';
-      result = await repair(row);
+      result = await repair(row, use);
     } catch {
       result = 'Could not confirm the update. Check the token and sheet before trying again.';
     } finally {
@@ -62,7 +67,7 @@ export function createStaminaReview(root, { confirm, repair }) {
       button.type = 'button';
       button.className = 'btn';
       button.dataset.staminaRepair = row.profileId;
-      button.textContent = 'Use sheet on this token';
+      button.textContent = 'Use sheet';
       button.setAttribute('aria-label', `Use sheet on ${row.name} on ${row.scene}`);
       button.addEventListener('click', () => choose(row));
       section.append(title, values);
@@ -72,6 +77,17 @@ export function createStaminaReview(root, { confirm, repair }) {
         section.append(note);
       }
       section.append(button);
+      if (row.board[0] !== null && row.board[0] <= row.sheet[1]
+        && (row.board[0] !== row.sheet[0] || row.board[2] !== row.sheet[2])) {
+        const keep = doc.createElement('button');
+        keep.type = 'button';
+        keep.className = 'btn';
+        keep.dataset.staminaKeep = row.profileId;
+        keep.textContent = 'Use token';
+        keep.setAttribute('aria-label', `Use token on ${row.scene} to update ${row.name}’s sheet`);
+        keep.addEventListener('click', () => choose(row, 'token'));
+        section.append(' ', keep);
+      }
       list.append(section);
     }
   }

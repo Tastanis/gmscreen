@@ -38,7 +38,7 @@ Target-selection prompts can be customized from ability JSON with `promptTitle` 
 
 Recovery-style heals (`{ "kind": "heal", "recoveries": N }`) call `spendRecoveryForTarget`, which acts on the **target's** sheet: for a matched PC target it decrements `hero.vitals.currentRecoveries` before applying stamina healing. This works regardless of whether the caster is a PC or a monster, so a monster ability can heal or drain a PC target's recoveries. Targets with no recovery pool (e.g. another monster) skip or fall back to a chat reminder.
 
-Known current limitation: manual/non-automation damage does not fire typed `damage`/`damageDealt` trigger payloads, but manual VTT damage, token HP edits, and character-sheet stamina syncs do fire `staminaChange` and `staminaZero`. Use the registry for the latest limitation list.
+Manual Damage fires `damage` and `damageDealt`, including hits fully paid by temporary Stamina. Direct total edits and sheet syncs can emit `staminaChange` or `staminaZero` without inventing an attacker. Ready damage offers wait for a tracked hit to be confirmed. `damagePools` records the placement, regular and temporary amounts, plus post-hit totals when temporary points were spent. The runner passes `damageRefund` to the board for reductions. A changed or unverified pool may require GM review.
 
 ## Monster-Specific Runtime Notes
 
@@ -47,7 +47,7 @@ The full monster authoring reference is `monster-automation.md` (this folder). M
 - Villain and malice categories spend from `window.MaliceTracker`.
 - Malice reservations record the actual debit. If the GM confirms an ability whose cost exceeds the pool, cancellation restores only the points removed, including zero when the pool was empty; it cannot create Malice from the unfunded portion of the cost.
 - Monster trigger blocks with a structured `match` are auto-armed on the bus whenever the placement is in the active scene (`registerMonsterAuthoredTriggersForPlacement` in `board-interactions.js`). Player clients arm them too via the stripped `monsterTriggerHooks` placement field, so events caused by a player's own client still mark enemy triggers ready.
-- Firing a triggered action from the tray prompts for confirmation, then resolves: a ready trigger passes the captured event payload; a manual fire sets `manualTriggerResolution` so the trigger card's effects execute instead of arm-only. Non-free triggered actions consume the round's triggered action via `consumeTriggeredAction` (a `resource_cost` containing "free" is exempt).
+- Confirm a monster reaction before claiming it or paying Malice. A cancellation in the tray leaves it ready. The confirmed token revision decides which client took the offer. An actor may choose between separate events for the same ability. The snapshot carries `offerId` and `triggerIndex`. A manual fire still uses `manualTriggerResolution`. Non-free triggered actions use `consumeTriggeredAction`. Each Malice spend stays with its own action for Undo.
 - Monsters should use `flatBonus`; attribute lookup exists as a fallback.
 - Monster heroic `spend` falls back to a native `confirm()` dialog (the monster context omits `spendHeroicResource`); `resourceGain` and `surgeGain` post manual chat reminders (`applyResourceGain` / `applySurgeGain` are not passed). Recovery heals are NOT monster-blocked — `spendRecoveryForTarget` is wired and acts on the target's sheet.
 - `showFloatingText` and `startTurn` are passed through to monsters like PCs.
@@ -76,8 +76,7 @@ before reporting success or checking zone entry. Save failure rejects the callba
 hooks do not fire. Forced/swap zone claims use the same durable authority.
 
 Teleport/swap check zone entry at the destination; forced movement checks its path.
-Claimed zone damage waits for queued character stamina synchronization. Rejected
-sheet updates leave needs_review even if board damage was accepted.
+Zone entry and recurring effects interpret targets relative to the caster. An enemy-only zone cannot hit its own caster. Claimed damage and conditions wait for confirmed changes. A failed step leaves a GM review record with the steps that were already confirmed. A single linked primary hero can settle the token and sheet via the same Sync V2 placement command. A response without `sheetSettled` still uses the character-write adapter.
 
 Forced-move, teleport and swap callbacks now wait for their zone-entry outcomes.
 Unresolved entries reject instead of reporting success to a later ability step;

@@ -77,7 +77,8 @@ test('one action is one group; commands carry it; an inner action belongs to the
   assert.equal(request.payload.undoGroup, expected.undoGroup);
   assert.equal(request.payload.undoLabel, 'Second action');
   client.stop();
-  assert.match(runtime, /\.\.\.\(move\.undoRevision === undefined \? \{ \.\.\.currentUndoTag\(\), \.\.\.\(turnWhenMade\.get\(move\) \|\| \{\}\) \} : \{\}\)/);
+  assert.match(runtime, /turnWhenMade\.set\(move, currentUndoTag\(\)\)/, 'freeze both the group and the turn when the move is requested');
+  assert.match(runtime, /move\.undoRevision === undefined \? \(turnWhenMade\.get\(move\) \|\| currentUndoTag\(\)\) : \{\}/, 'the saved group wins over a later action');
 });
 
 test('an ability use is one group and asks the page first (start-turn hook)', async () => {
@@ -116,7 +117,8 @@ test('a triggered action carries the action it answers, from the ready trigger t
     hit = currentUndoTag().undoGroup;
     assert.equal(currentUndoCause(), hit, 'the action running on this page');
   });
-  assert.equal(currentUndoCause(), hit, 'and for a moment after its change was saved (a move sets its triggers off after it)');
+  assert.equal(currentUndoCause(), '', 'a later unrelated click is independent');
+  assert.equal(currentUndoCause({payload:{undoGroup:hit}}), hit, 'accepted delayed movement carries its exact cause');
   // The trigger's own action: its changes name the cause and say they are a triggered action's.
   globalThis.vttUndoGroup = { id: 'ug-answer', label: 'Retaliate', cause: hit, triggered: true };
   assert.deepEqual(currentUndoTag(), { undoGroup: 'ug-answer', undoLabel: 'Retaliate', undoCause: hit, undoTriggered: true });
@@ -129,7 +131,7 @@ test('a triggered action carries the action it answers, from the ready trigger t
   assert.match(open, /const cause = String\(trigger\?\.undoGroup \|\| trigger\?\.payload\?\.undoGroup \|\| ""\);/, 'a hero trigger has the whole snapshot, a monster trigger what happened');
   assert.match(open, /\.\.\.\(cause \? \{ cause \} : \{\}\), \.\.\.\(triggered \? \{ triggered: true \} : \{\}\)/);
   const ready = section('  function markTriggerReady(placementId, abilityId, sourceId = null, eventSnapshot = null) {', '    const state = boardApi.getState?.() ?? {};');
-  assert.match(ready, /const cause = eventSnapshot && typeof eventSnapshot === 'object' \? currentUndoCause\(\) : '';/);
+  assert.match(ready, /const cause = currentUndoCause\(eventSnapshot\);/);
   assert.match(ready, /undoGroup: cause,[\s\S]*payload: \{ \.\.\.eventSnapshot\.payload, undoGroup: cause \}/);
 });
 

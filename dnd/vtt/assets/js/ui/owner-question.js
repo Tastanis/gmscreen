@@ -106,6 +106,18 @@ export function heroPromptWasAnswered(answered, id) {
   return Boolean(key) && Array.isArray(answered) && answered.some((entry) => entry && text(entry.id, 120) === key);
 }
 
+/** Build from the latest confirmed token. An old popup cannot answer twice or remove another question. */
+export function finishResourcePrompt(target, id, answered) {
+  if (!id || heroPromptWasAnswered(target?.answeredHeroResourcePrompts, id)) return null;
+  const records = Array.isArray(target?.pendingHeroResourcePrompts) ? target.pendingHeroResourcePrompts : [];
+  const next = records.filter(record => record?.id !== id);
+  const patch = {};
+  if (next.length !== records.length) patch.pendingHeroResourcePrompts = next.length ? next : null;
+  // A Cancel does not block another still-open copy of this prompt.
+  if (answered) patch.answeredHeroResourcePrompts = withAnsweredHeroPrompt(target.answeredHeroResourcePrompts, id);
+  return Object.keys(patch).length ? patch : null;
+}
+
 /**
  * What becomes of a question on a token once a page's popup for it is done (Brandon, December 1, 2026: "it should stay
  * on their screen and if they do it, mine goes away, also if i say no to doing it it needs to stay on theres. Only if

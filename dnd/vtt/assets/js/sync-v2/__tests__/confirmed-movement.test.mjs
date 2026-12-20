@@ -10,6 +10,8 @@ test('normal hooks preserve floors and exclude undo, forced movement, patches, a
   assert.equal(detail.from.levelId, 'level-0');
   assert.equal(detail.to.levelId, 'upper');
   assert.equal(detail.kind, 'normal');
+  assert.equal(detail.undoGroup, 'accepted-walk');
+  assert.equal(normalMovementDetail('scene', 'pc', before, after, { ...context, event: { ...context.event, localUndoGroup: 'exact' } }).undoGroup, 'exact');
   assert.equal(detail.movementOperationId,'accepted-walk');assert.equal(detail.movementRevision,12);
   for (const type of ['token.moved', 'placement.batchApplied']) {
     for (const movementKind of ['undo', 'forced', 'teleport']) {

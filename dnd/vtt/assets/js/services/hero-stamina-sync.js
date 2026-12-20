@@ -56,5 +56,7 @@ export function mirrorDecision({ state, previousSheet, failed, blocked, busy }) 
   if (blocked) return 'review';
   if (failed) return failed.key === state.key ? 'retry' : 'review';
   if (!previousSheet || previousSheet === JSON.stringify(state.sheet)) return 'observe';
-  return 'update';
+  // A changed sheet might be the result of a hit on another map. It can only
+  // seed a replacement when this exact token still has the last sheet values.
+  return previousSheet === JSON.stringify(state.board) ? 'update' : 'review';
 }

@@ -6,7 +6,7 @@ import { createRecoveryPolling } from './recovery-polling.js';
 import { createSerialQueue } from './serial-queue.js';
 import { moveOriginChanged as originChanged } from './movement-review.js';
 import { copyDesigns } from '../state/shared-designs.js';
-import { currentUndoTag, currentUndoTurn, takeUndoNotes } from '../services/undo-client.js';
+import { currentUndoTag, takeUndoNotes } from '../services/undo-client.js';
 import { rebasePlacementPatch } from './placement-rebase.js';
 
 function clone(value) {
@@ -70,6 +70,8 @@ export function createTokenMovementRuntime({
       submitMoves: async () => [],
       undoMovementGroup: async () => null,
       submitPlacementOps: async () => null,
+      changeTrigger: async () => false,
+      settleTokenChanges: async () => {},
       submitCombatCommand: async () => null,
       submitBoardDomainCommands: async () => [],
       submitRequestedTestCommand: async () => null,
@@ -88,7 +90,13 @@ export function createTokenMovementRuntime({
   }
 
   const store = createEntityStore();
-  const recoveryClient = createRecoveryClient({ endpoint: eventsEndpoint, fetchImpl });
+  const recoveryClient = createRecoveryClient({
+    endpoint: eventsEndpoint, fetchImpl,
+    history: {
+      watchScene: () => windowRef?.vttHistory?.watchScene?.(),
+      notice: (scene, stamp) => windowRef?.vttHistory?.notice?.(scene, stamp),
+    },
+  });
   const pendingPreview = new Map();
   function paintPendingPreview(sceneId, placementId, preview) {
     const key = `${sceneId}:${placementId}`;
@@ -255,10 +263,10 @@ export function createTokenMovementRuntime({
     });
   }
   // History: which turn a move was made in is read when it is made, like the turn of any other change
-  // (undo-client.js currentUndoTurn), and sent with it when its turn in the queue comes.
+  // (undo-client.js currentUndoTag), and sent with it when its turn in the queue comes.
   const turnWhenMade = new WeakMap();
   function submitOne(sceneId, move, origin, retry = true) {
-    if (move && typeof move === 'object' && !turnWhenMade.has(move)) turnWhenMade.set(move, currentUndoTurn());
+    if (move && typeof move === 'object' && !turnWhenMade.has(move)) turnWhenMade.set(move, currentUndoTag());
     return enqueueTokenChange(() => sendOne(sceneId, move, origin, retry));
   }
 
@@ -313,7 +321,7 @@ export function createTokenMovementRuntime({
           ...(move.moveAnyway === true ? {moveAnyway:true} : {}),
           ...(move.climbDown === true ? {climbDown:true} : {}),
           ...(move.undoRevision !== undefined ? { undoRevision: move.undoRevision } : {}),
-          ...(move.undoRevision === undefined ? { ...currentUndoTag(), ...(turnWhenMade.get(move) || {}) } : {}),
+          ...(move.undoRevision === undefined ? (turnWhenMade.get(move) || currentUndoTag()) : {}),
         },
         {
           sceneId,
@@ -484,6 +492,10 @@ export function createTokenMovementRuntime({
         actions.push(action);
         continue;
       }
+      // A reduction restores two pools as one edit. A newer hit, heal or grant must
+      // never be overwritten by an absolute patch calculated before the queue drained.
+      if (intent?.mode === 'refund'
+          && (Number(current.hp?.current) !== intent.current || (Number(current.tempStamina) || 0) !== intent.temp)) return null;
       let patch = action.patch;
       if (previous._entityRevision !== current._entityRevision) {
         if (action.kind !== 'patch') return null;
@@ -503,6 +515,34 @@ export function createTokenMovementRuntime({
       }
     }
     return { actions, staminaChanges };
+  }
+
+  // A reaction competes for one particular offer. Use the existing revision-checked placement batch.
+  // Do not merge whole ready lists from stale tabs, even when both tabs would produce identical values.
+  function changeTrigger(sceneId, placementId, edit, tag = currentUndoTag()) {
+    if (!placementsEnabled) return Promise.resolve(false);
+    return enqueueTokenChange(async () => {
+      await start();
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const snapshot = store.getConfirmedSnapshot();
+        const placement = placementFromSnapshot(snapshot, sceneId, placementId);
+        if (!placement) return false;
+        const patch = edit({ ...placement }, snapshot.state.combat?.[sceneId]);
+        if (!patch) return false;
+        const action = { kind: 'patch', sceneId, placementId, entityRevision: Number(placement._entityRevision) || 0, patch };
+        try {
+          await commandClient.submit('placement.batch', { ...tag, actions: [action] });
+          return true;
+        } catch (error) {
+          if (error.status !== 409 || !error.response?.snapshot) throw error;
+          store.replaceSnapshot(error.response.snapshot, { authoritative: true, source: 'conflict' });
+          reconcileSnapshot(store.getConfirmedSnapshot(), { source: 'conflict' });
+          if (error.response.error !== 'entity_revision_mismatch' || attempt) throw error;
+          onDiagnostic('commandState', { operationId: error.operationId, type: 'placement.batch', status: 'superseded' });
+        }
+      }
+      return false;
+    });
   }
 
   async function submitPlacementOps(ops, retry = true) {
@@ -532,7 +572,8 @@ export function createTokenMovementRuntime({
     const { actions, staminaChanges } = prepared;
     if (!actions.length) return null;
     try {
-      const result = await commandClient.submit('placement.batch', { actions, ...undoTag });
+      const hero = plan.length === 1 && staminaChanges.length === 1 && plan[0].intent?.hero;
+      const result = await commandClient.submit('placement.batch', { actions, ...undoTag, ...(hero ? { staminaHero: hero } : {}) });
       return { ...result, staminaChanges };
     } catch (error) {
       const snapshot = error?.response?.snapshot;
@@ -573,14 +614,14 @@ export function createTokenMovementRuntime({
     }
   }
 
-  async function submitCombatCommand(type, sceneId, payload = {}) {
+  async function submitCombatCommand(type, sceneId, payload = {}, tag = type === 'combat.patch' ? currentUndoTag() : null) {
     if (!combatEnabled) return null;
     if (!sceneId) {
       throw new TypeError('A combat command requires sceneId');
     }
     await start();
     try {
-      return await commandClient.submit(type, type === 'combat.patch' ? { ...payload, ...currentUndoTag() } : payload, { sceneId });
+      return await commandClient.submit(type, type === 'combat.patch' ? { ...payload, ...tag } : payload, { sceneId });
     } catch (error) {
       const conflictSnapshot = error?.response?.snapshot;
       if (error?.status === 409 && conflictSnapshot) {
@@ -797,6 +838,8 @@ export function createTokenMovementRuntime({
     submitMoves,
     undoMovementGroup,
     submitPlacementOps,
+    changeTrigger,
+    settleTokenChanges: () => enqueueTokenChange(() => undefined),
     submitCombatCommand,
     submitBoardDomainCommands,
     submitRequestedTestCommand,

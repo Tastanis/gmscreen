@@ -22,10 +22,9 @@ if (PHP_SAPI !== 'cli') {
 
     $chatAction = substr($_POST['action'], 5); // remove "chat_" prefix
 
-    // The two reads every open page repeats (new messages, and the tests a hero has been asked for) only read the
-    // session. They let go of it here, so the same player's other requests are not queued behind them. Every
-    // action that changes something keeps the session to its end, as before.
-    if (in_array($chatAction, ['fetch', 'test_state'], true) && session_status() === PHP_SESSION_ACTIVE) {
+    // Sending reads the signed-in identity but changes no session fields. The chat
+    // history lock still serializes writers, even if delivery to Pusher stalls.
+    if (in_array($chatAction, ['fetch', 'test_state', 'send'], true) && session_status() === PHP_SESSION_ACTIVE) {
         session_write_close();
     }
 
@@ -631,8 +630,27 @@ function handleChatSend($dataFile, $maxMessages, array $validParticipants) {
         $target = '';
     }
 
+    $clientId = $_POST['clientMessageId'] ?? '';
+    if (!is_string($clientId) || ($clientId !== '' && !preg_match('/^[a-zA-Z0-9_-]{12,96}$/D', $clientId))) {
+        echo json_encode(['success' => false, 'error' => 'Invalid message id.']);
+        exit;
+    }
     $lock = lockChatHistory($dataFile);
     $previous = $messages = loadChatMessages($dataFile, true);
+    // A request may have committed before the browser received a response.
+    // Reuse its actual line under the same lock, before storing a clip or rolling again.
+    if ($clientId !== '') {
+        foreach ($messages as $prior) {
+            if (($prior['user'] ?? '') !== $currentUser || ($prior['clientMessageId'] ?? '') !== $clientId) continue;
+            $same = ($prior['type'] ?? 'text') === $messageType && ($prior['message'] ?? '') === $message
+                && ($prior['target'] ?? '') === $target && ($hasClip || ($prior['imageUrl'] ?? '') === $imageUrl);
+            fclose($lock);
+            echo json_encode($same
+                ? ['success' => true, 'message' => $prior, 'replayed' => true]
+                : ['success' => false, 'error' => 'That message id is already in use.']);
+            exit;
+        }
+    }
     if ($messageType === 'project_roll') {
         if (isset($decoded) && is_array($decoded) && array_key_exists('slot', $decoded)) {
             if (empty($payload['slot'])) {
@@ -675,6 +693,7 @@ function handleChatSend($dataFile, $maxMessages, array $validParticipants) {
         'message' => $message,
         'type' => $messageType
     ];
+    if ($clientId !== '') $entry['clientMessageId'] = $clientId;
 
     if ($imageUrl !== '') {
         $entry['imageUrl'] = $imageUrl;

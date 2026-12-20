@@ -34,6 +34,21 @@ function fixture(options={}){
   set records(value){records=value;},get records(){return records;},scene:value=>sceneId=value,
   panel:()=>document.querySelector('[data-fall-review]'),close:()=>{handle();Object.assign(globalThis,old);}};
 }
+test('no ledger reads while offline or hidden, one catch-up when the table is visible again',async()=>{
+ const original=Object.getOwnPropertyDescriptor(globalThis,'navigator');
+ const status={onLine:false};
+ Object.defineProperty(globalThis,'navigator',{value:status,configurable:true});
+ const f=fixture();
+ try{
+  await delay(25);assert.equal(f.reads,0);
+  document.hidden=true;status.onLine=true;f.handle.wake();await delay(25);assert.equal(f.reads,0);
+  document.hidden=false;f.handle.wake();f.handle.wake();await until(()=>f.reads===1);
+ }finally{
+  f.close();
+  if(original)Object.defineProperty(globalThis,'navigator',original);else delete globalThis.navigator;
+ }
+});
+
 test('movement wakes coalesce during an in-flight read; prompt does not wait for animation; Apply runs once',async()=>{
  const gate=deferred();const f=fixture({read:n=>n===1?gate.promise:undefined});
  try{await until(()=>f.reads===1);f.records=[record()];for(let i=0;i<20;i++)f.handle.wake();gate.resolve();await until(f.panel);
