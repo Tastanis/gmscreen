@@ -38,6 +38,15 @@ require_once '../../version.php';
   #hud .help { color: #a9adb6; margin-top: 6px; }
   #panel { position: fixed; right: 16px; top: 32px; width: 360px; max-height: calc(100vh - 48px); overflow-y: auto; box-sizing: border-box; padding: 16px 18px 14px; display: none; z-index: 6; color: #b8b0a2; font: 13px/1.5 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
     background: linear-gradient(180deg, #2a251e 0%, #1b1712 40%, #100d0a 100%); border-radius: 2px; box-shadow: inset 0 0 0 1px #000, inset 0 0 0 2px #6e5a33, inset 0 0 0 3px #241d12, inset 0 1px 0 3px rgba(255,255,255,.06), 0 14px 45px rgba(0,0,0,.9); }
+  #pAddressToggle{display:none}
+  #panel.sq-landing{width:min(360px,30vw)}
+  @media(max-width:869px),(max-aspect-ratio:6/5){
+    #panel.sq-landing{width:min(344px,calc(100vw - 24px));right:12px;top:58px;left:auto;bottom:auto;height:auto;max-height:calc(100dvh - 119px);z-index:15;padding:12px}
+    #panel.sq-landing h2{font-size:16px}
+    #panel.sq-landing #pClose{top:9px}
+    #panel.sq-landing #pAddressToggle{display:block;margin-top:5px;padding:5px 9px}
+    #panel.sq-landing.sq-compact #pAddressToggle~*{display:none!important}
+  }
   #panel h2 { font: 700 19px/1.2 'Cinzel', 'Palatino Linotype', serif; color: #f0d68a; margin: 0 28px 2px 0; letter-spacing: .04em; text-shadow: 0 0 12px rgba(200,169,94,.35), 0 2px 2px #000; }
   #panel h3 { font: 600 11px 'Cinzel', 'Palatino Linotype', serif; color: #c8a95e; letter-spacing: .14em; text-transform: uppercase; margin: 13px 0 5px; padding-bottom: 4px; border-bottom: 1px solid #3c3122; }
   #panel .muted { color: #8d8474; font-size: 12px; }
@@ -109,10 +118,12 @@ require_once '../../version.php';
 } }
 </script>
 <link rel="stylesheet" href="campus-scrolls.css?v=4">
+<link rel="stylesheet" href="campus-daylight.css">
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="labels"></div>
+<div id="sx-sundial" data-user="<?= htmlspecialchars((string)($_SESSION['user'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"></div>
 <div id="qBtns" title="Picture quality"><button data-q="auto" title="Adjusts itself to keep the map smooth">Auto</button><button data-q="high" title="Everything on">High</button><button data-q="medium" title="Lighter edge smoothing">Med</button><button data-q="low" title="Lighter edge smoothing, drawn at three-quarters size">Low</button></div>
 <div id="hud">
   <h1>Strixhaven 3D sandbox</h1>
@@ -179,7 +190,7 @@ require_once '../../version.php';
 <section id="pinnedScroll" aria-labelledby="pinnedSchool" hidden><header><h2 id="pinnedSchool"></h2><button class="scroll-close" type="button" aria-label="Close campus scroll">×</button></header><div class="scroll-entries"></div></section>
 <span id="scrollStatus" class="scroll-a11y" role="status"></span>
 <script type="module">
-import {installCampusTable,tableMargin} from './campus-scrolls.js?v=6';
+import {installCampusTable,tableMargin} from './campus-scrolls.js?v=7';
 import { pentaFalls } from './penta-falls.js';
 import { furygale, rainStorm, spireGallery, spireRelay, rainspouts } from './prismari-storm.js';
 import { conjurot } from './conjurot.js';
@@ -218,7 +229,8 @@ import { breach, heapworks, boneMill, spiritStream, receivingYard } from './lore
 import { wall as keystoneWall, fresco } from './lorehold-wall.js';
 import { battlefield } from './lorehold-trenches.js';
 import * as THREE from 'three';
-import { tavern, coffeeHouse, residence, shingles, dialWork } from './campus-houses.js';
+import { tavern, coffeeHouse, residence, shingles, dialWork } from './campus-houses.js?dial=2';
+import {apothecary,residenceCourt,residenceGlass} from './residence-court.js';
 import { zephyrTown } from './zephyr-columns.js';
 import { apiary } from './apiary.js';
 import { futureMirror, mirrorFrame } from './refractory.js';
@@ -241,7 +253,20 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { weldParts, useThornOutline, bakeStatic } from './static-mesh.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { configureArbitrationSteps, footprintHexes, markSilverquillLot, reserveSilverquill, courtyardRoads, isReserved, registerSilverquillHexes, installSilverquill, installSilverquillHouses } from './silverquill.js?city=13';
+import { configureArbitrationSteps, footprintHexes, markSilverquillLot, sites as wardSites, firstRoofs, registerSilverquillHexes, installSilverquill, installSilverquillHouses } from './silverquill.js?city=14';
+import {tableSource} from './table-clock.js';
+import {installDaylight} from './campus-daylight.js';
+import {underlight,lightLorehold} from './lorehold-light.js';
+import {treeSchool,enrichFen,fungusBanks,mangrove as fenMangrove} from './living-boughs.js';
+import {spectralOrbit} from './spectator.js';
+import {nightMath} from './night-math.js';
+import {university,dawnDial,readingRooms} from './university.js';
+import {mageTower} from './mage-tower.js';
+import {populate} from './campus-students.js';
+import {archive,plotRecord} from './silver-archive.js';
+import {installOutskirts} from './silver-exterior.js';
+import {raiseWard} from './silver-ward.js';
+import {local as cityLocal,inset as wardInset,guardPost,plot,outskirts,inWard,nearRoad,outsideLot,joinApproach,gradeDistrict,walks as wardWalks,world as wardWorld} from './civic-plan.js';
 import { installVellumGuard } from './vellum-guard.js?motion=11';
 import { movingShadow } from './shadow-region.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -1148,7 +1173,7 @@ terrainMat.onBeforeCompile = sh => {
 // Only the traversal of the same height, colour, material and normal grids
 // changed. Reuse the shipped packs and existing local cache for this exact
 // revision. Any subsequent sculpt edit still makes a new fingerprint.
-const terrainDataKey = key => key.replace(/^w755786469-186379-(?=480$|880$)/, 'w842810943-185677-');
+const terrainDataKey = key => key.replace(/^w1039432941-186634-(?=480$|880$)/, 'w842810943-185677-');
 
 // ------------------------------------------------------------------ build terrain (world units = design units x S)
 let H, HMAX = 0, terrainMesh;   // height grid, and the ground itself
@@ -1198,6 +1223,9 @@ function buildTerrain(cache) {
     mat[k * 4 + 2] = lerp(mat[k * 4 + 2], Math.max(mat[k * 4 + 2], .8), rk * .5);
   }
   terrainCache.fresh = { H, col, mat, nor, hmax: HMAX }; }
+  // Post-pack district: cache the unmodified arrays before shaping the city.
+  terrainCache.put();
+  gradeDistrict({H,pos,nor,mat,nx:NX,nz:NZ,dx:DX,dz:DZ});
   // The ground is one sheet of points, but not every point is drawn: a right-triangle mesh over the grid (RTIN) keeps a point wherever leaving it out would move the surface,
   // its colour, its material or its shading by more than a hair (TERR_ERR), so flat fields and still water come out in big triangles while ridges, rock and every painted edge keep the full grid.
   // The same mesh at every distance: nothing pops as the view moves. It is cut into square tiles so the tiles out of sight are not drawn. ?terrain=full draws every point as before.
@@ -1258,6 +1286,7 @@ function buildTerrain(cache) {
     geo.boundingBox = sp.box; geo.boundingSphere = sp.box.getBoundingSphere(new THREE.Sphere());
     const m = new THREE.Mesh(geo, terrainMat); m.castShadow = true; m.receiveShadow = true; m.matrixAutoUpdate = false; m.raycast = () => {}; terrainMesh.add(m); }
   scene.add(terrainMesh);
+  underlight({terrain:terrainMesh,chasm:CHASM,scale:S,scene,time:U.uTime,heightAt,anim,camera});
 
   // slab sides so the map reads as a physical model sitting on a table
   const sv = []; const push = (x, z, y) => sv.push(x, y, z);
@@ -1459,7 +1488,7 @@ function hallsSetup() {
       else if (h.unit) piv.scale.setScalar(1 / k);
       else { let c, w, y0; if (h.box) { c = new THREE.Vector3(h.box[0], 0, h.box[2]); y0 = h.box[1]; w = h.box[3]; } else { const box = new THREE.Box3().setFromObject(m), sz = box.getSize(new THREE.Vector3()); c = box.getCenter(new THREE.Vector3()); y0 = box.min.y; w = Math.max(sz.x, sz.z); }
         m.position.set(-c.x, -y0, -c.z); piv.scale.setScalar(h.size / w / k); piv.rotation.y = h.turn || 0; piv.position.set((h.at ? h.at[0] : 0) / k, (h.lift || 0) / k, (h.at ? h.at[1] : 0) / k); } };
-    const mount = (m, isLo) => { const piv = new THREE.Group(); piv.add(m); place(piv, m); const first = !st.lo && !st.hi, extra = h.fix ? h.fix(m, first) : null;
+    const mount = (m, isLo) => { const piv = new THREE.Group(); piv.add(m); place(piv, m); if(name==='Biblioplex')readingRooms(m,g); const first = !st.lo && !st.hi, extra = h.fix ? h.fix(m, first) : null;
       if (first) { for (const ch of [...g.children]) if (!ch.userData.keepHall) g.remove(ch); t.mats.length = 0; g.add(lod); t.hallModel = lod; }
       m.traverse(o => { if (!o.isMesh) return; const mt = o.material; mt.metalness = 0; mt.envMapIntensity = .8; mt.userData.e0 = mt.emissive ? mt.emissive.clone() : null; t.mats.push(mt); o.castShadow = o.receiveShadow = true; });
       if (extra) { const fx = new THREE.Group(); fx.position.copy(piv.position); fx.quaternion.copy(piv.quaternion); fx.scale.copy(piv.scale); fx.add(extra); lod.add(fx); }   // the glows stay whichever copy is drawn
@@ -1496,10 +1525,7 @@ function widdFix(m) {
   const glow = new THREE.Group();   // the glows go in after the hall's materials are listed for highlighting
   let X = {}; try { X = JSON.parse(m.userData.widd || '{}'); } catch (e) {}
   const zup = p => [p[0], p[2], -p[1]];
-  if (X.lamps && fxMat) { const pos = [], col = [], fx = [];
-    for (const p of X.lamps) { pos.push(...zup(p)); col.push(1.83, 1.11, .43); fx.push(6.4, Math.random() * 6.28, .4, .4); }
-    const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); ge.setAttribute('aCol', new THREE.Float32BufferAttribute(col, 3)); ge.setAttribute('aFx', new THREE.Float32BufferAttribute(fx, 4));
-    const pts = new THREE.Points(ge, fxMat); pts.frustumCulled = false; glow.add(pts); }
+  treeSchool(m,glow,X,camera,anim,U.uTime,things.find(t=>t.name==='Widdershins Hall'));
   if (X.orbs) { const n = X.orbs.length, P = new Float32Array(n * 3), C = new Float32Array(n * 3), Z = new Float32Array(n * 2);
     X.orbs.forEach((p, i) => { P.set(zup(p), i * 3); C.set(p[3] ? [.35, 1.5, 1.2] : [1.6, 1.1, .42], i * 3); Z.set([p[3] ? 2.6 : 3.4, i * 2.399], i * 2); });
     const ge = new THREE.InstancedBufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); ge.setIndex([0, 1, 2, 0, 2, 3]);
@@ -1507,8 +1533,8 @@ function widdFix(m) {
     const om = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: U.uTime },
       vertexShader: 'attribute vec3 aP, aC; attribute vec2 aS; uniform float uTime; varying vec2 vU; varying vec3 vC;' +
         'void main(){ float t = uTime, ph = aS.y; vec3 c = aP + vec3(sin(t * .23 + ph) * 6.0, sin(t * .41 + ph * 2.0) * 4.0, cos(t * .19 + ph * 1.3) * 6.0);' +
-        ' vec4 mv = modelViewMatrix * vec4(c, 1.0); float s = aS.x * 2.6 * (.9 + .1 * sin(t * 1.3 + ph)); mv.xy += position.xy * s; gl_Position = projectionMatrix * mv; vU = position.xy; vC = aC; }',
-      fragmentShader: 'varying vec2 vU; varying vec3 vC; void main(){ float r = length(vU), core = smoothstep(.36, .2, r), halo = exp(-r * r * 6.0) * .5 * smoothstep(1.0, .7, r); gl_FragColor = vec4(vC * (core * 2.4 + halo), 1.0); }' });
+        ' vec4 mv = modelViewMatrix * vec4(c, 1.0); float s = aS.x * 1.36 * (.9 + .1 * sin(t * 1.3 + ph)); mv.xy += position.xy * s; gl_Position = projectionMatrix * mv; vU = position.xy; vC = aC; }',
+      fragmentShader: 'varying vec2 vU; varying vec3 vC; void main(){ float r = length(vU), core = smoothstep(.36, .2, r), halo = exp(-r * r * 6.0) * .5 * smoothstep(1.0, .7, r); gl_FragColor = vec4(vC * (core * .97 + halo * .84), 1.0); }' });
     const orbs = new THREE.Mesh(ge, om); orbs.frustumCulled = false; orbs.renderOrder = 5; glow.add(orbs); }
   return glow; }
 // Torus Hall: its three floating rings (nodes ring0..ring2 in the model, centred on the spire) each turn about the spire at a pace and in a direction of their own,
@@ -1561,6 +1587,8 @@ function batchLocation(g) { const groups = new Map(); for (const sp of spin) sp.
       const combined=bakeStatic(list); if(!combined)continue;
       for (const m of list) g.remove(m); const mm = new THREE.Mesh(combined, mat); mm.userData.noShadow = ns; g.add(mm); } }
 function addThing(name, icon, at, k, foot, build, o = {}) {
+  const lot=plot(name)||outskirts[name];
+  if(lot){at=lot.at;o={...o,y:lot.y,ry:lot.yaw};}
   const g = new THREE.Group(); g.position.set(at[0], o.y ?? heightAt(at[0], at[1]), at[1]); g.scale.setScalar(k); if (o.ry) g.rotation.y = o.ry;
   build(g);
   batchLocation(g);
@@ -1751,9 +1779,7 @@ function buildProps() {
   const broad = tree([
     part(new THREE.CylinderGeometry(.4, .6, 3.2, 5, 1, true), 0x4a3524, { y: 1.6 }),
     part(new THREE.SphereGeometry(3.3, 8, 6), 0x466d33, { y: 5.3, sy: .8 }), part(new THREE.SphereGeometry(2.3, 7, 5), 0x577f3d, { x: 1.6, y: 6.4, z: .9 })]);
-  const mangParts = [part(new THREE.CylinderGeometry(.5, .65, 3.4, 5, 1, true), 0x3b2f24, { y: 4.4 }),
-    part(new THREE.SphereGeometry(4, 8, 5), 0x2c4627, { y: 7.4, sx: 1.35, sy: .55, sz: 1.35 }), part(new THREE.SphereGeometry(2.8, 6, 4), 0x385530, { x: 2.2, y: 8.6, z: -1.2, sy: .6 })];
-  for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; mangParts.push(part(new THREE.CylinderGeometry(.16, .24, 3.8, 3, 1, true), 0x3b2f24, { x: Math.cos(a) * 1.25, y: 1.6, z: Math.sin(a) * 1.25, rz: Math.cos(a) * .5, rx: -Math.sin(a) * .5 })); }
+  const mangParts = fenMangrove(part);
   const mangrove = tree(mangParts);
   // Detention Bog trees: black, clawed, with ragged violet and sickly green rags of foliage and hanging strands
   const bogTree = tree((() => { const K = 0x17111c, out = [
@@ -1914,18 +1940,18 @@ function buildProps() {
   // with one enormous shard hanging point-down from the crown of it. Its western foot is at Bow's End. The whole of it rides very slowly up and down
   { const dx = TAV.x - CENW[0], dz = TAV.z - CENW[1], dl = Math.hypot(dx, dz), ux = dx / dl, uz = dz / dl, RD = dl - 58, by = heightAt(CENW[0], CENW[1]) - 8, br = mulberry32(1107), geos = [], bowG = new THREE.Group();
     const bowM = applyTex(new THREE.MeshStandardMaterial({ color: 0xe4e7ea, roughness: .8, emissive: 0x9aa0a8, emissiveIntensity: .24 }), 'rock');
-    const dial = dialWork(bowG);
+    const dial = dialWork(bowG), strokes=[];
     const slab = (t, L, w, off, th) => {
       const ge = new THREE.CylinderGeometry(w * .62, w * .42, L, 4, 1);
       const turn = t - Math.PI / 2 + (br() - .5) * .07, r = RD + off;
       const x = Math.cos(t) * r, y = Math.sin(t) * r, z = (br() - .5) * 12;
       ge.rotateY(Math.PI / 4); ge.scale(1, 1, th); ge.rotateZ(turn);
-      ge.translate(x,y,z); geos.push(ge); dial.add(L,w,th,x,y,z,turn);
+      ge.translate(x,y,z); geos.push(ge); dial.add(L,w,th,x,y,z,turn);strokes.push([x,y,z,w*.49*th+.51]);
     };
     for (let t = .17; t < Math.PI - .17;) { const big = br() < .3; if (Math.abs(t - Math.PI / 2) > .085) slab(t, big ? 70 + br() * 55 : 20 + br() * 26, big ? 22 + br() * 10 : 11 + br() * 9, (br() - .5) * 26 + (big ? 14 : 0), .3 + br() * .15); t += (big ? .075 : .045) + br() * .02; }
     { const L = 200, top = RD + 74, sq = ge => { ge.scale(1, 1, .62); return ge; }; geos.push(sq(new THREE.CylinderGeometry(21, 12, L, 6, 3)).translate(0, top - L / 2, 0), sq(new THREE.ConeGeometry(12, 34, 6).rotateX(Math.PI)).translate(0, top - L - 17, 0), sq(new THREE.ConeGeometry(21, 26, 6)).translate(0, top + 13, 0));
       for (const f of [.2, .45, .7]) geos.push(sq(new THREE.CylinderGeometry(lerp(21, 12, f) + 1.7, lerp(21, 12, f) + 1.3, 5, 6)).translate(0, top - L * f, 0)); }                                                                    // the great shard at the crown, banded, its point just clear of the library's spire
-    const bow = new THREE.Mesh(mergeGeometries(geos), bowM); bow.castShadow = true; bow.raycast = () => {}; bow.frustumCulled = false; bowG.add(bow); dial.mount(); bowG.position.set(CENW[0], by, CENW[1]); bowG.rotation.y = -Math.atan2(uz, ux); scene.add(bowG);
+    const bow = new THREE.Mesh(mergeGeometries(geos), bowM); bow.castShadow = true; bow.raycast = () => {}; bow.frustumCulled = false; bowG.add(bow); dial.mount(); bowG.position.set(CENW[0], by, CENW[1]); bowG.rotation.y = -Math.atan2(uz, ux); scene.add(bowG);dawnDial(bowG,RD,strokes,U.uTime,camera,anim);
     anim.push(t => { bowG.position.y = by + 3.5 * Math.sin(t * .3); });
     for (let i = 1; i < 20; i++) { const t = i / 20 * Math.PI; lanternPts.push([CENW[0] + ux * RD * Math.cos(t), by + RD * Math.sin(t) + 5, CENW[1] + uz * RD * Math.cos(t), { c: [2.2, 2.2, 2], size: 8 + (i % 3) * 3, drift: 3, speed: .8 }]); } }
 
@@ -1945,7 +1971,7 @@ function buildProps() {
   // First Year Dorms: 3 hexes. A U-shaped residence round a courtyard, with corner towers and a clock tower
   { const p = [CENW[0] + 236 * Math.cos(POOLS[1].mid), CENW[1] + 236 * Math.sin(POOLS[1].mid)];
     addThing('First Year Dorms', '🛏️', p, 1.5, 72, g => { const k = kit(g), tile = shingles('college', 1.6, 1.1);
-      residence(g);
+      residence(g,mat=>residenceGlass(mat,U.uTime));
       for (const sx of [-1, 1]) for (const z of [27, -31]) {
         k.C(5.5, 6, 36, 10, cream, sx * 38, 18, z); k.K(7, 13, 10, tile, sx * 38, 42.5, z);
       }
@@ -1968,7 +1994,6 @@ function buildProps() {
       // the fountain and the founder
       k.C(15.5, 16.5, 2.8, 30, cream, 0, 2.5, FZ); k.T(15.6, .7, cream, 0, 3.9, FZ, { rx: Math.PI / 2 }); k.C(14, 14, .5, 30, glassM(0x2e7f96, .85), 0, 3.6, FZ); k.C(5.4, 6.4, 5, 12, cream, 0, 4.8, FZ); k.C(6.8, 6.8, .8, 12, stat, 0, 7.6, FZ); k.C(3.8, 4.6, 3.4, 10, stat, 0, 9.6, FZ);
       statue(g, stat, 0, 11.2, FZ, 30, -Math.PI / 2, 0);
-      for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283 + .5; NS(k.C(.25, .25, 2.2, 5, glassM(0xcfeaf4, .7), Math.cos(a) * 10, 4.8, FZ + Math.sin(a) * 10)); }                           // jets
       // the halo: small slabs of the same pale stone standing in the air in a ring behind the statue, open at the foot
       for (let i = 0; i < 26; i++) { const t = -.45 + i / 25 * (Math.PI + .9), big = i % 3 === 0, L = big ? 10 + ar() * 5 : 4.5 + ar() * 3, r = 31 + (big ? 2.5 : 0) + (ar() - .5) * 2; k.B(big ? 4 : 2.6, L, 1.3, shard, Math.cos(t) * r, 25 + Math.sin(t) * r, FZ - 5 + (ar() - .5) * 1.5, { rz: t - Math.PI / 2 + (ar() - .5) * .08 }); }
       // curved hedges and beds either side of the fountain
@@ -2033,41 +2058,6 @@ function buildProps() {
     const FL = [[0xa8322c, 0xf0ece0], [0x2b5fa8, 0xd84a3a], [0x2f8a5a, 0x3a6ad8], [0xf0ece0, 0x18181c], [0x46703a, 0x18181c], [0xc9a23c, 0xf0ece0]];
     FL.forEach(([c1, c2], i) => { const a = i / 6 * 6.283 + .52, x = Math.cos(a) * 80, z = Math.sin(a) * 61.5; k.C(.5, .7, 30, 6, cream, x, 37, z); k.S(1, gold, x, 52.5, z);                              // five college flags and the Strixhaven star
       k.B(9, 5.5, .3, solid(c1, .8, { side: THREE.DoubleSide }), x + 4.8, 48, z); k.B(9, 2, .34, solid(c2, .8, { side: THREE.DoubleSide }), x + 4.8, 48, z); });
-    // someone on a broom, looping round the stadium
-    // Brandon's Meshy rider (models/flier.glb, a light copy for far off): a sorcerer in crimson leaning into a broom, the cape streaming behind. The cape alone ripples in the wind:
-    // the model carries a weight in its vertex colour, 0 on the rider and broom rising to 1 at the cape's loose edge, and a wave runs back along it from the shoulders
-    const fl = new THREE.Group(); fl.rotation.order = 'YXZ'; fl.scale.setScalar(1.5); const flv = [];
-    const cape = (m) => m.traverse(o => { if (!o.isMesh) return; const ge = o.geometry, cw = ge.getAttribute('color'); o.castShadow = o.receiveShadow = false; o.raycast = () => {};
-      if (!cw) return; ge.setAttribute('capeW', cw); ge.deleteAttribute('color'); ge.computeBoundingBox(); const L = ge.boundingBox.max.z - ge.boundingBox.min.z, mt = o.material; mt.vertexColors = false; mt.metalness = 0;
-      mt.onBeforeCompile = sh => { sh.uniforms.uTime = U.uTime; sh.uniforms.uLen = { value: L };
-        sh.vertexShader = ['uniform float uTime; uniform float uLen; attribute ' + (cw.itemSize === 4 ? 'vec4' : 'vec3') + ' capeW;', sh.vertexShader.replace('#include <begin_vertex>', ['#include <begin_vertex>',
-          '{ float w = capeW.r, q = position.z / uLen * 9.0;',
-          '  transformed.y += (sin(uTime * 6.5 + q) * .028 + sin(uTime * 11.3 + q * 2.3) * .009) * w * uLen;',
-          '  transformed.x += sin(uTime * 4.7 + q * 1.4 + 1.3) * .02 * w * uLen; }'].join(String.fromCharCode(10)))].join(String.fromCharCode(10)); };
-      mt.customProgramCacheKey = () => 'flier-cape'; mt.needsUpdate = true; });
-    let highPending = false, retryHigh = 0, lowFailed = false;
-    const loadHighFlier = () => {
-      if (highPending || flv[0] || performance.now() < retryHigh) return;
-      highPending = true;
-      laterGL.load('models/flier.glb', gltf => { const m = gltf.scene; m.scale.setScalar(5.2); cape(m); m.visible = !flv[1]; fl.add(m); flv[0] = m; highPending = false; }, undefined, () => { highPending = false; retryHigh = performance.now() + 30000; });
-    };
-    laterGL.load('models/flier-lo.glb', gltf => { const m = gltf.scene; m.scale.setScalar(5.2); cape(m); fl.add(m); flv[1] = m; }, undefined, () => { lowFailed = true; loadHighFlier(); });
-    const flw = new THREE.Vector3(); anim.push(() => {
-      fl.getWorldPosition(flw); const d = camera.position.distanceTo(flw);
-      if (d < 650 || lowFailed) loadHighFlier();
-      const close = !!flv[0] && (d < 420 || !flv[1]);
-      if (flv[0]) flv[0].visible = close;
-      if (flv[1]) flv[1].visible = !close;
-    });
-    noShadow(fl); fl.userData.keepHall = true; g.add(fl);   // it keeps flying once the arena model replaces the hand-built stadium
-    anim.push(t => { const a = t * .42, x = Math.sin(a * 1.3 + 1) * 66 + Math.sin(a * 2.9) * 18, z = Math.cos(a * .9) * 46 + Math.sin(a * 3.7 + 2) * 13, y = 44 + Math.sin(a * 2.1) * 13 + Math.sin(a * 5.3) * 4;
-      const px = fl.position.x, py = fl.position.y, pz = fl.position.z, dx = x - px, dy = y - py, dz = z - pz; fl.position.set(x, y, z);
-      if (dx * dx + dz * dz > 1e-6) { fl.rotation.y = Math.atan2(dx, dz); fl.rotation.x = -Math.atan2(dy, Math.hypot(dx, dz)); fl.rotation.z = Math.sin(a * 2.9) * .5; } });
-    // spells going off on the field
-    const SC = [[4, 1.2, .6], [.7, 1.6, 4], [.8, 3.6, 1.2], [3.4, 3.4, 3.8], [3.2, 2.6, .6]], flashes = [];
-    for (let i = 0; i < 6; i++) { const m = M(g, new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), 0, 2, 0); m.userData.noShadow = true; m.raycast = () => {}; flashes.push(m); }
-    anim.push(t => flashes.forEach((m, i) => { const ph = t / (1.7 + i * .53) + i * .37, n = Math.floor(ph), f = ph - n, r1 = Math.sin(n * 12.9898 + i * 78.233) * 43758.5453, r2 = Math.sin(n * 39.346 + i * 11.135) * 24634.6345;
-      m.position.set((r1 - Math.floor(r1) - .5) * 78, 2.4, (r2 - Math.floor(r2) - .5) * 52); const kk = Math.exp(-f * 5.5), c = SC[(n + i) % 5]; m.scale.setScalar(.8 + 9 * f * (1.25 - f)); m.material.color.setRGB(c[0] * kk, c[1] * kk, c[2] * kk); }));
   }, { top: 76, view: 760 });
   // Torus Hall: 7 hexes, set down in its basin. A ribbed ring around a needle spire, with shifting geometry turning above it
   addThing('Torus Hall', '🌀', Wp(TORUS), 2.6, 130, g => {
@@ -3820,26 +3810,15 @@ function buildProps() {
     const inkify = t => t.group.traverse(m => { if (m.isMesh && (m.material.name === 'ink' || m.material.name === 'inkw')) { const w = m.material.name === 'inkw'; m.material.onBeforeCompile = inkSh(w); m.material.customProgramCacheKey = () => w ? 'sxinkw' : 'sxink'; m.material.needsUpdate = true; } });
     const rod = (g, mat, a, b, r0, seg = 6) => { const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), L = d.length(), m = new THREE.Mesh(new THREE.CylinderGeometry(r0, r0, L, seg), mat); m.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); g.add(m); return m; };
     const GY = 16 * S, cenW = hx => { const p = hx.map(([q, r]) => hexW(q, r)); return [p.reduce((a, v) => a + v[0], 0) / p.length, p.reduce((a, v) => a + v[1], 0) / p.length]; };
-    // lantern lights carried up and down a street by people we do not draw
-    const walkers = (A, B, n, col, lat, yy, seed) => { const r = mulberry32(seed), a = new Float32Array(n * 4); for (let i = 0; i < n * 4; i++) a[i] = r(); const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); ge.setAttribute('aW', new THREE.BufferAttribute(a, 4));
-      const m = new THREE.Points(ge, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, uniforms: { uTime: U.uTime, uScale: FXSCALE, uA: { value: new THREE.Vector3(A[0], yy, A[1]) }, uB: { value: new THREE.Vector3(B[0], yy, B[1]) }, uCol: { value: new THREE.Vector4(col[0], col[1], col[2], lat) } },
-        vertexShader: 'attribute vec4 aW; uniform float uTime, uScale; uniform vec3 uA, uB; uniform vec4 uCol; void main(){ float ph = aW.x + uTime * (0.012 + 0.02 * aW.y) * (aW.z > 0.5 ? 1.0 : -1.0); float f = abs(fract(ph) * 2.0 - 1.0); vec3 d = normalize(uB - uA); vec3 p = mix(uA, uB, f) + vec3(-d.z, 0.0, d.x) * (aW.w - 0.5) * uCol.w; p.y += 0.6 * sin(uTime * 3.0 + aW.x * 40.0); vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = clamp(7.0 * uScale / -mv.z, 1.5, 60.0); }',
-        fragmentShader: 'uniform vec4 uCol; void main(){ float a = smoothstep(0.5, 0.0, length(gl_PointCoord - 0.5)); gl_FragColor = vec4(uCol.rgb * a * a, 1.0); }' })); m.frustumCulled = false; m.raycast = () => {}; scene.add(m); };
-    const sqSegs = []; // surveyed street segments used to lay out the neighborhood houses
-    const street = (g, c, pts, o) => { for (let i = 0; i + 1 < pts.length; i++) { const A = pts[i], B = pts[i + 1], dx = B[0] - A[0], dz = B[1] - A[1], L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, nx = -uz, nz = ux, ry = -Math.atan2(uz, ux), mx = (A[0] + B[0]) / 2 - c[0], mz = (A[1] + B[1]) / 2 - c[1];
-        M(g, new THREE.BoxGeometry(L + o.w * .4, .5, o.w), o.road, mx, .3, mz, { ry }); if (o.edge) for (const sd of [-1, 1]) M(g, new THREE.BoxGeometry(L + o.w * .4, .7, 1.4), o.edge, mx + nx * sd * (o.w / 2 + .3), .4, mz + nz * sd * (o.w / 2 + .3), { ry });
-        if (o.h0 && o.models) sqSegs.push({ A, B, w: o.w, dark: o.models === 'dark' });   // Meshy houses go along it later, once the places' footprints are known (see the city below)
-        for (let d0 = 10; d0 < L; d0 += o.gap || 24) for (const sd of [-1, 1]) { const x = A[0] + ux * d0 + nx * sd * (o.w / 2 - 1.4), z = A[1] + uz * d0 + nz * sd * (o.w / 2 - 1.4); M(g, new THREE.CylinderGeometry(.35, .5, 10, 6), o.post, x - c[0], 5, z - c[1]); NS(M(g, new THREE.SphereGeometry(1.05, 8, 6), o.lit, x - c[0], 10.6, z - c[1])); if (o.lamps) o.lamps.push([x, z]); } } };
-
   campusSection='Silverquill';
     // Vellum Gargoyle Gate (28,18 27,19 28,19): the one way through the wall - two towers and a pointed arch - and beside it, standing guard outside, a gargoyle of layered, rune-covered parchment
     { const GW = [SQGATE[0] * S, SQGATE[1] * S], out = [Math.cos(SQGATE[2]), Math.sin(SQGATE[2])], ry0 = -Math.atan2(out[1], out[0]);
       addThing('Vellum Gargoyle Gate', '🦇', GW, 1, 30, g => markSilverquillLot(g, 'Vellum Gargoyle Gate'), { y: GY, ry: ry0 + Math.PI / 2, hexes: [[28, 18], [28, 19]], top: 120, view: 560 });
       // The sentinel guards the approach, occasionally taking a circuit of the grounds.
-      const guardHexes = [[27, 19], [26, 19], [27, 20]], post = cenW(guardHexes);
+      const guardHexes = [[27, 19], [26, 19], [27, 20]], post = guardPost;
       const guard = addThing('Vellum Gargoyle', '🦇', post, 1, 30, () => {},
         { y: heightAt(...post), hexes: guardHexes, top: 124, view: 450 });
-      installVellumGuard(guard, GW, heightAt, camera, renderer, anim, sun, guardShadow.request);
+      installVellumGuard(guard, wardWorld(-74,348), heightAt, camera, renderer, anim, sun, guardShadow.request);
     }
 
     // Inkfall Streets (27,16): a knot of streets where black-purple ink dust gathers in every crevice and hangs between the roofs like cobweb
@@ -3908,13 +3887,10 @@ function buildProps() {
 
     // Ewfall Guardens (three hexes): a formal garden - four rings of clipped hedge on white gravel, cut by two crossing walks, dark topiary cones at every opening, flower borders, statues on the walks and a fountain at the middle
     { const HX = [[25, 17], [24, 17], [25, 16]], c = Wp(EWF), y0 = 15 * S;
-      addThing('Ewfall Guardens', '🌳', c, 1, 30, g => { const k = kit(g), hg = solid(0x16381f, 1, { flatShading: true }), gravel = solid(0xe6e0d0, .95), fl = [solid(0xe86a8a, .8), solid(0xf2f0e6, .8), solid(0xb07af0, .8)];
-        k.C(94, 94, .6, 56, gravel, 0, .3, 0);
-        for (let j = 0; j < 4; j++) { const Rr = 24 + j * 20, n = Math.round(Rr * 6.283 / 8); for (let i = 0; i < n; i++) { const a = i / n * 6.283, da = Math.abs(((a + .785) % 1.5708) - .785); if (da < 7 / Rr) continue; k.B(3, 4.6, Rr * 6.283 / n + .5, hg, Math.cos(a) * Rr, 2.6, Math.sin(a) * Rr, { ry: -a }); if (i % 3 === 0) M(g, new THREE.SphereGeometry(.9, 6, 5), fl[(i + j) % 3], Math.cos(a) * (Rr - 3.4), 1, Math.sin(a) * (Rr - 3.4)); }
-          for (let q = 0; q < 4; q++) for (const sd of [-1, 1]) { const a = q * 1.5708 + sd * 10.5 / Rr; M(g, new THREE.ConeGeometry(2.6, 10, 6), hg, Math.cos(a) * Rr, 5.4, Math.sin(a) * Rr); } }
-        k.C(12, 13, 2.4, 20, wm, 0, 1.2, 0); NS(k.C(10.6, 10.6, .4, 20, waterGlass(0x8fd0e8, .8), 0, 2.5, 0)); k.C(1.6, 2.4, 9, 8, wm, 0, 6, 0); k.C(5, 2, 1.4, 12, wm, 0, 11, 0); NS(k.K(1.2, 8, 8, waterGlass(0xd8f2ff, .5), 0, 15.6, 0));
-        for (let q = 0; q < 4; q++) { const a = q * 1.5708; k.B(5, 4, 5, wm, Math.cos(a) * 54, 2, Math.sin(a) * 54); statue(g, wm, Math.cos(a) * 54, 4, Math.sin(a) * 54, 13, Math.PI - a, q); }
-      }, { y: y0, hexes: HX, top: 40, view: 560 }); }
+      // Sculpt the garden on its own group after location batching.
+      addThing('Ewfall Guardens','🌳',c,.824,30,g=>{
+        kit(g).C(94,94,.61,104,wm,0,.302,0);
+      },{y:y0,hexes:HX,top:40,view:300}); }
 
     // ---------------- the ink quarter, north of the wall ----------------
     // Inkling Hatchery Vats (three hexes): shown without its roof and with the front of its wall cut low, so that you look in. A round hall, buttressed and lit with violet slits; a gallery running round inside the wall;
@@ -3923,7 +3899,7 @@ function buildProps() {
       addThing('Inkling Hatchery Vats', '🥚', c, 1, 30, g => markSilverquillLot(g, 'Inkling Hatchery Vats'), { y: y0, hexes: HX, top: 35, view: 225 }); }
 
     // Damatha Inkfountains (five hexes): a great round plaza of white marble on the black, a kerb about it, and on it five tiered fountains playing - black ink in the white ones, white in the black. Each throws one jet high into the air, a ring of jets arching out from its top bowl down into the basin, a second ring from its middle bowl, and a curtain falling from each bowl
-    { const HX = [[30, 9], [31, 8], [31, 9], [30, 10], [30, 8]], c = Wp(FOUNT), y0 = 16 * S, whiteInk = solid(0xf4f2ea, .12), jets = []; whiteInk.name = 'inkw';
+    { const HX = [[30, 9], [31, 8], [31, 9], [30, 10], [30, 8]], c = outskirts['Damatha Inkfountains'].at, y0 = outskirts['Damatha Inkfountains'].y, whiteInk = solid(0xf4f2ea, .12), jets = []; whiteInk.name = 'inkw';
       addThing('Damatha Inkfountains', '⛲', c, 1, 30, g => { const k = kit(g); k.T(150, 2.4, bm, 0, 1.4, 0, { rx: Math.PI / 2 }); k.T(118, .8, gd, 0, .5, 0, { rx: Math.PI / 2 }); k.T(60, .8, gd, 0, .5, 0, { rx: Math.PI / 2 });
         const fountain = (x, z, sc, dark) => { const A = dark ? bm : wm, I = dark ? whiteInk : inkF; k.C(16 * sc, 17 * sc, 3 * sc, 24, A, x, 1.5 * sc, z); NS(k.C(14.4 * sc, 14.4 * sc, .5, 24, I, x, 3.1 * sc, z)); k.C(2 * sc, 3 * sc, 16 * sc, 10, A, x, 9 * sc, z); k.C(8 * sc, 3 * sc, 2 * sc, 16, A, x, 17 * sc, z); NS(k.C(7 * sc, 7 * sc, .5, 16, I, x, 18.2 * sc, z));
           k.C(1.2 * sc, 1.8 * sc, 9 * sc, 8, A, x, 22 * sc, z); k.C(4 * sc, 1.6 * sc, 1.4 * sc, 12, A, x, 27 * sc, z); k.S(1.1 * sc, gd, x, 28.3 * sc, z); for (let i = 0; i < 12; i++) { const a = i * .5236; k.S(.45 * sc, gd, x + Math.cos(a) * 6.4 * sc, 18.6 * sc, z + Math.sin(a) * 6.4 * sc); } jets.push([x, z, sc, dark]); };
@@ -3956,7 +3932,7 @@ function buildProps() {
 
     // a pegasus on the wing over Ewfall Guardens, south of Clarentine's house: the horse from three.js's examples (by Mirada, kept beside this page in models/), turned white and given wings, going round and round. If the model is missing the map goes without.
     // Each wing is built the way a bird's is: an arm and a hand, jointed at the wrist; long primaries fanning from the hand, secondaries along the arm, and two rows of shorter coverts lapping over their roots. The hand trails the arm a little on each beat
-    { const ew = Wp(EWF), cx = ew[0], cz = ew[1], RR = 78, FY = 15 * S + 112;
+    { const ew = outskirts['Ewfall Guardens'].at, cx = ew[0], cz = ew[1], RR = 64, FY = 15 * S + 112;
       laterGL.load('models/Horse.glb', gltf => { const m = gltf.scene.children[0] || gltf.scene, holder = new THREE.Group(), inner = new THREE.Group(), sz = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()); m.scale.multiplyScalar(24 / Math.max(sz.x, sz.y, sz.z)); inner.add(m); holder.add(inner); holder.updateMatrixWorld(true);
           const bx = new THREE.Box3().setFromObject(m), cen = bx.getCenter(new THREE.Vector3()), s2 = bx.getSize(new THREE.Vector3()), alongX = s2.x > s2.z, L = Math.max(s2.x, s2.z), top = new THREE.Vector3(0, -1e9, 0), v = new THREE.Vector3();
           m.traverse(o => { if (!o.isMesh) return; o.material = o.material.clone(); o.material.vertexColors = false; o.material.color.set(0xf4f2ec); o.material.roughness = .6; o.castShadow = true; o.raycast = () => {}; o.frustumCulled = false; const pa = o.geometry.attributes.position; for (let i = 0; i < pa.count; i += 3) { v.fromBufferAttribute(pa, i); o.localToWorld(v); if (v.y > top.y) top.copy(v); } });   // the highest point of a standing horse is its head: that tells which way it faces
@@ -3982,202 +3958,14 @@ function buildProps() {
 
     for (const t of things) if (t.name === 'Damatha Inkfountains') inkify(t);
 
-    // ---------------- the roads, which all start from the hall's plaza ----------------
-    const HALL = Wp(CITY), GTW = [SQGATE[0] * S, SQGATE[1] * S], GOUT = [Math.cos(SQGATE[2]), Math.sin(SQGATE[2])], HRY = Math.atan2(GTW[0] - HALL[0], GTW[1] - HALL[1]), HF = [Math.sin(HRY), Math.cos(HRY)], HR = [HF[1], -HF[0]], PA = 158, PB = 130;   // the plaza is an ellipse, PB long down the hall's axis and PA across: since Oct 2026 the size of the Meshy hall that stands on it, so no house or street runs into it
-    const inPlaza = (x, z, m) => { const px = x - HALL[0], pz = z - HALL[1]; return ((px * HR[0] + pz * HR[1]) / (PA + m)) ** 2 + ((px * HF[0] + pz * HF[1]) / (PB + m)) ** 2 < 1; };
-    const from = to => { const dx = to[0] - HALL[0], dz = to[1] - HALL[1], l = Math.hypot(dx, dz), ux = dx / l, uz = dz / l, rr = 1 / Math.hypot((ux * HR[0] + uz * HR[1]) / PA, (ux * HF[0] + uz * HF[1]) / PB) - 5; return [HALL[0] + ux * rr, HALL[1] + uz * rr]; };   // the point on the plaza's edge that faces a place
-    const LMH = new Set([[27, 15], [27, 16], [28, 14], [28, 13], [29, 13], [29, 14], [29, 15], [31, 15], [33, 15], [32, 14], [28, 18], [28, 19], [27, 19]].map(([q, r]) => hexKey(q, r)));
-    const owned = (x, z) => { const h = worldToHex(x, z); return LMH.has(hexKey(h.q, h.r)) || inPlaza(x, z, 8) || !sqInside(x / S, z / S) || polyDist(SQPATH, x / S, z / S) * S < 18; }, roadD = solid(0x0c0c10, .3), postD = solid(0x0b0b10, .4);
-    const archive = things.find(t => t.name === 'Annex of Addenda'), cA = [archive.x, archive.z];
-    const archiveDoor = [archive.x + 79 * Math.sin(archive.group.rotation.y), archive.z + 79 * Math.cos(archive.group.rotation.y)];
-    const DUSK = [from(hexW(28, 16)), hexW(28, 16), hexW(28, 15), archiveDoor], RAY = [from(hexW(30, 17)), hexW(30, 17), hexW(31, 16), hexW(32, 15), [hexW(32, 15)[0] + 52, hexW(32, 15)[1] - 30]], RAY2 = [from(hexW(29, 18)), hexW(29, 18), [hexW(29, 18)[0] + 14, hexW(29, 18)[1] + 56]];
-    const ROADS = [[from(GTW), [GTW[0] - GOUT[0] * 14, GTW[1] - GOUT[1] * 14]]];
-    // Duskwalk (28,15 28,16 28,17): the dark road, running out from the hall's north side through the shadow district to the steps of the Annex; close-built with narrow black houses and the alleys between them, purple lamps, a little ink-dust webbing, lanterns moving along it
-    { const bm = bmL, roofD = roofL, c = hexW(28, 16);
-      addThing('Duskwalk', '🌑', c, 1, 30, g => { street(g, c, DUSK, { w: 18, road: roadD, wall: bm, roof: roofD, lit: litP, lit2: litW, post: postD, h0: 20, h1: 26, skip: owned, models: 'dark' }); g.userData.silverquillStreet = { slug: 'duskwalk', paths: [DUSK], width: 18 }; }, { y: GY, hexes: [[28, 15], [28, 16], [28, 17]], top: 70, view: 620 });
-        }
-    // Ray Promenade (four hexes): the bright road, white marble edged in gold, lamps both sides, white houses with gilded roofs - running out from the hall's east side through the bright district, with a second, short arm south
-    { const c = hexW(31, 16), lamps = [];
-      addThing('Ray Promenade', '✨', c, 1, 30, g => { const o = { w: 22, road: wm, edge: gd, wall: wm, roof: roofG, lit: litW, lit2: litW, post: gd, h0: 18, h1: 18, gap: 20, skip: owned, lamps, models: 'bright' }; street(g, c, RAY, o); street(g, c, RAY2, o); g.userData.silverquillStreet = { slug: 'ray-promenade', paths: [RAY,RAY2], width: 22 }; }, { y: GY, hexes: [[32, 15], [31, 16], [30, 17], [29, 18]], top: 60, view: 760 });
-      lamps.forEach((p, i) => { if (i % 3 === 0) lanternPts.push([p[0], GY + 11, p[1], { c: [2.6, 2.2, 1.5], size: 9, drift: .1, speed: .4 }]); }); for (let i = 0; i + 1 < RAY.length; i++) walkers(RAY[i], RAY[i + 1], 9, [2.6, 2.3, 1.6], 12, GY + 4, 58 + i); }
-    // the only other road is the short one from the hall's doors to the gate; it is part of the city rather than a place of its own
-    const cityG = new THREE.Group(); cityG.position.set(0, GY, 0); const ZERO = [0, 0];
-    { const pave = applyTex(solid(0xd9d3c7, .82), 'masonry'), [P0, P1] = ROADS[0], dx = P1[0] - P0[0], dz = P1[1] - P0[1], L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, ry = -Math.atan2(uz, ux);
-      street(cityG, ZERO, [P0, [P1[0] + ux * 6, P1[1] + uz * 6]], { w: 30, road: pave, edge: gd, post: gd, lit: litW, gap: 16 });   // the processional from the hall's doors to the gate: paved like the forecourts at either end, gold kerbs, lamps
-      M(cityG, new THREE.BoxGeometry(46, .9, 64), pave, P0[0] - ux * 14, .45, P0[1] - uz * 14, { ry }); M(cityG, new THREE.BoxGeometry(40, 1.6, 56), pave, P0[0] - ux * 16, .8, P0[1] - uz * 16, { ry });   // a landing before the doors, a step up
-      for (const sd of [-1, 1]) { const nx = -uz * sd, nz = ux * sd; M(cityG, new THREE.BoxGeometry(46, 1.2, 1.4), gd, P0[0] - ux * 14 + nx * 32, .6, P0[1] - uz * 14 + nz * 32, { ry }); for (const k of [-16, 8]) { const x = P0[0] + ux * k + nx * 26, z = P0[1] + uz * k + nz * 26; M(cityG, new THREE.CylinderGeometry(1.2, 1.6, 16, 8), gd, x, 8, z); M(cityG, new THREE.SphereGeometry(1.8, 10, 8), litW, x, 17, z); } } }
-    // One continuous paved forecourt meets the named avenues and the gate road.
-    const paving = applyTex(solid(0xb5aca1,.84),'masonry');
-    const cobbles = applyTex(solid(0x716c76,.9),'masonry');
-    const strips = [], lanes = [];
-    const project = (u,v) => [HALL[0]+HR[0]*u+HF[0]*v,HALL[1]+HR[1]*u+HF[1]*v];
-    function pavement(target,a,b,c,d,height) {
-      for(const p of [a,c,b,a,d,c])target.push(p[0],height,p[1]);
+    for(const {name,a,b,icon,hexes} of wardWalks){
+      const center=wardWorld((a+b)/2,0);
+      addThing(name,icon,center,1,30,()=>{},{y:GY+.39,hexes,top:19,view:420});
     }
-    function pavingMesh(vertices,mat,name,colors){
-      if(!vertices.length)return;
-      const geo=new THREE.BufferGeometry(),uv=[];
-      for(let i=0;i<vertices.length;i+=3)uv.push(vertices[i]/6,vertices[i+2]/6);
-      geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
-      geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
-      if(colors)geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-      geo.computeVertexNormals(); const mesh=new THREE.Mesh(geo,mat);mesh.name=name;
-      mesh.receiveShadow=true;mesh.raycast=()=>{};mesh.position.y=GY;scene.add(mesh);
-    }
-    const loop=(a,offset)=>project((PA+offset)*Math.cos(a),(PB+offset)*Math.sin(a));
-    for(let i=0;i<96;i++){const a=i*Math.PI/48,b=(i+1)*Math.PI/48;
-      pavement(strips,loop(a,-24),loop(a,5),loop(b,5),loop(b,-24),.71);
-    }
-    // Extend the paving beneath the hall's drum. The ring meets its side doors and the front landing.
-    for(let i=0;i<96;i++){const a=i*Math.PI/48,b=(i+1)*Math.PI/48;
-      pavement(strips,loop(a,-68),loop(a,-24),loop(b,-24),loop(b,-68),.71);
-    }
-    pavingMesh(strips,paving,'Grandloft paved forecourt');
-
-
-    mergeKids(cityG); cityG.traverse(m => { if (m.isMesh) { m.raycast = () => {}; m.receiveShadow = true; } }); scene.add(cityG);
-
-    // ---------------- the city: block after block of houses, everywhere inside the wall that is not a place or a road. Black with violet windows on the dark side, white on the bright ----------------
-    // The streets run square to the hall, so the road from its doors to the gate is one of them. Each block holds two rows of houses back to back, each row facing its own
-    // street, shoulder to shoulder; a lot is as wide as the house on it (a tower or a manor, the manor's long side to the street), with now and then a small yard left open
-    { const segD = (x, z, P) => { let b = 1e9; for (let i = 0; i + 1 < P.length; i++) { const ax = P[i][0], az = P[i][1], dx = P[i + 1][0] - ax, dz = P[i + 1][1] - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1); b = Math.min(b, Math.hypot(ax + dx * t - x, az + dz * t - z)); } return b; };
-      const EX = [[hexW(27, 15), 62], [hexW(27, 16), 80], [cA, 104], [hexW(29, 14), 86], [hexW(29, 15), 72], [hexW(31, 15), 70], [hexW(33, 15), 78], [hexW(32, 14), 68], [GTW, 62], [[GTW[0] - GOUT[0] * 34, GTW[1] - GOUT[1] * 34], 38]];
-      const houses = [], bodies = [], roofs = [], spires = [], winP = [], winW = [], hr = mulberry32(4242);
-      const U = HR, V = HF, SW = SQ_LOT.street, BL = SQ_LOT.block, DEP = SQ_LOT.depth, PU = BL + SW, PV = 2 * DEP + SW + SQ_LOT.back;
-      // where the named places stand on the ground: the boxes of their parts that come down to street level (beams and lights overhead do not count), a little apart from them
-      const foot = [], skipT = new Set(['Grandloft Hall', 'Duskwalk', 'Ray Promenade']), bx = new THREE.Box3();
-      for (const t of things) { if (skipT.has(t.name) || !sqInside(t.x / S, t.z / S)) continue; t.group.updateMatrixWorld(true);
-        t.group.traverse(o => { if (!o.isMesh || o.material.transparent) return; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); bx.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
-          if (bx.min.y > GY + 14 || bx.max.x - bx.min.x > 170 || bx.max.z - bx.min.z > 170) return; foot.push([bx.min.x - SQ_LOT.clear, bx.max.x + SQ_LOT.clear, bx.min.z - SQ_LOT.clear, bx.max.z + SQ_LOT.clear, t.name]); }); }
-      const reserved = reserveSilverquill(things);
-      const onPlace = (x, z) => isReserved(reserved, x, z) || foot.some(f => x > f[0] && x < f[1] && z > f[2] && z < f[3]);
-      // the street houses that stand: clear of the places and of each other (where a street turns, the houses on the inside of the bend would meet)
-      const hdim = h => { const k = (h.check ? 1 : SQ_KINDS.street.size) * (h.k || 1), w = (h.tall ? SQ_SIZE.tower : SQ_SIZE.manor) * (h.check ? 1 : k), d = (h.tall ? SQ_SIZE.tower * .95 : SQ_SIZE.manor * .78) * (h.check ? 1 : k); return h.check ? [h.check[0], h.check[1]] : [w, d]; };
-      const inHouse = (h, x, z, m) => { const [w, d] = hdim(h), fx = Math.sin(h.face), fz = Math.cos(h.face), dx = x - h.x, dz = z - h.z, a = dx * fz - dz * fx, b = dx * fx + dz * fz; return Math.abs(a) < w / 2 + m && Math.abs(b) < d / 2 + m; };
-      const streetKept = [], sr2 = mulberry32(919);
-      // along the two named streets: walk each side in small steps and stand the largest house that fits there, front to the road, shoulder to shoulder
-      for (const sg of sqSegs) { const dx = sg.B[0] - sg.A[0], dz = sg.B[1] - sg.A[1], L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, nx = -uz, nz = ux;
-        for (const sd of [-1, 1]) for (let u = 0; u < L;) { let put = false;
-          for (const [tall, kk] of sr2() < .3 ? [[false, 1], [true, 1], [true, .85]] : [[true, 1], [false, 1], [true, .85]]) { const k = SQ_KINDS.street.size * kk, w = (tall ? SQ_SIZE.tower : SQ_SIZE.manor) * k, dd = (tall ? SQ_SIZE.tower * .95 : SQ_SIZE.manor * .78) * k;
-            const off = sg.w / 2 + 2.5 + dd / 2, x = sg.A[0] + ux * (u + w / 2) + nx * sd * off, z = sg.A[1] + uz * (u + w / 2) + nz * sd * off;
-            const h = { x, z, dark: sg.dark, face: Math.atan2(-sd * nx, -sd * nz), street: true, tall, check: [w, dd, ux, uz] }, fx = Math.sin(h.face), fz = Math.cos(h.face), ax = fz, az = -fx;
-            const pts = [[-w / 2, -dd / 2], [w / 2, -dd / 2], [w / 2, dd / 2], [-w / 2, dd / 2], [0, 0]].map(([p, q]) => [x + ax * p + fx * q, z + az * p + fz * q]);
-            if (pts.some(([px, pz]) => !sqInside(px / S, pz / S) || polyDist(SQPATH, px / S, pz / S) * S < 10 || inPlaza(px, pz, 6) || onPlace(px, pz) || segD(px, pz, ROADS[0]) < 13)) continue;
-            if (streetKept.some(o => pts.some(([px, pz]) => inHouse(o, px, pz, -1)) || Math.hypot(o.x - x, o.z - z) < (Math.min(...hdim(o)) + Math.min(w, dd)) / 2)) continue;
-            streetKept.push(h); u += w + 1.5; put = true; break; }
-          if (!put) u += 3; } }
-      const byStreet = (x, z) => streetKept.some(h => inHouse(h, x, z, 2));
-      const free = (x, z) => sqInside(x / S, z / S) && polyDist(SQPATH, x / S, z / S) * S > 10 && !inPlaza(x, z, 8) && !onPlace(x, z) && !EX.slice(-2).some(([p, r]) => Math.hypot(x - p[0], z - p[1]) < r)
-        && segD(x, z, DUSK) > 13 && segD(x, z, RAY) > 15 && segD(x, z, RAY2) > 15 && segD(x, z, ROADS[0]) > 14 && !byStreet(x, z);   // right up behind the street houses, never on a named street itself
-      const R0 = Math.hypot(SQPATH.x1 - SQPATH.x0, SQPATH.z1 - SQPATH.z0) * S;
-// The curb lines use the same axes, origins and pitches as the house parcels.
-      const courts=courtyardRoads(things);
-      const gridLimit=Math.ceil(R0/8)*8;
-      function lanePoint(alongU,a,cross){return alongU?project(a,cross):project(cross,a);}
-      function lane(alongU,cross){
-        for(let step=-gridLimit;step<gridLimit;step+=6){
-          let a=step,b=step+6;
-          const [x,z]=lanePoint(alongU,(a+b)*.5,cross);
-          if(!sqInside(x/S,z/S)||inPlaza(x,z,-8))continue;
-          const ends=[lanePoint(alongU,a,cross-SW*.5),lanePoint(alongU,b,cross-SW*.5),
-                      lanePoint(alongU,b,cross+SW*.5),lanePoint(alongU,a,cross+SW*.5)];
-          if(!alongU)ends.reverse();
-          const height=alongU?.42:.39;
-          for(const polygon of courts.clip(ends)) {
-            for(let i=1;i+1<polygon.length;i++)for(const p of [polygon[0],polygon[i+1],polygon[i]])lanes.push(p[0],height,p[1]);
-          }
-        }
-      }
-      for(let row=-Math.ceil(R0/PV);row<=Math.ceil(R0/PV);row++)lane(true,row*PV);
-      for(let col=-Math.ceil(R0/PU);col<=Math.ceil(R0/PU);col++)lane(false,col*PU);
-      pavingMesh(lanes,cobbles,'Silverquill neighborhood lanes');
-      pavingMesh(courts.vertices,cobbles,'Silverquill courtyard approaches');
-      // Stitch each street bend over the modular section ends. Continue the open
-      // ends to the closest cross street and use a tapered landing at its curb.
-      const joints=[];
-      for(const [path,width] of [[DUSK,18],[RAY,22],[RAY2,22]]){
-        const half=width*.64;
-        for(const point of path){
-          for(let k=0;k<20;k++){const a=k*Math.PI/10,b=(k+1)*Math.PI/10;
-            const rim=t=>[point[0]+Math.cos(t)*half,point[1]+Math.sin(t)*half];
-            pavement(joints,point,rim(a),rim(b),point,.82);
-          }
-        }
-        const tip=path[path.length-1],dx=tip[0]-HALL[0],dz=tip[1]-HALL[1];
-        const u=dx*U[0]+dz*U[1],v=dx*V[0]+dz*V[1];
-        const nu=Math.round(u/PU)*PU,nv=Math.round(v/PV)*PV;
-        const target=Math.abs(u-nu)<Math.abs(v-nv)?project(nu,v):project(u,nv);
-        const len=Math.hypot(target[0]-tip[0],target[1]-tip[1]);if(len<.02)continue;
-        const nx=(target[1]-tip[1])/len,nz=-(target[0]-tip[0])/len;
-        const edge=(p,s)=>[p[0]+nx*s,p[1]+nz*s];
-        pavement(joints,edge(tip,-half),edge(tip,half),edge(target,SW/2),edge(target,-SW/2),.83);
-      }
-      pavingMesh(joints,paving,'Street junctions');
-      // Fan each raised avenue down onto the surrounding paving. The outside
-      // lip meets the forecourt or crosses the first neighborhood curb.
-      for(const [path,width,material] of [[DUSK,18,roadD],[RAY,22,paving],[RAY2,22,paving]]){
-        const surface=width/3.74*.392;
-        const verts=[],colors=[],transition=paving.clone();
-        transition.color.set(0xffffff);transition.vertexColors=true;
-        for(const index of [0,path.length-1]){
-          const tip=path[index],before=path[index===0?1:index-1];
-          const dx=tip[0]-before[0],dz=tip[1]-before[1],length=Math.hypot(dx,dz);
-          const ux=dx/length,uz=dz/length,nx=-uz,nz=ux;
-          let reach=20;
-          if(index!==0){
-            const hits=[];
-            for(const [axis,pitch] of [[U,PU],[V,PV]]){
-              const start=(tip[0]-HALL[0])*axis[0]+(tip[1]-HALL[1])*axis[1],rate=ux*axis[0]+uz*axis[1];
-              if(Math.abs(rate)<.02)continue;
-              const stop=(rate>0?Math.floor(start/pitch)+1:Math.ceil(start/pitch)-1)*pitch;
-              hits.push((stop-start)/rate);
-            }
-            reach=Math.min(65,Math.max(16,Math.min(...hits)+SW*.4));
-          }
-          const streetColor=material.color, endColor=index===0?paving.color:cobbles.color;
-          function vertex(t,across){
-            const taper=t*t*(3-2*t), endWidth=index===0?width*.76:SW*.50;
-            const half=width*.675*(1-taper)+endWidth*taper;
-            const distance=-.25+(reach+.25)*t+.20*reach*(1-across*across)*t;
-            const color=streetColor.clone().lerp(endColor,taper);
-            colors.push(color.r,color.g,color.b);
-            verts.push(tip[0]+ux*distance+nx*across*half,surface-.014+(index===0?.72-surface:.48-surface)*taper,tip[1]+uz*distance+nz*across*half);
-          }
-          for(let row=0;row<6;row++)for(let col=0;col<6;col++){
-            const a=row/6,b=(row+1)/6,c=col/3-1,d=(col+1)/3-1;
-            vertex(a,c);vertex(a,d);vertex(b,c);vertex(b,c);vertex(a,d);vertex(b,d);
-          }
-        }
-        pavingMesh(verts,transition,'Avenue approaches',colors);
-      }
-
-
-
-
-      for (let iu = -Math.ceil(R0 / PU); iu <= Math.ceil(R0 / PU); iu++) for (let iv = -Math.ceil(R0 / PV); iv <= Math.ceil(R0 / PV); iv++) {
-        const bu = iu * PU + PU / 2, bv = iv * PV + PV / 2;                                                                                                   // the block's middle, in the street grid
-        for (const row of [-1, 1]) { const fwd = [V[0] * row, V[1] * row], face = Math.atan2(fwd[0], fwd[1]);
-          for (let u = -BL / 2 + (hr() < .5 ? 0 : 6); u < BL / 2 - 10;) { let tall = hr() < SQ_LOT.towers, k = 1, w = tall ? SQ_SIZE.tower : SQ_SIZE.manor, d = tall ? SQ_SIZE.tower * .95 : SQ_SIZE.manor * .78, lot = w + SQ_LOT.gap;
-            if (u + lot > BL / 2 + 2) { if (!tall && u + SQ_SIZE.tower + SQ_LOT.gap <= BL / 2 + 2) continue; break; }
-            const cu = bu + u + lot / 2, cv = bv + row * (DEP + SQ_LOT.back / 2 - d / 2 - 1) + 0, x = HALL[0] + U[0] * cu + V[0] * cv, z = HALL[1] + U[1] * cu + V[1] * cv; u += lot;
-            if (hr() < SQ_LOT.yards) continue;                                                                                                               // a small yard here and there
-            const fits = (w2, d2) => [[-w2 / 2, -d2 / 2], [w2 / 2, -d2 / 2], [w2 / 2, d2 / 2], [-w2 / 2, d2 / 2]].every(([a, b]) => free(x + U[0] * a + fwd[0] * b, z + U[1] * a + fwd[1] * b));
-            if (!fits(w, d)) { if (!tall && fits(SQ_SIZE.tower, SQ_SIZE.tower * .95)) { tall = true; w = SQ_SIZE.tower; d = w * .95; } else if (fits(SQ_SIZE.tower * .8, SQ_SIZE.tower * .76)) { tall = true; k = .8; w = SQ_SIZE.tower * .8; d = w * .95; } else continue; }
-            const dark = (x / S - X(.83)) * .8 + (z / S - Z(.305)) * .6 + 34 * fbm(x / S / 75, z / S / 75, 3) < 0, h = tall ? w * 2.1 : w * .8, v = .85 + .3 * hr(), ry = face;
-            houses.push({ x, z, dark, face, tall, k });
-            bodies.push({ x, y: GY + h / 2, z, sx: w, sy: h, sz: d, ry, tint: dark ? [.013 * v, .013 * v, .018 * v] : [.6 * v, .585 * v, .54 * v] }); roofs.push({ x, y: GY + h, z, sx: w + 1.2, sy: w * .5, sz: d + 1.2, ry, tint: dark ? [.006, .006, .01] : [.3 * v, .32 * v, .38 * v] });
-            (dark ? winP : winW).push({ x, y: GY, z, sx: w, sy: h, sz: d, ry }); } } }
-      const plain = applyTex(new THREE.MeshStandardMaterial({ roughness: .35 }), 'marbleW'), roofM = applyTex(new THREE.MeshStandardMaterial({ roughness: .35 }), 'slateW'), wq = []; for (const sd of [-1, 1]) for (const wx of [-.26, .26]) for (const wy of [.3, .66]) { const q = new THREE.PlaneGeometry(.13, .2); if (sd < 0) q.rotateY(Math.PI); q.translate(wx, wy, sd * .504); wq.push(q); }
-      const winGeo = mergeGeometries(wq), boxes = [], mk = (geo, mat, list, sh) => { const m = instanced(geo, mat, list); if (m) { m.castShadow = sh; m.raycast = () => {}; boxes.push(m); } };
-      mk(new THREE.BoxGeometry(1, 1, 1), plain, bodies, true); mk(gable(1, 1, 1), roofM, roofs, true); mk(winGeo, glowM(0xa860ff, 2.2), winP, false); mk(winGeo, glowM(0xffe2a8, 1.5), winW, false); window.__cityHouses = bodies.length;
-      installSilverquillHouses(houses.concat(streetKept), boxes, GY, scene, camera, renderer, anim, things.find(t => t.name === 'Clause Net Driftways')); }
-
-    // ---------------- and round all of it, the wall: black marble, towers along it, a line of violet light running round its top; open only at the gate ----------------
-    { const segs = [], tw = [], cones = [], glowS = [], W = SQWALL.map(p => [p[0] * S, p[1] * S]), n = W.length;
-      for (let i = 0; i < n; i++) { const p0 = W[i], p1 = W[(i + 1) % n], L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), ry = -Math.atan2(p1[1] - p0[1], p1[0] - p0[0]), mx = (p0[0] + p1[0]) / 2, mz = (p0[1] + p1[1]) / 2, dg = Math.hypot(mx - GTW[0], mz - GTW[1]);
-        if (dg > 22) { segs.push({ x: mx, y: GY + 15, z: mz, sx: L + 2.4, sy: 34, sz: 9, ry, tint: [.9, .9, .95] }); glowS.push({ x: mx, y: GY + 31, z: mz, sx: L + 2.4, sy: .8, sz: 9.6, ry }); }
-        if (i % 6 === 0 && Math.hypot(p0[0] - GTW[0], p0[1] - GTW[1]) > 70) { tw.push({ x: p0[0], y: GY + 24, z: p0[1], sx: 16, sy: 52, sz: 16, ry, tint: [.9, .9, .95] }); cones.push({ x: p0[0], y: GY + 60, z: p0[1], sx: 12.4, sy: 22, sz: 12.4, ry: ry + .785, tint: [.9, .9, .95] }); } }
-      instanced(new THREE.BoxGeometry(1, 1, 1), bm, segs); instanced(new THREE.BoxGeometry(1, 1, 1), bm, tw); instanced(new THREE.ConeGeometry(1, 1, 4), bm, cones); const gl = instanced(new THREE.BoxGeometry(1, 1, 1), glowM(0x9a60ff, 2.2), glowS); if (gl) gl.castShadow = false; }
+    // Meet the public fork at the foot of the hill. The rest of the
+    // approach is modelled paving and no longer painted under the sentry.
+    joinApproach(WALK_SEGS);
+    raiseWard({scene,things,sites:wardSites,camera,renderer,anim,time:U.uTime,heightAt,housing:installSilverquillHouses});
   }
 
   // ================= Witherbloom locations from the live map =================
@@ -4762,7 +4550,7 @@ function buildProps() {
   const rnd = () => [(rng() - .5) * MAP_W * .98, (rng() - .5) * MAP_D * .98];
   // the Sanguine Sluice takes every hex its channels run through that nothing else has claimed
   { const st = things.find(t => t.name === 'Sanguine Sluice'); if (st) for (let q = 20; q <= 36; q++) for (let r = 28; r <= 48; r++) { const d = hexD(q, r), key = hexKey(q, r); if (!hexOwner.has(key) && st.hexes.length < NH && SLUICE.dist(d[0], d[1]) < 32) { hexOwner.set(key, st); st.hexes.push(hexAt(q, r)); } } }
-  const free = (x, z) => { const h = worldToHex(x, z); return !hexOwner.has(hexKey(h.q, h.r)) && !sqInside(x / S, z / S) && !inkQ(x / S, z / S) && SLUICE.dist(x / S, z / S) > 24; };
+  const free = (x, z) => { const h = worldToHex(x, z); return !hexOwner.has(hexKey(h.q, h.r)) && !inWard(x,z,18) && !nearRoad(x,z,8) && !outsideLot(x,z,10) && !inkQ(x / S, z / S) && SLUICE.dist(x / S, z / S) > 24; };
 
   // Quandrix: trees planted in exact mathematical figures
   const TW = Wp(TORUS);
@@ -4834,6 +4622,7 @@ function buildProps() {
     if(z>22&&z<134&&x>-46&&x<82)t.s=Math.min(t.s,1.08+.32*Math.abs(Math.sin(t.ry)));
     if(t.z>willowBank[1]+30&&t.z<willowBank[1]+170&&Math.abs(t.x-willowBank[0])<59)t.s=Math.min(t.s,1.57);
   }
+  fungusBanks({camera,scene,time:U.uTime,anim,banks:L.mangrove,heightAt});
   // Each grove has its own bounds. Three tests it against the view and the
   // sun independently, so an offscreen tree can still cast a visible shadow.
   for (const [geo, placements] of [[conifer,L.conifer],[broad,L.broad],[mangrove,L.mangrove],[dead,L.dead],[bogTree,L.bog]]) {
@@ -5136,11 +4925,17 @@ function buildProps() {
 // ------------------------------------------------------------------ per-campus light, and the little lights that live in the dark ones
 function buildGrade() {
   const N = 128, d = GRADE.image.data;   // order: central, Quandrix, Silverquill (dusk), dunes (dusk), Detention Bog, Witherbloom, Prismari, volcanoes, Lorehold
-  const G = [[1, 1, 1], [1, 1.03, .98], [.50, .36, .42], [.80, .55, .50], [.36, .36, .50], [.46, .58, .50], [1, .96, 1.02], [1, .96, .94], [1.05, 1, .95]];
+  const G = [[1, 1, 1], [1, 1.03, .98], [.50, .36, .42], [.80, .55, .50], [.36, .36, .50], [.56, .67, .59], [1, .96, 1.02], [1, .96, .94], [1.05, 1, .95]];
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { weightsW(((i + .5) / N - .5) * MAP_W, ((j + .5) / N - .5) * MAP_D);
     let r = 0, g = 0, b = 0; for (let k = 0; k < 9; k++) { r += WT[k] * G[k][0]; g += WT[k] * G[k][1]; b += WT[k] * G[k][2]; }
-    { const x = ((i + .5) / N - .5) * MAP_W / S, z = ((j + .5) / N - .5) * MAP_D / S, kb = sstep(200, 70, Math.hypot(x - X(.872), z - Z(.312))), kd = sstep(175, 60, Math.hypot(x - X(.772), z - Z(.248)));
-      r = lerp(r, 1.6, kb * .9); g = lerp(g, 1.5, kb * .9); b = lerp(b, 1.25, kb * .9); r *= 1 - .5 * kd; g *= 1 - .6 * kd; b *= 1 - .32 * kd; }
+    const X0=((i+.5)/N-.5)*MAP_W,Z0=((j+.5)/N-.5)*MAP_D;
+    const [u,v]=cityLocal(X0,Z0),wallMix=sstep(-105,0,wardInset(u,v));
+    if(wallMix>0){
+      const white=sstep(-118,118,u);
+      r=lerp(r,.76+.19*white,wallMix);
+      g=lerp(g,.64+.20*white,wallMix);
+      b=lerp(b,.92-.04*white,wallMix);
+    }
     const o = (j * N + i) * 4; d[o] = Math.min(255, r * 127.5); d[o + 1] = Math.min(255, g * 127.5); d[o + 2] = Math.min(255, b * 127.5); d[o + 3] = Math.round(Math.min(1,WT[PRIS]+WT[VOLCB])*255); }
   GRADE.needsUpdate = true;
 }
@@ -5256,8 +5051,8 @@ function targetAt(cx, cy) {
   }
   const hits=ray.intersectObjects(pickRoots,true); let best = p ? p.dist : 1e9, res = null;
   if (hits.length && hits[0].distance < best) { let o = hits[0].object; while (o && !o.userData.thing) o = o.parent; if (o) { best = hits[0].distance; res = pickedThing(o.userData.thing, worldToHex(hits[0].point.x, hits[0].point.z)); } }
-  const now = performance.now(); for (const mv of movers) { if (!mv.box || now - mv.at > 150) { mv.box = (mv.box || new THREE.Box3()).setFromObject(mv.o); mv.at = now; }                // a moving thing is taken by the box round it, refreshed a few times a second
-    const hp = ray.ray.intersectBox(mv.box, moverV); if (hp) { const dd = hp.distanceTo(ray.ray.origin); if (dd < best) { const tg = mv.target(); if (tg) { if (!tg.thing) tg.mover = mv.o; best = dd; res = tg; } } } }
+  const now = performance.now(); for (const mv of movers) { if (!mv.zone && (!mv.box || now-mv.at>150)) { mv.box = (mv.box || new THREE.Box3()).setFromObject(mv.o); mv.at = now; }                // a moving thing is taken by the box round it, refreshed a few times a second
+    const hp=mv.zone?ray.ray.intersectSphere(mv.zone,moverV):ray.ray.intersectBox(mv.box,moverV); if (hp) { const dd = hp.distanceTo(ray.ray.origin); if (dd < best) { const tg = mv.target(); if (tg) { if (!tg.thing) tg.mover = mv.o; best = dd; res = tg; } } } }
   if (res) return res;
   if (!p) return null;
   const hx = worldToHex(p.x, p.z), own = hexOwner.get(hexKey(hx.q, hx.r));
@@ -5269,7 +5064,7 @@ function pickedThing(thing, hex) {
   return {thing, mapHex};
 }
 const moverV = new THREE.Vector3();
-const keyOf = t => !t ? '' : t.scroll ? 'scroll:'+t.scroll.book.college.name+':'+(t.scroll.item?.thing.id??'') : t.thing ? 't' + t.thing.id + (t.mapHex ? '/' + hexKey(t.mapHex.q, t.mapHex.r) : '') : 'h' + hexKey(t.hex.q, t.hex.r);
+const keyOf = t => !t ? '' : t.watch ? 'ride:'+t.watch.title : t.scroll ? 'scroll:'+t.scroll.book.college.name+':'+(t.scroll.item?.thing.id??'') : t.thing ? 't' + t.thing.id + (t.mapHex ? '/' + hexKey(t.mapHex.q, t.mapHex.r) : '') : 'h' + hexKey(t.hex.q, t.hex.r);
 const hexesOf = t => t.thing ? t.thing.hexes : [t.hex];
 const setList = (arr, n, list) => { const c = Math.min(list.length, NH); for (let i = 0; i < c; i++) arr.value[i].set(list[i].sx, list[i].sy); n.value = c; };
 const HL = new THREE.Color(0x3a2a0a);
@@ -5282,20 +5077,63 @@ function setHover(t) {
   campusTable?.hover(t?.scroll);
   hover = t; hoverKey = k;
   if (!t) { U.uHovN.value = 0; tip.style.display = 'none'; canvas.style.cursor = ''; return; }
+  if(t.watch){U.uHovN.value=0;tip.textContent=t.watch.following?'Stop following':'Follow '+t.watch.title;tip.style.visibility='';tip.style.display='block';canvas.style.cursor='pointer';return}
   if(t.scroll){U.uHovN.value=0;tip.style.display='none';canvas.style.cursor='pointer';return;}
   const house=t.thing&&t.thing===workshopCutaway?.site;
   if(house&&selected?.thing===t.thing)U.uHovN.value=0;
   else {setList(U.uHov,U.uHovN,hexesOf(t));if(t.thing)glow(t.thing,true);}
   const hoverHex = t.mapHex || t.thing?.hexes[0];
-  tip.textContent = t.thing ? (role.gm ? t.thing.name : `Hex ${hoverHex.q},${hoverHex.r}`) : t.label && (role.gm || t.hex.q > 50) ? (role.gm ? t.label : '') : `Hex ${t.hex.q},${t.hex.r}`; tip.style.visibility = tip.textContent ? '' : 'hidden';
+  tip.textContent = t.thing ? (role.gm ? t.thing.displayName||t.thing.name : `Hex ${hoverHex.q},${hoverHex.r}`) : t.label && (role.gm || t.hex.q > 50) ? (role.gm ? t.label : '') : `Hex ${t.hex.q},${t.hex.r}`; tip.style.visibility = tip.textContent ? '' : 'hidden';
   tip.style.display = 'block'; canvas.style.cursor = 'pointer';
 }
-let fly = null, aerialFocus = null;
+let fly=null, aerialFocus=null, prime, brooms, guide;
+const leaveFlight=document.createElement('button');
+leaveFlight.id='sx-leave-flight';leaveFlight.type='button';leaveFlight.hidden=true;
+leaveFlight.addEventListener('click',()=>{releaseObserver();setHover(null)});
+document.body.append(leaveFlight);
+function rideAlong(subject,instant=false){
+  if(!subject||UNDER.on)return;
+  if(!instant&&subject.following){releaseObserver();setHover(null);return}
+  releaseObserver();guide=subject;
+  document.getElementById('intro')?.classList.add('min');
+  leaveFlight.textContent='Following '+subject.title;
+  leaveFlight.title='Stop following (Escape)';
+  leaveFlight.setAttribute('aria-label','Stop following '+subject.title);
+  leaveFlight.hidden=false;
+  guide.place(U.uTime.value,true);const {aim,offset}=guide.anchor();
+  const pin={x:aim.x,z:aim.z,group:{position:aim},nearView:guide.min,vantage:{offset:[0,0,0]}};
+  setHover(null);setAerialFocus(pin);
+  if(instant){
+    fly=null;controls.enabled=true;guide.start();
+    controls.target.copy(aim);camera.position.copy(aim).add(offset);controls.update();return;
+  }
+  fly={t:0,dur:1.16,p0:camera.position.clone(),p1:aim.clone().add(offset),t0:controls.target.clone(),t1:aim.clone(),watch:true,done:guide.start};
+  controls.enabled=false;
+}
+function releaseObserver(){
+  if(guide&&hover?.watch)setHover(null);
+  guide?.stop();guide=null;leaveFlight.hidden=true;
+  if(fly?.watch){fly=null;controls.enabled=true}
+}
+// Right-drag uses the ground-grab handler, outside MapControls. Reserve
+// simple left clicks for selection and stop following on an actual drag.
+canvas.addEventListener('pointerdown',e=>{
+  if(guide&&(e.button===1||e.button===2))releaseObserver();
+},{capture:true});
+canvas.addEventListener('pointermove',e=>{
+  if(guide&&(e.buttons&1)&&downAt&&Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>=5){
+    downAt=null;releaseObserver();
+  }
+});
+canvas.addEventListener('wheel',()=>{if(guide)releaseObserver()},{capture:true,passive:true});
+controls.addEventListener('start',releaseObserver);
+addEventListener('keydown',e=>{if(/^(Arrow.*|Escape|[wasdqe])$/i.test(e.key))releaseObserver()});
+
 const usualMinDistance = controls.minDistance;
 function setAerialFocus(place, height) {
   const pose=place?.aerial || place?.vantage;
   aerialFocus = pose ? {x:place.x, z:place.z, y:place.group.position.y+(height ?? pose.height ?? pose.offset[1])} : null;
-  controls.minDistance = place?.aerial ? 26 : usualMinDistance;
+  controls.minDistance = place?.nearView ?? (place?.aerial ? 26 : usualMinDistance);
 }
 // Keep the orbit centre on the aerial destination during inspection. Panning
 // well away or zooming back out hands height control back to terrain smoothly.
@@ -5305,9 +5143,18 @@ function surfaceHeight(x,z){
 }
 function surfaceFocus(target, distance) {
   const floor=Math.max(surfaceHeight(target.x,target.z),0);
-  if(!aerialFocus)return floor;
+  if(!aerialFocus){
+    const ward=sstep(-116,-28,wardInset(...cityLocal(target.x,target.z)));
+    const minZoom=lerp(usualMinDistance,11,ward);
+    controls.minDistance=Math.min(minZoom,Math.max(distance,11));
+    if(ward>0){
+      return floor+ward*3.42*(1-sstep(56,155,distance));
+    }
+    return floor;
+  }
   const radial=Math.hypot(target.x-aerialFocus.x,target.z-aerialFocus.z);
-  const k=sstep(225,112,radial)*sstep(1220,610,distance/Math.max(1,1.15/camera.aspect));
+  const hold=aerialFocus.hold??610;
+  const k=sstep(225,112,radial)*sstep(hold+610,hold,distance/Math.max(1,1.15/camera.aspect));
   if(!k)setAerialFocus(null);
   return k ? lerp(floor,aerialFocus.y,k) : floor;
 }
@@ -5337,8 +5184,12 @@ const DATA_HEX = { 'Inkwell Lake': [[29, 10], [28, 11], [29, 11]], 'Damatha Inkf
 const DATA_AT = { '35,4': [34, 6], '11,28': [11, 27] };   // the same, for things that share a name (Cold Anchor Stones, Large Pillar): keyed by the hex the 3D one stands on
 const panel = document.getElementById('panel'), $ = id => document.getElementById(id), pNotes = $('pNotes'), pGm = $('pGmNotes'); let cur = null;
 const filled = d => !!d && ['player', 'gm'].some(k => d[k] && (d[k].title || d[k].notes || (d[k].images || []).length)), last = a => (a && a.length ? a[a.length - 1] : null);
+const archiveVisible = () => role.gm;
 const candidates = t => {
-  if (!t.thing) return [[t.hex.q, t.hex.r]];
+  if (!t.thing) {
+    const {q,r}=t.hex;
+    return [!t.label&&!hexOwner.has(hexKey(q,r))?plotRecord(q,r):[q,r]];
+  }
   const records = t.thing.recordHexes || t.thing.hexes;
   const list = [...(DATA_HEX[t.thing.name] || [])];
   for (const h of records) {
@@ -5346,16 +5197,47 @@ const candidates = t => {
     if (alias) list.push(alias);
   }
   for (const h of records) list.push([h.q, h.r]);
-  return list;
+  // Include the original illustration cells as well as the printed record.
+  for(const h of archive(t.thing)?.records||[])list.push(h);
+  // The gate and the press share two of the old guard footprint cells.
+  // Save any *new* guard record to its own tile, never on either neighbor.
+  if(t.thing.name==='Vellum Gargoyle')list.unshift([27,20]);
+  return list.filter(([q,r],i)=>list.findIndex(h=>h[0]===q&&h[1]===r)===i);
 };
+function chooseRecord(t,list,loaded){
+ const name=t.thing?.name;
+ const viable=x=>x?.success&&filled(x.data);
+ if(t.thing?.campus==='Silverquill'){
+   const matches=loaded.findIndex(x=>viable(x)&&[x.data.gm?.title,x.data.player?.title].some(v=>v?.trim().toLowerCase()===name.toLowerCase()));
+   if(matches>=0)return matches;
+   const reserved={'27,19':'Vellum Gargoyle Gate','26,19':'Strixhaven Star','30,9':'Inkling Hatchery Vats'};
+   const result=loaded.findIndex((x,i)=>{
+     const other=reserved[list[i].join(',')];
+     return viable(x)&&(!other||other===name);
+   });
+   return Math.max(0,result);
+ }
+ return Math.max(0,loaded.findIndex(viable));
+}
 const FIELDS = ['pNotes', 'pGmNotes', 'pGmTitle', 'pPlTitle'];
-const HALL_IMG = { 'Breach-knuckle Foundry': ['breach-knuckle-foundry.webp', 'breach-knuckle-foundry-interior.webp'], 'Vellum Gargoyle': 'vellum-gargoyle.webp', 'Kollema Hall': 'kollema-hall.webp', 'Torus Hall': 'torus-hall.webp', 'Conjurot Hall': 'conjurot-hall.webp', 'Grandloft Hall': 'grandloft-hall.webp', 'Widdershins Hall': 'widdershins-hall.webp' };   // Built-in paintings follow their landmark, independent of uploaded hex records.
+const HALL_IMG = { "Bow's End Tavern":"campus-bows-end-tavern.webp","First Year Dorms":"campus-first-year-dorms.webp","Archway Commons":"campus-archway-commons.webp","Firejolt Cafe":"campus-firejolt-cafe.webp","Arithmodrome":"campus-arithmodrome.webp","Cultivarium":"campus-cultivarium.webp","Esix Fractal Bloom":"campus-esix-fractal-bloom.webp","Wiltroot Hall":"campus-wiltroot-hall.webp","Losheal's Construction Site":"campus-losheals-construction-site.webp","Bitterroot Knowl":"campus-bitterroot-knowl.webp","Silverleech Pools":"campus-silverleech-pools.webp","The Sinkhole":"campus-the-sinkhole.webp", 'Breach-knuckle Foundry': ['breach-knuckle-foundry.webp', 'breach-knuckle-foundry-interior.webp'], 'Vellum Gargoyle': 'vellum-gargoyle.webp', 'Kollema Hall': 'kollema-hall.webp', 'Torus Hall': 'torus-hall.webp', 'Conjurot Hall': 'conjurot-hall.webp', 'Grandloft Hall': 'grandloft-hall.webp', 'Widdershins Hall': 'widdershins-hall.webp' };   // Built-in paintings follow their landmark, independent of uploaded hex records.
 const imgList = () => { const d = (cur && cur.data) || {}, pl = (d.player || {}).images || [], gm = (d.gm || {}).images || [], hall = cur && cur.t && cur.t.thing && HALL_IMG[cur.t.thing.name], base = [].concat(hall || []).map(f => ({ f, sec: 'hall', url: 'images/' + f }));
-  return base.concat(role.gm ? [...gm.map(x => ({ f: x.filename, sec: 'gm' })), ...pl.filter(x => x.shared_from !== 'gm').map(x => ({ f: x.filename, sec: 'player' }))] : pl.map(x => ({ f: x.filename, sec: 'player' }))); };
-function render() { const d = cur.data || {}, pl = d.player || {}, gm = d.gm || {}, list = imgList(), shown = cur.t.mapHex || (cur.t.thing?.recordHexes && cur.t.thing.hexes[0]) || cur, where = shown.q > 50 ? '' : `Hex ${shown.q},${shown.r}`; cur.i = clamp(cur.i == null ? (list[0] && list[0].sec === 'hall' ? 0 : list.length - 1) : cur.i, 0, Math.max(list.length - 1, 0)); const img = list[cur.i];
-  $('pTitle').textContent = role.gm ? (gm.title || pl.title || (cur.t.thing ? cur.t.thing.name : cur.t.label || where)) : (pl.title || where || '\u2014');
+  const named=cur?.t?.thing?.campus==='Silverquill'&&archiveVisible()?archive(cur.t.thing):null;
+  if(named&&!hall&&!pl.length&&!gm.length){
+    for(const f of named.images)base.push({f,sec:'hall',url:'images/'+f});
+  }
+  const gallery=base.concat(role.gm ? [...gm.map(x => ({ f: x.filename, sec: 'gm' })), ...pl.filter(x => x.shared_from !== 'gm').map(x => ({ f: x.filename, sec: 'player' }))] : pl.map(x => ({ f: x.filename, sec: 'player' })));
+  if(named?.view){
+    const view={f:named.view,sec:'hall',url:'images/'+named.view};
+    if(!pl.length&&!gm.length&&cur.t.thing.name==='Vellum Gargoyle Gate')gallery.unshift(view);
+    else gallery.push(view);
+  }
+  return gallery;
+};
+function render() { const d = cur.data || {}, pl = d.player || {}, gm = d.gm || {}, list = imgList(), shown = cur.t.mapHex || (cur.t.thing?.recordHexes && cur.t.thing.hexes[0]) || cur.t.hex || cur, where = shown.q > 50 ? '' : `Hex ${shown.q},${shown.r}`; cur.i = clamp(cur.i == null ? (list[0] && list[0].sec === 'hall' ? 0 : list.length - (list.at(-1)?.sec === 'hall' ? 2 : 1)) : cur.i, 0, Math.max(list.length - 1, 0)); const img = list[cur.i];
+  $('pTitle').textContent = (role.gm || (archiveVisible() && archive(cur.t.thing))) ? (gm.title || pl.title || (cur.t.thing ? cur.t.thing.displayName||cur.t.thing.name : cur.t.label || where)) : (pl.title || where || '\u2014');
   $('pSub').textContent = where + (role.gm && cur.t.thing && cur.t.thing.hexes.length > 1 ? ' · ' + cur.t.thing.hexes.length + ' hexes' : '');
-  const im = $('pImg'); if (img && img.f) { im.src = img.url || API + 'hex-images/' + encodeURIComponent(img.f); im.style.display = 'block'; $('pNoImg').style.display = 'none'; } else { im.removeAttribute('src'); im.style.display = 'none'; $('pNoImg').style.display = 'block'; $('pNoImg').textContent = role.gm ? 'No image yet' : 'Nothing has been revealed here'; }
+  const im = $('pImg'); if (img && img.f) { im.alt = $('pTitle').textContent; im.src = img.url || API + 'hex-images/' + encodeURIComponent(img.f); im.style.display = 'block'; $('pNoImg').style.display = 'none'; } else { im.removeAttribute('src'); im.style.display = 'none'; $('pNoImg').style.display = 'block'; $('pNoImg').textContent = role.gm ? 'No image yet' : 'Nothing has been revealed here'; }
   $('pNav').style.display = list.length > 1 || (role.gm && img && img.sec !== 'hall') ? 'flex' : 'none'; $('pDel').style.display = img && img.sec === 'hall' ? 'none' : ''; $('pCount').textContent = list.length > 1 ? (cur.i + 1) + ' / ' + list.length : ''; $('pPrev').style.visibility = $('pNext').style.visibility = list.length > 1 ? 'visible' : 'hidden';
   const gi = gm.images || [], shared = gi.length > 0 && gi.every(g => (pl.images || []).some(p => p.filename === g.filename)), many = gi.length > 1; $('pReveal').style.display = gi.length ? '' : 'none'; $('pReveal').textContent = (shared ? 'Hide ' : 'Reveal ') + (many ? 'images' : 'image') + (shared ? ' from players' : ' to players'); $('pReveal').dataset.shared = shared ? '1' : '';
   $('pShown').textContent = gi.length ? (shared ? 'The players can see ' + (many ? 'these images.' : 'this image.') : 'The players cannot see ' + (many ? 'these images.' : 'this image.')) : '';
@@ -5390,8 +5272,8 @@ $('pMountain').onclick=()=>{
   }
 };
 $('pDetails').onclick=()=>workshopPanel(!panel.classList.contains('section-view'));
-async function select(t) { $('pBelow').style.display = t.thing && UNDER_AT[t.thing.name] ? '' : 'none'; release(cur); selected = t; setList(U.uSelA, U.uSelN, hexesOf(t)); workshopPanel(true); const list = candidates(t), mine = cur = { t, q: list[0][0], r: list[0][1], data: null, dirty: false, i: null }; $('pStatus').textContent = ''; render(); panel.style.display = 'block';
-  try { const res = await Promise.all(list.slice(0, 16).map(([q, r]) => hexApi('load', { q, r }).catch(() => null))); if (cur !== mine) return; let k = res.findIndex(x => x && x.success && filled(x.data)); if (k < 0) k = 0; if (res[k] && res[k].success) { cur.q = list[k][0]; cur.r = list[k][1]; cur.data = res[k].data; if (!HALL_IMG[t.thing?.name]) cur.i = null; role.ok = true; } render(); } catch (e) {} }
+async function select(t) { if(!t.directory)endDirectoryView(); $('pBelow').style.display = t.thing && UNDER_AT[t.thing.name] ? '' : 'none'; release(cur); selected = t; setList(U.uSelA, U.uSelN, hexesOf(t)); workshopPanel(true); const list = candidates(t), mine = cur = { t, q: list[0][0], r: list[0][1], data: null, dirty: false, i: null }; $('pStatus').textContent = ''; render(); panel.style.display = 'block';
+  try { const res = await Promise.all(list.slice(0, 16).map(([q, r]) => hexApi('load', { q, r }).catch(() => null))); if (cur !== mine) return; const k = chooseRecord(t,list,res); if (res[k] && res[k].success) { cur.q = list[k][0]; cur.r = list[k][1]; cur.data = res[k].data; if (!HALL_IMG[t.thing?.name]) cur.i = null; role.ok = true; } render(); } catch (e) {} }
 const reload = async (mine = cur) => { if (!mine || cur !== mine) return; const request = mine.reloadRequest = (mine.reloadRequest || 0) + 1; const d = await hexApi('load', { q: mine.q, r: mine.r }); if (cur !== mine || mine.reloadRequest !== request) return; if (d.success) mine.data = d.data; render(); };
 for (const id of FIELDS) { $(id).addEventListener('focus', claim); $(id).addEventListener('input', () => { if (cur && !cur.blocked) { cur.editRevision = (cur.editRevision || 0) + 1; cur.dirty = true; $('pStatus').textContent = 'Not saved yet'; claim(); } }); }
 $('pSave').onclick = async () => { const mine = cur; if (!mine || !mine.data || mine.saving) return; if (mine.blocked) { $('pStatus').textContent = 'Somebody else is editing this'; return; } const revision = mine.editRevision || 0; mine.saving = true; mine.reloadRequest = (mine.reloadRequest || 0) + 1; $('pStatus').textContent = 'Saving…'; const f = { q: mine.q, r: mine.r, player_notes: pNotes.value }; if (role.gm) { f.gm_notes = pGm.value; f.gm_title = $('pGmTitle').value; f.player_title = $('pPlTitle').value; }
@@ -5408,7 +5290,46 @@ $('pDel').onclick = async () => { const mine = cur; if (!mine || !role.gm) retur
 $('pFile').onchange = async e => { const mine = cur, file = e.target.files[0]; if (!file || !mine) return; const fd = new FormData(); fd.append('action', 'upload_image'); fd.append('q', mine.q); fd.append('r', mine.r); fd.append('section', 'gm'); fd.append('image', file); e.target.value = ''; $('pStatus').textContent = 'Uploading…';
   try { const d = await fetch(API + 'hex-data-handler.php', { method: 'POST', body: fd, credentials: 'same-origin' }).then(r => r.json()); if (cur !== mine) return; $('pStatus').textContent = d.success ? 'Image added' : (d.error || 'Upload failed'); mine.i = null; await reload(mine); } catch (x) { if (cur === mine) $('pStatus').textContent = 'Upload failed'; } };
 $('pFly').onclick = () => selected && flyTarget(selected);
-$('pClose').onclick = () => { release(cur); panel.style.display = 'none'; selected = null; cur = null; U.uSelN.value = 0; };
+const smallAddress = matchMedia('(max-width:869px), (max-aspect-ratio:6/5)');
+const addressToggle = document.createElement('button');
+addressToggle.id='pAddressToggle';
+addressToggle.type='button';
+$('pSub').after(addressToggle);
+let shiftDirectory=false,directoryAspect=1;
+function adaptDirectory(){
+  if(!panel.classList.contains('sq-landing'))return;
+  const factor=Math.max(1,1.15*innerHeight/innerWidth);
+  if(Math.abs(factor-directoryAspect)>.001){
+    camera.position.sub(controls.target).multiplyScalar(factor/directoryAspect).add(controls.target);
+    directoryAspect=factor;
+  }
+  const compact=smallAddress.matches&&panel.classList.contains('sq-compact');
+  addressToggle.setAttribute('aria-expanded',String(!compact));
+  addressToggle.textContent=compact?'Picture & notes':'See model';
+  if(smallAddress.matches){
+    if(shiftDirectory)camera.clearViewOffset();
+    shiftDirectory=false;
+    return;
+  }
+  const w=innerWidth,h=innerHeight,space=Math.max(w*.5,panel.getBoundingClientRect().left-16);
+  const scale=Math.max(1,1.15*h/space);
+  camera.setViewOffset(w,h,(w-space*scale)*.5,(h-h*scale)*.5,w*scale,h*scale);
+  shiftDirectory=true;
+}
+function directoryView(){
+  directoryAspect=Math.max(1,1.15*innerHeight/innerWidth);
+  panel.classList.add('sq-landing','sq-compact');
+  panel.scrollTop=0;
+  adaptDirectory();
+}
+function endDirectoryView(){
+  if(shiftDirectory)camera.clearViewOffset();
+  shiftDirectory=false;
+  panel.classList.remove('sq-landing','sq-compact');
+}
+addressToggle.onclick=()=>{panel.classList.toggle('sq-compact');adaptDirectory();panel.scrollTop=0};
+addEventListener('resize',adaptDirectory);
+$('pClose').onclick = () => {endDirectoryView(); release(cur); panel.style.display = 'none'; selected = null; cur = null; U.uSelN.value = 0; };
 addEventListener('pagehide', () => release(cur));
 
 // the players' travel overlay, shared with the flat map (same endpoint, same hexes): destinations, a route drawn hex to hex, and how hard the going is in each hex. Everybody always sees it; the tools to change it open from the button
@@ -5523,7 +5444,7 @@ const beamMat = (col, k, seed) => new THREE.ShaderMaterial({ uniforms: { uC: { v
     '  float a = vUv.x * 6.2832 + uS, ray = .6 + .22 * sin(a * 7. + uT * .21) + .18 * sin(a * 17. - uT * .33 + sin(a * 3. + uT * .1) * 2.);     // slow uneven streaks, as light through cloud has',
     '  float v = (1. - smoothstep(.3, 1., vUv.y)) * smoothstep(0., .012, vUv.y) * smoothstep(uR - .16, uR, vUv.y);                                // lost in the sky above; uR falls as it descends',
     '  gl_FragColor = vec4(uC * (uA * uK * soft * ray * v), 1.); }'].join('\n') });
-let pingDim = 0; anim.push(() => { sun.intensity = 3.1 * (1 - .45 * pingDim); hemi.intensity = .35 * (1 - .45 * pingDim); pingDim = 0; });   // while a beam is down the daylight eases back, so the lit place stands out
+let daylight, pingDim = 0; anim.push((t,dt) => { daylight.step(dt,pingDim,UNDER.on);pingDim = 0; });   // while a beam is down the daylight eases back, so the lit place stands out
 const pingLamps = [0, 1].map(() => { const l = new THREE.SpotLight(0xffffff, 0, 0, .08, .75, 0); l.userData.free = true; scene.add(l, l.target); return l; });   // always in the scene (dark until wanted), so a ping never makes the materials recompile
 function showPing(x, z, focus) { const col = focus ? 0x86c4ff : 0xffc566, T = focus ? 11 : 9, t0 = performance.now(); pace.busy = t0 + (T + 1) * 1000; const g = new THREE.Vector3(x, Math.max(heightAt(x, z), 0), z), grp = new THREE.Group(); grp.position.copy(g); grp.quaternion.copy(BEAM_Q);
   const mk = (k, seed) => { const m = new THREE.Mesh(beamGeo, beamMat(col, k, seed)); m.renderOrder = 9000; m.raycast = () => {}; m.frustumCulled = false; grp.add(m); return m; }, outer = mk(.5, 0), core = mk(1.3, 2.1);
@@ -7870,6 +7791,7 @@ function surfaceShown(on) {
   if (!on) { UNDER.saved = { mask: camera.layers.mask, sun: sun.intensity, hemi: hemi.intensity, fog: scene.fog.color.getHex(), bg: scene.background };
     camera.layers.set(3); UNDER.grp.visible = true; sun.intensity = .5; hemi.intensity = .7; scene.fog.color.set(0x0e0a08); scene.background = new THREE.Color(0x050407); }
   else if (UNDER.saved) { camera.layers.mask = UNDER.saved.mask; UNDER.grp.visible = false; sun.intensity = UNDER.saved.sun; hemi.intensity = UNDER.saved.hemi; scene.fog.color.setHex(UNDER.saved.fog); scene.background = UNDER.saved.bg; UNDER.saved = null; renderer.shadowMap.needsUpdate = true; }
+  daylight.interior(!on);
   UNDER.on = !on; $('underToggle').textContent = on ? 'Under' : 'Surface'; $('underToggle').classList.toggle('on', !on); document.body.classList.toggle('under', !on); if (UNDER.hl) UNDER.hl.visible = false;
 }
 const shaftMove = d => { const y = clamp(controls.target.y + d, -SHAFT_D + 40, 30), dd = y - controls.target.y; controls.target.y += dd; camera.position.y += dd; if (dd && UNDER.shaft) UNDER.shaft.atTab = false; };
@@ -8334,8 +8256,8 @@ canvas.addEventListener('pointermove', e => { mouse.x = e.clientX; mouse.y = e.c
 canvas.addEventListener('pointerleave', () => { mouse.inside = false; });
 canvas.addEventListener('pointerdown', e => { mouse.buttons = e.buttons; if (e.button === 0) downAt = [e.clientX, e.clientY]; });
 canvas.addEventListener('pointerup', e => { mouse.buttons = e.buttons; if (e.button !== 0 || !downAt) return;
-  if (Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 5 && !pathClick(e.clientX, e.clientY)) { const t = targetAt(e.clientX, e.clientY); if (t) { if(t.scroll)campusTable.activate(t.scroll); else if (t.under) underClick(t); else select(t); } } downAt = null; });
-canvas.addEventListener('dblclick', e => { if (PS.on) return; const t = targetAt(e.clientX, e.clientY); if (t) { if(t.scroll)campusTable.activate(t.scroll); else if (t.under) underClick(t, true); else { select(t); flyTarget(t); } } });
+  if (Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 5 && !pathClick(e.clientX, e.clientY)) { const t = targetAt(e.clientX, e.clientY); if (t) { if(t.watch)rideAlong(t.watch); else if(t.scroll)campusTable.activate(t.scroll); else if (t.under) underClick(t); else select(t); } } downAt = null; });
+canvas.addEventListener('dblclick', e => { if (PS.on) return; const t = targetAt(e.clientX, e.clientY); if (t) { if(t.watch)rideAlong(t.watch); else if(t.scroll)campusTable.activate(t.scroll); else if (t.under) underClick(t, true); else { select(t); flyTarget(t); } } });
 const keys = new Set(), typing = e => /^(TEXTAREA|INPUT)$/.test(e.target.tagName);
 addEventListener('keydown', e => { if (typing(e)) return; keys.add(e.key.toLowerCase()); if (e.key.toLowerCase() === 'g') document.getElementById('bGrid').click(); });
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
@@ -8451,10 +8373,29 @@ setTimeout(async () => {
     try { const {loadPackedTerrain} = await import('./terrain-pack.js?v=3'); packed = await loadPackedTerrain(terrainCache.key,NX,NZ,DX,DZ); }
     catch { /* The procedural sculpt also works without packaged terrain. */ }
   }
+  firstRoofs(location.hash);
   const cache = local || packed; if (cache) loading.textContent = 'Raising the campus…';
   const t0 = performance.now();
-  buildGrade(); const kept = buildTerrain(cache); if (packed && kept) terrainCache.fresh = packed; const t1 = performance.now();
-  buildWater(); buildFrame(); const t1b = performance.now(); const stats = buildProps(); registerSilverquillHexes(things, hexOwner, hexAt, hexKey); hallsSetup(); installSilverquill(things, camera, renderer, anim);
+  buildGrade();
+  daylight=installDaylight({scene,sun,hemi,sky:skyMat,tex:GRADE,width:MAP_W,height:MAP_D,
+    weights:(x,z)=>{weightsW(x,z);return WT},subscribe:tableSource($('sx-sundial').dataset.user)});
+  if(packed)terrainCache.fresh=packed; const kept=buildTerrain(cache); const t1 = performance.now();
+  buildWater(); buildFrame(); const t1b = performance.now(); const stats = buildProps(); registerSilverquillHexes(things, hexOwner, hexAt, hexKey, worldToHex); hallsSetup(); installSilverquill(things, camera, renderer, anim);
+  installOutskirts({things,renderer,scene,camera,anim,time:U.uTime,heightAt,sites:wardSites});
+  prime=spectralOrbit({scene,camera,anim,time:U.uTime,torus:things.find(t=>t.name==='Torus Hall'),movers});
+  lightLorehold({scene,things,anim,camera,time:U.uTime,heightAt,
+    bridgeY:Math.max(heightAt(...Wp(BR_E)),heightAt(...Wp(BR_W)))+2});
+  enrichFen({things,time:U.uTime,camera,anim,heightAt});
+  nightMath({scene,camera,things,anim,time:U.uTime});
+  residenceCourt(things.find(t=>t.name==='First Year Dorms'),U.uTime,anim,camera,daylight.dial);
+  apothecary(things.find(t=>t.name==='Verdant Elixirs'),U.uTime,camera,anim);
+  university({things,time:U.uTime,camera,anim});
+  brooms=mageTower({movers,stadium:things.find(t=>t.name==='Strixhaven Stadium'),camera,anim,time:U.uTime,loader:laterGL});
+  populate({scene,camera,things,anim,time:U.uTime,heightAt,walks:WALKS,scale:S,
+    bridge:{a:Wp(BR_E),b:Wp(BR_W),y:Math.max(heightAt(...Wp(BR_E)),heightAt(...Wp(BR_W)))+2}});
+  // Campaign, save and model keys predate the corrected printed name.
+  const manor=things.find(t=>t.campus==='Silverquill'&&t.name==='Ashgrave Mannor');
+  if(manor)manor.displayName='Ashgrave Manor';
   campusTable=installCampusTable({scene,renderer,things,width:MAP_W,depth:MAP_D,anim,
     travel:t=>flyTarget({thing:t}),overview:()=>glide(HOME_POS.clone(),HOME_TGT.clone()),canNavigate:()=>!UNDER.on&&!PS.on&&!document.body.classList.contains('touring')}); const t1c = performance.now(); buildFx(); buildSmoke(); buildLabels();
   const t2 = performance.now(); window.__times = { terrain: Math.round(t1 - t0), water: Math.round(t1b - t1), props: Math.round(t1c - t1b), rest: Math.round(t2 - t1c), frames: [] };
@@ -8592,13 +8533,59 @@ setTimeout(async () => {
     '#zephyr-town': ['Zephyr Columns', [-4,270,-37], [-83,48,35]],
     '#zephyr-docks': ['Zephyr Columns', [-36,251,-10], [-57,15,11]],
     '#zephyr-long-table': ['Zephyr Columns', [0,267,16], [-76,38,1]],
-    '#silverquill': ['Grandloft Hall', [0,55,0], [-530,675,650]],
+    '#silverquill': ['Grandloft Hall', [0,42,0], [-651,1110,651]],
+    '#coffee-study': ['Firejolt Cafe',[-26,5,-14],[-23,6.7,-6]],
+    '#procession': ['Effigy Row',[-19,102,-11],[146,71,143]],
+    '#hearth': ['The Pillardrop',[37,22,-51],[175,287,38]],
+    '#crucible': ['Phalanx Crucible',[0,33,0],[92,108,128]],
+    '#elemental-duet': ['Conjurot Hall',[51,16,98],[38,19,56]],
+    '#fire-and-ice': ['Conjurot Hall',[8,124,9],[216,168,414]],
+    '#tree-school': ['Widdershins Hall',[0,107,0],[182,91,365]],
+    '#wiltroot-galleries': ['Wiltroot Hall',[0,93,0],[93,71,221]],
+    '#torus-hall': ['Torus Hall',[0,193,0],[211,216,652]],
+    '#quandrix-night': ['Torus Hall',[0,146,40],[-260,604,1132]],
+    '#archway-commons': ['Archway Commons',[0,8,-5],[31,47,99]],
+    '#reading-rooms': ['Biblioplex',[0,75,0],[116,92,397]],
+    '#dawnbow': ['Biblioplex',[0,212,0],[-260,259,1381]],
+    '#mage-tower': ['Strixhaven Stadium',[0,90,0],[102,134,-268]],
+    '#firejolt-terrace': ['Firejolt Cafe',[-26,6,-14],[-56,19,-5]],
+    '#tavern-terrace': ["Bow's End Tavern",[67,6,-7],[68,34,-1]],
+    '#silverquill-plan': ['Grandloft Hall', [0,15,0], [-8,1320,8]],
+    '#duskwalk': ['Duskwalk', [0,7.6,0], [41,13.6,34]],
+    '#ray-promenade': ['Ray Promenade', [0,8,0], [-49,16,-39]],
+    '#clause-net': ['Clause Net Driftways', [0,22,0], [-106,104,111]],
+    '#stationers': ['Grandloft Hall',[164.93,3.74,31.17],[11.47,3.08,19.09]],
+    '#speaking-tubes': ['Whispertube Tenements',[19.339,5.45,-31.162],[12.869,2.12,-1.994]],
+    '#whisper-arcade': ['Whispertube Tenements',[-4.95,9.5,3.536],[37.653,-2.46,-40.128]],
+    '#meterworks-runway': ['Meterworks Stage',[-6,11.5,0],[-71.34,3.4,2]],
+    '#printing-press': ['Strixhaven Star',[1.435,22,1.393],[84.152,22,48.274]],
+    '#cottage-gate': ["Clarentine's House",[3.388,12,4.952],[17.85,14,54.428]],
+    '#bench-study': ['Grandloft Hall',[-296.242,2.925,-186.004],[-10.84,2.57,4.62]],
+    '#lantern-walk': ['Duskwalk',[16.18,3.06,18.77],[13.51,3.53,15.44]],
+    '#quill-market': ['Grandloft Hall',[-166.47,3.69,-28.18],[-7.08,2.96,-11.88]],
+    '#fen-lights': ['Wiltroot Hall',[0,20,0],[234,241,478]],
+    '#mine-lights': ['Pillardrop 492',[0,28,0],[89,106,144]],
+    '#quill-hour': ['Grandloft Hall',[0,70,0],[-465,169,595]],
+    '#residence-court': ['First Year Dorms',[0,30.5,0],[-30,56,129]],
+    '#skybridge': ['First Year Dorms',[-17,29,28],[-43,12,18]],
+    '#elixir-stall': ['Verdant Elixirs',[1,5.61,11],[12,10,31]],
+    '#quill-gate': ['Vellum Gargoyle Gate',[0,62,0],[-150,134,347]],
+    '#ink-quarter': ['Damatha Inkfountains',[-152,17,0],[96,571,463]],
+    '#west-gardens': ['Ewfall Guardens',[0,7,0],[84,153,164]],
+    '#theatre-road': ['Vellum Gargoyle Gate',[-108,5,87],[-88,682,336]],
+    '#west-wall': ['Ewfall Guardens',[67,8,5],[-183,376,215]],
+    '#grandloft': ['Grandloft Hall', [0,59,0], [-330,278,330]],
     '#vellum-gargoyle': ['Vellum Gargoyle', [-95,105,-53], [-375,205,330]],
     '#silverquill-patrol': ['Grandloft Hall', [95,95,-176], [-390,1190,1295]],
     '#arbitration-steps': ['Arbitration Steps', [0,32,0], [-150,160,-174]],
     '#annex-of-addenda': ['Annex of Addenda', [21,42,15], [-91,310,198]]
   };
   function inspectLandmark() {
+    if(panel.classList.contains('sq-landing')&&!location.hash.startsWith('#sq-')&&!cur?.dirty)$('pClose').click();
+    releaseObserver();
+    if(location.hash==='#spectator-prime'){rideAlong(prime,true);return}
+    if(location.hash==='#broom-chase'){rideAlong(brooms?.[0],true);return}
+    if(location.hash==='#tower-guard'){rideAlong(brooms?.[3],true);return}
     if(workshopCutaway && ['#players-workshop','#stormforge-inn'].includes(location.hash)){
       const t=workshopCutaway.site;
       workshopCutaway.setOpen(location.hash==='#stormforge-inn',true);
@@ -8609,22 +8596,36 @@ setTimeout(async () => {
       camera.position.copy(controls.target).addScaledVector(new THREE.Vector3(Math.sin(angle)*Math.cos(tilt),Math.sin(tilt),Math.cos(angle)*Math.cos(tilt)),t.view*Math.max(1,1.15/camera.aspect));
       controls.update();select({thing:t});workshopPanel(true);return;
     }
+    if(location.hash.startsWith('#sq-')){
+      const slug = name=>name.toLowerCase().replaceAll("'","").replace(/[^a-z0-9]+/g,'-');
+      const t=things.find(o=>o.campus==='Silverquill'&&[o.name,o.displayName].some(k=>k&&slug(k)===location.hash.slice(4)));
+      if(!t?.vantage)return;
+      const {offset,angle,tilt}=t.vantage;
+      fly=null;controls.enabled=true;setAerialFocus(t);
+      controls.target.copy(t.group.position).add(new THREE.Vector3(...offset));
+      camera.position.copy(controls.target).addScaledVector(new THREE.Vector3(Math.sin(angle)*Math.cos(tilt),Math.sin(tilt),Math.cos(angle)*Math.cos(tilt)),t.view*Math.max(1,1.15/camera.aspect));
+      controls.update();select({thing:t,directory:true});directoryView();return;
+    }
     const view = inspectionViews[location.hash];
     if (!view) return;
     const [name, targetOffset, cameraOffset] = view;
     const place = name==='Furygale' ? furygaleView() : things.find(t => t.name === name);
     if(!place)return;
     fly=null;controls.enabled=true;
-    setAerialFocus({...place,x:place.group.position.x+targetOffset[0],z:place.group.position.z+targetOffset[2],vantage:{offset:targetOffset}},targetOffset[1]);
+    setAerialFocus({...place,nearView:place.campus==='Silverquill'&&targetOffset[1]<20?10:place.nearView,x:place.group.position.x+targetOffset[0],z:place.group.position.z+targetOffset[2],vantage:{offset:targetOffset}},targetOffset[1]);
     controls.target.copy(place.group.position).add(new THREE.Vector3(...targetOffset));
     camera.position.copy(controls.target).add(new THREE.Vector3(...cameraOffset)
       .multiplyScalar(place.aerial ? Math.max(1,.99/camera.aspect) : place.vantage ? Math.max(1,1.15/camera.aspect) : 1));
     controls.update();
+    if(aerialFocus&&place.vantage){
+      const radius=camera.position.distanceTo(controls.target)/Math.max(1,1.15/camera.aspect);
+      aerialFocus.hold=Math.max(610,radius+1);
+    }
   }
   inspectLandmark();
   window.addEventListener('hashchange', inspectLandmark);
-  loading.style.display = 'none'; terrainCache.put();
-  window.__sx = { THREE, camera, controls, flyTo, heightAt, renderer, scene, U, stats, things, movers, quality: Q, pick, targetAt, terrainMesh, pace, ray, hexOwner, select, setHover, composer, updateLabels, under: { go: p => goUnder(p), surface: () => goSurface(), U: UNDER }, hexAt, sqIn: (x, z) => sqInside(x / S, z / S) };
+  loading.style.display = 'none';
+  window.__sx = { prime, brooms, daylight, THREE, camera, controls, flyTo, heightAt, renderer, scene, U, stats, things, movers, quality: Q, pick, targetAt, terrainMesh, pace, ray, hexOwner, select, setHover, composer, updateLabels, under: { go: p => goUnder(p), surface: () => goSurface(), U: UNDER }, hexAt, sqIn: inWard };
   const clock = new THREE.Clock(); let acc = 0, frames = 0;
   const fwd = new THREE.Vector3(), right = new THREE.Vector3(), mv = new THREE.Vector3(), hvP = new THREE.Vector3(), hvQ = new THREE.Quaternion(); let hvX = -1, hvY = -1, hvAt = 0;
   // the solid, unlit parts of things, which may be left out of a frame when too small to see. Lights and glowing things stay in always (a glint shows however small it is), and so does anything that walks or flies
@@ -8664,10 +8665,20 @@ setTimeout(async () => {
   const step = fixed => {
     const raw = fixed ?? clock.getDelta(), dt = Math.min(raw, .1); U.uTime.value += dt; if (window.__times.frames.length < 60) window.__times.frames.push(Math.round(raw * 1000));
     if (fixed === undefined && !tour.on && !document.hidden && raw < .25 && U.uTime.value > 7 && pace.full) Q.feed(raw, performance.now() / 1000);   // only frames drawn at full speed say anything about how the map is running
+    if(guide&&(tour.on||(fly&&!fly.watch)||UNDER.on))releaseObserver();
+    if(guide&&(fly?.watch||guide.following)){
+      guide.place(U.uTime.value,true);const {aim,offset}=guide.anchor();
+      if(fly?.watch){fly.t1.copy(aim);fly.p1.copy(aim).add(offset)}
+      if(aerialFocus)Object.assign(aerialFocus,{x:aim.x,y:aim.y,z:aim.z});
+    }
     if (tour.on) { tour.t += dt; tourAt(tour.t); if (tour.t >= tour.dur) endTour(); }
     else if (fly) { fly.t = Math.min(1, fly.t + dt / fly.dur); const k = fly.t < .5 ? 4 * fly.t ** 3 : 1 - Math.pow(-2 * fly.t + 2, 3) / 2;
       camera.position.lerpVectors(fly.p0, fly.p1, k); controls.target.lerpVectors(fly.t0, fly.t1, k); camera.lookAt(controls.target);
       if (fly.t >= 1) { const dn = fly.done; fly = null; controls.enabled = true; if (dn) dn(); } }
+    else if(guide?.following){
+      const {aim,offset}=guide.anchor();controls.target.copy(aim);camera.position.copy(aim).add(offset);
+      controls.update();
+    }
     else {
       const dist = camera.position.distanceTo(controls.target);
       camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize(); right.set(-fwd.z, 0, fwd.x); mv.set(0, 0, 0);
@@ -8680,7 +8691,16 @@ setTimeout(async () => {
       const dy = ((UNDER.on ? (UNDER.shaft ? controls.target.y : underY(controls.target.x, controls.target.z)) : surfaceFocus(controls.target, dist)) - controls.target.y) * Math.min(1, dt * 5); controls.target.y += dy; camera.position.y += dy;
       controls.update();
     }
-    const floor = (UNDER.on ? (UNDER.shaft ? -1e9 : underY(camera.position.x, camera.position.z)) : surfaceHeight(camera.position.x, camera.position.z)) + 12; if (camera.position.y < floor) camera.position.y = floor;
+    const floor = (UNDER.on ? (UNDER.shaft ? -1e9 : underY(camera.position.x, camera.position.z)) : surfaceHeight(camera.position.x, camera.position.z)) +
+      (UNDER.on?12:12-7.4*sstep(-43,9,wardInset(...cityLocal(camera.position.x,camera.position.z))));
+    if (camera.position.y < floor) camera.position.y = floor;
+    // A five-unit near plane slices a passing neighbour in half at eye level.
+    // Recover the original depth precision outside the immediate street view.
+    if(!tour.on && !UNDER.on){
+      const d=camera.position.distanceTo(controls.target);
+      const near=d>=88?5:.28+4.72*sstep(19,88,d);
+      if(Math.abs(camera.near-near)>.0001){camera.near=near;camera.updateProjectionMatrix()}
+    }
     camera.updateMatrixWorld();
     // hover follows the cursor every frame, so it stays right while the camera moves under a still mouse
     if (!mouse.inside) { setHover(null); hvX = -1; } else if (!mouse.buttons && !fly && !tour.on) { const nowH = performance.now();

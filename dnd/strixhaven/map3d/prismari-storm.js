@@ -1,3 +1,4 @@
+import {night as dusk} from './campus-craft.js';
 import {T, Relief, PI, TAU, V, cos, sin, polar, rand, group, detail, cloth, particles, glowTexture, mount, spike, glass, beam, tube, rock2, unitRock} from './prismari-craft.js';
 
 // Each lower funnel has its own fixed foothold, drifting waist, rotation
@@ -51,7 +52,7 @@ function whirlwinds(root,ctx,origins){
     }`,
     `uniform sampler2D uGrain;
     uniform float uTime;
-    varying vec4 v;varying float side,clearance;
+    varying vec4 v;varying float side,clearance;uniform float stormNight;
     void main(){
       float h=v.x,k=v.z,s=v.w;
       float t=uTime*(k<.5?.89:k<1.5?1.17:.79);
@@ -78,8 +79,12 @@ function whirlwinds(root,ctx,origins){
         col+=vec3(.67,.55,.96)*cord;
       }
       col=mix(col,vec3(.044,.055,.094),.84*smoothstep(.6,1.,h));
+      float flare=smoothstep(.79,1.,cos(1.12*uTime-1.9*k-3.1*h));
+      vec3 flareColor=k<.5?vec3(.16,.59,1.):k<1.5?vec3(1.,.36,.07):vec3(.53,.29,1.);
+      col+=stormNight*(.11+.68*flare)*flareColor*(heat*.38+cord+.31*wisp);
       gl_FragColor=vec4(col,clearance*feather*fade*mass*mix(.91,.72,s));
     }`,glowTexture());
+  veil.material.uniforms.stormNight=dusk;
   veil.geometry.boundingSphere=new T.Sphere(V(0,135,0),351);
   const embers=particles(root,'Snow and rising sparks',ctx,{position:[dust,3],aWind:[wind,4],aGrain:[grain,2]},vortex+`
     uniform float uScale;
@@ -125,7 +130,7 @@ function cloudBank(root,ctx,y,radius,seed,precip){
       mv.xy+=corner*lobe.xy;
       gl_Position=projectionMatrix*mv;v=vec4(corner,lobe.zw);
     }`,
-  `uniform sampler2D uGrain;uniform float uTime;uniform float storm;
+  `uniform sampler2D uGrain;uniform float uTime;uniform float storm;uniform float stormNight;
     varying vec4 v;varying float alpha;
     void main(){
       vec2 uv=v.xy*vec2(.61,.42)+v.zw+vec2(uTime*.009,-uTime*.005);
@@ -138,8 +143,11 @@ function cloudBank(root,ctx,y,radius,seed,precip){
       vec3 cloud=mix(night,vec3(.21,.24,.32),rimLight*.87);
       float flash=pow(max(0.,cos(uTime*1.496+1.047)),124.);
       cloud+=vec3(.31,.42,.71)*storm*flash*billow*billow;
+      float charge=.16+.71*pow(max(0.,cos(uTime*.593+v.w*1.9)),6.);
+      vec3 heat=mix(vec3(.22,.31,.84),vec3(.93,.26,.07),smoothstep(.42,.86,v.z));
+      cloud+=stormNight*heat*charge*(1.-rimLight)*.45*(1.-storm*.76);
       gl_FragColor=vec4(cloud,alpha*cover*(.52+.48*billow));
-    }`,{...glowTexture(),storm:{value:precip?1:0}});
+    }`,{...glowTexture(),storm:{value:precip?1:0},stormNight:dusk});
   cloud.geometry.boundingSphere=new T.Sphere(V(0,y,0),radius*1.7);
 }
 export function furygale(scene,ctx,center){

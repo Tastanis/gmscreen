@@ -1,3 +1,6 @@
+import {scriptInk} from './silver-exterior.js';
+import {illuminate} from './silver-ward.js';
+import {coverage,parcels} from './civic-plan.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -6,7 +9,7 @@ import { prepareEffects } from './silverquill-effects.js';
 
 // Placement from the approved district study, in campus units. Bounds also reserve
 // the enlarged lots before network assets arrive.
-const sites = {
+export const sites = {
   "Grandloft Hall": { slug: 'grandloft-hall', scale: 11.298499, bounds: [-134.38, -132.19, 134.38, 167.81], height: 181.45 },
   "Rose Stage": { slug: 'rose-stage', scale: 7.21831, bounds: [-102.5, -102.5, 102.5, 102.5], height: 100.51 },
   "Dramatorium": { slug: 'dramatorium', scale: 4.013834, bounds: [-32.152, -55.0, 32.152, 55.0], height: 51.54 },
@@ -28,6 +31,10 @@ const sites = {
   "Inkling Hatchery Vats": { slug: 'inkling-hatchery-vats', scale: 2.333333, bounds: [-28.957, -37.333, 27.497, 37.333], height: 29.213 },
   "Inkwell Lake": { slug: 'inkwell-lake', scale: 0.85, bounds: [-117.3, -134.3, 117.3, 117.3], height: 76.84 },
 };
+for(const [name,parcel] of Object.entries(parcels)){
+  const site=sites[name], f=parcel[3];
+  if(site && f!==1){site.scale*=f;site.height*=f;site.bounds=site.bounds.map(n=>n*f);}
+}
 // Local Z of the first tread and the center of the crowned summit landing.
 export function configureArbitrationSteps(foot, summit){
   const first=13.4, last=-10.75;
@@ -83,193 +90,78 @@ export function markSilverquillLot(group, name) {
   group.add(pad);
 }
 
-export function reserveSilverquill(things) {
-  return things.flatMap(t => {
-    const s = sites[t.name];
-    if (!s) return [];
-    const angle = t.group.rotation.y, c = Math.cos(angle), n = Math.sin(angle);
-    return [{ x:t.x, z:t.z, bounds:s.bounds, c,n }];
-  });
-}
-// Reroute the diagonal parcel grid around these two open-ended street models.
-// Work in each model's local axes so the court and its two entrances stay aligned.
-export function courtyardRoads(things) {
-  const ground = .405;
-  const vertices = [], cuts = [];
-  for (const [name, deckHeight, deckDepth, entranceWidth, verge, width] of [
-    ['Whispertube Tenements', .33, 18.6, 16, 1.5, 6], ['Inkfall Streets', .36, 12.4, 18, .9, 4.5],
-  ]) {
-    const t = things.find(t => t.name === name);
-    if (!t) continue;
-    const site = sites[name], [xmin,zmin,xmax,zmax] = site.bounds;
-    const c = Math.cos(t.group.rotation.y), s = Math.sin(t.group.rotation.y);
-    const world = (x,z) => [t.x+c*x+s*z,t.z-s*x+c*z];
-    const left=xmin-verge-width, right=xmax+verge+width;
-    const back=zmin-verge-width, front=zmax+verge+width;
-    const bevel=1.5*width; // Leave the diagonal neighboring parcels clear at the corners.
-    const corners=[world(left+bevel,back),world(right-bevel,back),world(right,back+width),world(right,front-width),
-      world(right-bevel,front),world(left+bevel,front),world(left,front-width),world(left,back+width)];
-    cuts.push({corners,xmin:Math.min(...corners.map(p=>p[0])),xmax:Math.max(...corners.map(p=>p[0])),
-      zmin:Math.min(...corners.map(p=>p[1])),zmax:Math.max(...corners.map(p=>p[1]))});
-
-    function face(points,y0=ground,y1=ground) {
-      const quad=points.map(([x,z])=>world(x,z));
-      for(const i of [0,2,1,0,3,2])vertices.push(quad[i][0],i<2?y0:y1,quad[i][1]);
-    }
-    function strip(x0,x1,z0,z1,y0,y1) {
-      face([[x0,z0],[x1,z0],[x1,z1],[x0,z1]],y0,y1);
-    }
-    strip(left,left+width,back+width,front-width);
-    strip(right-width,right,back+width,front-width);
-    const half=entranceWidth/2, top=deckHeight*site.scale;
-    face([[left+bevel,back],[-half,back],[-half,back+width],[left,back+width]]);
-    face([[half,back],[right-bevel,back],[right,back+width],[half,back+width]]);
-    face([[left,front-width],[-half,front-width],[-half,front],[left+bevel,front]]);
-    face([[half,front-width],[right,front-width],[right-bevel,front],[half,front]]);
-    // The centre of each frontage rises from the curb to the model's own pavement.
-    strip(-half,half,back,back+width/2);
-    strip(-half,half,back+width/2,-deckDepth*site.scale/2,ground,top);
-    strip(-half,half,deckDepth*site.scale/2,front-width/2,top,ground);
-    strip(-half,half,front-width/2,front);
-  }
-  function clip(quad) {
-    let pieces=[quad];
-    for(const cut of cuts) {
-      if(quad.every(p=>p[0]<=cut.xmin)||quad.every(p=>p[0]>=cut.xmax)||
-         quad.every(p=>p[1]<=cut.zmin)||quad.every(p=>p[1]>=cut.zmax))continue;
-      const outside=[];
-      for(let polygon of pieces) {
-        // Peel off the part outside each curb. Only the final interior is discarded.
-        for(let i=0;i<cut.corners.length&&polygon.length;i++){
-          const a=cut.corners[i],b=cut.corners[(i+1)%cut.corners.length],inside=[],off=[];
-          const side=p=>(b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0]);
-          let prev=polygon[polygon.length-1],d0=side(prev);
-          for(const p of polygon){
-            const d1=side(p);
-            if((d0<0)!==(d1<0)){
-              const u=d0/(d0-d1),hit=[prev[0]+u*(p[0]-prev[0]),prev[1]+u*(p[1]-prev[1])];
-              inside.push(hit);off.push(hit);
-            }
-            (d1<0?off:inside).push(p);prev=p;d0=d1;
-          }
-          if(off.length>=3)outside.push(off);
-          polygon=inside;
-        }
-      }
-      pieces=outside;
-    }
-    return pieces;
-  }
-  return {vertices,clip};
-}
-
-export function isReserved(lots, x, z) {
-  return lots.some(lot => {
-    const dx=x-lot.x, dz=z-lot.z;
-    const a=lot.c*dx-lot.n*dz, b=lot.n*dx+lot.c*dz, [x0,z0,x1,z1]=lot.bounds;
-    return a>x0-5 && a<x1+5 && b>z0-5 && b<z1+5;
-  });
-}
-
-// Fit repeatable street sections along the surveyed routes. Neighborhood houses
-// are instanced separately, so bends and intersections retain their original lots.
-function streetPieces(t) {
-  const { paths,width } = t.group.userData.silverquillStreet;
-  const pieces=[], scale=width/3.74;
-  for (const path of paths) for (let i=1;i<path.length;i++) {
-    const [x,z]=path[i-1], dx=path[i][0]-x, dz=path[i][1]-z;
-    const length=Math.hypot(dx,dz), count=Math.max(1,Math.round(length/(12.4*scale)));
-    for(let k=0;k<count;k++) {
-      const u=(k+.5)/count;
-      pieces.push({x:x+dx*u-t.x,z:z+dz*u-t.z,angle:Math.atan2(dx,dz),sx:scale,sz:length/(12.4*count)});
-    }
-  }
-  return pieces;
-}
-
-// Ground footprints surveyed from the detailed models. Street sections follow their
-// routes, the Driftways follow the web canopy, and the gargoyle uses its guard post.
-// Ignore grazes smaller than both 6% of a cell and 10% of the location. In a shared
-// cell, false includes the highlight but leaves bare-ground picking to the main occupant.
-const districtHexes = {
-  "Grandloft Hall": [[29,17], [28,18], [30,17], [29,16], [30,16], [29,18], [28,17]],
-  "Rose Stage": [[25,23], [26,23], [24,23], [25,24], [25,22], [24,24], [26,22]],
-  "Dramatorium": [[23,21], [24,21], [24,20]],
-  "Vellum Gargoyle Gate": [[27,19,false], [27,18], [28,19], [28,18,false]],
-  "Vellum Gargoyle": [[27,19], [26,20]],
-  "Inkfall Streets": [[27,16]],
-  "Hecklebox Balcony": [[27,15]],
-  "Annex of Addenda": [[28,13], [28,14], [29,13], [27,14]],
-  "Umbral Blade Loom": [[29,14]],
-  "Whispertube Tenements": [[29,15]],
-  "Spotlight Lance Plaza": [[31,15]],
-  "Illumination Hall": [[33,15]],
-  "Vainglory": [[32,14]],
-  "Clause Net Driftways": [[32,16], [31,16,false], [31,17], [32,17]],
-  "Strixhaven Star": [[25,19]],
-  "Arbitration Steps": [[27,21], [26,21]],
-  "Sealwright Foundry": [[31,19]],
-  "Meterworks Stage": [[34,17], [34,16], [34,18]],
-  "Ashgrave Mannor": [[28,21], [29,21], [28,22]],
-  "Clarentine's House": [[24,16]],
-  "Ewfall Guardens": [[24,17], [25,16], [25,17], [24,18], [24,16,false]],
-  "Inkling Hatchery Vats": [[32,6]],
-  "Damatha Inkfountains": [[30,9], [31,8], [31,9], [30,10], [30,8], [29,9], [29,10], [32,8], [31,7], [31,10]],
-  "Inkwell Lake": [[28,10], [27,10], [27,11], [28,9], [28,11], [29,9,false], [29,10,false], [27,9]],
-  "Cold Anchor Stones": [[35,4]],
-  "Duskwalk": [[28,15], [28,16], [28,14,false]],
-  "Ray Promenade": [[31,16], [32,15], [30,17,false], [29,18,false]],
-};
-
-export function registerSilverquillHexes(things, hexOwner, hexAt, hexKey) {
-  const district = things.filter(t => t.campus === 'Silverquill' && districtHexes[t.name]);
-  for (const t of district) {
-    t.recordHexes = t.hexes;
-    for (const h of t.recordHexes) {
-      const key = hexKey(h.q, h.r);
-      if (hexOwner.get(key) === t) hexOwner.delete(key);
-    }
-  }
-  for (const t of district) {
-    t.hexes = districtHexes[t.name].map(([q, r, primary = true]) => {
-      if (primary) hexOwner.set(hexKey(q, r), t);
-      return hexAt(q, r);
-    });
-  }
+// There are three different addresses. The campaign record never moves,
+// the physical footprint follows every parcel, and a shared hex has one
+// default ground-click owner. Clicking a model always targets that place.
+export function registerSilverquillHexes(things,hexOwner,hexAt,hexKey,worldToHex){
+ const district=things.filter(t=>t.campus==='Silverquill');
+ const key=h=>hexKey(h.q,h.r);
+ const surveyed=[];
+ for(const t of district){
+   const bins=coverage(t,sites[t.name],hexAt,worldToHex);
+   if(!bins?.length)continue;
+   t.recordHexes??=t.hexes;
+   for(const h of t.hexes)if(hexOwner.get(key(h))===t)hexOwner.delete(key(h));
+   const main=key(worldToHex(t.x,t.z));
+   bins.sort((a,b)=>Number(key(b.h)===main)-Number(key(a.h)===main)||b.area-a.area);
+   surveyed.push({t,bins});
+ }
+ // Reserve one anchor each, starting with single-cell places. Neighbors
+ // can still highlight their share of a tile when selected by name.
+ const best=new Map();
+ surveyed.sort((a,b)=>a.bins.length-b.bins.length||b.bins[0].area-a.bins[0].area);
+ for(const {t,bins} of surveyed){
+   const first=bins.find(b=>!hexOwner.has(key(b.h)));
+   if(first)hexOwner.set(key(first.h),t);
+   t.hexes=bins.map(b=>b.h);
+   if(first&&first!==bins[0])t.hexes.unshift(...t.hexes.splice(bins.indexOf(first),1));
+   for(const {h,area} of bins){
+     const id=key(h);
+     if(area>(best.get(id)?.area||0))best.set(id,{area,t});
+   }
+ }
+ for(const [k,{t}] of best)if(!hexOwner.has(k))hexOwner.set(k,t);
 }
 
 export function installSilverquill(things, camera, renderer, anim) {
   const view=new THREE.Frustum(), projection=new THREE.Matrix4();
   anim.push(()=>view.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)));
   for (const t of things) {
-    const site=sites[t.name], street=t.group.userData.silverquillStreet;
-    if (!site && !street) continue;
-    const slug=site?.slug || street.slug;
-    const base=t.group, fallback=[...base.children], pieces=street?streetPieces(t):null;
+    const site=sites[t.name];
+    if(!site)continue;
+    const slug=site.slug;
+    const base=t.group,fallback=[...base.children];
     const state={ far:null, close:null, loading:new Set(), retry:{}, effects:[], lastNear:0, closeMaterials:new Set() };
-    const range=site?Math.max(680,Math.min(1400,Math.max(site.bounds[2]-site.bounds[0],site.bounds[3]-site.bounds[1])*5.5)):850;
+    const range=Math.max(680,Math.min(1400,Math.max(site.bounds[2]-site.bounds[0],site.bounds[3]-site.bounds[1])*5.5));
     const center=new THREE.Vector3(t.x,base.position.y+(site?.height||40)*.35,t.z);
-    const vicinity=site && !street ? new THREE.Sphere(center,Math.hypot(
-      Math.max(Math.abs(site.bounds[0]),site.bounds[2]),Math.max(Math.abs(site.bounds[1]),site.bounds[3]),site.height)+35) : null;
+    const vicinity=new THREE.Sphere(center,Math.hypot(
+      Math.max(Math.abs(site.bounds[0]),site.bounds[2]),Math.max(Math.abs(site.bounds[1]),site.bounds[3]),site.height)+35);
     async function mount(far) {
       const tier=far?'far':'close';
       if(state[tier]||state.loading.has(tier)||performance.now()<(state.retry[tier]||0))return;
       state.loading.add(tier);
       try {
-        const owned=site && !street && !far;
+        const owned=!far;
         const gltf=owned ? await loader.loadAsync('models/silverquill-v3/'+slug+'.glb?city=4') : await asset(slug,far), root=new THREE.Group(), effects=[];
-        const placements=pieces||[{x:0,z:0,angle:0,sx:site.scale/base.scale.x,sz:(site.depthScale??site.scale)/base.scale.x}];
+        const placements=[{x:0,z:0,angle:0,sx:site.scale/base.scale.x,sz:(site.depthScale??site.scale)/base.scale.x}];
         for(const [i,p] of placements.entries()) {
           const pivot=new THREE.Group(), model=owned?gltf.scene:gltf.scene.clone(true);
           pivot.position.set(p.x,0,p.z);pivot.rotation.y=p.angle;pivot.scale.set(p.sx,p.sx,p.sz);
           pivot.add(model);root.add(pivot);model.animations=gltf.animations;
           model.traverse(o=>{
-            if(o.isMesh){o.receiveShadow=true;o.castShadow=!o.material.transparent;}
+            if(o.isMesh){
+              if(slug==='hecklebox-balcony'&&/^Strike (glow|core)$/.test(o.material?.name)){
+                // The original short bars end in midair. The new ribbons
+                // span the full distance from the lamp heads to the stage.
+                o.visible=false;o.raycast=()=>{};return;
+              }
+              illuminate(o.material);o.receiveShadow=true;o.castShadow=!o.material.transparent;}
             if(o.isLight){o.visible=!far;o.distance*=p.sx;o.intensity*=p.sx*p.sx;}
           });
           if(!far){
             const fx=await prepareEffects(slug,model,renderer,p.sx);
             if(owned||fx.moving)effects.push({fx,phase:i*2.31});
+            scriptInk(model,t);
           }
         }
         root.name='Silverquill '+tier+' '+slug;
@@ -309,17 +201,23 @@ export function installSilverquill(things, camera, renderer, anim) {
       for(const tex of textures)tex.dispose();
       state.close=null;
     }
-    mount(true);
     anim.push(time=>{
       const d=camera.position.distanceTo(center);
-      if(!state.far)mount(true);
-      if(d<range*1.2&&!state.close&&base.layers.test(camera.layers)&&(!vicinity||view.intersectsSphere(vicinity)))mount(false);
-      switchTier(d);
-      if(site&&!street&&state.close&&state.far){
-        if(d<range*2)state.lastNear=performance.now();
-        else if(performance.now()-state.lastNear>60000)releaseClose();
+      const visible=base.layers.test(camera.layers)&&(!vicinity||view.intersectsSphere(vicinity));
+      if(visible){
+        // Direct arrival at a doorway can request the detailed asset first.
+        // Keep it in place while pulling back until the small model is ready.
+        const atDoor=d<range*.82;
+        if(!state.far && (!atDoor||state.retry.close))mount(true);
+        if(d<range*1.2&&!state.close)mount(false);
       }
-      if(state.close?.visible && base.visible)for(const {fx,phase} of state.effects)fx.update(time+phase);
+      switchTier(d);
+      if(state.close){
+        if(!visible && !state.far && d>=range*2 && performance.now()-state.lastNear>60000)mount(true);
+        if(d<range*2)state.lastNear=performance.now();
+        else if(state.far&&performance.now()-state.lastNear>60000)releaseClose();
+      }
+      if(visible && state.close?.visible && base.visible)for(const {fx,phase} of state.effects)fx.update(time+phase);
     });
   }
 }
@@ -332,6 +230,14 @@ const houseFrames=[
   {x:0,z:.650715,width:5.79597},
   {x:.00203,z:.40838,width:7.76064}
 ];
+// Reuse the same asset promises when the district is assembled. The four
+// exterior meshes account for every address in the residential blocks.
+export function firstRoofs(focus){
+  const city=/^#(silverquill|grandloft|stationers|clause-net|quill-gate|quill-hour|ink-quarter|duskwalk|ray-promenade|vellum)/.test(focus);
+  if(!focus||city)for(const type of houseTypes)asset('exterior/'+type+'-distant',false).catch(()=>{});
+  if(city)for(const slug of ['grandloft-hall','vellum-gargoyle-gate'])asset(slug,true).catch(()=>{});
+}
+
 export function installSilverquillHouses(houses, boxes, ground, scene, camera, renderer, anim, driftways) {
   const group=new THREE.Group();group.name='Silverquill neighborhoods';scene.add(group);
   const lots=houseTypes.map((_,i)=>houses.filter(h=>(h.dark?0:2)+(h.tall?0:1)===i));
@@ -354,6 +260,7 @@ export function installSilverquillHouses(houses, boxes, ground, scene, camera, r
       const unit=new THREE.Matrix4().makeTranslation(-frame.x,0,-frame.z);
       const parts=[];
       template.traverse(o=>{if(o.isMesh){
+        illuminate(o.material);
         const batch=new THREE.InstancedMesh(o.geometry,o.material,lots[i].length);
         batch.count=0;batch.visible=false;batch.receiveShadow=true;batch.raycast=()=>{};batch.frustumCulled=false;
         batch.name=houseTypes[i]+' '+tier;group.add(batch);parts.push({batch,local:unit.clone().multiply(o.matrixWorld)});
@@ -393,19 +300,23 @@ export function installSilverquillHouses(houses, boxes, ground, scene, camera, r
   const pose=new THREE.Object3D(),origin=new THREE.Vector3();
   const memberships=lots.map(list=>new Uint8Array(list.length));
   anim.push(()=>{
-    if(!ready){houseTypes.forEach((_,i)=>load(i,'distant'));return;}
+    if(!group.layers.test(camera.layers))return;
+    if(!ready)houseTypes.forEach((_,i)=>load(i,'distant'));
     if(!dirty&&prevAspect===camera.aspect&&prevHeight===renderer.domElement.clientHeight&&prevZoom===camera.zoom&&camera.position.distanceToSquared(previous)<2&&rotation.angleTo(camera.quaternion)<.008)return;
     prevAspect=camera.aspect;prevHeight=renderer.domElement.clientHeight;prevZoom=camera.zoom;
     previous.copy(camera.position);rotation.copy(camera.quaternion);dirty=false;
     camera.updateMatrixWorld();frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     const midDistance=1650*Math.max(1,renderer.domElement.clientHeight/900)*camera.zoom;
     lots.forEach((list,i)=>{
+      // Render each row as soon as its shape arrives, without waiting
+      // for the last house type to finish decoding on slower connections.
+      if(!tiers[i].distant&&!tiers[i].far)return;
       const members=memberships[i];let rebuild=false;
       for(let j=0;j<list.length;j++){
         const lot=list[j];origin.set(lot.x,ground,lot.z);ball.center.copy(origin);ball.center.y+=19;ball.radius=44;
         let level=0;
         if(frustum.intersectsSphere(ball)){
-          const distance=camera.position.distanceToSquared(ball.center),near=distance<780*780;
+          const distance=camera.position.distanceToSquared(ball.center),near=distance<(members[j]===3?868:780)**2;
           const midRange=midDistance*(members[j]>=2?1.12:1);
           if(near&&!tiers[i].close)load(i,'close');
           if(distance<(midDistance*1.15)**2&&!tiers[i].far)load(i,'far');
