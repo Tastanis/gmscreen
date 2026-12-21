@@ -256,19 +256,11 @@
   }
 
   // ---- the Director asks ----------------------------------------------------------------------------
-  /** `from` is 'map' (the heroes with a token on the map start lit) or anything else (all of them do); `only` is one hero, privately. */
-  function openForm({ from = '', only = '' } = {}) {
+  function openForm({ only = '' } = {}) {
     if (!settings || !settings.isGM) return;
     shut('form');
     const everyone = heroes();
-    let lit = everyone.map((hero) => hero.id);
-    if (only) {
-      lit = [only];
-    } else if (from === 'map' && typeof window.vttHeroesOnMap === 'function') {
-      let onMap = [];
-      try { onMap = window.vttHeroesOnMap() || []; } catch (error) { onMap = []; }
-      lit = everyone.map((hero) => hero.id).filter((id) => onMap.includes(id));
-    }
+    let lit = only ? [only] : [];
     let stats = [];
     let asking = false;
 
@@ -289,6 +281,15 @@
 
     const draw = () => {
       heroBox.slabs.textContent = '';
+      if (!only) {
+        const all = lit.length === everyone.length;
+        const toggle = slab(all ? 'Clear all' : 'Select all', '');
+        toggle.addEventListener('click', () => {
+          lit = all ? [] : everyone.map(hero => hero.id);
+          draw();
+        });
+        heroBox.slabs.appendChild(toggle);
+      }
       (only ? everyone.filter((hero) => hero.id === only) : everyone).forEach((hero) => {
         const button = slab(hero.label, lit.includes(hero.id) ? 'ask-test__slab--on' : '');
         button.setAttribute('aria-pressed', lit.includes(hero.id) ? 'true' : 'false');

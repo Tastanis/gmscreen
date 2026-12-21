@@ -594,17 +594,18 @@ function campaign_api_handle(string $action, array $params, string $user): array
                 if (array_key_exists('points_earned', $params) && trim((string) $params['points_earned']) !== '') {
                     $newPoints = campaign_int($params['points_earned'], 0, 1000000, 'Points');
                 }
-                campaign_modify(function (&$data) use ($hero, $params, $changes, $newPoints) {
+                $completion = campaign_modify(function (&$data) use ($hero, $params, $changes, $newPoints) {
                     $project = &campaign_entry($data, $hero, 'projects', $params, 'project_name');
+                    $done = character_project_complete($project);
                     foreach ($changes as $key => $value) {
                         $project[$key] = $value;
                     }
                     if ($newPoints !== null && $newPoints !== intval($project['points_earned'] ?? 0)) {
                         character_data_set_project_points($project, $newPoints);
                     }
-                    return true;
+                    return !$done && character_project_complete($project) ? $project['project_name'] : null;
                 });
-                return array('success' => true);
+                return ['success' => true, 'completion' => $completion];
 
             case 'project_add_points':
                 campaign_require_gm($user);
@@ -613,13 +614,14 @@ function campaign_api_handle(string $action, array $params, string $user): array
                 if ($delta === 0) {
                     campaign_fail('Add or take away at least 1 point');
                 }
-                $total = campaign_modify(function (&$data) use ($hero, $params, $delta) {
+                return campaign_modify(function (&$data) use ($hero, $params, $delta) {
                     $project = &campaign_entry($data, $hero, 'projects', $params, 'project_name');
                     $new = max(0, intval($project['points_earned'] ?? 0) + $delta);
+                    $done = character_project_complete($project);
                     character_data_set_project_points($project, $new);
-                    return $new;
+                    return ['success' => true, 'points_earned' => $new,
+                        'completion' => !$done && character_project_complete($project) ? $project['project_name'] : null];
                 });
-                return array('success' => true, 'points_earned' => $total);
 
             case 'project_set_back':
                 campaign_require_gm($user);

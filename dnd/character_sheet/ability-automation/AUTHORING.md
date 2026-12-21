@@ -97,6 +97,12 @@ Use `requestedTest` when selected creatures make a Might, Agility, Reason, Intui
 
 Put `requestedTest` before any card that changes board or character state. The ability pauses while waiting. Closing a requested roll cancels the whole batch; the tracked action cost, malice cost, and triggered-action use are refunded. The waiting user can cancel or choose **Make myself**, which recalls every outstanding roll while continuing to use each selected token's stats.
 
+## Importing a new ability
+
+For **Import JSON**, put `name`, `actionLabel`, and the other visible fields at the top level alongside `automation`. Use `title` for a feature. The importer also reads the combined wrapper below, including inside lists. Bare automation has no card name and belongs in an existing card’s automation editor.
+
+Before delivering a new ability, run the complete JSON through `parseImport` in `character_sheet/parts/sheet-model.js` with the automation schema loaded. Check the group, visible fields, normalized effects and warnings. See `ai-reference/characters/uploads/sharon-grimoire.json` for a free triggered action.
+
 ## Combined paste format (fields + automation)
 
 The automation popup accepts either the bare automation shape above, or a wrapper that fills the visible ability-card fields and saves automation in one paste:

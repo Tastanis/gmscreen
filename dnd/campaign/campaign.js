@@ -94,7 +94,8 @@
       const j = await api(params);
       if (syncChannel) syncChannel.postMessage({ type: 'changed' });
       const fresh = await load();
-      if (fresh && done) flash(done);
+      if (j.warning) flash(j.warning, true);
+      else if (fresh && done) flash(done);
       return j;
     } catch (e) {
       flash(e.name === 'AbortError' ? 'Save unconfirmed. Check the latest values before repeating it.' : e.message, true);

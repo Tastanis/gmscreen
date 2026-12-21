@@ -114,13 +114,15 @@ test('it is on every page the chat is on, and the buttons are the Director\'s', 
   const chat = read('js/chat-panel.js');
   assert.match(chat, /window\.AskTest\.start\(\{ isGM, currentUser, endpoint: CHAT_ENDPOINT, participants \}\);/);
   assert.match(chat, /updateLatestTimestamp\(data\.latest\);\s*if \(window\.AskTest && typeof window\.AskTest\.noticed === 'function'\) \{\s*window\.AskTest\.noticed\(data\.tests\);/);
-  // From the main page, from the map (where the heroes on the map start lit), and privately from a whisper window.
+  // From the main page, from the map, and privately from a whisper window.
   assert.match(read('table/table-apps.js'), /test\.php/);
   assert.match(read('vtt/components/SceneBoard.php'), /<\?php if \(\$isGm\): \?>\s*<button\s+class="btn"\s+type="button"\s+id="vtt-ask-test-btn"\s+data-ask-test-open\s+data-ask-test-from="map"[\s\S]{0,160}?Test\s*<\/button>\s*<\?php endif; \?>/);
   assert.match(chat, /if \(isGM && targetId !== 'GM' && window\.AskTest\) \{[\s\S]{0,420}testBtn\.dataset\.askTestOpen = '';\s*testBtn\.dataset\.askTestOnly = targetId;/);
   assert.match(source, /const opener = event\.target && event\.target\.closest \? event\.target\.closest\('\[data-ask-test-open\]'\) : null;\s*if \(opener\) openForm\(\{ from: opener\.dataset\.askTestFrom \|\| '', only: opener\.dataset\.askTestOnly \|\| '' \}\);/);
-  assert.match(source, /function openForm\(\{ from = '', only = '' \} = \{\}\) \{\s*if \(!settings \|\| !settings\.isGM\) return;/, 'a player\'s page has no form to open');
-  assert.match(source, /from === 'map' && typeof window\.vttHeroesOnMap === 'function'/);
+  assert.match(source, /function openForm\(\{ only = '' \} = \{\}\) \{\s*if \(!settings \|\| !settings\.isGM\) return;/, 'a player\'s page has no form to open');
+  assert.match(source, /let lit = only \? \[only\] : \[\];/);
+  assert.match(source, /all \? 'Clear all' : 'Select all'/);
+  assert.doesNotMatch(source, /window\.vttHeroesOnMap/);
   assert.match(read('vtt/assets/js/ui/board-interactions.js'), /window\.vttHeroesOnMap = \(\) => \[\.\.\.new Set\(getActiveScenePlacements\(boardApi\.getState\?\.\(\) \?\? \{\}\)\.map\(\(placement\) => getCharacterSheetProfileIdForPlacement\(placement\)\)\.filter\(Boolean\)\)\];/);
   // A chat line for two people says so.
   assert.match(chat, /if \(Array\.isArray\(message\.only\)\) \{[\s\S]{0,420}note\.textContent = `Only you and \$\{others\.join\(' and '\) \|\| 'the Director'\} see this\.`;/);

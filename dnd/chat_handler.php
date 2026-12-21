@@ -6,7 +6,7 @@ require_once __DIR__ . '/includes/chat_pusher.php';
 require_once __DIR__ . '/includes/ask-test.php';
 require_once __DIR__ . '/includes/chat-media.php';
 
-if (PHP_SAPI !== 'cli') {
+if (PHP_SAPI !== 'cli' && !defined('CHAT_LIBRARY_ONLY')) {
     if (session_status() === PHP_SESSION_NONE) {
         session_start();
     }
@@ -531,11 +531,13 @@ function applyProjectRollAward(array $payload, string $messageId = '', bool $acc
         }
         $project = &$data[$character]['projects'][$index];
         $newTotal = (int)($project['points_earned'] ?? 0) + $delta;
+        $done = character_project_complete($project);
         character_data_set_project_points($project, $newTotal);
         $award = [
             'character' => $character, 'projectIndex' => $index, 'projectId' => character_project_id($project),
             'projectName' => (string)($project['project_name'] ?? $project['name'] ?? $title),
             'delta' => $delta, 'newPoints' => $newTotal,
+            'completed' => !$done && character_project_complete($project),
         ];
         if ($messageId !== '') {
             // Expire only decisions no longer reachable in chat, never a pending one.
@@ -812,6 +814,12 @@ function handleChatClear($dataFile)
     exit;
 }
 
+function projectCompletionLine(string $hero, string $title): array
+{
+    return ['user' => $hero, 'speaker' => 'Table', 'type' => 'text', 'projectComplete' => $title,
+        'message' => 'Project complete! ' . $title . ' (' . ucfirst($hero) . ')'];
+}
+
 function handleRollStatusUpdate($dataFile)
 {
     if (!isset($_SESSION['user']) || $_SESSION['user'] !== 'GM') {
@@ -913,7 +921,17 @@ function handleRollStatusUpdate($dataFile)
         exit;
     }
 
-    if (!saveChatMessages($dataFile, $messages)) {
+    // Save the public announcement and accepted status together. On a failed chat
+    // write, the character receipt reproduces the same completion on retry.
+    unset($message);
+    $previous = [];
+    if ($statusChanged && !empty($awardResult['completed'])) {
+        $previous = $messages;
+        $messages[] = ['id' => uniqid('msg_', true), 'timestamp' => nextChatTimestamp($messages)]
+            + projectCompletionLine($awardResult['character'], $awardResult['projectName']);
+        $messages = array_slice($messages, -100);
+    }
+    if (!saveChatMessages($dataFile, $messages, $previous)) {
         $error = $awardResult ? 'Points recorded. Retry approval to finish updating chat. The award will count once.' : 'Failed to update message';
         echo json_encode(['success' => false, 'error' => $error]);
         exit;

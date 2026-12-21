@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 
@@ -168,6 +169,28 @@ test('import JSON: one ability, a list, {abilities}, invalid; each to its group 
   assert.equal(groupOfImported({ action: 'Free Triggered Action' }), 'triggers');
   const ids = list.items.map((i) => i.card.id);
   assert.equal(new Set(ids).size, ids.length, 'each import gets its own id');
+});
+
+test('Import JSON accepts Grimoire as a flat card or a combined Automate export', () => {
+  const file = new URL('../../../../../ai-reference/characters/uploads/sharon-grimoire.json', import.meta.url);
+  const text = readFileSync(file, 'utf8');
+  const { automation, ...fields } = JSON.parse(text);
+  const flat = parseImport(text);
+  const wrapped = parseImport(JSON.stringify({ fields, automation }));
+  assert.deepEqual(wrapped.added, { triggers: 1 });
+  const card = wrapped.items[0].card;
+  assert.deepEqual({ ...card, id: flat.items[0].card.id }, flat.items[0].card);
+  assert.equal(card.name, 'Grimoire');
+  assert.equal(card.automation.cards[0].match.event, 'staminaZero');
+  assert.equal(card.automation.cards[0].effects[0].audience, 'all');
+  const mixed = parseImport(JSON.stringify({
+    abilities: [{ fields, automation }, { fields: { name: 'Strike', testRollMod: 'Might', tier2Damage: '6 + M' } }],
+    features: [{ fields: { title: 'Trait', keywords: 'Magic' } }],
+  }));
+  assert.deepEqual(mixed.added, { triggers: 1, mains: 1, features: 1 });
+  assert.equal(mixed.items[1].card.tests[0].tiers.mid.damage, '6 + M');
+  assert.deepEqual(mixed.items[2].card.tags, ['Magic']);
+  assert.match(parseImport('{"fields":{},"automation":{}}').error, /Item 1 has no "name"/);
 });
 
 test('reorder: a dragged card lands where it is dropped', () => {

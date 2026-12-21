@@ -404,6 +404,12 @@ function character_data_modify(callable $change): array
     }
 }
 
+function character_project_complete(array $project): bool
+{
+    $goal = (int)($project['total_points'] ?? 0);
+    return $goal > 0 && (int)($project['points_earned'] ?? 0) >= $goal;
+}
+
 /**
  * A project's points become $newTotal: points_earned (string) and points_history (last 10 totals).
  * When there is no history yet, the old total goes in first so the first step shows as a step.

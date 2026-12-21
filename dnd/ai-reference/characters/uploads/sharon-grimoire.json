@@ -1,0 +1,36 @@
+{
+  "name": "Grimoire",
+  "actionLabel": "Free Triggered Action",
+  "keywords": "Magic",
+  "range": "Self",
+  "target": "Self",
+  "trigger": "Damage reduces your Stamina from above 0 to 0 or lower.",
+  "description": "The cursed grimoire awakens. Everyone sees “THE GRIMOIRE ACTIVATES!”",
+  "automation": {
+    "schema": "ability-automation/v3",
+    "version": 3,
+    "cards": [
+      {
+        "type": "trigger",
+        "condition": "Damage reduces your Stamina from above 0 to 0 or lower.",
+        "match": {
+          "event": "staminaZero",
+          "filter": {
+            "whose": "self"
+          }
+        },
+        "autoResolve": true,
+        "effectTarget": "self",
+        "effects": [
+          {
+            "kind": "floatingText",
+            "text": "THE GRIMOIRE ACTIVATES!",
+            "audience": "all",
+            "tone": "danger",
+            "durationMs": 3500
+          }
+        ]
+      }
+    ]
+  }
+}

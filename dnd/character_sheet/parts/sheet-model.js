@@ -416,6 +416,34 @@ export function groupOfImported(card) {
   return 'mains';
 }
 
+// Older Automate exports put the visible card under fields and the first test in numbered fields.
+function unwrapImport(item) {
+  const fields = item?.fields;
+  if (!fields || typeof fields !== 'object' || Array.isArray(fields) || Array.isArray(item)) return item;
+  const card = { ...fields, ...item };
+  card.actionLabel ??= card.actionType ?? card.type;
+  card.tags ??= card.keywords;
+  card.useWhen ??= card.whenToUse;
+  card.target ??= card.targets;
+  card.description ??= card.effect ?? card.notes ?? card.rulesText ?? (typeof card.effects === 'string' ? card.effects : undefined);
+  if (!Array.isArray(card.tests) && Object.keys(fields).some(k => /^(test(Label|RollMod|BeforeEffect|AdditionalEffect)|rollMod|beforeEffect|additionalEffect|afterEffect|tier[123].+)$/.test(k))) {
+    const tiers = [1, 2, 3].map(n => {
+      const get = key => String(card['tier' + n + key] ?? '');
+      const attribute = get('Attribute');
+      return {
+        damage: get('Damage'), damageType: get('DamageType'), notes: get('Notes') || get('Effect'),
+        attributeCheck: { enabled: !!attribute, attribute, threshold: get('Threshold'), effect: get('AttributeEffect') },
+      };
+    });
+    card.tests = [{
+      label: card.testLabel, rollMod: card.testRollMod ?? card.rollMod, tiers,
+      beforeEffect: card.testBeforeEffect ?? card.beforeEffect,
+      additionalEffect: card.testAdditionalEffect ?? card.additionalEffect ?? card.afterEffect,
+    }];
+  }
+  return card;
+}
+
 /**
  * Reads pasted or loaded JSON: one ability, a list, or {abilities: [...]} (also {features: [...]}). Each item goes to
  * its group (groupOfImported) unless `group` is chosen. Answers {items: [{group, card}], added: {group: n}} or {error}.
@@ -429,6 +457,7 @@ export function parseImport(text, group = '') {
     raw = [...(parsed.abilities || []), ...(parsed.features || []).map((f) => ({ ...f, type: f?.type || 'feature' }))];
   } else raw = [parsed];
   if (!raw.length) return { error: 'There is nothing in that JSON to import.' };
+  raw = raw.map(unwrapImport);
   const bad = raw.findIndex((item) => !item || typeof item !== 'object' || Array.isArray(item) || !(String(item.name || item.title || '').trim()));
   if (bad >= 0) return { error: `Item ${bad + 1} has no "name" (abilities) or "title" (features).` };
   if (group && !IMPORT_GROUP_LABELS[group]) return { error: `Unknown group "${group}".` };

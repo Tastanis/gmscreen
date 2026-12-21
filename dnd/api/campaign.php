@@ -38,4 +38,19 @@ if ($method === 'POST' && ($_SERVER['HTTP_SEC_FETCH_SITE'] ?? '') === 'cross-sit
     exit;
 }
 
-echo json_encode(campaign_api_handle($action, $params, $user));
+$result = campaign_api_handle($action, $params, $user);
+if (isset($result['completion'])) {
+    define('CHAT_LIBRARY_ONLY', true);
+    require_once __DIR__ . '/../chat_handler.php';
+    $chat = __DIR__ . '/../data/chat_messages.json';
+    try {
+        ensureChatStorage($chat, __DIR__ . '/../chat_uploads');
+        appendChatLine($chat, 100, projectCompletionLine(campaign_hero_param($params, $user), $result['completion']));
+        broadcastChatUpdate('project-complete');
+    } catch (Throwable $e) {
+        // The manual edit already committed. Never invite a second points award.
+        $result['warning'] = 'Project saved. Could not announce completion in chat.';
+        error_log('Project announcement: ' . $e->getMessage());
+    }
+}
+echo json_encode($result);

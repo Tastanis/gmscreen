@@ -190,7 +190,7 @@ check(applyProjectRollAward($sent)['newPoints'] === 10, 'deleting a follower aft
 
 // A project keeps its identity through rename/reorder and after a partial chat write.
 $payload = ['characterId'=>'cal', 'projectName'=>'Lantern', 'total'=>7, 'projectIndex'=>0];
-$api('project_add', ['character'=>'cal', 'project_name'=>'Lantern', 'points_earned'=>'10'], 'GM');
+$api('project_add', ['character'=>'cal', 'project_name'=>'Lantern', 'points_earned'=>'10', 'total_points'=>'17'], 'GM');
 $roll = bindProjectRoll($payload);
 $index = $roll['projectIndex'];
 $r = $api('project_update', ['character'=>'cal', 'index'=>$index, 'projectId'=>$roll['projectId'],
@@ -201,6 +201,15 @@ $retry = applyProjectRollAward($roll, 'retry-id', true, ['retry-id'], 'sharon');
 $deny = applyProjectRollAward($roll, 'retry-id', false, ['retry-id'], 'sharon');
 check($award['newPoints'] === 17 && $retry['replayed'] && $deny['replayed'] &&
     $stored()['cal']['projects'][$index]['points_earned'] === '17', 'failed chat write can be healed once, even on a stale denial');
+check($award['completed'] && $retry['completed'] && $retry['projectName'] === 'Bright Lantern',
+    'a failed announcement is recoverable with the actual completion title');
+check(!applyProjectRollAward($roll, 'above-goal', true, ['retry-id', 'above-goal'], 'sharon')['completed'],
+    'extra points after the goal do not announce a second completion');
+$ref = ['character'=>'cal', 'index'=>$index, 'projectId'=>$roll['projectId'], 'name'=>'Bright Lantern'];
+check($api('project_update', $ref + ['points_earned'=>'16'], 'GM')['completion'] === null, 'reopening is silent');
+check($api('project_add_points', $ref + ['delta'=>'2'], 'GM')['completion'] === 'Bright Lantern', 'manual overshoot announces');
+check($api('project_update', $ref + ['total_points'=>'20'], 'GM')['completion'] === null, 'raising the goal is silent');
+check($api('project_update', $ref + ['points_earned'=>'20'], 'GM')['completion'] === 'Bright Lantern', 'manual edit announces at goal');
 check(isset(applyProjectRollAward(array_replace($roll, ['total'=>9]), 'retry-id', true, [], 'sharon')['error']), 'a changed roll cannot reuse an award');
 $api('project_delete', ['character'=>'cal', 'index'=>$index, 'name'=>'Bright Lantern'], 'GM');
 $api('project_add', ['character'=>'cal', 'project_name'=>'Lantern'], 'GM');

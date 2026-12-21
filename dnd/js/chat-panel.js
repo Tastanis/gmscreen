@@ -2073,6 +2073,42 @@
             }
         }
 
+        // Several Table windows share one top document. Queue concurrent finishes there once.
+        function celebrateProject(message) {
+            let doc = document;
+            try { doc = window.top.document; } catch (_) { /* cross-origin embed */ }
+            const state = doc.projectCelebrations ||= { seen: new Set(), queue: [] };
+            if (state.seen.has(message.id)) return;
+            state.seen.add(message.id);
+            // Chat only retains the latest 100 entries.
+            if (state.seen.size > 200) state.seen.delete(state.seen.values().next().value);
+            state.queue.push(message);
+            if (state.queue.length > 1) return;
+            function show() {
+                const item = state.queue[0];
+                const banner = doc.createElement('button');
+                banner.type = 'button';
+                banner.setAttribute('aria-live', 'polite');
+                banner.title = 'Dismiss';
+                banner.style.cssText = 'position:fixed;left:50%;top:24%;transform:translateX(-50%);z-index:2147483647;width:min(680px,92vw);padding:28px 18px;border:2px solid #dbb367;border-radius:12px;background:radial-gradient(ellipse at top,#49321b,#150e09);color:#f4cc7c;box-shadow:0 12px 60px #000b,inset 0 0 0 5px #20170f;font:700 17px Georgia;letter-spacing:2px;cursor:pointer;white-space:normal';
+                banner.textContent = '✦  PROJECT COMPLETE  ✦';
+                const title = doc.createElement('strong');
+                title.style.cssText = 'display:block;font:700 clamp(26px,5vw,48px) Georgia;color:#fff2ce;letter-spacing:normal;overflow-wrap:anywhere;margin:12px 0';
+                title.textContent = item.projectComplete;
+                banner.append(title, String(item.user || '').toUpperCase());
+                doc.body.append(banner);
+                const dismiss = () => {
+                    if (!banner.isConnected) return;
+                    banner.remove();
+                    state.queue.shift();
+                    if (state.queue.length) show();
+                };
+                banner.onclick = dismiss;
+                doc.defaultView.setTimeout(dismiss, 8000);
+            }
+            show();
+        }
+
         function mergeMessages(incoming) {
             if (!Array.isArray(incoming) || incoming.length === 0) {
                 hasCompletedInitialFetch = true;
@@ -2114,6 +2150,7 @@
                 } else {
                     messages.push(Object.assign({}, normalized, { pending: false, error: false }));
 
+                    if (hasCompletedInitialFetch && normalized.projectComplete) celebrateProject(normalized);
                     // Queue chat notification if panel is closed and this is not the initial fetch
                     if (hasCompletedInitialFetch && !isOpen && normalized.user !== currentUser) {
                         queueChatNotification(normalized);

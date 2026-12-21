@@ -448,7 +448,7 @@ export function openHirelingsEditor({ sheet, onSave, upload, onActivity, onClose
 export function openImportDialog({ preset = '', onImport, onActivity, onClose, dark, doc = document }) {
   return openPanel({
     title: 'Import JSON', dark, doc, center: true, saveLabel: 'Import', onActivity, onClose,
-    html: `<p class="sp-hint">Paste one ability, a list, or {"abilities": […]} — or choose a .json file. Each lands in its group by its action type (actionLabel / type), unless you pick a group. Cards with a "title" and no "name" are features.</p>
+    html: `<p class="sp-hint">Paste one ability (flat or wrapped in "fields" with "automation"), a list, or {"abilities": […]} — or choose a .json file. Each lands in its group by its action type (actionLabel / type), unless you pick a group. Cards with a "title" and no "name" are features.</p>
       <label class="sp-f wide"><span>JSON</span><textarea class="code" data-import-text rows="10" spellcheck="false" placeholder='{ "name": "Mind Spike", "actionLabel": "Main action", "tags": ["Psionic"], "range": "Ranged 10" }'></textarea></label>
       <div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><label class="sp-fbtn">Choose file…<input type="file" accept=".json,application/json" data-import-file hidden></label>
       ${fSelect('group', 'Put in', preset, [['', 'by its action type'], ...Object.entries(IMPORT_GROUP_LABELS).map(([k, l]) => [k, l + (k === 'features' ? 's' : 's')])])}</div>`,
