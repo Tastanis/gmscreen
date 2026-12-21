@@ -120,7 +120,7 @@ window.startPlayerPreview = async (preview, state, levelId) => {
   function applySight() {
     const sight = window.vttSightTest;
     const viewers = (sight?.viewerIds ?? []).map(id => placements.find(p => p.id === id)).filter(Boolean);
-    context.placements = !sight?.on || !viewers.length ? placements : placements.filter(target => {
+    context.placements = !sight?.on ? placements : placements.filter(target => {
       const team = normalizeCombatTeam(target.combatTeam ?? target.team);
       if ((team && team !== 'enemy') || viewers.includes(target)) return true;
       return viewers.some(actor => !coverFor({

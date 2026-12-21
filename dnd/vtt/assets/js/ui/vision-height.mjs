@@ -22,7 +22,7 @@ function hitParameter(p,q,a,b){
  return t>=-EPS&&t<=1+EPS&&u>=-EPS&&u<=1+EPS?Math.max(0,Math.min(1,t)):null;
 }
 // Compile once per viewpoint. Heights remain terrain-relative at each crossing.
-export function makeSight({viewer,groundAt,walls,terrain=null,viewerGround=groundAt(center(viewer).x,center(viewer).y)}){
+export function makeSight({viewer,groundAt,wallGroundAt=groundAt,walls,terrain=null,viewerGround=groundAt(center(viewer).x,center(viewer).y)}){
  const origin=center(viewer),eye=head(viewer,viewerGround),nodes=new Map(walls.nodes.map(n=>[n.id,n]));
  const edges=walls.segments.map(restrictions).filter(e=>e.sight!=='pass').map(e=>{const a=nodes.get(e.a),b=nodes.get(e.b);const pad=EPS*(Math.abs(b.x-a.x)+Math.abs(b.y-a.y)+1);return {...e,a,b,gap:wallGap(viewer,a,b),left:Math.min(a.x,b.x)-pad,right:Math.max(a.x,b.x)+pad,top:Math.min(a.y,b.y)-pad,bottom:Math.max(a.y,b.y)+pad};}).filter(e=>applies(e.sightDirection,e.a,e.b,origin));
  const side=(a,b,p)=>(b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x);
@@ -62,7 +62,7 @@ export function makeSight({viewer,groundAt,walls,terrain=null,viewerGround=groun
    if(e.right<left||e.left>right||e.bottom<rayTop||e.top>rayBottom)continue;
    const t=hitParameter(origin,target,e.a,e.b);if(t===null)continue;
    const crossing={x:origin.x+(target.x-origin.x)*t,y:origin.y+(target.y-origin.y)*t};
-   const {base,top}=wallHeights(e,e.a,e.b,crossing,groundAt);
+   const {base,top}=wallHeights(e,e.a,e.b,crossing,wallGroundAt);
    if(e.gap<EPS&&eye<top-EPS&&eye>=base-EPS){if(e.sight==='limited'){(limitedHits||=[]).push(t);continue;}return false;}
    // Agreed roof-edge exception: a full gap reveals an occupant at that edge.
    if(targetToken&&e.gap>=1-EPS&&wallGap(targetToken,e.a,e.b)<EPS&&z-Math.max(targetToken.width||1,targetToken.height||1)>=top-EPS)continue;

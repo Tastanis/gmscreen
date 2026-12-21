@@ -10769,8 +10769,12 @@ export function mountBoardInteractions(store, routes = {}) {
         const record = tokenMovementRuntime.getEffectivePlacement(step.sceneId, move.placementId);
         const from = keyboardAhead.get(move.placementId) ?? record;
         if (!record || !from) return null;
-        // A square the server would refuse for a wall or a shut door is not drawn ahead either:
-        // the press waits its turn and is refused, as it always was.
+        // Even the Director gets the door/wall question. Do not put the
+        // token (or its vision) on the far side while waiting for an answer.
+        const start = { ...record, column: Number(from.column), row: Number(from.row) };
+        const question = window.wallPrototype?.question?.(start, move);
+        if (question && question.kind !== 'none') return null;
+        if (step.moves.length === 1 && ledgeDrop(start, [start, move])) return null;
         if (!clearToSeeFrom(record, from, move)) return null;
         const route = window.terrainZones?.routeCost?.(
           [{ column: Number(from.column), row: Number(from.row) }, { column: move.column, row: move.row }],
@@ -20939,7 +20943,7 @@ export function mountBoardInteractions(store, routes = {}) {
   // (cover-check: no line of effect from any of them) is hidden, like an invisible one. Allies always show.
   function isOutOfSightForViewer(placement) {
     const test = typeof window !== 'undefined' ? window.vttSightTest : null;
-    if (!test?.on || !Array.isArray(test.viewerIds) || !test.viewerIds.length || !placement?.id) return false;
+    if (!test?.on || !Array.isArray(test.viewerIds) || !placement?.id) return false;
     if (test.viewerIds.includes(placement.id)) return false;
     const team = String(getCombatantTeam(placement.id) || placement.combatTeam || placement.team || '').toLowerCase();
     if (team && team !== 'enemy' && !isGmUser()) return false;
@@ -20957,7 +20961,7 @@ export function mountBoardInteractions(store, routes = {}) {
   // Which creatures vision is hiding just now, as one string ('' with vision off).
   function outOfSightSignature() {
     const test = typeof window !== 'undefined' ? window.vttSightTest : null;
-    if (!test?.on || !Array.isArray(test.viewerIds) || !test.viewerIds.length) return '';
+    if (!test?.on || !Array.isArray(test.viewerIds)) return '';
     return getPlacementsForActiveScene().filter((placement) => isOutOfSightForViewer(placement)).map((placement) => placement.id).sort().join(',');
   }
   // What the tokens were last drawn with. Who is out of sight was only worked out when the tokens were drawn again,
@@ -23426,7 +23430,7 @@ export function mountBoardInteractions(store, routes = {}) {
       const anyway = await confirmBoardAction(automationMoveWarning(request, to), { title: request.verbLabel || 'Move', confirmText: 'Move anyway', cancelText: 'Pick again' });
       if (pendingAutomationMove !== request) return true;
       request.committing = false;
-      if (!anyway) return true;
+      if (!anyway) { notifyCoordinateView(); return true; }
     }
     request.committing = true;
     let made = false;
@@ -23444,6 +23448,7 @@ export function mountBoardInteractions(store, routes = {}) {
     if (!moved) {
       // Refused by a wall, or a climb was declined: the status line says which. Another square may be picked.
       request.committing = false;
+      notifyCoordinateView();
       renderTokens(boardApi.getState?.() ?? {}, tokenLayer, viewState, { skipTracker: true });
       return true;
     }
@@ -23526,6 +23531,10 @@ export function mountBoardInteractions(store, routes = {}) {
     if(request.sceneId!==getActiveSceneId()) {
       clearAutomationMoveOverlay();request.reject?.(new Error('Scene changed before movement was confirmed.'));return true;
     }
+    // The projected landing belongs to the aiming step only. Clear it
+    // before any confirmation, including a push's trip to the server.
+    request.previewLanding = null;
+    notifyCoordinateView();
     if (request.ownMove) return commitOwnAbilityMove(request, event, target);
     const clickedPlacement = target?.closest('[data-movement-loupe]') ? null : findRenderedPlacementAtPoint(event);
     const cell = getAutomationGridCellFromEvent(event) || request.previewCell;
@@ -23553,7 +23562,7 @@ export function mountBoardInteractions(store, routes = {}) {
       const anyway = await confirmBoardAction(automationMoveWarning(request, destination), { title: request.verbLabel || 'Move', confirmText: 'Move it anyway', cancelText: 'Pick again' });
       if (pendingAutomationMove !== request || request.sceneId !== getActiveSceneId()) return true;
       request.committing = false;
-      if (!anyway) { updateStatus(`${request.verbLabel} ${request.targetSnapshot.name}: choose a destination or click Skip.`); return true; }
+      if (!anyway) { notifyCoordinateView(); updateStatus(`${request.verbLabel} ${request.targetSnapshot.name}: choose a destination or click Skip.`); return true; }
     }
     let clamped = clampPlacementToBounds(
       destination.column,
@@ -23580,7 +23589,7 @@ export function mountBoardInteractions(store, routes = {}) {
         });
         const place = await confirmBoardAction('Affected at this landing: ' + (nearby.map(tokenLabel).join(', ') || 'no visible targets') + '.', { title: 'Teleport landing', confirmText: 'Place here', cancelText: 'Pick again' });
         if (request.sceneId !== getActiveSceneId() || pendingAutomationMove !== request) return true;
-        if (!place) { request.committing = false; return true; }
+        if (!place) { request.committing = false; notifyCoordinateView(); return true; }
       }
       if (teleportChoice && (request.rangeOrigin || request.leftFrom)) teleportChoice = { ...teleportChoice, allowOutOfRange: true };
       if(!teleportChoice||request.sceneId!==getActiveSceneId()){clearAutomationMoveOverlay();request.resolve?.({skipped:true,reason:'user-cancel'});return true;}
@@ -23594,7 +23603,7 @@ export function mountBoardInteractions(store, routes = {}) {
         if (question) {
           const pay = await confirmBoardAction(question.message, { title: 'Teleport', confirmText: question.confirmText, cancelText: question.cancelText });
           if (pendingAutomationMove !== request || request.sceneId !== getActiveSceneId()) return true;
-          if (!pay) { request.committing = false; updateStatus(`Teleport ${request.targetSnapshot.name}: choose a destination or click Skip.`); return true; }
+          if (!pay) { request.committing = false; notifyCoordinateView(); updateStatus(`Teleport ${request.targetSnapshot.name}: choose a destination or click Skip.`); return true; }
           request.paidFor = { spend: question.spend, squares: question.extra, short: question.short, resource: request.price.resource };
           if (question.spend > 0 || question.short > 0) teleportChoice = { ...teleportChoice, allowOutOfRange: true };
         }
@@ -23632,7 +23641,9 @@ export function mountBoardInteractions(store, routes = {}) {
       // check (ForcedMovement::assertLine), which now only applies to a move that does.
       clamped=forcedCollision.destination;
       // The push ends at a wall it could break: ask before anything is sent.
+      request.committing = true;
       const through=await askForcedBreakThrough(request.sceneId,origin,forcedIntent,Object.values(canonical),forcedCollision);
+      if (pendingAutomationMove !== request) return true;
       if(request.sceneId!==getActiveSceneId()||through?.cancelled){clearAutomationMoveOverlay();request.resolve?.({skipped:true,reason:'user-cancel'});return true;}
       if(through){
         clamped={...clamped,...through.destination};forcedIntent={...forcedIntent,breakThrough:true};
@@ -23895,7 +23906,7 @@ export function mountBoardInteractions(store, routes = {}) {
   }
 
   function updateAutomationMovePreview(cell) {
-    if (!pendingAutomationMove || !automationMoveOverlay || !cell) {
+    if (!pendingAutomationMove || pendingAutomationMove.committing || !automationMoveOverlay || !cell) {
       return;
     }
     pendingAutomationMove.previewCell = cell;
@@ -30877,7 +30888,9 @@ function createTemplateTool() {
     const confirmed = tokenMovementRuntime?.getConfirmedSnapshot?.();
     const sceneConfig = confirmed?.state?.sceneConfig?.[sceneId] ?? state.boardState?.sceneState?.[sceneId] ?? {};
     const placements = getPlacementsForActiveScene().filter(p => (isGmUser() || (!isAutomationPlacementHidden(p) && !isInvisibleToViewer(p))) && !isOutOfSightForViewer(p)).map(p => {
-      const effective = tokenMovementRuntime?.getEffectivePlacement?.(sceneId, p.id) ?? p;
+      // A placement preview may still be refused or require another choice.
+      // The 3D token, motion and line of sight share the confirmed position.
+      const effective = confirmed?.state?.placements?.[sceneId]?.[p.id] ?? p;
       // An off player's token is drawn as a hidden one (the GM sees it faded); so is an invisible one, for the GM.
       return { ...JSON.parse(JSON.stringify(effective)), ...(isOffPlayerToken(p) || (isGmUser() && hasInvisibleCondition(p)) ? { hidden: true } : {}), canMove: canCurrentUserMovePlacement(p), canPush: canCurrentUserPushPlacement(p), movementLeft: tokenMovementController?.getMovementLeft?.(p.id) ?? null };
     });
@@ -30988,7 +31001,20 @@ function createTemplateTool() {
     return { route: getCurrentMeasurementPresentation(),...intent,predictedLanding,validSurface,blocked };
   }
 
-  async function moveFromCoordinates({ placementId, column, row, movementKind = 'walk', waypoints, surfaceElevation, levelId=null, surfaceId=null, rampId=null, aimed=false } = {}) {
+  async function moveFromCoordinates(options) {
+    if (coordinateMovePending) return { accepted: false, reason: 'movement-pending' };
+    coordinateMovePending = true;
+    notifyCoordinateView();
+    try {
+      return await resolveCoordinateMove(options);
+    } finally {
+      coordinateMovementRuler = null;
+      coordinateMovePending = false;
+      notifyCoordinateView();
+    }
+  }
+
+  async function resolveCoordinateMove({ placementId, column, row, movementKind = 'walk', waypoints, surfaceElevation, levelId=null, surfaceId=null, rampId=null, aimed=false } = {}) {
     if(rampId){const original=coordinatePlacement(placementId);if(original){const z=window.terrainPrototype?.rampTargetHeight?.(rampId,{...original,column,row});if(Number.isFinite(z))surfaceElevation=z;}}
     const captured=captureCoordinateMovementPreview();
     if(captured?.placementId===placementId&&captured.column===column&&captured.row===row
@@ -30997,7 +31023,6 @@ function createTemplateTool() {
       waypoints??=captured.waypoints;surfaceElevation??=captured.surfaceElevation;levelId??=captured.levelId;surfaceId??=captured.surfaceId;rampId??=captured.rampId;
     }
     endCoordinateMovementPreview();
-    if (coordinateMovePending) return { accepted: false, reason: 'movement-pending' };
     if (pendingAutomationTarget || pendingAutomationArea || pendingAutomationMove) return { accepted: false, reason: 'ability-selection-pending' };
     if (!['walk', 'shift', 'forced', 'teleport'].includes(movementKind)) throw new TypeError('Invalid movement kind.');
     waypoints??=[];
@@ -31068,7 +31093,7 @@ function createTemplateTool() {
       updateStatus(`${tokenLabel(original)} passes through solid matter.`);
     }
     if(movementKind==='teleport'&&Number.isFinite(surfaceElevation))moves.find(p=>p.placementId===placementId).pickedSurface={surfaceElevation,levelId:typeof levelId==='string'?levelId:null,surfaceId:typeof surfaceId==='string'?surfaceId:null,direct:aimed===true};
-    coordinateMovePending = true; coordinateMovementRuler = ruler;
+    coordinateMovementRuler = ruler;
     if (!selectedTokenIds.has(placementId)) selectCoordinatePlacement(placementId);
     notifyCoordinateView();
     try {
@@ -31080,7 +31105,6 @@ function createTemplateTool() {
       return { accepted: result?.accepted === true, ...(result === false ? { reason: 'said' } : {}), sceneId, movementOperationIds: result?.operationIds ?? [], placement: placement ? JSON.parse(JSON.stringify(placement)) : null };
     } finally {
       tokenMovementController?.handleDragEnd({ commit: false });
-      coordinateMovementRuler = null; coordinateMovePending = false; notifyCoordinateView();
     }
   }
 

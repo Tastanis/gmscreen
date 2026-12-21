@@ -22,7 +22,7 @@ const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((resol
 test('the vision setting is asked for again only once the last ask was answered', async () => {
   const source = read('../../../../board3d/sight-test.mjs');
   const asks = [], applied = [];
-  const make = new Function('deps', `with (deps) { let listening = false, heard = 0; ${slice(source, '  function listen() {', '\n  if (!readOnly) {\n    listen();')}\n return listen; }`);
+  const make = new Function('deps', `with (deps) { let listening = false, heard = 0, saving = false, changes = 0, confirmed; ${slice(source, '  function listen() {', '\n  if (!readOnly) {\n    listen();')}\n return listen; }`);
   const page = { hidden: false };
   const listen = make({
     document: page, VISION_URL: '/vision', apply: (vision) => applied.push(vision.look),
@@ -44,12 +44,81 @@ test('the vision setting is asked for again only once the last ask was answered'
   assert.equal(asks.length, 3, 'a page that is not shown does not ask');
 });
 
+test('a rapid change of vision beats an older poll, coalesces writes and rolls back a failed save', async () => {
+  const source = read('../../../../board3d/sight-test.mjs');
+  const asks = [], warnings = [];
+  const make = new Function('deps', `with (deps) {
+    ${slice(source, 'const LOOKS = [', 'const MEMORY_SIZE')}
+    let on = false, look = 0, key = '', listening = false;
+    ${slice(source, '  let heard = ', '\n  if (!readOnly) {\n    listen();')}
+    return {listen, choose(v){ apply(v); send(); }, state: () => [on, LOOKS[look].name]};
+  }`);
+  const page = make({
+    document:{hidden:false}, VISION_URL:'/vision', bridge:{getContext:()=>({sceneId:'a'})},
+    window:{UIKit:{toast: m => warnings.push(m)}}, showLook(){}, tick(){}, api:{}, loadMemory(){},
+    fetch(url, options){ const d=deferred(); asks.push({ ...d, body:options.body && JSON.parse(options.body) }); return d.promise; },
+  });
+  const reply = async (index, vision) => {
+    asks[index].resolve({json: async () => ({success:true, vision})});
+    await flush();
+  };
+  page.listen();
+  page.choose({on:true,look:'Explored'});
+  page.choose({on:false,look:'Explored'});
+  page.choose({on:true,look:'Grey'});
+  page.listen();
+  assert.equal(asks.length, 2);
+  await reply(0, {on:false, look:'Explored', updatedAt:1});
+  assert.deepEqual(page.state(), [true, 'Grey']);
+  await reply(1, {...asks[1].body, updatedAt:2});
+  assert.equal(asks.length, 3);
+  assert.deepEqual(asks[2].body, {on:true,look:'Grey'});
+  await reply(2, {...asks[2].body, updatedAt:3});
+  page.choose({on:false,look:'Grey'});
+  asks[3].reject(new Error('Offline'));
+  await flush();
+  assert.equal(warnings.length, 1);
+  assert.deepEqual(page.state(), [true, 'Grey']);
+  page.listen();
+  await reply(4, {on:true, look:'Black', updatedAt:4});
+  assert.deepEqual(page.state(), [true, 'Explored']);
+});
+
+test('a scene change clears exploration immediately and discards the old response', async () => {
+  const source = read('../../../../board3d/sight-test.mjs');
+  const asks = [];
+  const make = new Function('deps', `with (deps) {
+    const MEMORY_SIZE = 4, memoryData = new Uint8Array(64), memoryTexture = {};
+    let memoryLoading = '', key = '';
+    ${slice(source, '  let memoryScene = ', '  function remember(')}
+    ${slice(source, '  function loadMemory(', '  if (!readOnly) setInterval(')}
+    return {loadMemory, memoryData, markCell};
+  }`);
+  const page = make({document:{hidden:false}, VISION_URL:'/vision', api:{},
+    fetch(url){ const d=deferred(); asks.push(d); return d.promise; }});
+  page.loadMemory('a');
+  page.markCell(1,1);
+  page.loadMemory('b');
+  assert.equal(page.memoryData.some(Boolean), false);
+  const reply = async (index, cells, forgotten = 0) => {
+    asks[index].resolve({json:async()=>({success:true,cells,forgotten})});
+    await flush();
+  };
+  await reply(1, ['2,2']);
+  await reply(0, ['1,1']);
+  assert.equal(page.memoryData[4 * 5], 0);
+  assert.equal(page.memoryData[4 * 10], 255);
+  page.loadMemory('b');
+  await reply(2, [], 1);
+  assert.equal(page.memoryData.some(Boolean), false, 'the Director cleared this map');
+});
+
 test('what the party explored is read and sent one request at a time', () => {
   const source = read('../../../../board3d/sight-test.mjs');
   assert.match(source, /if \(!scene \|\| memoryLoading === scene \|\| document\.hidden \|\| globalThis\.navigator\?\.onLine === false\) return;\s*memoryLoading = scene;/);
   assert.match(source, /\.finally\(\(\) => \{ if \(memoryLoading === scene\) memoryLoading = ''; \}\);/);
   assert.match(source, /if \(unsent\.size && !exploreSending\) \{/);
-  assert.match(source, /if \(document\.hidden \|\| globalThis\.navigator\?\.onLine === false \|\| !LOOKS\[look\]\.memory \|\| !on\) return;/);
+  assert.match(source, /if \(document\.hidden \|\| globalThis\.navigator\?\.onLine === false \|\| director \|\| !on\) return;/);
   assert.match(source, /window\.addEventListener\('online', catchUp\)/);
   assert.match(source, /if \(memoryForgotten === null\) return;/);
   assert.match(source, /\.catch\(\(\) => \{ if \(scene === memoryScene && pending === unsent\) cells\.forEach\(\(c\) => unsent\.add\(c\)\); \}\)\s*\.finally\(\(\) => \{ exploreSending = false; \}\);/, 'failed squares are requeued only on the unchanged map, never after Forget');

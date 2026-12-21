@@ -14,7 +14,14 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/_common.php';
 
-const VTT_VISION_LOOKS = ['Grey', 'Dark', 'Black', 'Explored'];
+// Preserve old saves and older clients without keeping four different vision modes.
+function vttVisionLook($look, string $fallback = 'Explored'): string
+{
+    if ($look === 'Black' || $look === 'Explored') return 'Explored';
+    if ($look === 'Dark' || $look === 'Grey') return 'Grey';
+    return $fallback;
+}
+
 const VTT_VISION_MAX_CELLS = 60000;
 
 function vttVisionScene($value): string
@@ -40,7 +47,7 @@ function vttVisionSceneMemory(array $all, string $scene): array
 function vttVisionRead(): array
 {
     $stored = loadVttJson('vision.json');
-    $look = is_array($stored) && in_array($stored['look'] ?? null, VTT_VISION_LOOKS, true) ? $stored['look'] : 'Grey';
+    $look = vttVisionLook($stored['look'] ?? null);
     return [
         'on' => is_array($stored) && ($stored['on'] ?? false) === true,
         'look' => $look,
@@ -97,8 +104,8 @@ try {
     $current = vttVisionRead();
     $next = [
         'on' => array_key_exists('on', $body) ? $body['on'] === true : $current['on'],
-        'look' => in_array($body['look'] ?? null, VTT_VISION_LOOKS, true) ? $body['look'] : $current['look'],
-        'updatedAt' => (int) round(microtime(true) * 1000),
+        'look' => vttVisionLook($body['look'] ?? null, $current['look']),
+        'updatedAt' => max($current['updatedAt'] + 1, (int) round(microtime(true) * 1000)),
     ];
     if (!saveVttJson('vision.json', $next)) {
         vttSyncV2Respond(500, ['success' => false, 'error' => 'Vision could not be saved.']);

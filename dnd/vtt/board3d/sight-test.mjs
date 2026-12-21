@@ -12,28 +12,23 @@ import { rampHeight } from '../assets/js/ui/imported-ramps.mjs';
 //  2. The board is drawn exactly as always, with its own lights, into a picture with its depth.
 //  3. One pass over the screen: each pixel's spot on the board is farther from every hero than that hero's depth
 //     picture says → nobody sees it → dimmed and greyed. The sky is left alone.
-// Creatures out of sight are hidden by the board (board-interactions.js, isOutOfSightForViewer). A button beside 1st
-// person; off by default; only this page changes.
+// The Director controls the party's shared setting. The board hides creatures separately from the
+// terrain mask (board-interactions.js, isOutOfSightForViewer), even when the whole map is grey.
 //
 // Who views: a player, their own hero(es); the Director, the selected tokens (nothing selected: everything shows).
 const EYE = .92;            // eye height as a share of the model's height
 const CUBE_SIZE = 512;      // pixels per face of a hero's depth picture
 const FAR = 400;            // squares: nothing farther is seen
-const DIM = .22;            // brightness left where nobody sees
-const GREY = .7;            // how grey it goes there (0 = full colour, 1 = grey)
-// Looks to try while testing (a second button cycles them): brightness left and how grey, where nobody sees.
+// Keep the existing wire names. Grey is a display choice, never a request to fill the party's memory.
 const LOOKS = [
-  { name: 'Grey', dim: DIM, grey: GREY },
-  { name: 'Dark', dim: .07, grey: .4 },
-  { name: 'Black', dim: 0, grey: 1 },
-  // Black where nobody has been; where the party has already seen, Grey's look (Brandon, October 28, 2026).
-  { name: 'Explored', dim: 0, grey: 1, memory: { dim: DIM, grey: GREY } },
+  { name: 'Explored', label: 'Explored only', memory: true },
+  { name: 'Grey', label: 'Whole map', memory: false },
 ];
 const MEMORY_SIZE = 512;    // squares each way the party's memory covers (a map bigger than this keeps the rest black)
 const MAX_VIEWERS = 4;
 // Rooms (Brandon: "small things just not block vision"): the board's drawn sight walls split the map into rooms. On
 // the hero's own floor, anything with no drawn wall between it and the hero is seen, whatever props, grass or carts
-// stand in the way. The depth picture still decides other floors and what shows through windows and doors.
+// stand in the way. Use depth for other floors and places beyond the room map.
 const ROOM_REACH = 36;      // squares each way from the hero that the room map covers
 const ROOM_STEPS = 2;       // samples per square in the room map
 const FLOOR_BELOW = .6;     // a hero's own floor: from this far below their feet...
@@ -70,14 +65,18 @@ function compositeMaterial() {
   const uniforms = {
     tColor: { value: null }, tDepth: { value: null },
     invProj: { value: new THREE.Matrix4() }, invView: { value: new THREE.Matrix4() },
-    count: { value: 0 }, dim: { value: DIM }, grey: { value: GREY },
-    memory: { value: null }, memoryOn: { value: 0 }, memoryDim: { value: DIM }, memoryGrey: { value: GREY },
+    count: { value: 0 }, memory: { value: null }, memoryOn: { value: 1 },
   };
   for (let i = 0; i < MAX_VIEWERS; i += 1) {
     uniforms[`sight${i}`] = { value: null }; uniforms[`eye${i}`] = { value: new THREE.Vector3() };
     uniforms[`room${i}`] = { value: null }; uniforms[`roomBox${i}`] = { value: new THREE.Vector4(0, 0, 1, -1000) };
   }
-  const sees = (i) => `if (count > ${i}) { vec3 d${i} = world - eye${i}; float r${i} = length(d${i}); if (inRoom(room${i}, roomBox${i}, world, eye${i}) || r${i} <= nearest(sight${i}, d${i}, r${i}) + 0.3 + r${i} * 0.045) seen = true; }`;
+  const sees = (i) => `if (count > ${i}) {
+    vec3 d = world - eye${i};
+    float r = length(d);
+    int room = roomSight(room${i}, roomBox${i}, world, eye${i});
+    if (room == 1 || (room < 0 && r <= nearest(sight${i}, d, r) + 0.3 + r * 0.045)) seen = true;
+  }`;
   return new THREE.ShaderMaterial({
     uniforms,
     depthTest: false,
@@ -87,8 +86,8 @@ function compositeMaterial() {
     fragmentShader: `
       uniform sampler2D tColor; uniform sampler2D tDepth;
       uniform mat4 invProj; uniform mat4 invView;
-      uniform int count; uniform float dim; uniform float grey;
-      uniform sampler2D memory; uniform float memoryOn; uniform float memoryDim; uniform float memoryGrey;
+      uniform int count;
+      uniform sampler2D memory; uniform float memoryOn;
       ${Array.from({ length: MAX_VIEWERS }, (_, i) => `uniform samplerCube sight${i}; uniform vec3 eye${i}; uniform sampler2D room${i}; uniform vec4 roomBox${i};`).join('\n')}
       // Same room: box = (left, top, span in squares, hero's ground). The map holds, per spot: r = open at the hero's
       // eye height (the hero's own floor), g = open down to the ground there (slopes, hills), b = that ground's height,
@@ -102,17 +101,20 @@ function compositeMaterial() {
         vec4 here = texture2D(map, uv);
         return vec4(open, here.b, here.a);
       }
-      bool inRoom(sampler2D map, vec4 box, vec3 world, vec3 eye) {
-        if (box.w < -999.0) return false;
+      // A sight wall on a flat map has no 3D mesh. Depth cannot overrule a blocked
+      // same-floor ray. Return -1 where the room test does not apply.
+      int roomSight(sampler2D map, vec4 box, vec3 world, vec3 eye) {
+        if (box.w < -999.0) return -1;
         vec2 toward = eye.xz - world.xz;
         float len = length(toward);
         vec2 at = world.xz + (len > 0.01 ? toward / len * min(len, 0.3) : vec2(0.0));
         vec2 uv = (at - box.xy) / box.z;
-        if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return false;
+        if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return -1;
         vec4 room = roomAt(map, uv);
-        bool ownFloor = world.y > box.w - ${FLOOR_BELOW.toFixed(2)} && world.y < box.w + ${FLOOR_ABOVE.toFixed(2)} && room.r > 0.5;
-        bool onGround = world.y > min(room.a, room.b) - ${FLOOR_BELOW.toFixed(2)} && world.y < room.b + ${FLOOR_ABOVE.toFixed(2)} && room.g > 0.5;
-        return ownFloor || onGround;
+        bool ownFloor = world.y > box.w - ${FLOOR_BELOW.toFixed(2)} && world.y < box.w + ${FLOOR_ABOVE.toFixed(2)};
+        bool onGround = world.y > min(room.a, room.b) - ${FLOOR_BELOW.toFixed(2)} && world.y < room.b + ${FLOOR_ABOVE.toFixed(2)};
+        if (!ownFloor && !onGround) return -1;
+        return ((ownFloor && room.r > 0.5) || (onGround && room.g > 0.5)) ? 1 : 0;
       }
       varying vec2 vUv;
       // The depth picture's answer for a direction, a little forgiving: the farthest of a few close directions, so a
@@ -141,11 +143,12 @@ function compositeMaterial() {
           ${Array.from({ length: MAX_VIEWERS }, (_, i) => sees(i)).join('\n          ')}
           if (!seen) {
             float g = dot(color.rgb, vec3(0.299, 0.587, 0.114));
-            // Explored: a square the party has seen before shows in the grey look; one never seen stays black.
+            // One light grey in both modes. Lift the shadows slightly before tone mapping so
+            // details remain readable. Unvisited squares in Explored mode stay completely black.
             vec2 cell = floor(world.xz) + 0.5;
-            bool remembered = memoryOn > 0.5 && cell.x > 0.0 && cell.y > 0.0 && cell.x < ${MEMORY_SIZE}.0 && cell.y < ${MEMORY_SIZE}.0
-              && texture2D(memory, cell / ${MEMORY_SIZE}.0).r > 0.5;
-            color.rgb = remembered ? mix(color.rgb, vec3(g), memoryGrey) * memoryDim : mix(color.rgb, vec3(g), grey) * dim;
+            bool remembered = memoryOn < 0.5 || (cell.x > 0.0 && cell.y > 0.0 && cell.x < ${MEMORY_SIZE}.0 && cell.y < ${MEMORY_SIZE}.0
+              && texture2D(memory, cell / ${MEMORY_SIZE}.0).r > 0.5);
+            color.rgb = remembered ? vec3(g * 0.60 + 0.018) : vec3(0.0);
           }
         }
         gl_FragColor = color;
@@ -168,26 +171,31 @@ export async function startSight({ readOnly = false } = {}) {
   button.textContent = 'Vision';
   button.setAttribute('aria-pressed', 'false');
   button.dataset.action = 'sight-test';
-  button.title = 'Vision for everyone: what the heroes cannot see is dimmed on every player\'s map (you see as the selected tokens see).';
+  button.title = 'Turn vision on or off for everyone. Select a token to see through its eyes.';
   anchor?.after(button);
   // Players have no say over vision (Brandon, October 27, 2026): the Director's switch and look are everyone's.
-  const director = !!bridge.getContext().isGM;
+  const director = !readOnly && !!bridge.getContext().isGM;
   if (!director) button.style.display = 'none';
   let on = false;
-  const lookButton = document.createElement('button');
-  lookButton.type = 'button';
-  lookButton.className = button.className.replace('vtt3d-sight-button', '').trim();
-  lookButton.dataset.action = 'sight-look';
-  lookButton.title = 'How the parts nobody sees look: Grey, Dark or Black. Click to switch.';
+  const lookSelect = document.createElement('select');
+  lookSelect.className = button.className.replace('vtt3d-sight-button', '').trim();
+  lookSelect.dataset.action = 'sight-look';
+  lookSelect.setAttribute('aria-label', 'Map outside current sight');
+  for (const option of LOOKS) lookSelect.add(new Option(option.label, option.name));
   let look = 0;
-  const showLook = () => { lookButton.textContent = `Unseen: ${LOOKS[look].name}`; lookButton.style.display = director && on ? '' : 'none'; };
-  button.after(lookButton);
+  function showLook() {
+    button.setAttribute('aria-pressed', String(on));
+    lookSelect.value = LOOKS[look].name;
+    lookSelect.style.display = director && on ? '' : 'none';
+    lookSelect.title = LOOKS[look].memory ? 'Unexplored areas are black. Explored areas are light grey.' : 'Everything outside current sight is light grey.';
+    document.dispatchEvent(new CustomEvent('vtt:vision-setting'));
+  }
+  button.after(lookSelect);
   showLook();
-  lookButton.addEventListener('click', () => {
-    if (!director) return;
-    look = (look + 1) % LOOKS.length;
-    showLook();
-    api.requestRender?.();
+  lookSelect.addEventListener('change', () => {
+    const next = LOOKS.findIndex((entry) => entry.name === lookSelect.value);
+    if (!director || !on || next < 0 || next === look) return;
+    apply({ on, look: LOOKS[next].name });
     send();
   });
 
@@ -222,16 +230,17 @@ export async function startSight({ readOnly = false } = {}) {
     fetch(VISION_URL + '?explored=' + encodeURIComponent(scene), { credentials: 'same-origin', cache: 'no-store', signal: globalThis.AbortSignal?.timeout?.(12000) }).then((r) => r.json()).then((j) => {
       if (!j?.success || memoryScene !== scene) return;
       const forgotten = Number(j.forgotten) || 0;
-      if (memoryForgotten !== null && forgotten !== memoryForgotten) { memoryData.fill(0); unsent = new Set(); }
+      const cleared = memoryForgotten !== null && forgotten !== memoryForgotten;
+      if (cleared) { memoryData.fill(0); unsent = new Set(); key = ''; }
       memoryForgotten = forgotten;
       let added = false;
       for (const cell of j.cells || []) { const [c, r] = String(cell).split(',').map(Number); if (Number.isInteger(c) && Number.isInteger(r) && markCell(c, r)) added = true; }
-      memoryTexture.needsUpdate = true;
+      if (cleared || added) { memoryTexture.needsUpdate = true; api.requestRender?.(); }
     }).catch(() => { /* next time */ }).finally(() => { if (memoryLoading === scene) memoryLoading = ''; });
   }
   if (!readOnly) setInterval(() => { if (!document.hidden && LOOKS[look].memory && on && memoryScene) loadMemory(memoryScene); }, 10000);   // what the rest of the party saw
   if (!readOnly) setInterval(() => {
-    if (document.hidden || globalThis.navigator?.onLine === false || !LOOKS[look].memory || !on) return;
+    if (document.hidden || globalThis.navigator?.onLine === false || director || !on) return;
     const scene = String(bridge.getContext().sceneId || '');
     if (scene !== memoryScene) { loadMemory(scene); return; }
     if (memoryForgotten === null) return; // wait for the current scene's reset counter
@@ -251,31 +260,59 @@ export async function startSight({ readOnly = false } = {}) {
   window.vttVisionMemory = { count: () => { let n = 0; for (let k = 0; k < memoryData.length; k += 4) if (memoryData[k]) n += 1; return n; }, scene: () => memoryScene, reload: () => loadMemory(memoryScene) };   // for checking from the console
   window.vttVisionForget = () => {   // the Director: wipe this scene's memory (a fresh visit, a reset)
     const scene = String(bridge.getContext().sceneId || '');
-    return fetch(VISION_URL, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ forget: scene }) }).then(() => loadMemory(scene));
+    return fetch(VISION_URL, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ forget: scene }) })
+      .then((r) => r.json()).then((j) => {
+        if (!j?.success) throw new Error();
+        if (scene === memoryScene) { memoryData.fill(0); memoryTexture.needsUpdate = true; key = ''; loadMemory(scene); api.requestRender?.(); }
+      }).catch(() => window.UIKit?.toast?.('Exploration could not be cleared.', 'warning'));
   };
 
   // The setting everyone shares (api/v2/vision.php): the Director writes it, every page reads it every few seconds.
   const VISION_URL = '/dnd/vtt/api/v2/vision.php';
-  let heard = 0;
+  let heard = -1, changes = 0, saving = false;
+  let confirmed = { on: false, look: 'Explored' };
   function apply(vision) {
     if (!vision || typeof vision !== 'object') return;
-    const index = Math.max(0, LOOKS.findIndex((l) => l.name === vision.look));
+    const index = vision.look === 'Grey' || vision.look === 'Dark' ? 1 : 0;
     const changed = on !== (vision.on === true) || look !== index;
     on = vision.on === true; look = index;
-    button.setAttribute('aria-pressed', String(on));
+    if (!changed) return;
     showLook();
-    if (changed) { api.requestRender?.(); tick(); }
+    key = '';
+    if (on && LOOKS[look].memory) loadMemory(String(bridge.getContext().sceneId || ''));
+    tick();
+    api.requestRender?.();
   }
-  function send() {
-    fetch(VISION_URL, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on, look: LOOKS[look].name }) })
-      .then((r) => r.json()).then((j) => { if (j?.success) heard = j.vision.updatedAt; else window.UIKit?.toast?.(j?.error || 'Vision was not saved.', 'warning'); })
-      .catch(() => window.UIKit?.toast?.('Vision was not saved.', 'warning'));
+  // A quick on/change/off must leave everyone on the last choice. Send at most one write at a
+  // time, coalesce further changes and ignore a poll that started before the Director clicked.
+  async function send() {
+    const version = ++changes;
+    if (saving) return;
+    saving = true;
+    try {
+      const response = await fetch(VISION_URL, { method: 'POST', credentials: 'same-origin', signal: globalThis.AbortSignal?.timeout?.(12000),
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on, look: LOOKS[look].name }) });
+      const result = await response.json();
+      if (!result?.success || !result.vision) throw new Error();
+      confirmed = result.vision;
+      heard = confirmed.updatedAt;
+    } catch {
+      if (version === changes) {
+        apply(confirmed);
+        window.UIKit?.toast?.('Vision was not saved.', 'warning');
+      }
+    } finally {
+      saving = false;
+      if (version !== changes) send();
+    }
   }
   function listen() {
-    if (document.hidden || listening || globalThis.navigator?.onLine === false) return;
+    if (document.hidden || listening || saving || globalThis.navigator?.onLine === false) return;
+    const version = changes;
     listening = true;
     fetch(VISION_URL, { credentials: 'same-origin', cache: 'no-store', signal: globalThis.AbortSignal?.timeout?.(12000) }).then((r) => r.json()).then((j) => {
-      if (!j?.success || j.vision.updatedAt === heard) return;
+      if (!j?.success || version !== changes || j.vision.updatedAt <= heard) return;
+      confirmed = j.vision;
       heard = j.vision.updatedAt; apply(j.vision);
     }).catch(() => { /* next time */ }).finally(() => { listening = false; });
   }
@@ -339,13 +376,13 @@ export async function startSight({ readOnly = false } = {}) {
     // Board guides (height tethers, movement paths, reach squares) go into the masked picture too: Brandon wants them
     // gone from the dark. Their own pass is then skipped.
     renderer.render = (scene, camera) => {
-      if (on && !state.capturing && state.eyes.length && scene?.name === 'movement-overlay-pass') {
+      if (on && !state.capturing && (!director || state.eyes.length) && scene?.name === 'movement-overlay-pass') {
         if (state.guides === scene) return undefined;
         state.guides = scene;
         return original(scene, camera);
       }
       // (window.vtt3dPlainPass: camera-cover.mjs is taking its own small picture of the board.)
-      if (!on || state.capturing || window.vtt3dPlainPass || scene !== view.scene || !state.eyes.length) return original(scene, camera);
+      if (!on || state.capturing || window.vtt3dPlainPass || scene !== view.scene || (director && !state.eyes.length)) return original(scene, camera);
       renderer.getDrawingBufferSize(size);
       if (target.width !== size.x || target.height !== size.y) target.setSize(size.x, size.y);
       const previous = renderer.getRenderTarget();
@@ -360,11 +397,8 @@ export async function startSight({ readOnly = false } = {}) {
       const u = composite.uniforms;
       u.tColor.value = target.texture;
       u.tDepth.value = target.depthTexture;
-      u.dim.value = LOOKS[look].dim;
-      u.grey.value = LOOKS[look].grey;
       u.memory.value = memoryTexture;
       u.memoryOn.value = LOOKS[look].memory ? 1 : 0;
-      if (LOOKS[look].memory) { u.memoryDim.value = LOOKS[look].memory.dim; u.memoryGrey.value = LOOKS[look].memory.grey; }
       u.invProj.value.copy(camera.projectionMatrixInverse);
       u.invView.value.copy(camera.matrixWorld);
       original(screen, screenCamera);
@@ -427,7 +461,8 @@ export async function startSight({ readOnly = false } = {}) {
         // Brandon: outdoors they should see more. Land lower than the hero's eyes never blocks (a ledge, an island
         // edge, a hill they stand on); only land rising above the eyes does, and drawn walls (indoors: rooms).
         const blocksAt = (x, y) => { const h = groundAt(x, y); return h > eye.y ? h : -1e6; };
-        see = makeSight({ viewer: p, groundAt: blocksAt, walls, viewerGround: ground });
+        // Ignore low ground for outdoor sight, but always anchor a wall to the actual terrain.
+        see = makeSight({ viewer: p, groundAt: blocksAt, wallGroundAt: terrainAt, walls, viewerGround: ground });
       }
     } catch (error) { console.warn('[VTT 3D] vision test: room map', error); }
     for (let r = 0; r < size; r += 1) {
@@ -449,7 +484,9 @@ export async function startSight({ readOnly = false } = {}) {
     }
     state.roomMs = Math.round(performance.now() - started);
     (state.roomInfo ||= [])[i] = see ? { left, top, size, data } : null;
-    if (see && LOOKS[look].memory) remember(left, top, size, data);
+    // Only a player's actual sight explores a square. Previewing a monster or showing the
+    // whole map must not grant the party unexplored territory.
+    if (see && !director && !readOnly) remember(left, top, size, data);
     window.vttSightVersion = (window.vttSightVersion || 0) + 1;
     room.needsUpdate = true;
     state.composite.uniforms[`room${i}`].value = room;
@@ -500,8 +537,9 @@ export async function startSight({ readOnly = false } = {}) {
   }
 
   // Is this spot (squares) seen by any of the viewing heroes, on their floor? true / false, or null when vision is off
-  // or has no heroes (then nothing is hidden). A door or window sits on a wall line, so a little each side counts.
+  // or the Director is inspecting the full map. A door on a wall line counts from either side.
   window.vttSightSees = (x, y) => {
+    if (on && !director && !bound?.eyes?.length) return false;
     if (!on || !bound?.eyes?.length || !Array.isArray(bound.roomInfo)) return null;
     const near = [[0, 0], [.35, 0], [-.35, 0], [0, .35], [0, -.35]];
     let known = false;
@@ -520,7 +558,7 @@ export async function startSight({ readOnly = false } = {}) {
 
   function publish(ids) {
     const before = JSON.stringify(window.vttSightTest || null);
-    window.vttSightTest = on && ids.length ? { on: true, viewerIds: ids } : null;
+    window.vttSightTest = on && api.view && (ids.length || !director) ? { on: true, viewerIds: ids } : null;
     if (JSON.stringify(window.vttSightTest || null) !== before) document.dispatchEvent(new CustomEvent('vtt:sight-test-changed'));
   }
 
@@ -529,18 +567,28 @@ export async function startSight({ readOnly = false } = {}) {
     try {
       const view = api.view;
       if (!on || !view) { if (bound) release(); publish([]); return; }
+      const scene = String(bridge.getContext().sceneId || '');
+      if (scene !== memoryScene) loadMemory(scene);
       const people = viewers();
-      if (!people.length) { if (bound) { bound.eyes = []; } publish([]); return; }
+      // The Director can deselect to inspect the map. A player waiting for a hero sees just
+      // the chosen terrain mask, never an unobstructed map or every enemy.
+      if (!people.length && director) {
+        if (bound?.eyes.length) { bound.eyes = []; key = ''; api.requestRender?.(); }
+        publish([]); return;
+      }
       const state = bind(view);
       const eyes = people.map(eyeOf);
-      publish(people.map((p) => p.id));
-      const next = JSON.stringify(eyes.map((e) => [e.x.toFixed(2), e.y.toFixed(2), e.z.toFixed(2)]));
+      const ids = people.map((p) => p.id);
+      publish(ids);
+      const next = JSON.stringify([scene, ids, window.wallPrototype?.revision, eyes.map((e) => [e.x.toFixed(2), e.y.toFixed(2), e.z.toFixed(2)])]);
       if (next === key && Date.now() - madeAt < REFRESH_MS) return;
       key = next;
       madeAt = Date.now();
-      capture(state, eyes);
+      if (eyes.length) capture(state, eyes);
+      else state.composite.uniforms.count.value = 0;
       people.forEach((p, i) => rooms(state, i, p, eyes[i]));
       state.eyes = eyes;
+      api.requestRender?.();
       window.vttSightDebug = state;   // for checking the test from the console
     } catch (error) {
       console.error('[VTT 3D] vision', error);
@@ -551,17 +599,13 @@ export async function startSight({ readOnly = false } = {}) {
     const result = await response.json();
     if (!response.ok || !result.success) throw new Error('Could not load player vision settings.');
     apply(result.vision);
-    if (on && LOOKS[look].memory) loadMemory(bridge.getContext().sceneId);
   }
   setInterval(tick, 150);
 
   button.addEventListener('click', () => {
     if (!director) return;
-    on = !on;
-    button.setAttribute('aria-pressed', String(on));
-    showLook();
+    apply({ on: !on, look: LOOKS[look].name });
     window.UIKit?.toast?.(on ? 'Vision on for everyone. You see as the tokens you select.' : 'Vision off for everyone.', 'info');
-    tick();
     send();
   });
 }

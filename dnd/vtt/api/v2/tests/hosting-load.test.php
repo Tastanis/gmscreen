@@ -222,7 +222,7 @@ try {
     $held('cal', 'GET', "$path?action=get_state", null, 'released', 'Reading the route');
     $held('GM', 'GET', 'vtt/api/v2/sync.php?after=0', null, 'released', 'The board\'s sync');
     $held('GM', 'GET', 'vtt/api/v2/snapshot.php', null, 'released', 'The board\'s snapshot');
-    $held('cal', 'GET', 'vtt/api/v2/vision.php', null, 'released', 'Reading vision', static fn ($s, $a) => $s === 200 && isset($a['vision']['look']));
+    $held('cal', 'GET', 'vtt/api/v2/vision.php', null, 'released', 'Reading vision', static fn ($s, $a) => $s === 200 && ($a['vision']['look'] ?? '') === 'Explored' && $a['vision']['on'] === false);
     $held('cal', 'GET', 'vtt/api/v2/vision.php?explored=scene-1', null, 'released', 'Reading the explored squares', static fn ($s, $a) => $s === 200 && ($a['cells'] ?? null) === []);
     $held('cal', 'POST', 'chat_handler.php', $form(['action' => 'chat_fetch']), 'released', 'Reading the chat', static fn ($s, $a) => $s === 200 && ($a['success'] ?? false) && is_array($a['messages'] ?? null));
     $held('cal', 'POST', 'chat_handler.php', $form(['action' => 'chat_test_state']), 'released', 'Reading the tests asked for', static fn ($s, $a) => $s === 200 && ($a['success'] ?? false) && is_array($a['tests'] ?? null));
@@ -235,7 +235,14 @@ try {
     // The board's changes let go of it too: each takes that person's turn instead (a file lock of its own, below), so
     // one person's changes are still made one at a time and their reads no longer stand behind a slow one.
     $held('cal', 'POST', 'vtt/api/v2/vision.php', ['explore' => 'scene-1', 'cells' => ['1,1', '2,1']], 'released', 'Adding explored squares', static fn ($s, $a) => $s === 200 && ($a['count'] ?? 0) === 2);
-    $held('GM', 'POST', 'vtt/api/v2/vision.php', ['on' => true, 'look' => 'Dark'], 'released', 'The Director setting vision', static fn ($s, $a) => $s === 200 && ($a['vision']['look'] ?? '') === 'Dark');
+    $held('GM', 'POST', 'vtt/api/v2/vision.php', ['on' => true, 'look' => 'Dark'], 'released', 'The Director setting vision', static fn ($s, $a) => $s === 200 && ($a['vision']['look'] ?? '') === 'Grey');
+    foreach (['Black' => 'Explored', 'Grey' => 'Grey', 'Explored' => 'Explored'] as $look => $expected) {
+        [$status, $answer] = $ask('GM', 'POST', 'vtt/api/v2/vision.php', ['look' => $look]);
+        loadCheck($status === 200 && $answer['vision']['look'] === $expected && $answer['vision']['on'] === true, "Vision saves $look as $expected");
+    }
+    loadCheck($ask('cal', 'POST', 'vtt/api/v2/vision.php', ['on' => false, 'look' => 'Grey'])[0] === 403, 'Only the Director sets the shared vision mode');
+    [, $answer] = $ask('cal', 'GET', 'vtt/api/v2/vision.php');
+    loadCheck($answer['vision']['on'] === true && $answer['vision']['look'] === 'Explored', 'The player receives the shared setting');
     $held('GM', 'POST', 'vtt/api/v2/commands.php', ['operationId' => 'load-observe-1', 'type' => 'shadow.observe', 'baseRevision' => 0, 'payload' => ['note' => 'x']], 'released', 'A board command', static fn ($s, $a) => $s !== 0 && $s !== 401 && $s !== 500);
     loadCheck(is_file("$base/turn-" . sha1('cal') . '.lock') && is_file("$base/turn-" . sha1('gm') . '.lock'), 'Each of them took their turn: a small file beside the database, named for the person');
     // Where an answered command's time went is written down: its kind and milliseconds, nothing else.

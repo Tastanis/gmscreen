@@ -96,7 +96,7 @@ test('the board is watched for moves: the first sight of a token is not one, a c
   assert.equal(motion.busy, false);
 });
 
-test('a move this page makes itself is shown at once, and not again when the board catches up', () => {
+test('a local animation already in progress is never replayed when the board catches up', () => {
   const motion = createTokenMotion();
   motion.see([{ id: 'a', x: 0.5, y: 0.5, z: 0 }], () => ({ key: 'op-1' }), 0);
   assert.ok(motion.begin('a', { kind: 'walk', from: { x: 0.5, y: 0.5, z: 0 }, to: { x: 5.5, y: 0.5, z: 0 } }, 100));
@@ -107,6 +107,37 @@ test('a move this page makes itself is shown at once, and not again when the boa
   // A drop the server refuses: stopped.
   motion.stop('a');
   assert.equal(motion.at('a', 810), null);
+});
+
+test('a dropped token clears its preview before a question and animates only the confirmed route', async () => {
+  const source = readFileSync(new URL('../../../../board3d/integration.mjs', import.meta.url), 'utf8');
+  const body = source.slice(source.indexOf('async function commit(hit,'), source.indexOf('function settleRoute('));
+  const make = new Function('deps', `with(deps){ ${body} return commit; }`);
+  for (const kind of ['walk', 'forced']) for (const accepted of [false, true]) {
+    const motion = createTokenMotion({heightAt: () => 0});
+    const start = {id:'a', x:.5, y:.5, z:0}, dest = {...start, x:4.5};
+    const goal = {column:4, row:0};
+    let release, held = dest;
+    const pending = new Promise(resolve => { release = resolve; });
+    const commit = make({
+      context:{busy:false}, mayMove:()=>true, movementKind:()=>kind, destination:()=>goal,
+      getCurrentMeasurementPresentation:()=>null, cancelDrag(){ held = null; },
+      view:{}, document:{querySelector:()=>null}, motion,
+      bridge:{ move(){ assert.equal(held, null); return pending; }, getContext:()=>({}) },
+    });
+    motion.see([start], () => ({key:'before'}), 0);
+    const result = commit({z:0}, {id:'a'}, {}, {placementId:'a', ...goal, surfaceElevation:0});
+    assert.equal(held, null);
+    assert.equal(motion.busy, false);
+    assert.deepEqual(motion.see([start], () => ({key:'before'}), 9000), []);
+    release({accepted, reason:'said'});
+    await result;
+    assert.equal(motion.busy, false);
+    const position = accepted ? dest : start;
+    const receipt = () => ({key:accepted ? 'after' : 'before', kind:kind==='forced'?'slide':'walk', path:[]});
+    assert.equal(motion.see([position], receipt, 9100).length, Number(accepted));
+    assert.deepEqual(motion.see([position], receipt, 9400), []);
+  }
 });
 
 test('a push this page made learns from the server that it struck something', () => {
@@ -166,7 +197,7 @@ test('a push stands still until the page is drawing smoothly, then its pull back
   assert.ok(walk.at('g', 1500).x > 0.5);
   const page = readFileSync(new URL('../../../../board3d/integration.mjs', import.meta.url), 'utf8');
   assert.match(page, /if\(motion\.busy\)motion\.settle\(now,dt<\.08&&!begun\?\.length\);/);
-  assert.match(page, /const waits=movementKind\(e\)==='forced';/, 'a push by hand always waits for the answer');
+  assert.doesNotMatch(page, /motion\.begin\(/, 'a release cannot animate an unconfirmed walk, teleport or push');
 });
 
 test('it is wired to the board, costs nothing while nothing moves, and has a sound for each kind', () => {
@@ -175,9 +206,10 @@ test('it is wired to the board, costs nothing while nothing moves, and has a sou
   assert.match(board, /if\(motionFor!==recordsCache\)\{motionFor=recordsCache;begun=motion\.see\(recordsCache\.records,moveOf,now\);\}/);
   assert.match(board, /const records=moving\?recordsCache\.records\.map\(/);
   assert.match(board, /:recordsCache\.records;/);
-  // A drop is shown from where the token stood, along the way that was measured.
-  assert.match(board, /motion\.begin\(p\.id,\{kind:kind==='forced'\?'slide':kind,from:w,to:\{x:shown\.x,y:shown\.y,z:shown\.z\},path:\(intent\?\.waypoints\|\|\[\]\)\.map\(/);
-  assert.match(board, /if\(result\?\.accepted===false\)\{if\(landing\?\.id===p\.id\)landing=null;motion\.stop\(p\.id\);/);
+  // While a drop is being reviewed, even the page that initiated it waits for the confirmed route.
+  assert.match(board, /cancelDrag\(\);view\?\.collapseMovementRoute/);
+  assert.doesNotMatch(board, /recordById\.set\(landing\.id/);
+  assert.match(board, /if\(!guide\|\|guide\.committing\)/);
   // A new scene starts afresh: nothing slides in from where another scene's token stood.
   assert.match(board, /moveFx=createMoveFx\(view\.scene\);motion\.forget\(\);motionFor=null;/);
   assert.match(board, /else if\(m\.event==='vanish'\)\{playMoveSound\('vanish',\{\},now\);moveFx\?\.burst\('vanish',m\.plan\.from,size\);\}/);

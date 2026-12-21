@@ -83,7 +83,7 @@ async function mount(){
   for(const b of begun||[])if(b.late){playMoveSound('hit',{},now);moveFx?.burst('puff',b.plan.to,Math.max(find(b.id)?.width||1,find(b.id)?.height||1));}}
  let context=bridge.getContext(),view=null,data=null,effects=null,canvas=null,builtKey='',building=null;
  let guideHeld=null,guideRoute=null;
- let landing=null,clickMoveTokenId=null,hoverPointer=null,held=null,drag=null,lastTime=performance.now(),lastTokenSignature='',hoverSignature='',reachSignature='',shownLevel=null,tokenLevel=null;
+ let clickMoveTokenId=null,hoverPointer=null,held=null,drag=null,lastTime=performance.now(),lastTokenSignature='',hoverSignature='',reachSignature='',shownLevel=null,tokenLevel=null;
 
  function pictureRect(){
   // Only the scene's own picture: just after a switch the map image still holds the old scene's until the new one loads.
@@ -243,6 +243,8 @@ async function mount(){
   levelHeight(levelId){if(!levelId||levelId==='level-0')return 0;const l=(context.levels||[]).find(l=>l.id===levelId);const h=Number(l?.elevationSquares);return Number.isFinite(h)?h:null;},
   project(point){return view?.project(point)??null;},
   get shownLevel(){return shownLevel;},levelIndex:id=>levelIndex(id),
+  // Break outlines share the board's upper storey cut. An uncut view has no ceiling.
+  get cutawayHeight(){return shownLevel>=0&&shownLevel!=null?data?.levels?.[shownLevel+1]?.height??Infinity:Infinity;},
   // The ramps and vines of the scene as built (live from the map), in squares; the same list until it is rebuilt.
   get ramps(){return data?.ramps||null;},
   get context(){return context;},
@@ -356,28 +358,17 @@ async function mount(){
    &&(intent.rampId??null)===(hit.rampId??null)&&(intent.levelId??null)===(hit.levelId??null)&&(intent.surfaceId??null)===(hit.surfaceId??null)
    &&(hit.rampId||Number.isFinite(intent.surfaceElevation)&&Math.abs(intent.surfaceElevation-hit.z)<.55);
   if(!matches){bridge.previewMovement?.({placementId:p.id,...to,surfaceElevation:hit.z,levelId:hit.levelId??null,surfaceId:hit.surfaceId??null,rampId:hit.rampId??null,movementKind:movementKind(e)});intent=bridge.captureMovementPreview?.();}
-  // Where it was being drawn as it was put down: it stays there until the move is answered (frame, `landing`).
-  // Its movement line shrinks away toward where it went instead of vanishing (route-collapse.mjs).
+  // Let go of the aiming preview now. A door, wall, ledge or teleport can
+  // still change or cancel this move. Only motion.see plays the confirmed
+  // route, just as it does for the other people at the table.
   const trail=getCurrentMeasurementPresentation();
-  const shown=held&&held.id===p.id?{...held}:{id:p.id,x:to.column+(p.width||1)/2,y:to.row+(p.height||1)/2,z:Number.isFinite(hit.air)?hit.air:hit.z};
   cancelDrag();view?.collapseMovementRoute?.(trail?JSON.parse(JSON.stringify(trail)):null);
-  // A push with a wall or a creature in its way is not shown going anywhere yet: where it really ends is the server's
-  // to say (it may stop short, or break through), so the token waits where it stood and is moved once, at the end
-  // (Brandon, December 7, 2026: "I'd rather it not walk past where its going to go or through the wall and then come
-  // back, and instead if there s a wall in the way only move the token at the end").
-  // Since December 8, 2026 every push by hand waits for the answer, wall or none ("hold the movement till the
-  // calculations are done"): the working out would otherwise run under the pull back and put it out of step.
-  const waits=movementKind(e)==='forced';
-  landing=waits?null:{...shown,column:to.column,row:to.row,answered:false,until:performance.now()+8000};
-  // Otherwise it is shown going there from where it stood, along the way that was measured, as every other page will show it.
-  if(!waits){const kind=movementKind(e),w=world(p);motion.begin(p.id,{kind:kind==='forced'?'slide':kind,from:w,to:{x:shown.x,y:shown.y,z:shown.z},path:(intent?.waypoints||[]).map(c=>({x:c.column+(p.width||1)/2,y:c.row+(p.height||1)/2}))},performance.now());}
   // A drop that is refused says why where it can be seen (the board's own status line is read out, not shown).
   const status=document.querySelector('#active-scene-status'),said=status?.textContent;
   try{const result=await bridge.move({...intent,placementId:p.id,...to,surfaceElevation:hit.z,levelId:hit.levelId??null,surfaceId:hit.surfaceId??null,rampId:hit.rampId??null,movementKind:movementKind(e),aimed:hit.aimed===true});
-   if(result?.accepted===false){if(landing?.id===p.id)landing=null;motion.stop(p.id);view?.collapseMovementRoute?.(null);}
+   if(result?.accepted===false)view?.collapseMovementRoute?.(null);
    if(result?.accepted===false&&!['unchanged','said'].includes(result.reason)){const words=REFUSED[result.reason]||(typeof result.reason==='string'&&/\s/.test(result.reason)?result.reason:status&&status.textContent!==said?status.textContent:'The token was not moved there.');window.UIKit?.toast?.(words,'warning');}}
-  catch(error){console.error('[VTT 3D] move',error);window.UIKit?.toast?.(error?.message||'The token was not moved there.','warning');if(landing?.id===p.id)landing=null;}
-  finally{if(landing?.id===p.id){landing.answered=true;landing.until=performance.now()+1500;}}
+  catch(error){console.error('[VTT 3D] move',error);window.UIKit?.toast?.(error?.message||'The token was not moved there.','warning');view?.collapseMovementRoute?.(null);}
   context=bridge.getContext();}
  // Before a drop is sent, finish the route search for that square (bounded) so
  // the move carries the planned corners rather than a provisional straight line.
@@ -572,7 +563,7 @@ async function mount(){
  // ability's range box is not drawn for a move: it is the pusher's reach, not where the creature can go.
  function paintAbilityGuide(){if(!view)return;const guide=context.abilityGuide,signature=JSON.stringify(guide);if(signature===guideSignature)return;guideSignature=signature;
   paintAbilityRange(guide?.kind==='move'?null:guide);if(guide?.kind!=='area')paintAreaPreview(null);guideHeld=null;guideRoute=null;
-  if(!guide){(reachSignature='',view.setReachable([]),view.setReachablePaid?.([],[]));view.setPath([]);return;}
+  if(!guide||guide.committing){(reachSignature='',view.setReachable([]),view.setReachablePaid?.([],[]));view.setPath([]);return;}
   const level=context.levels?.find(l=>l.id===guide.levelId),height=Number(level?.elevationSquares)||0,onFloor=guide.levelId&&guide.levelId!=='level-0';
   const ground=(x,y)=>onFloor?height:(Number.isFinite(helpers.groundAt?.(x,y))?helpers.groundAt(x,y):height);
   const at=cell=>({x:cell.column+.5,y:cell.row+.5,z:Number.isFinite(cell.rawHeight)?cell.rawHeight:ground(cell.column+.5,cell.row+.5),level:-1});
@@ -712,11 +703,7 @@ async function mount(){
    view.setMovementRoute(routeTotal?{...route,total:null}:route);
    effects?.update(context);for(const [name,layer] of layers){try{layer?.update?.(context,dt);}catch(error){console.error('[VTT 3D] layer',name,error);layers.delete(name);}}view.render(dt);
    const recordById=new Map(records.map(p=>[p.id,p]));if(held&&recordById.has(held.id))recordById.set(held.id,{...recordById.get(held.id),...held});else if(guideHeld&&context.abilityGuide?.kind==='move'&&recordById.has(guideHeld.id))recordById.set(guideHeld.id,{...recordById.get(guideHeld.id),...guideHeld});
-   // A token just put down stays where it is landing until the move is answered and the board has it on that square:
-   // in between, the board has it on the new square at ground height (its floor not yet known), which looked like a
-   // dip under the ground and a pop back up (Brandon, October 2026).
-   if(landing){const p=find(landing.id);if(!p||performance.now()>landing.until||(landing.answered&&p.column===landing.column&&p.row===landing.row))landing=null;}
-   if(landing&&!held&&recordById.has(landing.id)&&!(moving&&motion.at(landing.id,now)))recordById.set(landing.id,{...recordById.get(landing.id),x:landing.x,y:landing.y,z:landing.z});view.setTethers(tethers([...recordById.values()]));
+   view.setTethers(tethers([...recordById.values()]));
    placeTurnGhost(recordById,canvasRect,hostRect);
    // Hero minis on their tokens' bases (minis.mjs); a token with a mini hides its portrait (class vtt3d-mini).
    if(minis){if(profilesFor!==context.placements){profilesFor=context.placements;profiles=new Map((context.placements||[]).map(p=>[p.id,{hero:p.characterProfileId,monster:p.monsterId,mini:p.mini,name:p.name}]));}

@@ -6,7 +6,7 @@ import {sharedField,saveShared,acknowledgedRevision} from './environment-sync.mj
 import {rampAt,rampHeight,rampPick,rampGround,rampSupports,rampLanding} from './imported-ramps.mjs';
 import './edit-tools.js';
 import {connectedWallPath} from './wall-selection.mjs';
-import {breakableThings,thingAt,toggleBreak,syncHeldSquares,newlyBrokenSquares} from './break-tool.mjs';
+import {breakableThings,breakThingsAtHeight,thingAt,toggleBreak,syncHeldSquares,newlyBrokenSquares} from './break-tool.mjs';
 import {properties,movementPathBlocked,movementBlocked,lowBarrierOnPath,firstWallMet,wallHeights,liveWalls,isBreakable,isBroken,wallQuestion,headRoomOnPath} from './wall-properties.mjs';
 import {createWallEditor} from './wall-editor.mjs';
 import {gmVision} from './gm-vision.js';
@@ -38,6 +38,7 @@ let context=null,model=emptyWalls(),key='',history=[],selection=null,anchor=null
 // and a redraw places some two thousand points, so it is read once for the whole redraw.
 let drawHeight;
 let inspectionHeight=null,sliceCache=null,sliceRevision=-1,sliceTerrainRevision=-1;
+let breaking=false,breakHoverKey=null;
 // The height the wall lines are drawn for. With the Walls panel open it is the GM's viewing height,
 // exactly. With the panel closed the lines are only a faint guide, and the GM's height follows a
 // selected token over every dip in the ground, so the lines keep the height they were drawn for
@@ -45,7 +46,7 @@ let inspectionHeight=null,sliceCache=null,sliceRevision=-1,sliceTerrainRevision=
 const HEIGHT_HOLD=.125;
 function heightToShow(){
  const next=context?.isGM?gmVision.height:null;
- return panel.hidden&&next!==null&&inspectionHeight!==null&&Math.abs(next-inspectionHeight)<HEIGHT_HOLD?inspectionHeight:next;
+ return panel.hidden&&!breaking&&next!==null&&inspectionHeight!==null&&Math.abs(next-inspectionHeight)<HEIGHT_HOLD?inspectionHeight:next;
 }
 function synchronizeInspectionHeight(){
  const next=heightToShow();if(next===inspectionHeight)return false;
@@ -211,7 +212,7 @@ function tick(){
      const cubeKey=JSON.stringify([cubeScene,cubeTemplates||[],cubeLevels]);if(cubeKey!==cubeSignature){cubeSignature=cubeKey;revision++;if(breaking)drawBreak();}
    }
    // What the walls stand on (the grid, the map's size, the ground) against how they are looked at.
-   const frame=JSON.stringify([c.isGM,c.view.gridSize,c.view.gridOffsets,c.view.mapPixelSize,terrainPrototype?.revision||0]),look=JSON.stringify([heightToShow(),c.view.scale]);
+   const frame=JSON.stringify([c.isGM,c.view.gridSize,c.view.gridOffsets,c.view.mapPixelSize,terrainPrototype?.revision||0]),look=JSON.stringify([heightToShow(),c.view.scale,breaking?breakCeiling():null]);
    if(frame!==frameSignature){frameSignature=frame;lookSignature=look;render();}else if(look!==lookSignature){lookSignature=look;render(true);}
  }else {button.disabled=true;}
  const ps=JSON.stringify([panel.hidden,!!board3d(),revision,context?.isGM]);if(ps!==portalSignature){portalSignature=ps;editor.portals();}
@@ -267,41 +268,58 @@ function moverFor(from,kind){
  return hit;
 }
 function pathFor(from,kind){return moverFor(from,kind).path;}
-// ---- The Break tool (break-tool.mjs; Brandon, November 10, 2026). In the Edits panel, the Director only. While on, every
-// breakable thing is outlined in its material's colour (a broken one grey and dashed) and the one under the pointer in
+// ---- The Break tool (break-tool.mjs; Brandon, November 10, 2026). In the Edits panel, the Director only. While on, each
+// visible breakable thing at or above Height is outlined in its material's colour (a broken one grey and dashed) and the one under the pointer in
 // white; a click breaks it, or mends it when it is broken. Saved like any wall edit, and Undo in the Walls panel takes
 // it back. Esc or the button again turns it off.
-const breakButton=document.createElement('button');breakButton.className='btn';breakButton.type='button';breakButton.textContent='Break';breakButton.dataset.action='map-break';breakButton.setAttribute('aria-pressed','false');breakButton.title='Show what can break. Click one to break it, or a broken one to mend it.';breakButton.hidden=true;document.body.append(breakButton);
+const breakButton=document.createElement('button');breakButton.className='btn';breakButton.type='button';breakButton.textContent='Break';breakButton.dataset.action='map-break';breakButton.setAttribute('aria-pressed','false');breakButton.title='Show breakable surfaces at or above Height. Click one to break it, or a broken one to mend it.';breakButton.hidden=true;document.body.append(breakButton);
 const breakColors={glass:'#9fd8e8',wood:'#d39a55',stone:'#d0d0d0',metal:'#8fb3e2'};
-let breaking=false,breakHoverKey=null,breakCache=null,breakCacheRevision=-1;
+let breakCache=null,breakCacheRevision=-1,breakView=null;
+const breakCeiling=()=>board3d()?.helpers?.cutawayHeight??Infinity;
 function breakList(){
  if(breakCacheRevision!==revision||!breakCache){
   const state=context.state.boardState, scene=state.activeSceneId;
   breakCache=breakableThings(model,state.templates?.[scene]||[],state.sceneState?.[scene],groundAt);
-  breakCacheRevision=revision;
+  breakCacheRevision=revision;breakView=null;
  }
- return breakCache;
+ const ceiling=breakCeiling();
+ if(!breakView||breakView.height!==inspectionHeight||breakView.ceiling!==ceiling){
+  const things=breakThingsAtHeight(breakCache,inspectionHeight,groundAt,ceiling);
+  breakView={height:inspectionHeight,ceiling,things,strokes:[],indices:new Map()};
+  breakHoverKey=null;board.style.cursor='';
+  // Two adjacent squares share a stroke. Keep both sets of hover indices.
+  const shared=new Map();
+  for(const thing of things){
+   const color=thing.broken?'#8a8a8a':(breakColors[thing.material]||'#d9b363'),indices=[];
+   for(const [a,b,heights=thing.heights] of thing.lines)for(const z of heights){
+    const key=thing.plate&&[z,Math.min(a.x,b.x),Math.min(a.y,b.y),a.x===b.x,color,thing.broken].join(':');
+    if(key&&shared.has(key)){indices.push(shared.get(key));continue;}
+    const index=breakView.strokes.length;
+    if(key)shared.set(key,index);
+    indices.push(index);
+    breakView.strokes.push({kind:'line',points:[{x:a.x,y:a.y,z:z+.02},{x:b.x,y:b.y,z:z+.02}],color,opacity:1,dash:thing.broken?[.12,.12]:null});
+   }
+   breakView.indices.set(thing.key,indices);
+  }
+ }
+ return breakView.things;
 }
 function setBreaking(on){
  if(on&&!context?.isGM)return;breaking=on;breakHoverKey=null;breakButton.setAttribute('aria-pressed',String(on));board.style.cursor='';
- if(on){claimActiveTool('break',()=>setBreaking(false));publishActiveTool('break','Break (Esc to stop)');}else publishActiveTool('break');
- drawBreak();
+ if(on){claimActiveTool('break',()=>setBreaking(false));publishActiveTool('break','Break · At or above Height (Esc to stop)');}
+ else{publishActiveTool('break');breakView=null;breakCache=null;}
+ if(on&&synchronizeInspectionHeight())render(true);else drawBreak();
 }
 breakButton.onclick=()=>setBreaking(!breaking);
-function breakHeights(e,a,b){const p=properties(e),mid=(a.x+b.x)/2,mid2=(a.y+b.y)/2;let base=Number(p.base)||0;if(p.baseMode!=='fixed'){try{base+=groundAt(mid,mid2)||0;}catch{}}return {base,top:base+(Number(p.height)||0)};}
 function drawBreak(){
  if(!breaking||!context?.isGM){board3d()?.setOverlay?.('break',[]);return;}
- const list=[];
- for(const thing of breakList()){
-  const hot=thing.key===breakHoverKey,color=hot?'#ffffff':thing.broken?'#8a8a8a':(breakColors[thing.material]||'#d9b363');
-  thing.lines.forEach(([a,b],i)=>{
-   const h=Number.isFinite(thing.height)?{base:thing.base??thing.height,top:thing.height}:breakHeights(thing.edges[i],a,b);
-   for(const z of [h.top,h.base])list.push({kind:'line',points:[{x:a.x,y:a.y,z:z+.02},{x:b.x,y:b.y,z:z+.02}],color,opacity:1,dash:thing.broken?[.12,.12]:null});
-  });
- }
+ breakList();
+ const list=breakView.strokes.slice();
+ for(const i of breakView.indices.get(breakHoverKey)||[])list[i]={...list[i],color:'#ffffff'};
  board3d()?.setOverlay?.('break',list);
 }
 function breakThingAt(event){
+ if(synchronizeInspectionHeight()||breakView?.ceiling!==breakCeiling())render(true);
  const things=breakList(),{clientX,clientY}=event;
  const cube=window.vtt3dLayers?.templates?.cubeAt?.(clientX,clientY);
  if(cube)return things.find(t=>t.templateId===cube.templateId&&t.cubeKey===cube.key)??null;
@@ -315,8 +333,8 @@ function breakThingAt(event){
   const p=planes.get(t.height);
   if(p&&p.x>=t.box.left&&p.x<t.box.right&&p.y>=t.box.top&&p.y<t.box.bottom)repair=t;
  }
- // A miss on the cube mesh is empty space. Only authored walls use the nearby-line tolerance.
- return repair??thingAt(things.filter(t=>!t.templateId),hit?.squares?{...hit.squares,z:hit.height}:null);
+ // A miss on a cube or a floor is empty space. Never snap a lower hit up to another floor.
+ return repair??thingAt(things.filter(t=>!t.templateId&&(!t.plate||Math.abs(t.height-hit?.height)<.05)),hit?.squares?{...hit.squares,z:hit.height}:null);
 }
 board.addEventListener('pointermove',event=>{if(!breaking||!context?.isGM)return;const key=breakThingAt(event)?.key??null;if(key!==breakHoverKey){breakHoverKey=key;board.style.cursor=key?'pointer':'';drawBreak();}},true);
 board.addEventListener('pointerdown',event=>{

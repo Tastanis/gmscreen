@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { breakableThings, thingAt, toggleBreak } from '../break-tool.mjs';
+import { breakableThings, breakThingsAtHeight, thingAt, toggleBreak } from '../break-tool.mjs';
 import { moveQuestionText } from '../move-question.js';
 
 // Brandon, November 10, 2026, two things:
@@ -28,6 +28,33 @@ test('breakable things: an object is one thing, a lone wall piece another; walls
   assert.equal(thingAt(things, { x: 4.5, y: 4.5 })?.key, 'object:crate', 'a click inside the crate');
   assert.equal(thingAt(things, { x: 1, y: 0.2 })?.key, 'wall:wall-a', 'a click by the wall');
   assert.equal(thingAt(things, { x: 20, y: 20 }), null, 'nothing there');
+});
+
+test('Break shows and picks just the floors between Height (inclusive) and the board cutaway', () => {
+  const points = [{x:1,y:1},{x:2,y:1},{x:2,y:2},{x:1,y:2}];
+  const roofs = [-2, 0, 3, 6].map(height => ({kind:'floor', id:'floor'+height, material:'wood', height, points,
+    broken: height === 0 ? ['1,1'] : []}));
+  const all = breakableThings({roofs});
+  const visible = breakThingsAtHeight(all, 3, undefined, 6);
+  assert.deepEqual(visible.map(t => t.heights), [[3]], 'one line per flat edge at the exact threshold');
+  assert.equal(thingAt(visible, {x:1.5,y:1.5,z:3}).plate, 'floor3');
+  assert.deepEqual(breakThingsAtHeight(all, 3.01).map(t => t.height), [6]);
+  assert.equal(breakThingsAtHeight(all, 7).length, 0);
+  assert.equal(breakThingsAtHeight(all, -2).length, 4);
+  assert.equal(breakThingsAtHeight(all, 0)[0].broken, true, 'lower repair targets come back when Height is lowered');
+});
+
+test('Break hides lower wall and cube edges without cutting up the saved object', () => {
+  const crate = ring('crate', 1, 1, 'wood', {base:0, height:2, baseMode:'ground', topMode:'follow'});
+  const wall = { id:'stack', type:'wall', wallColor:'gray', squares:[{column:3,row:1},{column:3,row:1,elevation:2,broken:true}] };
+  const ground = () => 4, all = breakableThings(crate, [wall], {}, ground);
+  const [visible, cube, hole] = breakThingsAtHeight(all, 5, ground);
+  assert.deepEqual(visible.lines.map(line => line[2]), [[6],[6],[6],[6]]);
+  assert.deepEqual(cube.heights, [5]);
+  assert.deepEqual(hole.heights, [6]);
+  assert.equal(breakThingsAtHeight(all, 6.1, ground).length, 0);
+  assert.equal(toggleBreak(crate, visible), true);
+  assert.ok(crate.segments.every(edge => edge.broken));
 });
 
 test('a click breaks a standing thing whole and mends a broken one', () => {

@@ -2,7 +2,7 @@
 // me to break or unbreak a square. So i can see breakable squares outlined, and i can click to break one or unbreak
 // one"). Pure: what can be broken on a map, where it is, and what a click does to it. Drawn and clicked by
 // wall-prototype.js, which owns the walls and saves them.
-import {isBreakable,isBroken,MATERIALS} from './wall-properties.mjs';
+import {isBreakable,isBroken,wallHeights,MATERIALS} from './wall-properties.mjs';
 import {intersectsFloor,resolveSupportSurfaces} from './floor-support.js';
 import {wallCubeBase,wallSquareKey} from './wall-cubes.js';
 import {wallRubble,wallStamina} from './wall-break.mjs';
@@ -114,6 +114,35 @@ export function breakableThings(model, templates = [], config = {}, groundAt) {
     }
   }
   return [...things.values()];
+}
+
+/** One list for the Break overlay, hover and clicks. Never trim the underlying object used by Undo.
+ *  The floor at the inspected height stays selectable. A story cut hides the floor above it. */
+export function breakThingsAtHeight(things, height, groundAt = () => 0, ceiling = Infinity) {
+  const min = Number.isFinite(height) ? height - 1e-6 : -Infinity;
+  const levels = (base, top) => {
+    if (top < min || base >= ceiling) return [];
+    if (top > ceiling) return base >= min ? [base] : [];
+    return base < min || base === top ? [top] : [top, base];
+  };
+  const visible = [];
+  for (const thing of things) {
+    if (Number.isFinite(thing.height)) {
+      const heights = levels(thing.base ?? thing.height, thing.height);
+      if (heights.length) visible.push({ ...thing, heights });
+      continue;
+    }
+    const lines = [];
+    thing.lines.forEach(([a, b], i) => {
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      const { base, top } = wallHeights(thing.edges[i], a, b, mid, groundAt);
+      const heights = levels(base, top);
+      if (heights.length) lines.push([a, b, heights]);
+    });
+    // Keep the complete edge group for a break/mend, but never pick inside a partial outline.
+    if (lines.length) visible.push({ ...thing, lines, closed: thing.closed && lines.length === thing.lines.length });
+  }
+  return visible;
 }
 
 function distanceToLine(p, a, b) {

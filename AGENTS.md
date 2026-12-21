@@ -1535,3 +1535,16 @@ uses disposable actors in `shared-elementalist-hooks.test.mjs`.
   source for a slide. A same-source slide uses the voluntary movement path.
   VTT_TEST_LEGACY_SHEET=1 exercises out-of-order fallback sheet writes in
   the two-window save check. Also run it normally for combined saves.
+
+### VTT movement, vision and Break - 1.20.26, build 683
+
+- A moving token can follow the pointer while aiming. Release that preview
+  before asking a question. Use the confirmed placement and movement receipt
+  for the animation on every screen, including the one that made the move.
+- The Director controls Vision in View. Keep the two choices in the Table
+  and standalone board consistent. The shared settings use vision.php.
+  Whole map displays terrain in gray without adding unseen squares to the
+  party's per-scene exploration. Preserve separate enemy visibility checks.
+- Break uses the same height-filtered list for outlines, hover, break and
+  repair. Check an elevated hole over another floor, the exact height
+  boundary and the existing upper-story cut. Keep Height local to the GM.

@@ -1900,3 +1900,29 @@ sender-scoped ID. Uploads and dated actions have separate budgets. Deleting a
 scene retires unresolved zone and collision records in its transaction.
 Historical orphans cannot displace active cases from the review list. Media
 deletion remains a separate owner-reviewed operation.
+
+
+## Movement confirmation and vision - 1.20.26, build 683
+
+### Phase checklist
+
+- [x] Drag through a closed door and push through a breakable wall. Check
+  the starting square during the prompt, cancellation and a single animation
+  on approval, including the server's final landing.
+- [x] Check both shared vision modes and Off in separate GM and player pages.
+  Exercise delayed settings, scene changes and a player without a token.
+- [x] Change the local inspection height over stacked floors. Break and mend
+  an upper square and verify the lower floors are unchanged.
+
+### Decisions
+
+The 3D view draws confirmed placements after aiming. The existing movement
+command still owns validation, payment and history. The Break filter only
+changes which surfaces the GM can inspect and pick. Saving and undoing an
+edit use the full wall model.
+
+Keep the existing vision.php wire values. Explored shows unknown squares in
+black and Grey shows all terrain outside sight in light gray. Old Black and
+Dark settings read as Explored and Grey respectively. Only actual player
+sight contributes to exploration. The Director's selection and player preview
+cannot explore on behalf of the party. Changing modes never clears a scene.

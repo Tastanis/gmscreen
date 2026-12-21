@@ -89,7 +89,7 @@ test('the wall layer does not mark the walls as changed when only the view chang
   assert.match(source, /function render\(lookOnly=false\)\{try\{draw\(lookOnly\);\}finally\{drawHeight=undefined;\}\}/);
   assert.match(source, /synchronizeInspectionHeight\(\);\s+if\(!lookOnly\)revision\+\+;/);
   assert.match(source, /if\(frame!==frameSignature\)\{frameSignature=frame;lookSignature=look;render\(\);\}else if\(look!==lookSignature\)\{lookSignature=look;render\(true\);\}/);
-  assert.match(source, /look=JSON\.stringify\(\[heightToShow\(\),c\.view\.scale\]\)/);
+  assert.match(source, /look=JSON\.stringify\(\[heightToShow\(\),c\.view\.scale,breaking\?breakCeiling\(\):null\]\)/);
   assert.equal((source.match(/if\(synchronizeInspectionHeight\(\)\)render\(true\);/g) || []).length, 3);
   assert.equal((source.match(/if\(synchronizeInspectionHeight\(\)\)\{render\(true\);return;\}/g) || []).length, 3);
   assert.equal((source.match(/[^.\w]render\(\)/g) || []).length > 5, true, 'changes to the walls themselves still redraw and say so');
@@ -99,9 +99,9 @@ test('the wall layer does not mark the walls as changed when only the view chang
   assert.match(source, /drawHeight=context\.isGM\?inspectionHeight:undefined;/);
   // "It could just check for only doors and windows instead of redrawing everything." With the
   // Walls panel closed the faint lines keep the height they were drawn for until the GM's viewing
-  // height has moved an eighth of a square, so a token crossing uneven ground redraws nothing.
+  // height has moved an eighth of a square, unless Break is active, so a token crossing uneven ground redraws nothing.
   assert.match(source, /const HEIGHT_HOLD=\.125;/);
-  assert.match(source, /return panel\.hidden&&next!==null&&inspectionHeight!==null&&Math\.abs\(next-inspectionHeight\)<HEIGHT_HOLD\?inspectionHeight:next;/);
+  assert.match(source, /return panel\.hidden&&!breaking&&next!==null&&inspectionHeight!==null&&Math\.abs\(next-inspectionHeight\)<HEIGHT_HOLD\?inspectionHeight:next;/);
   assert.match(source, /function synchronizeInspectionHeight\(\)\{\s+const next=heightToShow\(\);if\(next===inspectionHeight\)return false;/);
   // The door and window buttons are picked out once for each change to the walls.
   const editor = readFileSync(new URL('../wall-editor.mjs', import.meta.url), 'utf8');

@@ -75,22 +75,49 @@
     wire?.(menu);
   }
   const levelName = () => ($('[data-map-level-nav-name]')?.textContent || '').trim();
+  // Mirror the same two choices as the standalone board. Only the board saves the setting.
+  let viewAnchor;
+  doc.addEventListener('vtt:vision-setting', () => {
+    if (menuTool !== 'view' || !menu) return;
+    const focus = doc.activeElement?.dataset;
+    viewMenu(viewAnchor);
+    menuTool = 'view';
+    if (focus?.visionLook) menu.querySelector('[data-vision-look][aria-pressed="true"]')?.focus({preventScroll:true});
+    else if (focus?.sel === '[data-action="sight-test"]') menu.querySelector('[data-vision-toggle]')?.focus({preventScroll:true});
+  });
   function viewMenu(anchor) {
+    viewAnchor = anchor;
+    const vision = gm && $('[data-action="sight-test"]');
+    const on = vision && pressed('[data-action="sight-test"]');
+    const look = on && $('[data-action="sight-look"]');
+    const explored = look?.value === 'Explored';
     const rows = [
-      ['vision', 'Vision for everyone', '[data-action="sight-test"]'],
-      ['vision', () => ($('[data-action="sight-look"]')?.textContent || 'Unseen: Grey').trim() + ' — click to change', '[data-action="sight-look"]', true],
       ['find', gm ? 'Find token' : 'My token', '[data-action="return-token-floor"]'],
-      ['first', '1st person: walk / fly (V)', '[data-action="first-person"]'],   // W A S D walk, the mouse aims (Brandon, November 10, 2026)
-    ].filter(([icon]) => gm || icon === 'find' || icon === 'first');   // players: their token and 1st person only, no say over vision (Brandon, October 27, 2026)
+      ['first', '1st person: walk / fly (V)', '[data-action="first-person"]'],
+    ];
     openMenu(anchor, `<h5>View</h5>
       ${'' /* height and Show players live in the top bar, always in sight: not repeated here */}
       ${gm && $('[data-action="terrain-zones"]') ? `<div class="te-row" style="cursor:default">${svg('zones')}Zones${pressed('[data-action="terrain-zones"]') || pressed('[data-action="terrain-zones-players"]') ? '' : ' <span class="te-off">off</span>'}<span class="te-switch"><button class="${pressed('[data-action="terrain-zones"]') ? 'on' : ''}" data-sel='[data-action="terrain-zones"]' title="Zones on your screen">Me</button>${gm && $('[data-action="terrain-zones-players"]') ? `<button class="${pressed('[data-action="terrain-zones-players"]') ? 'on' : ''}" data-sel='[data-action="terrain-zones-players"]' title="Zones on the players' screens">Players</button>` : ''}</span></div>` : ''}
-      ${rows.map(([icon, label, sel, sub]) => { const b = $(sel); if (!b || (sub && !$('[data-action="sight-test"][aria-pressed="true"]'))) return ''; const on = pressed(sel); return `<button class="te-row${on ? ' on' : ''}" data-sel='${sel}'>${svg(icon)}${typeof label === 'function' ? label() : label}${on ? '<span class="k">on</span>' : ''}</button>`; }).join('')}
-      ${gm && window.vttVisionForget && /Explored/.test($('[data-action="sight-look"]')?.textContent || '') && $('[data-action="sight-test"][aria-pressed="true"]') ? `<button class="te-row" data-forget>${svg('clear')}Forget what the party explored<span class="k">this scene</span></button>` : ''}`,
+      ${vision ? `<button class="te-row${on ? ' on' : ''}" data-vision-toggle data-sel='[data-action="sight-test"]' aria-pressed="${on}">${svg('vision')}Vision for everyone<span class="k">${on ? 'On' : 'Off'}</span></button>` : ''}
+      ${look ? `<div class="te-vision">
+        <div class="te-switch" role="group" aria-label="Map outside current sight">
+          <button data-vision-look="Explored" aria-pressed="${explored}" class="${explored ? 'on' : ''}">Explored only</button>
+          <button data-vision-look="Grey" aria-pressed="${!explored}" class="${!explored ? 'on' : ''}">Whole map</button>
+        </div>
+        <div class="te-vision-hint">${explored ? 'Explored areas are light gray. Unexplored areas stay black.' : 'Everything outside current sight is light gray.'}</div>
+      </div>` : ''}
+      ${explored && window.vttVisionForget ? `<button class="te-row" data-forget>${svg('clear')}Forget exploration<span class="k">This scene</span></button>` : ''}
+      ${rows.map(([icon, label, sel]) => { if (!$(sel)) return ''; const active = pressed(sel); return `<button class="te-row${active ? ' on' : ''}" data-sel='${sel}'>${svg(icon)}${label}${active ? '<span class="k">on</span>' : ''}</button>`; }).join('')}`,
     (m) => {
+      m.querySelectorAll('[data-vision-look]').forEach((b) => b.onclick = () => {
+        if (look.value === b.dataset.visionLook) return;
+        look.value = b.dataset.visionLook;
+        look.dispatchEvent(new Event('change', {bubbles:true}));
+      });
       m.querySelectorAll('[data-sel]').forEach((r) => r.onclick = () => { press(r.dataset.sel);
+        if (r.hasAttribute('data-vision-toggle')) return;
         if (r.dataset.sel.includes('first-person')) { closeMenu(); setTimeout(refresh, 60); return; }   // 1st person takes the board's clicks and keys: no menu left over it (November 10, 2026)
-        setTimeout(() => { viewMenu(anchor); menuTool = 'view'; }, 60); });
+        setTimeout(() => { if (menu === m) { viewMenu(anchor); menuTool = 'view'; } }, 60); });
       m.querySelector('[data-forget]')?.addEventListener('click', () => { if (!window.confirm('Forget every square the party has explored on this scene? It goes black again for them.')) return; window.vttVisionForget(); closeMenu(); });
       m.querySelectorAll('[data-l]').forEach((b) => b.onclick = () => { press(`[data-action="view-map-level-${b.dataset.l}"]`); setTimeout(() => { const n = m.querySelector('[data-l="name"]'); if (n) n.textContent = levelName(); refresh(); }, 80); });
     });
