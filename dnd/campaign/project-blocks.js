@@ -149,12 +149,15 @@ window.ProjectBlocks = function (state, { api, flash, changed, showProjects }) {
       return;
     }
     const slot = { ...date(at), actor: actor.id, followerId };
+    // Followers have one daily slot recorded under Evening, regardless of when the roller opens.
     const history = entries(actor, slot);
+    const evening = entries(actor, { ...slot, block: 'block3' });
     window.openBlockRoll({
-      actor, owner, project, roller, slot, time, history,
-      posted(result) {
-        if (same(at, slot) && contributor()?.id === actor.id) followerId = slot.followerId;
-        flash(`${result.total} sent to chat · ${time.describe(slot)}`);
+      actor, owner, project, roller, slot, time, history, evening,
+      addFollower: callback => followers.open(actor.id, actor.name, callback),
+      posted(result, recorded) {
+        if (recorded && same(at, recorded) && contributor()?.id === actor.id) followerId = recorded.followerId;
+        flash(`${result.total} sent to chat · ${recorded ? time.describe(recorded) : 'Multi-day roll'}`);
         refresh(true);
         changed();
       },

@@ -64,12 +64,13 @@ class DashboardDiceRoller {
                 return;
             }
 
+            if (event.target.closest?.('dialog[open]')) return;
             if (event.key === 'Escape') {
                 this.close();
                 return;
             }
 
-            if (event.key === 'Enter') {
+            if (event.key === 'Enter' && !event.target.closest?.('button,select,input[type=checkbox]')) {
                 if (this.projectState.mode === 'ready') {
                     this.completeProjectRoll();
                 } else if (this.projectState.mode !== 'selecting') {
@@ -326,11 +327,15 @@ class DashboardDiceRoller {
         }
     }
 
-    showRetainerDialog() {
+    resetRetainerCount() {
         this.retainerCount = 0;
         if (this.retainerCountDisplay) {
             this.retainerCountDisplay.textContent = '0';
         }
+    }
+
+    showRetainerDialog() {
+        this.resetRetainerCount();
         if (this.retainerDialog) {
             this.retainerDialog.classList.remove('hidden');
         }
@@ -357,6 +362,7 @@ class DashboardDiceRoller {
         const nextValue = Math.max(0, this.dayCounterValue + delta);
         this.dayCounterValue = nextValue;
         this.updateDayCounterDisplays();
+        this.calendarRoll?.daysChanged(nextValue);
 
         if (this.projectState.mode === 'ready') {
             if (this.dayCounterValue === 0) {
@@ -786,6 +792,7 @@ class DashboardDiceRoller {
     }
 
     close() {
+        if (this.calendarRoll?.sending) return;
         if (!this.overlay) {
             return;
         }
@@ -832,6 +839,8 @@ class DashboardDiceRoller {
         }
 
         if (mode === 'inactive') {
+            this.calendarRoll?.dispose();
+            this.calendarRoll = null;
             document.removeEventListener('click', this.handleProjectSelection, true);
             this.projectState.selectedIndex = null;
             this.projectState.selectedName = '';
@@ -1019,6 +1028,7 @@ class DashboardDiceRoller {
     }
 
     completeProjectRoll() {
+        if (this.calendarRoll && !this.calendarRoll.canRoll()) return;
         if (this.projectState.mode !== 'ready') {
             this.updateProjectStatusMessage('Pick a project first.');
             return;
@@ -1049,6 +1059,7 @@ class DashboardDiceRoller {
                 advantage: { active: false }
             };
 
+            if (this.calendarRoll) return this.calendarRoll.submit(manualRollResult);
             this.updateResultDisplay(manualRollResult);
             this.publishRollToChat('project_roll', manualRollResult, {
                 projectId,
@@ -1077,6 +1088,7 @@ class DashboardDiceRoller {
                 return;
             }
 
+            if (this.calendarRoll) return this.calendarRoll.submit(rollResult);
             this.updateResultDisplay(rollResult);
             this.publishRollToChat('project_roll', rollResult, {
                 projectId,
@@ -1102,7 +1114,7 @@ class DashboardDiceRoller {
 
         if (this.projectState.mode === 'ready' && this.projectBaseQueue.length > 0) {
             this.projectExtraQueue.push(item);
-            this.currentRollQueue = [...this.projectBaseQueue, ...this.projectExtraQueue];
+            this.currentRollQueue = [...this.projectBaseQueue, ...this.projectRetainerQueue, ...this.projectExtraQueue];
         } else {
             this.currentRollQueue.push(item);
         }
@@ -1172,7 +1184,7 @@ class DashboardDiceRoller {
             && this.projectManualInput.value.trim() !== '';
 
         this.projectReadyRollButton.classList.toggle('dice-project-roll-btn--manual-ready', manualReady);
-        this.projectReadyRollButton.disabled = false;
+        this.projectReadyRollButton.disabled = this.calendarRoll?.blocked ?? false;
         this.projectReadyRollButton.removeAttribute('aria-disabled');
     }
 

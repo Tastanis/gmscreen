@@ -1,131 +1,146 @@
-/* Freeze the target for the lifetime of this dialog. A DM advancing time
-   while a player chooses a skill must not silently move that player's roll. */
+/* Calendar metadata belongs to the roll that opened the calculator. Party time
+   and the Projects page may change independently while it is open. */
 'use strict';
-window.openBlockRoll = function (options) {
-  const { actor, owner, project, roller, slot, time, history, posted, refresh } = options;
-  const { esc } = window.CampaignViews;
-  const signed = n => n >= 0 ? '+' + n : String(n);
-  const stats = ['Might', 'Agility', 'Reason', 'Intuition', 'Presence'];
-  const follower = (actor.followers || []).find(f => f.id === slot.followerId);
-  const previous = id => history.findLast(r => r.followerId === id);
-  const used = previous(slot.followerId);
-  const choice = (id, name) => `<option value="${esc(id)}" ${slot.followerId === id ? 'selected' : ''}>
-    ${esc(name)} · ${previous(id) ? 'Rolled' : 'Ready'}</option>`;
-  const skills = [...new Set((follower?.skills || '').split(/[,\n]/).map(s => s.trim()).filter(Boolean))];
-  const who = follower ? `${actor.name} · ${follower.name}` : actor.name;
-  const target = time.describe(slot);
-  const label = time.labels[slot.block];
-  const dialog = document.createElement('dialog');
-  dialog.className = 'block-roll';
-  dialog.setAttribute('aria-labelledby', 'rollTitle');
-  dialog.innerHTML = `<form>
-    <div class="roll-target">${time.icon(slot.block)}${esc(target)}</div>
-    <h2 id="rollTitle">${esc(project.project_name)}</h2>
-    <p class="roll-credit">${esc(who)}${owner.id !== actor.id ? ' → ' + esc(owner.name) + '’s project' : ''}</p>
-    <p class="clock-note" role="status" hidden></p>
-    <fieldset>
-      ${slot.block === 'block3' && actor.followers?.length ? `<label class="evening-choice">Evening roll
-        <select name="contributor">${choice('', actor.name)}${actor.followers.map(f => choice(f.id, f.name)).join('')}</select>
-      </label>` : ''}
-      ${follower ? `<div class="roll-options">
-        <label>Characteristic<select name="stat">${stats.map(s =>
-          `<option ${s === 'Reason' ? 'selected' : ''} value="${s}">${s} ${signed(follower[s])}</option>`).join('')}</select></label>
-        <label>Related skill<select name="skill"><option value="">No skill</option>${skills.map(s =>
-          `<option value="${esc(s)}">${esc(s)} +2</option>`).join('')}</select></label>
-      </div>` : `<div class="roll-options types">
-        <label><input type="radio" name="kind" value="normal" checked> Normal +4</label>
-        <label><input type="radio" name="kind" value="school"> School +2</label>
-      </div>`}
-      <div class="roll-preview"><output></output>
-        <label><input type="checkbox" name="advantage"> Advantage</label>
+window.openBlockRoll = function ({ actor, owner, project, roller, slot, time, history, evening, posted, refresh, addFollower }) {
+  if (roller.calendarRoll?.sending) return;
+  if (roller.calendarRoll) roller.close();
+  window.currentCharacter = owner.id;
+  window.currentUser = actor.id;
+  roller.dayCounterValue = 0;
+  roller.updateDayCounterDisplays();
+  roller.startProjectRollForProject(project.index, project.project_name, project.projectId);
+
+  const view = roller.projectReadyView;
+  const submit = roller.projectReadyRollButton;
+  const counter = view.querySelector('.dice-day-counter');
+  const panel = document.createElement('section');
+  panel.className = 'block-roll';
+  panel.innerHTML = `
+    <div class="roll-target"></div>
+    <div class="clock-note" hidden></div>
+    <button type="button" data-followers></button>
+    <div class="roll-picker" hidden>
+      <label>Roll as<select name="contributor"></select></label>
+      <div class="roll-options" hidden>
+        <label>Characteristic<select name="stat"></select></label>
+        <label>Related skill<select name="skill"></select></label>
       </div>
-      <details><summary>Adjust dice or enter a result</summary>
-        <div class="roll-options">
-          <label>Extra modifier<input type="number" min="-999" max="999" step="1" name="modifier" placeholder="0"></label>
-          <label>Manual result<input type="number" min="1" max="1000000" step="1" name="manual" placeholder="Roll dice"></label>
-        </div>
-        ${!follower ? '<button type="button" data-bulk>Open multi-day roller</button> <small>Separate from block tracking</small>' : ''}
-      </details>
-    </fieldset>
+    </div>
     <label class="roll-warning" hidden><input type="checkbox" name="extra"><span></span></label>
-    <p role="alert" hidden></p>
-    <div class="roll-actions"><button type="button" data-cancel>Cancel</button>
-      <button type="submit">Roll for ${esc(label)}</button></div>
-  </form>`;
-  document.body.append(dialog);
-  const $ = selector => dialog.querySelector(selector);
-  const form = $('form'), fields = form.elements, submit = $('[type=submit]');
-  const warning = $('.roll-warning'), error = $('[role=alert]');
-  let sending = false, result = null, extraAfter = '', changeContributor = false;
-  slot.requestId = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+    <div role="alert" hidden></div>`;
+  view.prepend(panel);
+  const bounds = window.ResizeObserver && new ResizeObserver(() => roller.keepModalInBounds());
+  bounds?.observe(roller.modal);
+  view.parentElement.scrollTop = 0;
+  const $ = selector => panel.querySelector(selector);
+  const picker = $('.roll-picker'), toggle = $('[data-followers]');
+  const person = $('[name=contributor]'), stat = $('[name=stat]'), skill = $('[name=skill]');
+  const warning = $('.roll-warning'), extra = $('[name=extra]'), error = $('[role=alert]');
+  const roster = [...(actor.followers || [])];
+  const requestId = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+  let follower, recorded, extraAfter = '', sending = false, result = null;
+  const signed = n => n >= 0 ? '+' + n : String(n);
+  const name = () => follower ? actor.name + ' · ' + follower.name : actor.name;
+  const previous = id => (id ? evening : history).findLast(r => r.followerId === id);
 
-  function warn(id, projectName) {
-    extraAfter = id;
-    warning.hidden = false;
-    fields.extra.checked = false;
-    fields.extra.required = true;
-    warning.querySelector('span').textContent = `${who} already rolled${projectName ? ' on ' + projectName : ''} for ${label}. Allow an extra roll.`;
-  }
-  if (used) warn(used.id, used.project);
-  function queue() {
-    const half = !follower && slot.block === 'block3';
-    const mod = follower ? Number(follower[fields.stat.value]) + (fields.skill.value ? 2 : 0)
-      : fields.kind.value === 'school' ? 2 : 4;
-    const bonus = mod + Number(fields.modifier.value || 0);
-    return [half ? '1d10' : '2d10', ...(bonus ? [signed(bonus)] : [])];
-  }
   function draw() {
-    const manual = fields.manual.value !== '';
-    fields.advantage.disabled = manual;
-    fields.modifier.disabled = manual;
-    $('output').textContent = result ? 'Result · ' + result.total : manual ? 'Manual · ' + fields.manual.value : queue().join(' ');
-    submit.textContent = sending ? 'Sending…' : result ? 'Retry this result' :
-      (manual ? 'Send' : 'Roll') + ' for ' + label;
-    submit.disabled = sending || (!!extraAfter && !fields.extra.checked);
-    $('[data-cancel]').disabled = sending;
-    fields.extra.disabled = sending;
+    submit.textContent = sending ? 'Sending…' : result ? 'Retry this result' : 'Roll Project';
+    submit.disabled = sending || (!warning.hidden && !extra.checked);
+    extra.disabled = sending;
   }
-  function rollDice() {
-    if (fields.manual.value !== '') {
-      const total = fields.manual.valueAsNumber;
-      return { total, components: [], breakdown: [], expression: String(total), manualEntry: { active: true, value: total } };
-    }
-    const dice = queue();
-    let best = roller.performRollOnQueue(dice);
-    if (fields.advantage.checked) {
-      const second = roller.performRollOnQueue(dice);
-      if (second.total > best.total) best = second;
-      best.advantage = { active: true };
-    }
-    if (follower) best.total = Math.max(1, best.total);
-    return best;
+  function warn(id, title) {
+    extraAfter = id || '';
+    warning.hidden = !id;
+    extra.checked = false;
+    if (id) warning.querySelector('span').textContent = name() + ' already rolled' + (title ? ' on ' + title : '')
+      + ' for ' + time.labels[recorded.block] + '. Allow an extra roll.';
+    draw();
   }
-
-  form.oninput = draw;
-  if (fields.contributor) fields.contributor.onchange = () => {
-    // Switch contributors without requiring a trip back up to the block strip.
-    slot.followerId = fields.contributor.value;
-    changeContributor = true;
-    dialog.close();
+  function daysChanged(days) {
+    // The original counter groups whole days. Only individual rolls mark a block.
+    recorded = days ? null : { ...slot, requestId, block: follower ? 'block3' : slot.block, followerId: follower?.id || '' };
+    $('.roll-target').textContent = name() + ' · ' + (recorded ? time.describe(recorded) : 'Multi-day · No block marks');
+    const used = recorded && previous(recorded.followerId);
+    warn(used?.id, used?.project);
+  }
+  function queueFollower() {
+    const bonus = Number(follower[stat.value] || 0) + (skill.value ? 2 : 0);
+    roller.projectBaseQueue = ['2d10', ...(bonus ? [signed(bonus)] : [])];
+    roller.currentRollQueue = [...roller.projectBaseQueue, ...roller.projectExtraQueue];
+    roller.updateQueueDisplay();
+    roller.updateProjectStatusMessage('Full follower roll · Uses the daily Evening slot.');
+  }
+  function choose(id) {
+    follower = roster.find(f => f.id === id);
+    counter.hidden = !!follower;
+    $('.roll-options').hidden = !follower;
+    roller.dayCounterValue = 0;
+    roller.updateDayCounterDisplays();
+    roller.projectVariant = null;
+    roller.resetRetainerCount();
+    roller.projectExtraQueue = [];
+    roller.clearQueue();
+    roller.clearProjectManualInput();
+    daysChanged(0);
+    if (follower) {
+      stat.replaceChildren(...['Might','Agility','Reason','Intuition','Presence'].map(key =>
+        new Option(key + ' ' + signed(Number(follower[key] || 0)), key)));
+      stat.value = 'Reason';
+      const skills = new Set((follower.skills || '').split(/[,\n]/).map(s => s.trim()).filter(Boolean));
+      skill.replaceChildren(new Option('No skill', ''), ...[...skills].map(s => new Option(s + ' +2', s)));
+      queueFollower();
+    } else {
+      roller.updateProjectStatusMessage('Add dice for this block or increase the day counter for a grouped roll.');
+    }
+  }
+  function showRoster(id) {
+    toggle.textContent = roster.length ? 'Followers' : '+ Add follower';
+    const option = (id, label) => new Option(label + (previous(id) ? ' · Rolled' : ' · Ready'), id);
+    person.replaceChildren(option('', actor.name), ...roster.map(f => option(f.id, f.name)));
+    person.value = id;
+    picker.hidden = !id;
+    choose(id);
+  }
+  toggle.onclick = () => {
+    if (!roster.length) return addFollower(f => {
+      if (!panel.isConnected) return;
+      roster.push(f);
+      showRoster(f.id);
+    });
+    picker.hidden = !picker.hidden;
+    if (!picker.hidden) person.focus();
   };
-  form.onsubmit = async event => {
-    event.preventDefault();
-    if (sending || submit.disabled) return;
+  person.onchange = () => choose(person.value);
+  stat.onchange = skill.onchange = queueFollower;
+  extra.onchange = draw;
+  const unsubscribe = time.subscribe((clock, status) => {
+    const note = $('.clock-note');
+    note.textContent = [status, clock && time.describe(clock) !== time.describe(slot) ? 'Party now · ' + time.describe(clock) : ''].filter(Boolean).join(' ');
+    note.hidden = !note.textContent;
+  });
+
+  // A lost reply must resend the original dice and request ID, even if another
+  // contributor has since posted a roll. Only the extra-roll acknowledgement can change.
+  const controls = [...view.querySelectorAll('button, input, select')].filter(node => node !== submit && node !== extra);
+  async function send(roll) {
+    if (submit.disabled || sending) return;
+    if (follower) roll.total = Math.max(1, roll.total);
+    result = roll;
+    roller.updateResultDisplay(result);
+    controls.forEach(node => node.disabled = true);
     sending = true;
     error.hidden = true;
+    draw();
     let problem;
     try {
-      // Retry the same request and the same dice after an uncertain send.
-      result ||= rollDice();
-      $('fieldset').disabled = true;
-      draw();
       const ok = await roller.publishRollToChat('project_roll', result, {
         characterId: owner.id, projectId: project.projectId || '', projectIndex: project.index,
-        projectName: project.project_name, slot, extraAfter,
+        projectName: project.project_name, ...(recorded ? { slot: recorded, extraAfter } : {}),
       }, { onError: (message, data) => { problem = data; } });
       if (ok) {
-        dialog.close();
-        posted(result);
+        sending = false;
+        roller.close();
+        posted(result, recorded);
         return;
       }
       if (problem?.duplicate) warn(problem.duplicate);
@@ -134,30 +149,32 @@ window.openBlockRoll = function (options) {
     } catch (e) {
       error.hidden = false;
       error.textContent = e.message;
-    } finally {
       sending = false;
       draw();
     }
+  }
+  roller.calendarRoll = {
+    get sending() { return sending; },
+    get blocked() { return sending || (!warning.hidden && !extra.checked); },
+    daysChanged, submit: send,
+    canRoll() {
+      if (this.blocked) return false;
+      if (result) { send(result); return false; }
+      const value = roller.projectManualInput.value;
+      if (value && (!Number.isInteger(Number(value)) || Number(value) < 1 || Number(value) > 1000000)) {
+        roller.updateProjectStatusMessage('Enter a whole result between 1 and 1,000,000.');
+        return false;
+      }
+      return true;
+    },
+    dispose() {
+      bounds?.disconnect();
+      unsubscribe();
+      controls.forEach(node => node.disabled = false);
+      counter.hidden = false;
+      submit.textContent = 'Roll Project';
+      panel.remove();
+    },
   };
-  const bulk = $('[data-bulk]');
-  if (bulk) bulk.onclick = () => {
-    dialog.close();
-    window.currentCharacter = owner.id;
-    window.currentUser = actor.id;
-    roller.startProjectRollForProject(project.index, project.project_name, project.projectId);
-  };
-  $('[data-cancel]').onclick = () => dialog.close();
-  dialog.oncancel = e => { if (sending) e.preventDefault(); };
-  const unsubscribe = time.subscribe((clock, status) => {
-    const text = [status, clock && time.describe(clock) !== target ? 'Party now · ' + time.describe(clock) : ''].filter(Boolean).join(' ');
-    $('.clock-note').textContent = text;
-    $('.clock-note').hidden = !text;
-  });
-  dialog.onclose = () => {
-    unsubscribe();
-    dialog.remove();
-    if (changeContributor) window.openBlockRoll(options);
-  };
-  draw();
-  dialog.showModal();
+  showRoster(slot.followerId);
 };

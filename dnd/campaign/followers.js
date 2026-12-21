@@ -41,7 +41,7 @@ window.ProjectFollowers = function (api, onChange) {
     img.src = photo;
     img.alt = '';
   }
-  async function open(owner, ownerName) {
+  async function open(owner, ownerName, onSaved) {
     if (dialog.open) return;
     const seq = ++request;
     let roster, renown;
@@ -64,7 +64,7 @@ window.ProjectFollowers = function (api, onChange) {
     if (!dialog.open || seq !== request) return;
     function list() {
       page(ownerName + ' · Followers');
-      el(dialog, 'p', 'Each follower can make one project roll in the evening.');
+      el(dialog, 'p', 'Each follower can roll once per day. The calendar records it under Evening.');
       for (const f of roster) {
         const row = el(dialog, 'div', null, 'f-row');
         portrait(row, f.photo);
@@ -208,7 +208,12 @@ window.ProjectFollowers = function (api, onChange) {
           roster = roster.filter(x => x.id !== f.id);
           if (!remove) roster.push(result.follower);
           onChange();
-          if (dialog.open && seq === request) list();
+          if (dialog.open && seq === request) {
+            if (onSaved && !remove) {
+              dialog.close();
+              onSaved(result.follower);
+            } else list();
+          }
         } catch (e) { error.textContent = e.message; actions.inert = false; }
       }
       if (f.id) button(actions, 'Delete', () => commit(true));

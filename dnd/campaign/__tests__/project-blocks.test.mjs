@@ -14,8 +14,8 @@ const actor = { id: 'cal', name: 'Cal', followers: [
 const owner = { id: 'sharon', name: 'Sharon' };
 const project = { index: 1, project_name: 'Compass', projectId: 'compass' };
 
-async function setup(t, rows = []) {
-  const dom = new JSDOM('<section id="projectBlocks"></section>', {
+async function setup(t, rows = [], api) {
+  const dom = new JSDOM('<button id="dice-roller-btn"></button><section id="projectBlocks"></section>', {
     url: 'https://example.invalid/dnd/campaign/', runScripts: 'outside-only', pretendToBeVisual: true,
   });
   const w = dom.window;
@@ -48,12 +48,13 @@ async function setup(t, rows = []) {
   for (const name of ['../../table/party', '../campaign-views', '../followers', '../block-roll', '../project-blocks']) {
     w.eval(script(name));
   }
-  const roller = {
-    performRollOnQueue(queue) { rolls.push(copy(queue)); return { total: 12 }; },
-    async publishRollToChat(type, result, payload) { sent.push(copy({ type, result, payload })); return true; },
-  };
+  w.eval(script('../../dice-roller/dice-roller') + '\nwindow.Roller = DashboardDiceRoller;');
+  const roller = new w.Roller('dice-roller-btn');
+  const roll = roller.performRoll.bind(roller);
+  roller.performRoll = () => { rolls.push(copy(roller.currentRollQueue)); return roll(); };
+  roller.publishRollToChat = async (type, result, payload) => { sent.push(copy({ type, result, payload })); return true; };
   const state = { view: 'projects', who: 'sharon', me: 'cal', heroes: [actor, owner] };
-  const blocks = w.ProjectBlocks(state, { flash() {}, changed() {} });
+  const blocks = w.ProjectBlocks(state, { api, flash() {}, changed() {} });
   blocks.mount();
   await tick();
   return { $, clicks, option, rolls, sent, writes, roller, state, blocks, w,
@@ -68,8 +69,10 @@ test('a pinned roll retains contributor, recipient and morning after the live bl
   await advance({ ...morning, block: 'block2', revision: 2 });
   assert.match($('.clock-note').textContent, /Afternoon/);
   assert.match($('.roll-target').textContent, /Sunday · Morning/);
-  clicks('[name=kind][value=school]');
-  clicks('button[type=submit]');
+  assert.equal($('dialog.block-roll'), null);
+  clicks('.dice-view--project-ready .dice-btn--power');
+  clicks('.dice-view--project-ready .dice-row--quick-secondary button:last-child');
+  clicks('.dice-project-roll-btn');
   await tick();
   assert.deepEqual(rolls, [['2d10', '+2']]);
   const { payload } = sent[0];
@@ -95,19 +98,19 @@ test('each evening follower is separate from the hero, and can be selected from 
   clicks('[data-phase=block3]');
   assert.match($('[data-phase=block3]').textContent, /1\/2 followers left/);
   open();
-  assert.equal($('button[type=submit]').disabled, true);
-  assert.equal($('output').textContent, '1d10 +4');
+  assert.equal($('.dice-project-roll-btn').disabled, true);
+  clicks('.block-roll [data-followers]');
   option('[name=contributor]', actor.followers[0].id);
   option('[name=skill]', 'Nature');
-  assert.equal($('button[type=submit]').disabled, false);
-  clicks('button[type=submit]');
+  assert.equal($('.dice-project-roll-btn').disabled, false);
+  clicks('.dice-project-roll-btn');
   await tick();
   assert.deepEqual(rolls, [['2d10', '+3']]);
   assert.equal(sent[0].payload.slot.followerId, actor.followers[0].id);
   clicks('[data-phase=block4]');
   open();
-  assert.equal($('[name=contributor]'), null);
-  assert.equal($('button[type=submit]').disabled, false);
+  assert.equal($('.roll-picker').hidden, true);
+  assert.equal($('.dice-project-roll-btn').disabled, false);
 });
 
 test('a lost reply and a simultaneous roll warning retain one set of dice and one request ID', async t => {
@@ -119,14 +122,15 @@ test('a lost reply and a simultaneous roll warning retain one set of dice and on
     return attempts.length === 3;
   };
   open();
-  clicks('button[type=submit]');
+  clicks('.dice-view--project-ready .dice-btn--power');
+  clicks('.dice-project-roll-btn');
   await tick();
-  assert.match($('button[type=submit]').textContent, /Retry/);
-  clicks('button[type=submit]');
+  assert.match($('.dice-project-roll-btn').textContent, /Retry/);
+  clicks('.dice-project-roll-btn');
   await tick();
-  assert.equal($('button[type=submit]').disabled, true);
+  assert.equal($('.dice-project-roll-btn').disabled, true);
   clicks('[name=extra]');
-  clicks('button[type=submit]');
+  clicks('.dice-project-roll-btn');
   await tick();
   assert.equal(rolls.length, 1);
   assert.equal(attempts.length, 3);
@@ -159,4 +163,79 @@ test('quick week changes do not lose the markings from the week returned to', as
   await tick();
   assert.match($('[data-phase=block1]').textContent, /Rolled/);
   assert.match($('.block-detail').textContent, /Compass/);
+});
+
+test('GM Afternoon roller offers a follower without changing the party clock or consuming Afternoon', async t => {
+  const { $, clicks, option, state, open, rolls, sent, writes } = await setup(t);
+  state.isGM = true;
+  state.who = 'cal';
+  clicks('[data-phase=block2]');
+  open();
+  clicks('.block-roll [data-followers]');
+  option('[name=contributor]', actor.followers[0].id);
+  option('[name=skill]', 'Alchemy');
+  clicks('.dice-project-roll-btn');
+  await tick();
+  assert.deepEqual(rolls, [['2d10', '+3']]);
+  assert.equal(sent[0].payload.slot.followerId, actor.followers[0].id);
+  assert.equal(sent[0].payload.slot.block, 'block3');
+  assert.equal(sent[0].payload.characterId, owner.id);
+  assert.equal($('[data-phase=block2]').getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(writes, []);
+  open();
+  option('#dice-project-manual-input', '17');
+  clicks('.dice-project-roll-btn');
+  await tick();
+  assert.equal(sent[1].payload.slot.block, 'block2');
+  assert.equal(sent[1].payload.slot.followerId, '');
+  assert.equal(sent[1].result.total, 17);
+});
+
+test('the old day counter keeps grouped rolls outside calendar marks', async t => {
+  const { clicks, open, rolls, sent } = await setup(t);
+  open();
+  clicks('.dice-view--project-ready .dice-day-counter__btn--up');
+  clicks('.dice-project-type-dialog__option');
+  clicks('.dice-project-roll-btn');
+  await tick();
+  assert.deepEqual(rolls, [['5d10', '+6']]);
+  assert.equal('slot' in sent[0].payload, false);
+});
+
+test('Add follower saves to the contributing hero and queues the new follower in the open roller', async t => {
+  const calls = [];
+  const api = async params => {
+    calls.push(params);
+    return { followers: [], renown: 3, follower: actor.followers[0] };
+  };
+  const { $, clicks, open, state, roller, w } = await setup(t, [], api);
+  state.heroes = [{ ...actor, followers: [] }, owner];
+  const fetch = w.fetch;
+  w.fetch = (url, opts) => url.includes('rules.json')
+    ? { ok: true, json: async () => ({ ancestries: [], skills: [], languages: [] }) } : fetch(url, opts);
+  open();
+  assert.match($('.block-roll [data-followers]').textContent, /Add follower/);
+  clicks('.block-roll [data-followers]');
+  await tick();
+  $('.followers input').value = 'Briar';
+  clicks('.followers .f-actions .f-primary');
+  await tick();
+  assert.equal(calls[1].character, actor.id);
+  assert.equal($('[name=contributor]').value, actor.followers[0].id);
+  assert.deepEqual(copy(roller.currentRollQueue), ['2d10', '+1']);
+});
+
+test('a follower already used this Evening still needs an override from another block', async t => {
+  const { $, clicks, option, open, sent } = await setup(t, [
+    { ...morning, block: 'block3', actor: 'cal', followerId: actor.followers[0].id, id: 'm1', project: 'Bridge', status: 'pending' },
+  ]);
+  open();
+  clicks('.block-roll [data-followers]');
+  option('[name=contributor]', actor.followers[0].id);
+  assert.equal($('.dice-project-roll-btn').disabled, true);
+  assert.match($('.roll-warning').textContent, /Bridge.*Evening/);
+  clicks('[name=extra]');
+  clicks('.dice-project-roll-btn');
+  await tick();
+  assert.equal(sent[0].payload.extraAfter, 'm1');
 });
