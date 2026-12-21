@@ -21,6 +21,9 @@
 .followers .f-card { flex: 1; font: bold 16px Georgia; }
 .followers summary { padding: 8px 0; }
 .followers img { width: 62px; height: 72px; object-fit: cover; border: 1px solid #ac8652; border-radius: 4px; }
+.followers button.f-portrait { display: block; padding: 0; border: 0; border-radius: 4px; cursor: zoom-in; }
+.followers .f-portrait img { display: block; }
+.followers .f-portrait:is(:hover,:focus-visible) { outline: 2px solid #d8ae63; outline-offset: 2px; }
 .followers .f-grid, .followers .f-stats { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(120px,100%),1fr)); gap: 5px; margin: 8px 0; }
 .followers .f-stats { grid-template-columns: repeat(auto-fit,minmax(78px,1fr)); }
 .followers button:hover, .followers button[aria-pressed=true], .followers .f-primary {
@@ -35,6 +38,20 @@
 /* The active party block and the selected roll target may differ. */
 .dice-modal:has(.block-roll) { max-height: 98dvh; }
 .dice-modal:has(.block-roll) .dice-modal-content { min-height: 0; }
+/* The Table's title bar moves the whole calculator. Only its contents scroll. */
+.project-roll-window .dice-modal:has(.block-roll) {
+  position: static; width: 100%; max-width: none; height: 100dvh; max-height: none;
+  border: 0; box-shadow: none; border-radius: 0; transform: none;
+}
+.project-roll-window .dice-modal-header { cursor: default; pointer-events: none; }
+.project-roll-window .dice-modal-title,
+.project-roll-window .dice-modal-close { display: none; }
+.project-roll-window .dice-modal-content { flex: 1; max-height: none; }
+.project-roll-window .dice-modal-project-label { overflow-wrap: anywhere; }
+.project-roll-window:has(.block-roll) #app { display: none; }
+.project-roll-window .block-roll { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.project-roll-window .block-roll [data-followers] { grid-area: 1 / 2 / 3; }
+.project-roll-window .block-roll :is(.roll-picker, .roll-warning, [role=alert]) { grid-column: 1 / -1; }
 .dice-view--project-ready .dice-day-counter { justify-content: space-between; }
 .dice-view--project-ready .dice-day-counter[hidden] { display: none; }
 #projectBlocks, .block-roll {

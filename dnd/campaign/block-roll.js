@@ -1,7 +1,7 @@
 /* Calendar metadata belongs to the roll that opened the calculator. Party time
    and the Projects page may change independently while it is open. */
 'use strict';
-window.openBlockRoll = function ({ actor, owner, project, roller, slot, time, history, evening, posted, refresh, addFollower }) {
+window.openBlockRoll = function ({ actor, owner, project, roller, slot, time, history, evening, posted, refresh, addFollower, draft }) {
   if (roller.calendarRoll?.sending) return;
   if (roller.calendarRoll) roller.close();
   window.currentCharacter = owner.id;
@@ -155,6 +155,18 @@ window.openBlockRoll = function ({ actor, owner, project, roller, slot, time, hi
   }
   roller.calendarRoll = {
     get sending() { return sending; },
+    get moveBlocked() { return !!result || !!document.querySelector('dialog[open], .dice-modal--hidden'); },
+    // Transfer only unfinished inputs to a second screen. The new window
+    // checks access, rebuilds the base dice and checks for duplicate rolls.
+    draft() {
+      return {
+        followerId: person.value, stat: stat.value, skill: skill.value, pickerOpen: !picker.hidden,
+        days: roller.dayCounterValue, variant: roller.projectVariant, retainers: roller.retainerCount,
+        hasBase: !!roller.projectBaseQueue.length, advantage: roller.advantageEnabled,
+        extras: roller.projectBaseQueue.length ? roller.projectExtraQueue : roller.currentRollQueue,
+        manual: roller.projectManualInput.value,
+      };
+    },
     get blocked() { return sending || (!warning.hidden && !extra.checked); },
     daysChanged, submit: send,
     canRoll() {
@@ -177,4 +189,81 @@ window.openBlockRoll = function ({ actor, owner, project, roller, slot, time, hi
     },
   };
   showRoster(slot.followerId);
+  if (draft) {
+    picker.hidden = !draft.pickerOpen;
+    if (follower) {
+      stat.value = draft.stat;
+      skill.value = draft.skill;
+      if (skill.selectedIndex < 0) skill.value = '';
+      queueFollower();
+    } else if (draft.days) {
+      roller.projectVariant = draft.variant;
+      roller.retainerCount = draft.retainers;
+      roller.changeDayCounter(draft.days);
+    }
+    if (!draft.hasBase) roller.clearQueue();
+    if (draft.advantage !== roller.advantageEnabled) roller.toggleAdvantage();
+    for (const item of draft.extras) roller.addToQueue(item);
+    roller.projectManualInput.value = draft.manual;
+    roller.updateProjectRollButtonState();
+  }
+};
+
+// A Table window (or its second-screen pop-out) can outlive Projects. Resolve
+// the signed-in user's view again, using only stable IDs and the pinned date.
+window.startProjectRollWindow = async function (api, changed) {
+  const params = new URLSearchParams(location.search);
+  const time = window.PartyTime, slot = time?.selection(params);
+  const roller = window.dashboardDiceRoller;
+  if (!slot || !roller || !window.dashboardChat) throw Error('Project roller unavailable.');
+  const [{ heroes }, rows] = await Promise.all([
+    api({ action: 'character', character: 'all' }), window.projectWeekRolls(slot.week),
+  ]);
+  const actor = heroes.find(h => h.id === params.get('actor'));
+  const owner = heroes.find(h => h.id === params.get('owner'));
+  const project = owner?.projects?.find(p => p.projectId && p.projectId === params.get('project'));
+  if (!actor || !Array.isArray(actor.followers) || !project || project.complete || project.waiting) {
+    throw Error('This project or contributor is no longer available.');
+  }
+  let draft;
+  if (window.parent === window && window.name.startsWith('table-project-roll-')) {
+    try { draft = window.opener?.TableApps?.takeRollDraft(window); } catch (_) { /* opener went away */ }
+  }
+  slot.actor = actor.id;
+  slot.followerId = draft?.followerId ?? params.get('followerId') ?? '';
+  if (slot.followerId && !actor.followers.some(f => f.id === slot.followerId)) {
+    throw Error('The selected follower is no longer available.');
+  }
+  const rolls = block => rows.filter(r => r.actor === actor.id && r.week === slot.week
+    && r.day === slot.day && r.block === block);
+  const followers = window.ProjectFollowers(api, changed);
+  const close = roller.close.bind(roller);
+  let message = '';
+  roller.close = () => {
+    if (roller.calendarRoll?.sending) return;
+    close();
+    // Let the success callback publish the update before the frame goes away.
+    queueMicrotask(() => {
+      if (window.parent !== window && window.parent.TableApps?.closeProjectRoll) {
+        window.parent.TableApps.closeProjectRoll(window, message);
+      } else {
+        document.querySelector('#app .placeholder').textContent = message || 'Project roll closed.';
+        if (window.opener) window.close();
+      }
+    });
+  };
+  time.start();
+  window.openBlockRoll({
+    actor, owner, project, roller, slot, time, draft, history: rolls(slot.block), evening: rolls('block3'),
+    addFollower: callback => followers.open(actor.id, actor.name, callback),
+    posted(result, recorded) {
+      message = result.total + ' sent to chat · ' + (recorded ? time.describe(recorded) : 'Multi-day roll');
+      changed();
+    },
+    refresh: changed,
+  });
+  roller.projectSelectedLabel.textContent = owner.name + ' · ' + project.project_name;
+  // Embedded rollers subscribe to the Table's clock. Drop that subscription
+  // even when the user closes the outer window via its title bar.
+  window.addEventListener('pagehide', () => roller.calendarRoll?.dispose(), { once: true });
 };

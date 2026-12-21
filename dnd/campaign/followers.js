@@ -8,7 +8,7 @@ window.ProjectFollowers = function (api, onChange) {
   document.body.append(dialog);
   // A native dialog sits above the roller’s document-level Escape handler.
   window.addEventListener('keydown', event => {
-    if (dialog.open && event.key === 'Escape') {
+    if (dialog.open && event.key === 'Escape' && !document.querySelector('dialog.follower-preview[open]')) {
       event.stopPropagation();
       event.preventDefault();
       dialog.close();
@@ -35,9 +35,15 @@ window.ProjectFollowers = function (api, onChange) {
     el(head, 'h2', title);
     button(head, 'Close', () => dialog.close());
   }
-  function portrait(parent, photo) {
+  function portrait(parent, photo, name) {
     if (!photo) return;
-    const img = el(parent, 'img');
+    const show = button(parent, '', () => {
+      const host = window.parent !== window && window.parent.showFollowerPortrait ? window.parent : window;
+      host.showFollowerPortrait(photo, name().trim() || 'Follower');
+    }, 'f-portrait');
+    show.title = 'Enlarge portrait';
+    show.setAttribute('aria-label', 'Enlarge portrait of ' + (name().trim() || 'follower'));
+    const img = el(show, 'img');
     img.src = photo;
     img.alt = '';
   }
@@ -67,7 +73,7 @@ window.ProjectFollowers = function (api, onChange) {
       el(dialog, 'p', 'Each follower can roll once per day. The calendar records it under Evening.');
       for (const f of roster) {
         const row = el(dialog, 'div', null, 'f-row');
-        portrait(row, f.photo);
+        portrait(row, f.photo, () => f.name);
         const card = button(row, f.name, () => build(f), 'f-card');
         el(card, 'small', [f.ancestry, f.role, f.skills].filter(Boolean).join(' · '));
         if (f.bio) el(card, 'small', f.bio);
@@ -99,7 +105,7 @@ window.ProjectFollowers = function (api, onChange) {
       let photo = f.photo || '';
       const media = el(dialog, 'div', null, 'f-row');
       const preview = el(media, 'div');
-      portrait(preview, photo);
+      portrait(preview, photo, () => fields.name.value);
       const file = el(el(media, 'label', 'Portrait'), 'input');
       file.type = 'file';
       file.accept = 'image/*';
@@ -119,7 +125,7 @@ window.ProjectFollowers = function (api, onChange) {
           bitmap.close();
           photo = canvas.toDataURL('image/jpeg', 0.8);
           preview.replaceChildren();
-          portrait(preview, photo);
+          portrait(preview, photo, () => fields.name.value);
         } catch (_) { error.textContent = 'Choose a readable image.'; }
         finally { save.disabled = false; }
       };

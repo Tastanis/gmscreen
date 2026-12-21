@@ -723,6 +723,50 @@
   };
   // What the map's own Creatures button opens (vtt-embed.js), and what the map tells of a monster made or imported.
   window.TableApps = { creatures: () => apps.creatures() };
+  window.TableApps.openChat = () => apps.chat();
+  // The calculator owns its draft. The Projects frame can move, switch heroes or close.
+  const rollDrafts = new WeakMap();
+  window.TableApps.takeRollDraft = popup => {
+    const draft = rollDrafts.get(popup);
+    rollDrafts.delete(popup);
+    return draft;
+  };
+  window.TableApps.openProjectRoll = (params, title) => {
+    const query = new URLSearchParams(params);
+    const activeRoll = w => $('iframe', w.content).contentWindow?.dashboardDiceRoller?.calendarRoll;
+    T.openWindow({
+      id: 'project-roll-' + query, app: 'project-roll', transient: true, icon: I.dice,
+      title: 'Project roll', sub: esc(title), size: [410, query.get('followerId') ? 610 : 506],
+      build(c) {
+        framePage(c, vers('/dnd/campaign/index.php?' + query));
+        $('iframe', c).title = 'Project roll';
+      },
+      canLeave(w, action) {
+        const roll = activeRoll(w);
+        if (roll?.sending) {
+          T.toast('Sending your project roll. Wait for confirmation.');
+          return false;
+        }
+        if (action === 'pop' && roll?.moveBlocked) {
+          T.toast('Finish the open prompt or retry your result before moving to another screen.');
+          return false;
+        }
+        return true;
+      },
+      onPopOut(w, popup) {
+        const draft = activeRoll(w)?.draft?.();
+        if (draft) rollDrafts.set(popup, structuredClone(draft));
+      },
+    });
+    return true;
+  };
+  window.TableApps.closeProjectRoll = (source, message) => {
+    const w = [...T.windows.values()].find(w => w.spec.app === 'project-roll'
+      && $('iframe', w.content)?.contentWindow === source);
+    if (!w) return;
+    if (message) T.toast(message);
+    T.closeWindow(w);
+  };
   // A creature dropped on the map: the library's own token, placed by the board as a drag from its token panel
   // would be (the hero's sheet Stamina, the monster's stat block, a test dummy). With no library (the file version,
   // a map still opening) a monster is placed as before.

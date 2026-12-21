@@ -1,11 +1,28 @@
 /* The date here is a roll target, independent of the DM's clock. Follow the
    live block by default, and pin a specific slot when browsing the calendar. */
 'use strict';
+window.projectWeekRolls = async function (week) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  try {
+    const response = await fetch('../schedule/get_schedule.php', {
+      method: 'POST', credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
+      body: new URLSearchParams({ action: 'blocks', week }),
+    });
+    const data = await response.json();
+    if (!response.ok || !data.success || data.week !== week || !Array.isArray(data.rolls)) {
+      throw Error('Could not check project rolls.');
+    }
+    return data.rolls;
+  } finally { clearTimeout(timeout); }
+};
+
 window.ProjectBlocks = function (state, { api, flash, changed, showProjects }) {
   const time = window.PartyTime;
   if (!time) return null;
   const { esc } = window.CampaignViews;
   const followers = window.ProjectFollowers(api, changed);
+  const popups = new Map();
   const panel = () => document.getElementById('projectBlocks');
   const date = value => ({ week: value.week, day: value.day, block: value.block });
   const title = value => value.charAt(0).toUpperCase() + value.slice(1);
@@ -25,19 +42,12 @@ window.ProjectBlocks = function (state, { api, flash, changed, showProjects }) {
   async function refresh(force = false) {
     if (!at || !panel() || (!force && (document.hidden || loadingWeek === at.week))) return;
     const week = at.week, ticket = ++request;
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 10000);
     loadingWeek = week;
     try {
-      const response = await fetch('../schedule/get_schedule.php', {
-        method: 'POST', credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
-        body: new URLSearchParams({ action: 'blocks', week }),
-      });
-      const data = await response.json();
+      const rolls = await window.projectWeekRolls(week);
       if (ticket !== request || week !== at.week) return;
-      if (!response.ok || !data.success || data.week !== week || !Array.isArray(data.rolls)) throw Error();
-      const update = failed || loadedWeek !== week || JSON.stringify(data.rolls) !== JSON.stringify(rows);
-      rows = data.rolls;
+      const update = failed || loadedWeek !== week || JSON.stringify(rolls) !== JSON.stringify(rows);
+      rows = rolls;
       loadedWeek = week;
       failed = false;
       if (update) paint();
@@ -46,7 +56,6 @@ window.ProjectBlocks = function (state, { api, flash, changed, showProjects }) {
       failed = true;
       paint();
     } finally {
-      clearTimeout(timeout);
       if (ticket === request) loadingWeek = null;
     }
   }
@@ -149,6 +158,19 @@ window.ProjectBlocks = function (state, { api, flash, changed, showProjects }) {
       return;
     }
     const slot = { ...date(at), actor: actor.id, followerId };
+    const query = new URLSearchParams({ view: 'roll', owner: owner.id, project: project.projectId, ...slot }).toString();
+    if (window.parent !== window && window.parent.TableApps?.openProjectRoll?.(query, project.project_name)) return;
+    // Projects may itself be on a second screen. Keep its roller independent
+    // there too, with the existing in-page calculator if pop-ups are blocked.
+    if (window.parent === window && window.opener) {
+      for (const [key, popup] of popups) if (popup.closed) popups.delete(key);
+      const popup = popups.get(query) || window.open('index.php?' + query, '_blank', 'popup,width=430,height=620');
+      if (popup) {
+        popups.set(query, popup);
+        popup.focus();
+        return;
+      }
+    }
     // Followers have one daily slot recorded under Evening, regardless of when the roller opens.
     const history = entries(actor, slot);
     const evening = entries(actor, { ...slot, block: 'block3' });

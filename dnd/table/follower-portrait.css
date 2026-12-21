@@ -1,0 +1,30 @@
+/* Keep the full picture visible, including the edges of landscape portraits. */
+.follower-preview {
+  width: min(92vw, 480px); height: min(90dvh, 640px); box-sizing: border-box;
+  border: 1px solid var(--line2); background: var(--bg2); color: var(--ink);
+  border-radius: 8px; padding: 0;
+}
+.follower-preview::backdrop { background: #080604ad; }
+.follower-preview[open], .win.app-follower-portrait .content { display: flex; flex-direction: column; min-height: 0; }
+.follower-preview header, .follower-picture figcaption {
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px; flex-wrap: wrap;
+  overflow-wrap: anywhere; font-size: 13px;
+}
+.follower-preview header { justify-content: space-between; font-weight: bold; }
+.follower-picture {
+  margin: 0; display: flex; flex-direction: column; min-height: 0; flex: 1;
+  color: var(--ink); background: var(--bg2, #1b1712);
+}
+.follower-picture img {
+  display: block; width: 100%; flex: 1; min-height: 0; object-fit: contain; background: #0c0b09;
+  cursor: grab; -webkit-user-drag: element;
+}
+.follower-picture img:active { cursor: grabbing; }
+.follower-picture [role=status] { margin-right: auto; }
+.follower-picture a { color: inherit; text-underline-offset: 3px; padding: 4px; }
+.follower-picture button, .follower-preview button {
+  font: inherit; cursor: pointer; background: #382914; color: #f4cd84;
+  padding: 6px 10px; border: 1px solid #936d37; border-radius: 5px;
+}
+.follower-picture button:disabled { opacity: .6; }
+.follower-picture button:hover, .follower-preview button:hover { background: #573c1e; }

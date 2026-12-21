@@ -87,8 +87,8 @@
   function openWindow(spec) {
     // One of a kind (the map, chat, dice...): bring it forward instead of a second copy.
     const id = spec.id;
-    const away = popped.get(id);
-    if (away && !away.closed) { try { away.focus(); } catch (_) { /* the browser may refuse */ } toast(`${spec.title} is open in its own window`); return null; }
+    const away = poppedWindow(id);
+    if (away) { try { away.focus(); } catch (_) { /* the browser may refuse */ } toast(`${spec.title} is open in its own window`); return null; }
     popped.delete(id);
     // Already open: brought forward. One pinned in a side drawer slides out (Brandon, November 17, 2026: "if I have
     // students pinned already to the side bar, it should extend the side bar for me").
@@ -384,8 +384,12 @@
   // the full site page (the map is the whole board with its own tools), and it leaves the table so it is not
   // running twice. Windows that are part of the table itself (the creature gallery...) stay on the table.
   const popped = new Map();   // window id → its own browser window, while open
+  function poppedWindow(id) {
+    const popup = popped.get(id);
+    return popup && !popup.closed ? popup : null;
+  }
   function popOut(w) {
-    if (w.spec.canLeave?.(w) === false) return;
+    if (w.spec.canLeave?.(w, 'pop') === false) return;
     const f = w.node.querySelector('iframe');
     let url = w.spec.popUrl ? new URL(w.spec.popUrl, location.href).href : '';   // a window may name its own pop-out page
     if (!url) try { url = f?.contentWindow?.location?.href || ''; } catch (_) { url = ''; }
@@ -395,7 +399,10 @@
     const left = Math.round((window.screenX || 0) + 40), top = Math.round((window.screenY || 0) + 40);
     const win = window.open(url, 'table-' + w.id, `popup=yes,width=${wd},height=${ht},left=${left},top=${top}`);
     if (!win) { toast('The browser blocked the pop-out: allow pop-ups for this site, then try again'); return; }
+    // Roll windows have a different key for each project and block.
+    for (const [key, popup] of popped) if (popup.closed) popped.delete(key);
     popped.set(w.id, win);   // its button now brings this window forward (openWindow)
+    w.spec.onPopOut?.(w, win);
     try { win.focus(); } catch (_) { /* some browsers refuse focus */ }
     closeWindow(w);
     toast(`${w.spec.title} is in its own window now (drag it to another screen). Close it there when done.`);
@@ -553,7 +560,7 @@
   function saveLayout() {
     try { relayoutDocks(); } catch (_) { /* before the drawers exist */ }
     try {
-      const data = { windows: [...windows.values()].filter((w) => !w.state.min).map((w) => ({ app: w.spec.app, arg: w.spec.arg, ...w.state, before: undefined })),
+      const data = { windows: [...windows.values()].filter((w) => !w.state.min && !w.spec.transient).map((w) => ({ app: w.spec.app, arg: w.spec.arg, ...w.state, before: undefined })),
         cards: [...cards.values()].map((c) => ({ app: c.spec.app, arg: c.spec.arg, x: c.node.offsetLeft, y: c.node.offsetTop, w: c.node.style.width ? c.node.offsetWidth : undefined })) };
       data.windows.push(...deferred.windows);
       data.cards.push(...deferred.cards);
@@ -592,5 +599,5 @@
     refreshWork();
   });
 
-  window.Table = { $, el, toast, bounds, compact, place, deferLayout, saveLayout, layoutDock, showTip, hideTip, openFlyout, closeFlyout, openWindow, closeWindow, maximize, dock, undock, setOpen, windows, addCard, cards, dragOut, setBackground, useBackgroundFile, saveBg, loadLayout, clearLayout, refreshWork };
+  window.Table = { $, el, toast, bounds, compact, place, deferLayout, saveLayout, layoutDock, showTip, hideTip, openFlyout, closeFlyout, openWindow, closeWindow, poppedWindow, maximize, dock, undock, setOpen, windows, addCard, cards, dragOut, setBackground, useBackgroundFile, saveBg, loadLayout, clearLayout, refreshWork };
 })();

@@ -63,6 +63,75 @@ async function setup(t, rows = [], api) {
   };
 }
 
+test('an independent project roll resolves fresh records and keeps the contributor, owner and follower slot', async t => {
+  const { w, $, clicks, roller, sent, writes } = await setup(t);
+  w.dashboardDiceRoller = roller;
+  w.dashboardChat = {};
+  w.document.body.insertAdjacentHTML('beforeend', '<div id="app"><div class="placeholder"></div></div>');
+  const slot = { week: 3, day: 'sunday', block: 'block3', actor: actor.id, followerId: actor.followers[0].id };
+  const query = new URLSearchParams({ view: 'roll', owner: owner.id, project: project.projectId, ...slot });
+  w.history.replaceState(null, '', '?' + query);
+  let changed = 0;
+  await w.startProjectRollWindow(async () => ({ heroes: [actor, { ...owner, projects: [project] }] }), () => changed++);
+  assert.match($('.roll-target').textContent, /Cal · Briar.*Evening/);
+  assert.match($('.dice-project-name').textContent, /Sharon.*Compass/);
+  clicks('.dice-project-roll-btn');
+  await tick();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].payload.projectId, project.projectId);
+  assert.equal(sent[0].payload.characterId, owner.id);
+  for (const [key, value] of Object.entries(slot)) assert.equal(sent[0].payload.slot[key], value);
+  assert.equal(changed, 1);
+  assert.deepEqual(writes, []);
+});
+
+test('moving to a second screen transfers the draft but rechecks the selected follower’s slot', async t => {
+  const rows = [];
+  const { w, $, roller, clicks, open, option, sent } = await setup(t, rows);
+  open();
+  clicks('.block-roll [data-followers]');
+  option('[name=contributor]', actor.followers[0].id);
+  option('[name=skill]', 'Nature');
+  roller.addToQueue('+1');
+  roller.toggleAdvantage();
+  roller.projectManualInput.value = '11';
+  const draft = copy(roller.calendarRoll.draft());
+  roller.close();
+  rows.push({ ...morning, block: 'block3', actor: actor.id, followerId: draft.followerId, id: 'm1', project: 'Bridge' });
+
+  w.name = 'table-project-roll-test';
+  w.opener = { TableApps: { takeRollDraft: () => draft } };
+  w.dashboardDiceRoller = roller;
+  w.dashboardChat = {};
+  const query = new URLSearchParams({ ...morning, actor: actor.id, owner: owner.id, project: project.projectId });
+  w.history.replaceState(null, '', '?' + query);
+  await w.startProjectRollWindow(async () => ({ heroes: [actor, { ...owner, projects: [project] }] }));
+  assert.equal($('[name=contributor]').value, actor.followers[0].id);
+  assert.equal($('[name=skill]').value, 'Nature');
+  assert.deepEqual(copy(roller.currentRollQueue), ['2d10', '+3', '+1']);
+  assert.equal(roller.advantageEnabled, true);
+  assert.equal(roller.projectManualInput.value, '11');
+  assert.match($('.roll-warning').textContent, /Briar.*Bridge.*Evening/);
+  assert.equal($('.dice-project-roll-btn').disabled, true);
+  assert.deepEqual(sent, []);
+});
+
+test('a detached roll cannot silently substitute a project, another player’s roster or a missing follower', async t => {
+  const { w, $, roller, sent } = await setup(t);
+  w.dashboardDiceRoller = roller;
+  w.dashboardChat = {};
+  const query = new URLSearchParams({ ...morning, actor: actor.id, owner: owner.id, project: project.projectId,
+    followerId: actor.followers[0].id });
+  w.history.replaceState(null, '', '?' + query);
+  const open = (hero, card) => w.startProjectRollWindow(async () => ({ heroes: [hero, { ...owner, projects: [card] }] }));
+  await assert.rejects(open(actor, { ...project, projectId: 'other' }), /no longer available/);
+  await assert.rejects(open({ id: actor.id }, project), /no longer available/);
+  await assert.rejects(open({ ...actor, followers: [] }, project), /follower is no longer available/);
+  await assert.rejects(open(actor, { ...project, complete: true }), /no longer available/);
+  assert.equal($('.block-roll'), null);
+  assert.deepEqual(sent, []);
+});
+
 test('a pinned roll retains contributor, recipient and morning after the live block moves', async t => {
   const { $, clicks, rolls, open, sent, advance, writes } = await setup(t);
   open();

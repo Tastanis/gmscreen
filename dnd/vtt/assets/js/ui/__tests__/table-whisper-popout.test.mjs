@@ -31,6 +31,42 @@ function chatIn({ onTable, setup }) {
   return { dom, frame };
 }
 
+test('a portrait share uploads one JPEG and uses the normal chat attachment and thumbnail URLs', async () => {
+  const sent = [];
+  let finish;
+  const { dom, frame } = chatIn({ onTable: true, setup(w) {
+    w.chatHandlerUrl = 'http://localhost/dnd/chat_handler.php';
+    w.fetch = async (_, { body }) => {
+      const ok = data => ({ ok: true, json: async () => ({ success: true, ...data }) });
+      if (typeof body === 'string') return ok({ messages: [] });
+      const record = Object.fromEntries(body.entries());
+      sent.push(record);
+      if (record.action === 'chat_upload') return ok({ url: 'chat_uploads/a.jpg', thumbnailUrl: 'chat_uploads/t.jpg' });
+      return new Promise(resolve => {
+        finish = () => resolve(ok({ message: { ...record, user: 'gm', id: 'sent', timestamp: new Date().toISOString() } }));
+      });
+    };
+  } });
+  try {
+    const api = frame.dashboardChat;
+    await assert.rejects(api.sendPortrait('data:text/plain;base64,/9j/AA=='), /valid follower portrait/);
+    await assert.rejects(api.sendPortrait('data:image/jpeg;base64,/9j/' + 'A'.repeat(200000)), /valid follower portrait/);
+    assert.equal(sent.length, 0);
+    const work = api.sendPortrait('data:image/jpeg;base64,/9j/AA==');
+    await new Promise(done => setImmediate(done));
+    assert.deepEqual(sent.map(r => r.action), ['chat_upload', 'chat_send']);
+    assert.equal(sent[0].file.type, 'image/jpeg');
+    assert.equal(sent[0].file.size, 4);
+    assert.doesNotMatch(JSON.stringify(sent[1]), /data:image/);
+    const preview = api.getMessages().find(m => m.pending);
+    assert.equal(preview.thumbnailUrl, 'http://localhost/dnd/chat_uploads/t.jpg');
+    assert.equal(preview.imageUrl, 'http://localhost/dnd/chat_uploads/a.jpg');
+    finish();
+    await work;
+    assert.equal(api.getMessages().length, 1);
+  } finally { dom.window.close(); }
+});
+
 test('a stalled chat response body cannot strand later lines, and its retry uses the original id', async () => {
   const sent = [], timers = [];
   const { dom, frame } = chatIn({ onTable: true, setup(w) {

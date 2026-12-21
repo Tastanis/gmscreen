@@ -109,6 +109,8 @@
     // visible chat on the same desk already does.
     function initChatPanel(isGM, currentUser, options) {
         const headless = Boolean(options && options.headless);
+        // A detached project calculator sends its result but never reads or polls chat.
+        const postOnly = headless && !!options.postOnly;
         const panel = document.getElementById('chat-panel');
         const toggleButton = document.getElementById('chat-panel-toggle');
         const closeButton = document.getElementById('chat-panel-close');
@@ -1984,6 +1986,7 @@
         }
 
         function ensureInterval() {
+            if (postOnly) return;
             if (fetchTimer === null) {
                 const interval = document.hidden ? Math.max(fetchIntervalMs, 15000) : fetchIntervalMs;
                 fetchTimer = window.setInterval(fetchMessages, interval);
@@ -2195,6 +2198,7 @@
         }
 
         async function fetchMessages(fresh = false) {
+            if (postOnly) return;
             if (window.navigator?.onLine === false) return;
             if (fetchInProgress) {
                 if (fresh) refreshRequested = true;
@@ -2530,7 +2534,7 @@
             }
 
             if (thumbnail) {
-                optimisticMessage.thumbnailUrl = thumbnail;
+                optimisticMessage.thumbnailUrl = normalizeChatImageUrl(thumbnail);
             }
 
             if (payloadObject) {
@@ -2818,6 +2822,17 @@
             }
         }
 
+        // Follower portraits are small JPEGs held on the private roster. Only
+        // an explicit share creates an attachment. Never post the data URL.
+        async function sendPortrait(photo) {
+            if (typeof photo !== 'string' || photo.length > 200000 ||
+                !/^data:image\/jpeg;base64,\/9j\/[a-zA-Z0-9+/]*={0,2}$/.test(photo)) {
+                throw new Error('Choose a valid follower portrait.');
+            }
+            const bytes = Uint8Array.from(atob(photo.slice(photo.indexOf(',') + 1)), c => c.charCodeAt(0));
+            await uploadFileForChat(new File([bytes], 'Follower portrait.jpg', { type: 'image/jpeg' }));
+        }
+
         async function processDroppedUrl(rawData) {
             if (!rawData) {
                 showChatToast('Only image URLs can be dropped into chat.', 'error');
@@ -2825,6 +2840,11 @@
             }
 
             const cleaned = rawData.trim().split('\n')[0];
+            if (cleaned.startsWith('data:image/jpeg;base64,')) {
+                try { await sendPortrait(cleaned); }
+                catch (error) { showChatToast(error.message || 'Could not share the portrait.', 'error'); }
+                return;
+            }
             if (cleaned === '') {
                 showChatToast('Only image URLs can be dropped into chat.', 'error');
                 return;
@@ -2981,6 +3001,7 @@
             try {
                 chatSyncChannel = new window.BroadcastChannel('dnd-chat-sync-v1');
                 chatSyncChannel.addEventListener('message', (event) => {
+                    if (postOnly) return;
                     const payload = event && event.data;
                     if (payload && payload.type === 'chat-message-updated' && payload.message) {
                         updateMessageFromServer(payload.message);
@@ -3000,12 +3021,13 @@
         if (!headless && window.AskTest && typeof window.AskTest.start === 'function') {
             window.AskTest.start({ isGM, currentUser, endpoint: CHAT_ENDPOINT, participants });
         }
-        initChatPusher();
+        if (!postOnly) initChatPusher();
         ensureInterval();
         fetchMessages();
 
         window.dashboardChat = {
             sendMessage: sendChatMessage,
+            sendPortrait,
             updateFromServer: updateMessageFromServer,
             isGM,
             clearHistory: requestChatClear,

@@ -48,6 +48,20 @@
 
   let syncChannel = null;
   try { syncChannel = new BroadcastChannel('campaign-sync-v1'); } catch (_) { syncChannel = null; }
+  if (cfg.view === 'roll') {
+    applyTheme();
+    document.body.classList.add('project-roll-window');
+    // The detached calculator has no Projects list and needs no revision polling.
+    window.addEventListener('DOMContentLoaded', () => {
+      window.startProjectRollWindow(api, () => syncChannel?.postMessage({ type: 'changed' }))
+        .catch(error => {
+          const notice = $('#app .placeholder');
+          notice.textContent = error.message + ' Reopen the roll from Projects.';
+          notice.setAttribute('role', 'alert');
+        });
+    }, { once: true });
+    return;
+  }
   const blocks = window.ProjectBlocks?.(state, {
     api, flash,
     changed() { syncChannel?.postMessage({ type: 'changed' }); load(); },
@@ -344,8 +358,18 @@
       if (j.rev !== rev) load();
     } catch (_) { /* next time */ } finally { polling = false; }
   }
-  let soon = null;
-  const reloadSoon = () => { clearTimeout(soon); soon = setTimeout(load, 250); };
+  let soon = null, rollsChanged = false;
+  function reloadSoon() {
+    clearTimeout(soon);
+    soon = setTimeout(async () => {
+      // The first roll on an older project assigns its permanent ID. Refresh
+      // the cards before showing "Rolled" so a quick reopen uses that ID.
+      const refreshRolls = rollsChanged;
+      rollsChanged = false;
+      await load();
+      if (refreshRolls) blocks?.refresh();
+    }, 250);
+  }
 
   // The chat's Accept in the Table's chat window (another page) tells every page through this channel.
   try {
@@ -353,7 +377,9 @@
     chatSync.addEventListener('message', (e) => {
       const m = e.data && e.data.message;
       if (e.data && e.data.type === 'chat-message-updated' && m && m.type === 'project_roll') {
-        reloadSoon(); blocks?.refresh(); setTimeout(refreshPending, 400);
+        rollsChanged = true;
+        reloadSoon();
+        setTimeout(refreshPending, 400);
       }
     });
   } catch (_) { /* polling covers it */ }

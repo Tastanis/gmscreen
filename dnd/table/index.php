@@ -21,6 +21,7 @@ header('Cache-Control: no-store');
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>The Table</title>
   <link rel="stylesheet" href="table.css?v=<?php echo $build; ?>">
+  <link rel="stylesheet" href="follower-portrait.css?v=<?php echo $build; ?>">
 </head>
 <body>
   <nav id="rail" aria-label="Table tools"></nav>
@@ -36,5 +37,6 @@ header('Cache-Control: no-store');
   <script src="table.js?v=<?php echo $build; ?>"></script>
   <script src="party.js?v=<?php echo $build; ?>"></script>
   <script src="table-apps.js?v=<?php echo $build; ?>"></script>
+  <script src="follower-portrait.js?v=<?php echo $build; ?>"></script>
 </body>
 </html>

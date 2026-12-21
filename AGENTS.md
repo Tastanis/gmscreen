@@ -232,6 +232,11 @@ console.log('Button element:', document.getElementById('import-character-btn'));
 
 ## Development Workflow
 
+### Follower portraits and project rolls
+- The Table owns the portrait preview and project roller. Both are temporary windows excluded from saved layouts. Keep the portrait JPEG in memory until a user explicitly shares or saves it. Chat uses the regular image upload and thumbnail path.
+- The independent calculator uses `campaign/index.php?view=roll`. It rechecks the project owner, contributor, follower and block, then posts through chat without starting another chat poll. A second-screen move passes unfinished inputs in memory and checks the calendar again.
+- Cover these interactions in `project-blocks.test.mjs`, `table-desk.test.mjs` and `table-whisper-popout.test.mjs`. For a browser check, close Projects after opening a portrait or roll, drag the picture to Chat and confirm the roll still names the original hero and block.
+
 ### Site URLs
 - Production D&D site: `https://bharmsasl.com/dnd/`
 - Local development URL, when the PHP server is running from the repo root with `php -S localhost:8000 -t .`: `http://localhost:8000/dnd/`

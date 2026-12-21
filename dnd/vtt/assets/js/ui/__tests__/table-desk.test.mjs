@@ -68,6 +68,66 @@ test('calendar shortcuts reuse an existing project window and cannot open unrela
   } finally { w.close(); }
 });
 
+test('project rollers keep their own pinned slot, survive closing Projects and never persist as apps', async () => {
+  const { window: w } = openTable([], installClock);
+  try {
+    await settle();
+    const slot = { week: '5', day: 'thursday', block: 'block3', actor: 'alice', followerId: 'f1' };
+    const request = new URLSearchParams({ view: 'roll', owner: 'sharon', project: 'p1', ...slot });
+    w.TableApps.openBlock('Projects', slot);
+    w.TableApps.openProjectRoll(request, '<Compass>');
+    w.TableApps.openProjectRoll(request, '<Compass>');
+    const rolls = () => [...w.Table.windows.values()].filter(v => v.spec.app === 'project-roll');
+    assert.equal(rolls().length, 1);
+    const roll = rolls()[0], frame = roll.content.querySelector('iframe');
+    const url = new URL(frame.src);
+    for (const [key, value] of Object.entries({ view: 'roll', owner: 'sharon', project: 'p1', ...slot })) {
+      assert.equal(url.searchParams.get(key), value);
+    }
+    assert.equal(roll.node.querySelector('compass'), null);
+    w.Table.closeWindow(w.Table.windows.get('page-Projects'));
+    assert.equal(frame.isConnected, true);
+    assert.ok(!w.localStorage.getItem('table-proto-layout-v1:alice:desktop').includes('project-roll'));
+    w.TableApps.closeProjectRoll(w);
+    assert.equal(rolls().length, 1);
+    const pending = { sending: true };
+    frame.contentWindow.dashboardDiceRoller = { calendarRoll: pending };
+    w.Table.closeWindow(roll);
+    assert.equal(frame.isConnected, true);
+    pending.sending = false;
+    w.TableApps.closeProjectRoll(frame.contentWindow);
+    assert.equal(rolls().length, 0);
+    assert.deepEqual(w.PartyTime.changes, []);
+  } finally { w.close(); }
+});
+
+test('a follower portrait can be dragged from the Table without opening chat or saving private pictures', async () => {
+  const { window: w } = openTable([], installClock);
+  try {
+    await settle();
+    w.eval(read('follower-portrait.js'));
+    if (w.Table.windows.has('chat')) w.Table.closeWindow(w.Table.windows.get('chat'));
+    const photo = 'data:image/jpeg;base64,/9j/AA==';
+    w.showFollowerPortrait(photo, 'Briar <b>II</b>');
+    const dialog = w.Table.windows.get('follower-portrait');
+    const image = dialog.content.querySelector('img');
+    assert.ok(image.draggable);
+    assert.equal(dialog.node.querySelector('.title').textContent, 'Briar <b>II</b>');
+    assert.equal(dialog.node.querySelector('.title b'), null);
+    const event = new w.Event('dragstart'), data = new Map();
+    event.dataTransfer = { setData: (k, v) => data.set(k, v) };
+    image.dispatchEvent(event);
+    assert.equal(data.get('text/uri-list'), photo);
+    assert.equal(data.get('text/plain'), photo);
+    assert.equal(event.dataTransfer.effectAllowed, 'copy');
+    assert.equal(w.Table.windows.has('chat'), false);
+    assert.doesNotMatch(JSON.stringify(w.localStorage), /follower-portrait|data:image/);
+    w.showFollowerPortrait(photo, 'Rune');
+    assert.equal(dialog.content.querySelector('img').alt, 'Rune');
+    assert.equal(dialog.content.querySelectorAll('img').length, 1);
+  } finally { w.close(); }
+});
+
 test('the compact Schedule replaces its old default size and preserves customized layouts', async () => {
   for (const [width, height, expected] of [[850, 628, [640, 352]], [730, 460, [730, 460]]]) {
     const dom = openTable([], w => {
