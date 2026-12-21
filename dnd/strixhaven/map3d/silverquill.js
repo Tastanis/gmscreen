@@ -1,11 +1,12 @@
-import {scriptInk} from './silver-exterior.js';
-import {illuminate} from './silver-ward.js';
+import {roseStage,roseInlay} from './silver-lights.js';
+import {scriptInk} from './silver-exterior.js?streets=2';
+import {illuminate} from './silver-ward.js?streets=2';
 import {coverage,parcels} from './civic-plan.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { prepareEffects } from './silverquill-effects.js';
+import { prepareEffects } from './silverquill-effects.js?city=5';
 
 // Placement from the approved district study, in campus units. Bounds also reserve
 // the enlarged lots before network assets arrive.
@@ -123,7 +124,7 @@ export function registerSilverquillHexes(things,hexOwner,hexAt,hexKey,worldToHex
  for(const [k,{t}] of best)if(!hexOwner.has(k))hexOwner.set(k,t);
 }
 
-export function installSilverquill(things, camera, renderer, anim) {
+export function installSilverquill(things, camera, renderer, anim, time) {
   const view=new THREE.Frustum(), projection=new THREE.Matrix4();
   anim.push(()=>view.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)));
   for (const t of things) {
@@ -131,6 +132,7 @@ export function installSilverquill(things, camera, renderer, anim) {
     if(!site)continue;
     const slug=site.slug;
     const base=t.group,fallback=[...base.children];
+    if(slug==='rose-stage')roseStage(base,time);
     const state={ far:null, close:null, loading:new Set(), retry:{}, effects:[], lastNear:0, closeMaterials:new Set() };
     const range=Math.max(680,Math.min(1400,Math.max(site.bounds[2]-site.bounds[0],site.bounds[3]-site.bounds[1])*5.5));
     const center=new THREE.Vector3(t.x,base.position.y+(site?.height||40)*.35,t.z);
@@ -155,8 +157,9 @@ export function installSilverquill(things, camera, renderer, anim) {
                 // span the full distance from the lamp heads to the stage.
                 o.visible=false;o.raycast=()=>{};return;
               }
+              if(slug==='rose-stage')roseInlay(o.material,site.scale,time);
               illuminate(o.material);o.receiveShadow=true;o.castShadow=!o.material.transparent;}
-            if(o.isLight){o.visible=!far;o.distance*=p.sx;o.intensity*=p.sx*p.sx;}
+            if(o.isLight){o.visible=!far&&slug!=='spotlight-lance-plaza';o.distance*=p.sx;o.intensity*=p.sx*p.sx;}
           });
           if(!far){
             const fx=await prepareEffects(slug,model,renderer,p.sx);

@@ -257,7 +257,12 @@ export function mageTower({stadium,camera,anim,time,loader,movers}){
    halos.push([d*goalX,59,0,31,c,3.1],[d*goalX,48,0,25,c,2.41]);
    under.push([d*goalX,grass+.12,0,44,44,c,.66]);
  }
- lights(root,halos,time,.42,1260,.04);pools(root,under,.19);
+ // Match action is local. Keep the goals and their wash on the pitch lit
+ // independently of camera distance and the stadium's two model copies.
+ const goals=layer(stadium.group,'Mage Tower • goal lights',[0,0,0]);
+ goals.userData.keepHall=true;
+ lights(goals,halos,time,.42,50000,.04);
+ pools(goals,under,.19);
  nearby(root,camera,anim,145,1430,(t,dt,d)=>{
    if(!stadium.hallModel?.children.length){root.visible=false;return}
    fly.update(t,dt,d);left(t);right(t);

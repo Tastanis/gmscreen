@@ -1,9 +1,10 @@
-import {ornamental} from './silver-arbor.js';
+import {ornamental} from './silver-arbor.js?streets=2';
 import {formalGarden} from './silver-garden.js';
 import {avenues} from './silver-avenues.js';
 import {courts} from './silver-courts.js';
+import {streetMesh,lamps as roadsideLamps} from './silver-roads.js';
 import * as T from 'three';
-import {world,local,walks,plazas,routes,outer,parcels,buildLots,boundary,YAW,GRADE,rng,inset} from './civic-plan.js';
+import {world,walks,plazas,routes,parcels,buildLots,boundary,YAW,GRADE,rng} from './civic-plan.js';
 import {workshop,layer,lights,pools,nearby,tau,night} from './campus-craft.js';
 
 const colorOf=d=>d<0?0xbc82ff:0xfff1b9;
@@ -245,79 +246,158 @@ function streets(group,lamps,halos,anim,camera,time){
  lights(group,lamps,time,.57,2250);pools(group,halos,.16);
 }
 
-function publicPaths(scene,heightAt,time){
- const hubs=new Map(),fit=workshop(scene,'Walks outside Silverquill'),lamps=[];
- for(const {a,b,width} of outer) for(const [x,z] of [a,b]){
-   let key=x+';'+z;
-   if(!hubs.has(key))hubs.set(key,{x,z,n:0,w:0});
-   const h=hubs.get(key);h.n++;h.w=Math.max(h.w,width);
+// One repeatable strip of banded limestone and a rosette for the junctions.
+// Gutter pixels on both sides keep the two halves separate under mipmapping.
+function inlaidStone(){
+ const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=512;
+ const c=canvas.getContext('2d'),random=rng(28931);
+ function fill(x,y,w,h,color){c.fillStyle=color;c.fillRect(x,y,w,h)}
+ function slab(x,y,w,h,colors){
+   fill(x+1,y+1,w-2,h-2,colors[Math.floor(random()*colors.length)]);
+   fill(x+1,y+1,w-2,1.6,'#ffe6be59');fill(x+1,y+1,1.5,h-2,'#ffe6be40');
+   fill(x+1,y+h-2,w-2,1.4,'#3c293944');
  }
- for(const {x,z,w,n} of hubs.values()){
-   if(n<3)continue;
-   const y=heightAt(x,z),r=w*.93;
-   fit.cyl(0x655775,x,y+.08,z,r,r,1.4,16);
-   fit.cyl(0xa79986,x,y+.80,z,r*.89,r*.89,.14,16);
-   fit.cyl(0x766776,x,y+.94,z,r*.48,r*.48,.2,8);
-   fit.band(0xd0a752,x,y+1,z,r*.86,.42);
-   for(let i=0;i<4;i++)fit.box(gold,x,y+1.08,z,r*1.37,.15,1.24,i*Math.PI/4,'metal');
+ function circle(r,color,w=0){
+   c.beginPath();c.arc(0,0,r,0,tau);
+   if(w){c.strokeStyle=color;c.lineWidth=w;c.stroke()}else{c.fillStyle=color;c.fill()}
  }
- for(const {a:[x,z],b:[u,v],width:w} of outer){
-   const dx=u-x,dz=v-z,len=Math.hypot(dx,dz),count=Math.floor(len/53);
-   for(let j=0;j<count;j++){
-     const side=(j%2)?1:-1,px=x+(j+.5)*dx/count+dz/len*(w*.5+3)*side,pz=z+(j+.5)*dz/count-dx/len*(w*.5+3)*side;
-     if(inset(...local(px,pz))>-25)continue;
-     const y=heightAt(px,pz);
-     fit.cyl(obsidian,px,y+5,pz,.75,.41,11,6);fit.cyl(brass,px,y+1,pz,1.55,1.13,2,6);
-     fit.bead(0xffda94,px,y+10.7,pz,1,2,1,0,'lamp');fit.cyl(0x4a3e47,px,y+13,pz,1.32,0,2.8,6);
-     lamps.push([px,y+10.5,pz,19,0xffc582,2]);
+ function facet(points,color){
+   c.beginPath();for(const pt of points)c.lineTo(...pt);c.closePath();c.fillStyle=color;c.fill();
+ }
+ function sun(n,r){
+   for(let i=0;i<n;i++){
+     const h=i%2?r*.77:r;
+     facet([[-r*.15,0],[0,-h],[r*.15,0]],'#edca84');
+     facet([[0,0],[0,-h],[r*.15,0]],'#a27043');
+     c.rotate(tau/n);
    }
+   circle(r*.16,'#724541');circle(r*.126,'#ffde8a');
  }
- fit.finish();lights(scene,lamps,time,.26,2350);
- const pos=[],colors=[],idx=[],norm=[],random=rng(782);
- const put=(x,z,c,h)=>{
-   pos.push(x,heightAt(x,z)+h,z);colors.push(c.r,c.g,c.b);norm.push(0,1,0);
+ // Each row is a half-bond offset from the next. Paired brass rules
+ // run the length of the pavement on either side of the centre inlay.
+ const rose=['#b39b91','#b8a199','#ad968c','#bca199','#ae938a','#b49a8f'];
+ const kerb=['#685865','#756472','#6f5e68','#7b6469','#6c5d6e'];
+ fill(0,0,512,512,'#66535a');
+ for(let j=0;j<8;j++)for(let i=0;i<5;i++){
+   slab(104+(i-j%2*.5)*76,j*64,76,64,rose);
+ }
+ for(let s=0;s<2;s++){
+   c.save();if(s){c.translate(512,0);c.scale(-1,1)}
+   fill(0,0,105,512,'#493e51');
+   for(let j=0;j<8;j++)slab(32,j*64,44,64,kerb);
+   fill(76,0,8,512,'#d9b275');fill(77,0,2,512,'#ffe3a5');
+   fill(89,0,12,512,'#785d6c');fill(96,0,2,512,'#cba674');
+   fill(245,0,12,512,'#7b6069');fill(248,0,2,512,'#ac8881');
+   c.restore();
+ }
+ fill(254,0,4,512,'#d6ad67');
+ for(const y of [128,384]){
+   c.save();c.translate(256,y);c.rotate(Math.PI/4);
+   fill(-18,-18,36,36,'#725767');fill(-15,-15,30,30,'#dbb86e');fill(-12,-12,24,24,'#725767');
+   sun(4,11);c.restore();
+ }
+ fill(512,0,512,512,'#51455a');c.save();c.translate(768,256);
+ circle(219,'#847079');circle(210,'#d8b373');circle(204,'#534154');
+ for(let i=0;i<32;i++){
+   c.beginPath();c.arc(0,0,187,.005,tau/32-.005);
+   c.lineWidth=30;c.strokeStyle=i%2?'#a88c79':'#b79e8c';c.stroke();
+   c.rotate(Math.PI/32);
+   if(!(i%2))facet([[-6,-187],[0,-199],[6,-187],[0,-175]],'#f3cd85');
+   c.rotate(Math.PI/32);
+ }
+ circle(164,'#d0a66c',4);circle(158,'#705965');circle(140,'#96766e',2);
+ circle(95,'#c29a66',2);circle(86,'#573d55');circle(81,'#b6926a',3);
+ c.rotate(Math.PI/4);sun(16,149);c.restore();
+ const data=c.getImageData(0,0,1024,512);
+ for(let i=0;i<data.data.length;i+=4){
+   const k=(random()+random()-1)*21;
+   for(let j=i;j<i+3;j++)data.data[j]+=k;
+ }
+ c.putImageData(data,0,0);
+ const map=new T.CanvasTexture(canvas);map.wrapT=T.RepeatWrapping;
+ map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;return map;
+}
+
+export function paveApproaches(scene,terrain,plants){
+ // Terrain tiles share buffers. Clip once, before upload releases them.
+ const {attributes:{position,normal},index}=terrain.children[0].geometry;
+ const spans=terrain.children.map(({geometry:g})=>({...g.drawRange,box:g.boundingBox}));
+ const {stone:{P,N,UV,I},light}=streetMesh(position.array,normal.array,index.array,spans,plants);
+ const geo=new T.BufferGeometry();
+ geo.setAttribute('position',new T.Float32BufferAttribute(P,3));
+ geo.setAttribute('normal',new T.Float32BufferAttribute(N,3));
+ geo.setAttribute('uv',new T.Float32BufferAttribute(UV,2));geo.setIndex(I);
+ const o=new T.Mesh(geo,new T.MeshStandardMaterial({map:inlaidStone(),roughness:.76,
+    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2}));
+ // Only the brass inlay catches the last light along the approach.
+ o.material.onBeforeCompile=s=>{
+   s.uniforms.evening=night;
+   s.fragmentShader='uniform float evening;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',`
+     #include <emissivemap_fragment>
+     float gilding=smoothstep(.18,.39,diffuseColor.r-diffuseColor.b);
+     float medallion=step(.5,vMapUv.x);
+     totalEmissiveRadiance+=evening*gilding*vec3(.98,.57,.21)*(.044+medallion*.22);
+   `);
  };
- // Per-segment normals give the inner and outer edge of a turn the
- // same endpoint. Terminate all spokes under an actual junction medallion.
- const joins=new Map();
- for(const {a,b} of outer)for(const [u,v] of [[a,b],[b,a]]){
-   const k=u.join(';'),n=Math.hypot(v[0]-u[0],v[1]-u[1]);
-   if(!joins.has(k))joins.set(k,[]);
-   joins.get(k).push([(v[0]-u[0])/n,(v[1]-u[1])/n]);
- }
- function miter(point,dx,dz,sign,half){
-    const k=point.join(';'),sides=joins.get(k);
-    if(sides.length!==2)return null;
-    const other=sides.find(([x,z])=>sign*(x*dx+z*dz)<.99999);
-    if(!other)return 0;
-    const [x,z]=other,q=dx*z-dz*x;
-    return Math.abs(q)<.001?0:Math.max(-half,Math.min(half,(sign+x*dx+z*dz)/q*half));
- }
- for(const road of outer){
-   const {a:[x,z],b:[u,v],width:w}=road, len=Math.hypot(u-x,v-z),dx=(u-x)/len,dz=(v-z)/len;
-   const start=hubs.get(road.a.join(';')),end=hubs.get(road.b.join(';'));
-   const t0=start.n>=3?start.w*.47:start.n===1?-w*.19:0;
-   const t1=len-(end.n>=3?end.w*.47:end.n===1?-w*.19:0);
-   const left=miter(road.a,dx,dz,1,w*.5),right=miter(road.b,dx,dz,-1,w*.5);
-   const count=Math.max(1,Math.round((t1-t0)/3.09)),fade=Math.min(13,t1-t0);
-   const stops=[-.5,-.415,-.388,-.347,-.027,.027,.347,.388,.415,.5];
-   const palette=[0x584e55,0xcead76,0x6a505c,0x978279,0x725d61,0x978279,0x6a505c,0xcead76,0x584e55];
-   for(let i=0;i<count;i++){
-      const a=t0+i/count*(t1-t0),b=t0+(i+1)/count*(t1-t0);
-      for(let s=0;s<palette.length;s++){
-        const kerb=s===0||s===8,c=new T.Color(palette[s]).multiplyScalar(.883+random()*.22);
-        const k=pos.length/3;
-        for(const f of [a,b])for(const r of [stops[s],stops[s+1]]){
-           const along=f+2*r*((left||0)*Math.max(0,1-(f-t0)/fade)+(right||0)*Math.max(0,1-(t1-f)/fade));
-           put(x+dx*along-dz*r*w,z+dz*along+dx*r*w,c,.45+(kerb?.109:0));
-        }
-        idx.push(k,k+1,k+2,k+2,k+1,k+3);
-      }
-   }
- }
- const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('normal',new T.Float32BufferAttribute(norm,3));geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.setIndex(idx);
- const o=new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,roughness:.76,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2}));
  o.name='Silverquill • public approaches';o.receiveShadow=true;o.raycast=()=>{};scene.add(o);
+ // Premultiplied light adds amber on the pavement. The alpha channel
+ // only darkens the contact patch beneath each planter or standard.
+ const shade=new T.BufferGeometry();
+ shade.setAttribute('position',new T.Float32BufferAttribute(light.P,3));
+ shade.setAttribute('uv',new T.Float32BufferAttribute(light.UV,2));
+ shade.setAttribute('lamp',new T.Float32BufferAttribute(light.source,1));
+ shade.setIndex(light.I);
+ const pools=new T.Mesh(shade,new T.ShaderMaterial({
+   transparent:true,depthWrite:false,premultipliedAlpha:true,
+   polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-3,
+   uniforms:{dark:night},
+   vertexShader:`attribute float lamp; varying vec3 uvw;
+     void main(){uvw=vec3(uv,lamp);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+   fragmentShader:`varying vec3 uvw;uniform float dark;
+     void main(){
+       float r=length(uvw.xy);
+       float ao=uvw.z>.5?.64*(1.-smoothstep(.045,.23,r)):.72*(1.-smoothstep(.38,.94,r));
+       float glow=uvw.z*dark*pow(max(0.,1.-r*r),3.)*.186;
+       gl_FragColor=vec4(glow*vec3(1.,.625,.258),ao);
+     }`
+ }));
+ pools.name='Silverquill • lantern pools and planting beds';pools.raycast=()=>{};pools.renderOrder=1;
+ scene.add(pools);
+}
+
+function publicPaths(scene,heightAt,time){
+ const lamps=[];
+ const profile=[[1.44,-1.7],[1.44,.25],[1.74,.32],[1.74,.58],[1.25,.73],[1.04,1.56],
+   [1.33,1.74],[1.33,1.97],[.71,2.43],[.56,2.51],[.39,7.55],[.68,7.72],[.69,8.05],
+   [.41,8.27],[.61,8.69],[1.1,9.26],[1.1,9.47],[.71,9.54],[1.08,11.94],
+   [1.41,12.04],[1.41,12.26],[1.15,12.4],[.38,13.47],[.25,13.97],[.4,14.14],[0,14.76]];
+ const g=new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),8);
+ const metal=new T.MeshStandardMaterial({color:obsidian,flatShading:true,metalness:.29,roughness:.42});
+ metal.onBeforeCompile=s=>{
+   s.uniforms.evening=night;
+   s.vertexShader='varying vec3 posLamp;\n'+s.vertexShader.replace('#include <begin_vertex>',
+    '#include <begin_vertex>\nposLamp=position;');
+   s.fragmentShader='uniform float evening; varying vec3 posLamp;\n'+s.fragmentShader
+    .replace('#include <color_fragment>',`#include <color_fragment>
+      float y=posLamp.y;
+      if(abs(y-.49)<.3||abs(y-1.8)<.22||abs(y-7.83)<.23||abs(y-9.38)<.18||abs(y-12.16)<.19||y>13.8)
+        diffuseColor.rgb=vec3(.62,.35,.13);
+      float a=atan(posLamp.z,posLamp.x+.0001);
+      bool glass=abs(y-10.74)<1.2&&abs(sin(a*4.))>.135;
+      if(glass)diffuseColor.rgb=vec3(1.,.78,.43);
+    `).replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+      if(glass)totalEmissiveRadiance+=vec3(1.,.60,.2)*(.38+evening*3.4);
+    `);
+ };
+ const fixtures=new T.InstancedMesh(g,metal,roadsideLamps.length);
+ roadsideLamps.forEach(([x,z],i)=>{
+   const y=heightAt(x,z);
+   fixtures.setMatrixAt(i,new T.Matrix4().makeTranslation(x,y,z));
+   lamps.push([x,y+10.75,z,15.6,0xffc582,1.28]);
+ });
+ fixtures.name='Silverquill • verge lanterns';fixtures.raycast=()=>{};
+ fixtures.receiveShadow=fixtures.castShadow=true;scene.add(fixtures);
+ lights(scene,lamps,time,.26,2350);
 }
 
 export function raiseWard({scene,things,sites,camera,renderer,anim,time,heightAt,housing}){
@@ -337,7 +417,7 @@ export function raiseWard({scene,things,sites,camera,renderer,anim,time,heightAt
    "Inkfall Streets":[153,-0.698,0.521,16],
    "Umbral Blade Loom":[225,-0.38,0.6,47],
    "Vainglory":[225,-1.106,0.821,24],
-   "Spotlight Lance Plaza":[214,-0.38,0.76,26],
+   "Spotlight Lance Plaza":[269,-0.47,0.43,47],
    "Illumination Hall":[294,-2.1,0.69,34],
    "Ray Promenade":[98,-2.208,0.323,8],
    "Clause Net Driftways":[234,-0.578,0.728,18],

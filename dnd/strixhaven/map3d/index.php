@@ -253,22 +253,26 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { weldParts, useThornOutline, bakeStatic } from './static-mesh.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { configureArbitrationSteps, footprintHexes, markSilverquillLot, sites as wardSites, firstRoofs, registerSilverquillHexes, installSilverquill, installSilverquillHouses } from './silverquill.js?city=14';
+import { configureArbitrationSteps, footprintHexes, markSilverquillLot, sites as wardSites, firstRoofs, registerSilverquillHexes, installSilverquill, installSilverquillHouses } from './silverquill.js?city=15';
 import {tableSource} from './table-clock.js';
 import {installDaylight} from './campus-daylight.js?v=2';
 import {raisePrismari,bridgeStone} from './prismari-stone.js';
 import {sculptPrismari,ashFloor,lavaSurface} from './prismari-relief.js';
-import {afterDark,bakeLamplight,lampHeader,lampFloor,shadeWater} from './campus-lamplight.js';
-import {underlight,lightLorehold} from './lorehold-light.js';
+import {afterDark,bakeLamplight,lampHeader,lampFloor,shadeWater} from './campus-lamplight.js?plaza=2';
+import {underlight,lightLorehold} from './lorehold-light.js?row=2';
 import {treeSchool,enrichFen,fungusBanks,mangrove as fenMangrove} from './living-boughs.js';
 import {spectralOrbit} from './spectator.js';
 import {nightMath} from './night-math.js';
 import {university,dawnDial,readingRooms} from './university.js';
-import {mageTower} from './mage-tower.js';
+import {illuminateKollema} from './kollema.js';
+import {markEffigies,installEffigies,lineShaftBridge} from './effigy-row.js';
+import {spotlightLance,inkLights} from './silver-lights.js';
+import {mageTower} from './mage-tower.js?goals=2';
 import {populate} from './campus-students.js';
 import {archive,plotRecord} from './silver-archive.js';
-import {installOutskirts} from './silver-exterior.js';
-import {raiseWard} from './silver-ward.js';
+import {installOutskirts} from './silver-exterior.js?streets=2';
+import {raiseWard,paveApproaches} from './silver-ward.js?streets=2';
+import {gradeApproaches} from './silver-roads.js';
 import {local as cityLocal,inset as wardInset,guardPost,plot,outskirts,inWard,nearRoad,outsideLot,joinApproach,gradeDistrict as gradeCity,walks as wardWalks,world as wardWorld} from './civic-plan.js';
 import { installVellumGuard } from './vellum-guard.js?motion=11';
 import { movingShadow } from './shadow-region.js';
@@ -946,6 +950,7 @@ const farList = () => Array.from({ length: NH }, () => new THREE.Vector2(1e9, 1e
 let prismariGround;
 function gradeDistrict(grid){
   gradeCity(grid);
+  gradeApproaches(grid,heightAt);
   const [x,z]=Wp(FURY);
   prismariGround=sculptPrismari(grid,{
     hexAt,scale:S,grade:GRADE,wind:WIND,noise:nz,
@@ -1398,8 +1403,16 @@ const HALLS = { 'Biblioplex': { file: 'biblioplex.glb', lo: 'biblioplex-lo.glb',
 
   'Torus Hall': { file: 'torus.glb', lo: 'torus-lo.glb', size: 380, lift: 0, turn: 0, box: [-.0002, -.9514, -.00385, 1.8554], fix: (m, first) => torusFix(m, first) },
   'Strixhaven Stadium': { file: 'arena.glb', lo: 'arena-lo.glb', size: 250, lift: 0, turn: Math.PI, box: [0, -.4292, 0, 1.903], fix: (m) => arenaFix(m) },   // Brandon's Meshy arena, reworked: a true ellipse of field, towers at its ends, the five college flags, the Quandrix core on the west tower
-  'Widdershins Hall': { file: 'widdershins.glb', unit: true, size: 420, fix: (m, first) => first ? widdFix(m) : null }, 'Kollema Hall': { file: 'kollema.glb', lo: 'kollema-lo.glb', size: 400, place: () => { const s = KM.s, ry = Math.atan2(BR_N[0], BR_N[1]), G = [Wp(KG)[0] + BR_N[0] * KM.fwd, Wp(KG)[1] + BR_N[1] * KM.fwd], fx = .01 * s, fz = .95 * s, c = Math.cos(ry), sn = Math.sin(ry); return { s, ry, pos: [G[0] - (fx * c + fz * sn), KM.base + .69 * s, G[1] - (-fx * sn + fz * c)] }; } } };
-const KM = { s: 210, base: 76, fwd: 110 };   // Kollema's model: its scale; the height (world) of its lowest floor, just below Effigy Row's deck; and how far (world) its front stands out from the mountain's gate, so the terraced mountain buries its back and its whole face shows
+  'Widdershins Hall': { file: 'widdershins.glb', unit: true, size: 420, fix: (m, first) => first ? widdFix(m) : null },
+  'Kollema Hall': {
+    file: 'kollema-citadel.glb', lo: 'kollema-citadel-lo.glb', size: 400,
+    place: () => {
+      const [x,z]=Wp(KG), deck=Math.max(heightAt(...Wp(BR_E)),heightAt(...Wp(BR_W)))+2;
+      return {s:1,ry:Math.atan2(BR_N[0],BR_N[1]),pos:[x,deck,z]};
+    },
+    fix: (m,first)=>illuminateKollema(m,first,U)
+  }
+};
 // the board minis (Valthrex, the cat, the hut, the wanderer) wait until the halls' light copies are in, so the map is up and turning before they start to arrive
 const laterGL = { q: [], go: false, base: null, load(url, ok, pr, er) { const f = () => (this.base = this.base || new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)).load(url, ok, pr, er); this.go ? f() : this.q.push(f); },
   start() { if (this.go) return; this.go = true; this.q.splice(0).forEach(f => f()); } };
@@ -1439,9 +1452,11 @@ async function loadStadium(loader) {
   }
   return loader.loadAsync('models/halls/arena.glb');
 }
+let effigyModels;
 function hallsSetup() {
   for (const r of Object.values(HALL_LP).sort((a, b) => b[0] - a[0])) lanternPts.splice(r[0], r[1] - r[0]);
   const L = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); let loPending = 0; setTimeout(() => laterGL.start(), 6000);
+  effigyModels=installEffigies(things.find(t=>t.name==='Effigy Row'),L,anim,camera,renderer,U);
   for (const [name, h] of Object.entries(HALLS)) { const t = things.find(x => x.name === name); if (!t) continue;
     const g = t.group, lod = new THREE.Group(), k = g.scale.x, st = { lo: null, hi: null, asked: false, near: false };
     const place = (piv, m) => {
@@ -2150,6 +2165,9 @@ function buildProps(poolBeacons) {
     for (const sx of [-1, 1]) { lw(sx * 20, 40, 3, 9); lw(sx * 42, 62, 3, 9); }
     for (let d = 16; d < 150; d += 26) for (const sd of [-1, 1]) lw(sd * 22, 10, d, 6); }
   HALL_LP['Kollema Hall'][1] = lanternPts.length;
+  const hall=things.find(t=>t.name==='Kollema Hall');
+  hall.vantage={offset:[74,-78,132],angle:.78,tilt:.40};
+  hall.view=875;hall.nearView=33;
   // Widdershins Hall: 7 hexes. A living grove of colossal swamp trees - classrooms carved into the trunks, roots arching over the paths, lanterns in the boughs.
   // The canopy is left open on the south side so you can look down into the lit heart of the grove.
   HALL_LP['Widdershins Hall'] = [lanternPts.length, 0];
@@ -2213,14 +2231,14 @@ function buildProps(poolBeacons) {
     const groundAt = lx => heightAt(Pm[0] + BR_N[0] * lx, Pm[1] + BR_N[1] * lx);
     addThing('Effigy Row', '🌉', Pm, 1, HEX_R * .78, g => {
       processionalBridge(g,len,y,W,FXSCALE);
-      const st = tx(solid(0xb48d60, .85), 'masonry'), dk = tx(solid(0x8f6e4a, .9), 'masonry'), wht = tx(solid(0xe6dcc6, .8), 'rock'), fire = glowM(0xff9a3a, 3);
+      const st = tx(solid(0xb48d60, .85), 'masonry'), dk = tx(solid(0x8f6e4a, .9), 'masonry'), fire = glowM(0xff9a3a, 3);
       const B = (w, hh, d, m, x, yy, z) => M(g, new THREE.BoxGeometry(w, hh, d), m, x, yy, z);
       B(len, 6, W, st, 0, y - 3, 0);
       for (const sd of [-1, 1]) B(len, 4.5, 2.6, st, 0, y + 2.2, sd * (W / 2 - 1.3));
       B(len, 5, W - 4, dk, 0, yb - 33.5, 0);
       const nU = 8, sU = len / nU, rU = sU / 2 - 3.2;                                   // upper arcade: eight small arches under the deck
       for (let i = 0; i <= nU; i++) { const x = -len / 2 + i * sU; B(6.4, 31, W - 6, st, x, yb - 15.5, 0);
-        for (const sd of [-1, 1]) { const z = sd * (W / 2 + 1.5); B(6, 7, 6, dk, x, y + 3.5, z); statue(g, wht, x, y + 7, z, 26, sd > 0 ? Math.PI / 2 : -Math.PI / 2, (i + (sd > 0 ? 1 : 2)) % 4); } }
+        markEffigies(g,B,st,dk,x,y,W,i+3,i===nU); }
       for (let i = 0; i < nU; i++) M(g, new THREE.TorusGeometry(rU, 2.6, 6, 14, Math.PI), dk, -len / 2 + (i + .5) * sU, yb - 3.6 - rU, 0, { sz: (W - 6) / 5.2 });
       const nL = 4, sL = len / nL, rL = sL / 2 - 6;                                     // lower arcade: four great arches on piers down to the chasm floor
       for (let i = 0; i <= nL; i++) { const x = -len / 2 + i * sL, gr = groundAt(x), top = yb - 36, hh = top - gr + 6; if (hh > 4) { B(11, hh, W - 8, st, x, top - hh / 2, 0); B(15, hh * .45, W - 2, dk, x, gr - 6 + hh * .225, 0); } }
@@ -2228,7 +2246,7 @@ function buildProps(poolBeacons) {
       { const xA = -len / 2, xG = -207 * S, L2 = xA - xG, xm = (xA + xG) / 2;          // the approach: past the chasm's rim, over the ravine, into the gate of Kollema Hall
         B(L2, 6, W, st, xm, y - 3, 0); for (const sd of [-1, 1]) B(L2, 4.5, 2.6, st, xm, y + 2.2, sd * (W / 2 - 1.3)); B(L2, 5, W - 4, dk, xm, yb - 33.5, 0);
         const n2 = Math.max(2, Math.round(L2 / sU)), s2 = L2 / n2, r2 = s2 / 2 - 3.2;
-        for (let i = 0; i <= n2; i++) { const x = xG + i * s2; B(6.4, 31, W - 6, st, x, yb - 15.5, 0); if (i > 0 && i < n2) for (const sd of [-1, 1]) { const z = sd * (W / 2 + 1.5); B(6, 7, 6, dk, x, y + 3.5, z); statue(g, wht, x, y + 7, z, 26, sd > 0 ? Math.PI / 2 : -Math.PI / 2, (i + (sd > 0 ? 2 : 3)) % 4); } }
+        for (let i = 0; i <= n2; i++) { const x = xG + i * s2; B(6.4, 31, W - 6, st, x, yb - 15.5, 0); if (i > 0 && i < n2) markEffigies(g,B,st,dk,x,y,W,i-1); }
         for (let i = 0; i < n2; i++) M(g, new THREE.TorusGeometry(r2, 2.6, 6, 14, Math.PI), dk, xG + (i + .5) * s2, yb - 3.6 - r2, 0, { sz: (W - 6) / 5.2 });
         const n3 = 2, s3 = L2 / n3, r3 = s3 / 2 - 6;
         for (let i = 0; i <= n3; i++) { const x = xG + i * s3, gr = groundAt(x), top = yb - 36, hh = top - gr + 6; if (hh > 4) { B(11, hh, W - 8, st, x, top - hh / 2, 0); B(15, hh * .45, W - 2, dk, x, gr - 6 + hh * .225, 0); } }
@@ -3367,9 +3385,9 @@ function buildProps(poolBeacons) {
             lanternPts.push([mid[0] + px + tx * u + nx * v, yD + 6, mid[1] + pz + tz * u + nz * v, { c: col.map(q => q * 1.5), size: 16, drift: .2, speed: .5 }]); } }
       }, { y: 0, hexes: HX, top: 90, view: 900 });
       // shafts of light slanting down into it, mist lying in the depths, and something blue glimmering a long way down
-      { const rayM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      { const rayM = new THREE.ShaderMaterial({ uniforms:{uDusk:afterDark.uDusk}, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
           vertexShader: 'varying vec2 vUv; varying vec3 vN, vV; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }',
-          fragmentShader: 'varying vec2 vUv; varying vec3 vN, vV; void main(){ float rim = abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(vec3(1.0, 0.88, 0.62) * rim * rim * smoothstep(0.0, 0.25, vUv.y) * (1.0 - smoothstep(0.55, 1.0, vUv.y)) * 0.16, 1.0); }' });
+          fragmentShader: 'uniform float uDusk; varying vec2 vUv; varying vec3 vN, vV; void main(){ float rim = abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(mix(vec3(1.0, 0.88, 0.62),vec3(.045,.084,.19),uDusk) * rim * rim * smoothstep(0.0, 0.25, vUv.y) * (1.0 - smoothstep(0.55, 1.0, vUv.y)) * 0.16, 1.0); }' });
         for (let q = 1; q <= 5; q++) { const i = Math.round(n * q / 6), x = a[2 * i] * S, z = a[2 * i + 1] * S, fl = heightAt(x, z); const m = new THREE.Mesh(new THREE.CylinderGeometry(16, 34, 520, 16, 1, true), rayM); m.position.set(x - 70, fl + 230, z - 30); m.rotation.set(.12, 0, -.3); m.raycast = () => {}; m.frustumCulled = false; scene.add(m);
           const mm = mist({ n: 90, seed: 300 + q, r0: 10, r1: 64, y0: 2, y1: 46, spin: .05, rise: .03, size: 36, alpha: .1, col: [.78, .8, .88] }); mm.position.set(x, fl, z); scene.add(mm);
           if (q === 3) lanternPts.push([x, fl + 6, z, { c: [.5, 1.2, 2.8], size: 26, drift: 3, speed: .25 }]); } }
@@ -3848,6 +3866,7 @@ function buildProps(poolBeacons) {
         fountain(0, 0, 1.8, true); for (let i = 0; i < 4; i++) { const a = i * 1.571 + .785; fountain(Math.cos(a) * 92, Math.sin(a) * 92, 1.15, i % 2 === 1); }
         for (let i = 0; i < 16; i++) { const a = i * .3927; k.C(.6, .9, 12, 6, i % 2 ? bm : wm, Math.cos(a) * 138, 6, Math.sin(a) * 138); NS(k.S(1.5, litW, Math.cos(a) * 138, 12.8, Math.sin(a) * 138)); }
       }, { y: y0, hexes: HX, top: 150, view: 680 });
+      inkLights(scene,c[0],y0,c[1],jets,U.uTime);
       // the ink itself: drops thrown on ballistic paths and recycled, all worked out in the shader. Each drop has a start, a velocity, a time of flight and a place in the cycle
       for (const white of [true, false]) { const pos = [], vel = [], par = [], G = 46, r = mulberry32(white ? 91 : 92);
         const drop = (x, y, z, vx, vy, vz, yEnd, size) => { const disc = vy * vy + 2 * G * (y - yEnd); if (disc < 0) return; pos.push(c[0] + x, y0 + y, c[1] + z); vel.push(vx, vy, vz); par.push(r(), (vy + Math.sqrt(disc)) / G, size, r()); };
@@ -7310,11 +7329,8 @@ function buildShaft(g, t) { const D = SHAFT_D, rnd = mulberry32(492), G = pdGeo(
     // where the arch springs from the walls: stepped corbels carrying it out of the rock, and pilasters up the faces
     for (const sd of [-1, 1]) { sbox(18, 14, W + 8, stoneD, sd * (hw + 5), yS - 4, 0); sbox(13, 10, W + 6, stoneM, sd * (hw + 3), yS - 16, 0); sbox(8, 8, W + 4, stoneD, sd * (hw + 1.5), yS - 25, 0);
       for (const fz of [-1, 1]) sbox(7, 50, 3, stoneD, sd * (hw - 1), 29, fz * (W / 2 - .5)); }
-    // parapet piers along both sides: robed effigies, and iron lamps between them
-    for (const sd of [-1, 1]) for (let x = -L / 2 + 10, k = 0; x <= L / 2 - 10; x += 20, k++) { const z = sd * (W / 2 - 1.2); sbox(3.8, 7, 3.8, stoneD, x, 65.5, z);
-      if (k % 2 === 0) { sbox(3.2, 1, 3.2, paleM, x, 69.5, z); mesh(new THREE.CylinderGeometry(.85, 1.55, 6.6, 8), paleM, x, 73.3, z); mesh(new THREE.SphereGeometry(.72, 8, 6), paleM, x, 77.3, z); const hood = mesh(new THREE.ConeGeometry(1.05, 2.2, 8), paleM, x, 77.9, z); hood.scale.set(1, 1, 1.1);
-        const st = mesh(new THREE.CylinderGeometry(.14, .14, 9.5, 5), paleM, x + .9, 73.8, z - sd * .4); st.rotation.x = -sd * .08; mesh(new THREE.SphereGeometry(.35, 6, 4), goldB, x + .9, 78.6, z - sd * .8); }
-      else { mesh(new THREE.CylinderGeometry(.22, .3, 7, 6), ironB, x, 72.5, z); sbox(1.5, 1.8, 1.5, ironB, x, 76.6, z); const fl = mesh(new THREE.ConeGeometry(.45, 1.4, 6), flameB, x, 76.8, z); fl.raycast = () => {}; } }
+    // Keep the figures clear of the two square end towers.
+    lineShaftBridge(effigyModels,br,hw,W,stoneD,ironB,flameB);
     // banners down the faces, gold-edged, and lanterns on chains under the arch
     for (const sd of [-1, 1]) for (const x of [-hw * .62, -hw * .2, hw * .2, hw * .62]) { const z = sd * (W / 2 + 2.9), bn = mesh(new THREE.PlaneGeometry(6, 24), banB, x, 43, z); bn.rotation.y = 0; mesh(new THREE.PlaneGeometry(6.4, .7), goldB, x, 54.8, z + sd * .02); const tip = new THREE.Shape(); tip.moveTo(-3, 0); tip.lineTo(3, 0); tip.lineTo(0, -3.5); tip.closePath(); mesh(new THREE.ShapeGeometry(tip), banB, x, 31, z); mesh(new THREE.CircleGeometry(1.6, 12), goldB, x, 47, z + sd * .03); }
     for (const [x, z] of [[0, 12], [0, -12], [-hw * .45, 0], [hw * .45, 0]]) { const y0 = intr(x) - .5, y1 = y0 - 11; mesh(new THREE.CylinderGeometry(.12, .12, y0 - y1, 4), ironB, x, (y0 + y1) / 2, z); sbox(1.8, 2.4, 1.8, ironB, x, y1 - 1, z); const fl = mesh(new THREE.SphereGeometry(.7, 8, 6), flameB, x, y1 - 1, z); fl.scale.y = 1.3;
@@ -8306,8 +8322,9 @@ setTimeout(async () => {
   daylight=installDaylight({scene,sun,hemi,sky:skyMat,tex:GRADE,width:MAP_W,height:MAP_D,
     weights:(x,z)=>{weightsW(x,z);return WT},subscribe:tableSource($('sx-sundial').dataset.user)});
   if(packed)terrainCache.fresh=packed; const kept=buildTerrain(cache); const t1 = performance.now();
-  buildWater(); buildFrame(); const t1b = performance.now(); const poolBeacons=[], stats = buildProps(poolBeacons); registerSilverquillHexes(things, hexOwner, hexAt, hexKey, worldToHex); hallsSetup(); installSilverquill(things, camera, renderer, anim);
-  installOutskirts({things,renderer,scene,camera,anim,time:U.uTime,heightAt,sites:wardSites});
+  buildWater(); buildFrame(); const t1b = performance.now(); const poolBeacons=[], stats = buildProps(poolBeacons); registerSilverquillHexes(things, hexOwner, hexAt, hexKey, worldToHex); hallsSetup(); installSilverquill(things, camera, renderer, anim, U.uTime);
+  const verge=installOutskirts({things,renderer,scene,camera,anim,time:U.uTime,heightAt,sites:wardSites});
+  paveApproaches(scene,terrainMesh,verge);
   prime=spectralOrbit({scene,camera,anim,time:U.uTime,torus:things.find(t=>t.name==='Torus Hall'),movers});
   lightLorehold({scene,things,anim,camera,time:U.uTime,heightAt,
     bridgeY:Math.max(heightAt(...Wp(BR_E)),heightAt(...Wp(BR_W)))+2});
@@ -8316,6 +8333,8 @@ setTimeout(async () => {
   residenceCourt(things.find(t=>t.name==='First Year Dorms'),U.uTime,anim,camera,daylight.dial);
   apothecary(things.find(t=>t.name==='Verdant Elixirs'),U.uTime,camera,anim);
   university({things,time:U.uTime,camera,anim});
+  const plaza=things.find(t=>t.name==='Spotlight Lance Plaza');
+  spotlightLance({scene,plaza,scale:wardSites['Spotlight Lance Plaza'].scale,anim,time:U.uTime});
   brooms=mageTower({movers,stadium:things.find(t=>t.name==='Strixhaven Stadium'),camera,anim,time:U.uTime,loader:laterGL});
   populate({scene,camera,things,anim,time:U.uTime,heightAt,walks:WALKS,scale:S,
     bridge:{a:Wp(BR_E),b:Wp(BR_W),y:Math.max(heightAt(...Wp(BR_E)),heightAt(...Wp(BR_W)))+2}});
@@ -8464,6 +8483,27 @@ setTimeout(async () => {
     '#zephyr-long-table': ['Zephyr Columns', [0,267,16], [-76,38,1]],
     '#silverquill': ['Grandloft Hall', [0,42,0], [-651,1110,651]],
     '#coffee-study': ['Firejolt Cafe',[-26,5,-14],[-23,6.7,-6]],
+    '#kollema-hall': ['Kollema Hall',[74,-78,132],[555,336,560]],
+    '#kollema-terraces': ['Kollema Hall',[88.47,-99.43,118.11],[694.16,154,384.2]],
+    '#kollema-gate': ['Kollema Hall',[179.72,-215.43,170.11],[121.03,20,86.02]],
+    '#kollema-keeper': ['Kollema Hall',[180.77,-207.23,216.82],[57.84,10,12.32]],
+    '#kollema-watch': ['Kollema Hall',[219.24,-207.43,152.21],[38.21,10,41.37]],
+    '#kollema-globe': ['Kollema Hall',[45.26,116.57,16.73],[128.25,30,91.49]],
+    '#effigy-procession': ['Effigy Row',[-117.72,99.57,-70.09],[119.09,23,69.74]],
+    '#effigy-gallery': ['Effigy Row',[-21.91,100.57,-37.48],[35.07,27,126.79]],
+    '#effigy-sentinel': ['Effigy Row',[114.19,100.57,93.01],[69.35,14,20.34]],
+    '#effigy-parapet': ['Effigy Row',[-7.72,97.57,-6.58],[108.28,4,-82.17]],
+    '#kollema-crown': ['Kollema Hall',[30,91,21.33],[158,100,300]],
+    '#effigy-lanterns': ['Effigy Row',[-8.42,57.57,-5.01],[50.99,52,-187.28]],
+    '#silverquill-beacon': ['Spotlight Lance Plaza',[0,133.48,0],[-200,107,432]],
+    '#silverquill-lens': ['Spotlight Lance Plaza',[0,81.48,0],[-116,94,208]],
+    '#silverquill-garden-walk': ['Ewfall Guardens',[-71,1,139],[21,60,116]],
+    '#silverquill-junction': ['Meterworks Stage',[-143,1.4,-6],[-93,149,73]],
+    '#silverquill-crossing': ['Arbitration Steps',[-119.71,0.6,-106.86],[-45,111,160]],
+    '#silverquill-lanterns': ['Arbitration Steps',[39.29,-0.4,-97.86],[98,56,77]],
+    '#silverquill-rose': ['Rose Stage',[0,28,0],[-204,112,100]],
+    '#silverquill-fountains': ['Damatha Inkfountains',[0,28,0],[357,183,120]],
+    '#mage-tower-wide': ['Strixhaven Stadium',[0,56.91,0.27],[122,1565,910]],
     '#procession': ['Effigy Row',[-19,102,-11],[146,71,143]],
     '#hearth': ['The Pillardrop',[37,22,-51],[175,287,38]],
     '#crucible': ['Phalanx Crucible',[0,33,0],[92,108,128]],

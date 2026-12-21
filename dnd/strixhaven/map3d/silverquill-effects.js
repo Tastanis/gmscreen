@@ -18,11 +18,9 @@ export function prepareEffects(slug,root,renderer,scale){
  const spr=attach(new T.Sprite(mat),()=>{mat.dispose();tex.dispose()});spr.position.fromArray(at);spr.scale.setScalar(size);return spr;
  }
  if(slug==='spotlight-lance-plaza'){
- const src=root.getObjectByName('Lance_beacon')||root.getObjectByName('Lance beacon');let lens;
+ let lens;
  root.traverse(o=>{if(o.material?.name==='Beacon lens')lens=o.material});
- const beam=scatter([0,75.2,0],new T.Vector3(0,1,0),23,1.03,0xffe9c3),flare=halo([0,75.2,0],11,0xffe3a2);
- ticks.push(t=>{const swell=Math.pow(.5+.5*Math.cos((t-2.3)*2*Math.PI/8),9);if(src)src.intensity=(530+1550*swell)*scale*scale;if(lens)lens.emissiveIntensity=2.9+5*swell;
- flare.scale.setScalar(9+12*swell);beam.uniforms.amount.value=.33+.56*swell})
+ if(lens)ticks.push(t=>{lens.emissiveIntensity=2.9+5*Math.pow(.5+.5*Math.cos((t-2.3)*Math.PI/4),9)});
  }
  if(slug==='illumination-hall')for(const side of [-1,1]){
  const axis=new T.Vector3(side*Math.sin(.40),Math.cos(.40),0);const origin=[side*8.72,7.89,7.65];

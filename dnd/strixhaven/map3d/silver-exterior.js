@@ -1,4 +1,5 @@
-import {ornamental} from './silver-arbor.js';
+import {ornamental,avenueTrees} from './silver-arbor.js?streets=2';
+import {lamps as roadsideLamps,squares} from './silver-roads.js';
 import {recital,passageDoor,press} from './silver-venues.js';
 import {speakingCourt} from './tenement-passage.js';
 import * as T from 'three';
@@ -247,81 +248,49 @@ function fountain({g,w,lamps}){
  }
 }
 
-// Each roadside tree is one continuous mesh. A row is culled independently
-// from the streets behind the camera, including in the light's frustum.
-function roadsideTrees(root,rows){
- const pos=[],rgb=[],idx=[],green=new T.Color();
- function spindle(profile,n,seed){
-    const first=pos.length/3;
-    for(let j=0;j<profile.length;j++){
-       const [r,y,c,grain]=profile[j];
-       for(let k=0;k<n;k++){
-          const a=tau*k/n+j*.15+seed,rib=sin(k*13.1+j*2.4+seed);
-          const rr=r*(1+grain*rib*.116);
-          pos.push(sin(a)*rr+grain*.37*sin(j*.511),y+grain*rib*.463,cos(a)*rr+grain*.29*cos(j*.85));
-          green.set(c).multiplyScalar(1.01+.124*rib);rgb.push(green.r,green.g,green.b);
-          const v=first+j*n+k,b=first+j*n+(k+1)%n;
-          if(j){
-             if(r>.01)idx.push(v-n,b-n,v);
-             if(profile[j-1][0]>.01)idx.push(v,b-n,b);
-          }
-       }
-    }
- }
- spindle([[.58,-.92,0x382634,0],[.43,5.88,0x614435,0]],5,0);
- spindle([[.93,2.02,0x213328,.48],[2.91,3.29,0x233c31,1],[3.42,6.39,0x244b35,1],
-    [3.09,8.6,0x2b563c,1],[2.61,11.64,0x295637,1],[2.31,14.62,0x3c603d,1],
-    [1.68,16.63,0x436845,1],[1.06,19.07,0x4f744f,1],[.017,21.95,0x59825c,0]],7,.28);
- const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
- geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));geo.setIndex(idx);geo.computeVertexNormals();
- const material=new T.MeshStandardMaterial({roughness:.92,flatShading:true,vertexColors:true});
- const pose=new T.Object3D();
- for(const trees of rows.values()){
-   const batch=new T.InstancedMesh(geo,material,trees.length);
-   batch.name='Cypress row';batch.raycast=()=>{};batch.receiveShadow=batch.castShadow=true;
-   trees.forEach(([x,y,z,k,a,dyed],i)=>{
-     pose.position.set(x,y,z);pose.scale.set(k*(1+.08*sin(a)),k,k*(1+.081*cos(a)));
-     pose.rotation.y=a;pose.updateMatrix();batch.setMatrixAt(i,pose.matrix);
-     batch.setColorAt(i,green.set(dyed?0xd9e0fc:0xfff0df));
-   });
-   batch.computeBoundingSphere();root.add(batch);
- }
-}
-
+// Stagger the two verges independently. Leave breathing space around the
+// lanterns, junctions, plots and gate. Each stretch has a dominant variety
+// and occasional lighter or flowering neighbours, with gaps for the view.
 function allees({scene,anim,things,camera,heightAt}){
- const rand=rng(745),root=new T.Group(),used=[];
- const rows=new Map();root.name='Silverquill • cypress walks';
- root.position.set(1120,0,-1020);scene.add(root);
- const keep=things.filter(t=>!t.campus||t.campus!=='Silverquill');
- function clear(x,z){
-   if(inset(...local(x,z))>-39||outsideLot(x,z,6))return false;
-   if(Math.hypot(x-1785,z+2001)<251||Math.hypot(x-735,z+303)<129||
-     Math.hypot(x-1085,z+303)<96||Math.hypot(x-908,z+461)<91)return false;
-   if(outer.some(l=>dist2(x,z,l)<(l.width/2+10)**2))return false;
-   if(used.some(([u,v])=>(u-x)**2+(v-z)**2<12*12))return false;
+ const plants=[],keep=things.filter(t=>t.campus!=='Silverquill');
+ function clear(x,z,r){
+   if(inset(...local(x,z))>-31-r||outsideLot(x,z,r+1.6))return false;
+   if(Math.hypot(x-1785,z+2001)<251||Math.hypot(x-735,z+303)<131||
+      Math.hypot(x-1085,z+303)<96||Math.hypot(x-908,z+461)<91)return false;
+   if(outer.some(l=>dist2(x,z,l)<(l.width/2+r+2.3)**2))return false;
+   if(squares.some(q=>(x-q.x)**2+(z-q.z)**2<(q.w+r+3)**2))return false;
+   if(roadsideLamps.some(([u,v])=>(u-x)**2+(v-z)**2<(r+3.4)**2))return false;
+   if(plants.some(t=>(x-t.x)**2+(z-t.z)**2<(t.r+r+2.4)**2))return false;
    return !keep.some(t=>Math.hypot(x-t.x,z-t.z)<Math.min(194,Math.max(67,t.top||0)));
  }
- for(const line of outer){
-    const {a:[x,z],b:[u,v],width}=line,dx=u-x,dz=v-z;
-    const len=Math.hypot(dx,dz),n=Math.floor((len-20)/22);
-    if(n<2||z<-1880)continue;
-    for(const sign of [-1,1]){
-       const r=sign*(.5*width+14.36);
-       for(let j=0;j<n;j++){
-          const t=.133+.737*(j+.43)/n;
-          const a=x+dx*t+dz*r/len,b=z+dz*t-dx*r/len;
-          if(!clear(a,b))continue;
-          const y=heightAt(a,b);
-          if(y<16.3||Math.abs(heightAt(a+4,b+3)-y)>1.7)continue;
-          used.push([a,b]);
-          const k=.64+rand()*.284,ax=a-1120,bz=b+1020;
-          const cell=Math.floor(a/495)+'|'+Math.floor(-b/475);
-          if(!rows.has(cell))rows.set(cell,[]);
-          rows.get(cell).push([ax,y-.27,bz,k,j*1.37+.018*b,b>-1299]);
+ for(const {a:[x,z],b:[u,v],width} of outer){
+   const dx=u-x,dz=v-z,len=Math.hypot(dx,dz);
+   if(len<43||z<-1880)continue;
+   for(const sign of [-1,1]){
+     const rnd=rng((x*1013+z*4111+sign*67)|0);
+     for(let d=14+rnd()*20;d<len-9;d+=18+19*rnd()+(rnd()<.2?16:0)){
+       const offset=sign*(.5*width+9+14*rnd());
+       const px=x+(dx*d+dz*offset)/len,pz=z+(dz*d-dx*offset)/len;
+       const roll=rnd(),shade=local(px,pz)[0]<0,theme=roll<.12?'blossom':
+           roll<(shade?.46:.23)?'dusk':roll<.665?'silver':'radiant';
+       const r=(theme==='silver'?5.5:6.55)+rnd()*2.23;
+       const h=(theme==='silver'?18:theme==='blossom'?12:14)+rnd()*5.84;
+       if(!clear(px,pz,r))continue;
+       const y=heightAt(px,pz);
+       if(y<15.2)continue;
+       let hi=y,lo=y;
+       for(let j=0;j<8;j++){
+         const a=j*tau/8,t=heightAt(px+r*.7*cos(a),pz+r*.7*sin(a));
+         hi=Math.max(hi,t);lo=Math.min(lo,t);
        }
-    }
+       if(hi-lo>1.52)continue;
+       const tones=[0xffeedb,0xedf6ff,0xfffcf5,0xe3f1ef];
+       plants.push({x:px,y:hi+.82,z:pz,r,h,theme,angle:tau*rnd(),tint:tones[Math.floor(rnd()*tones.length)]});
+     }
+   }
  }
- roadsideTrees(root,rows);nearby(root,camera,anim,908,1250);
+ avenueTrees(scene,camera,anim,plants);
+ return plants;
 }
 
 export function installOutskirts(options){
@@ -362,7 +331,7 @@ export function installOutskirts(options){
    if(lamps.length)lights(g,lamps,time,.48,1210);
    nearby(g,camera,anim,108,1510);
  }
- allees(options);
+ return allees(options);
 }
 
 // The model contains five flights of twelve black-marble treads, separated

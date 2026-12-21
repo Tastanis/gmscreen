@@ -151,9 +151,39 @@ function wash(site,stands,time){
  });
 }
 
+// The gold sun medallions are on the hanging banners. Eight smaller
+// suspended spirit lamps throw cold light into the high bridge arches.
+function galleryLights(row,deck,time) {
+ const group=layer(row.group,'Effigy Row • spirit lanterns',[0,deck,0]);
+ const {bar,bead,cyl,band,finish}=workshop(group,'Suspended votives');
+ const glow=[],span=34.8;
+ for(const e of [-1,1]){
+   for(let i=-3;i<=3;i++){
+     const x=i*span,z=e*25.81;
+     bead(0xffc765,x,-14,z,1.78,1.78,.52,0,'lamp');
+     glow.push([x,-14,e*26.4,18,0xff8932,1.02]);
+   }
+   for(let j=-2;j<2;j++){
+     const x=(j+.5)*span*2,z=16.5*e;
+     bar(iron,[x,-45,z],[x,-52,z],.26,.26,6,'metal');
+     cyl(gold,x,-52,z,.81,.32,1.4,8,0,'metal');
+     cyl(old,x,-53.47,z,3.16,.83,1.77,8,0,'metal');
+     cyl(gold,x,-60.58,z,.54,3.06,1.72,8,0,'metal');
+     for(const d of [-1,1])for(const k of [-1,1])
+       bar(gold,[x+d*1.95,-54,z+k*1.95],[x+d*1.95,-59.9,z+k*1.95],.16,.16,5,'metal');
+     band(gold,x,-57,z,2.78,.16,[Math.PI/2,0,0],'metal',12);
+     bead(0x88e3ff,x,-57,z,1.82,3.15,1.82,0,'lamp',1);
+     glow.push([x,-57,z,41,0x48acff,1.74],[x,-48,z,32,0x2479ff,.66]);
+   }
+ }
+ finish();
+ lights(group,glow,time,.15,4700,.08);
+}
+
 export function lightLorehold({scene,things,anim,time,camera,heightAt,bridgeY}){
  const find=name=>things.find(t=>t.name===name);
  const row=find('Effigy Row'),lanterns=[],floor=[];
+ galleryLights(row,bridgeY,time);
  const lane=layer(row.group,'Effigy Row • procession',[0,bridgeY,0]);
  for(const d of [-1,1]){
     for(let i=-4;i<4;i++)floor.push([(i+.5)*34.8,.68,d*14.5,34,31,0xf69b42,.213]);
