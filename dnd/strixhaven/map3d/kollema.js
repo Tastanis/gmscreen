@@ -45,7 +45,7 @@ export function illuminateKollema(model, first, U) {
         `);
         return;
       }
-      const stone=finish==='Sandstone',rock=finish==='RedRock',metal=finish==='Orichalcum';
+      const stone=finish==='Sandstone',metal=finish==='Orichalcum';
       s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>',`
         #include <color_fragment>
         vec3 kn=abs(kNormal);
@@ -54,10 +54,7 @@ export function illuminateKollema(model, first, U) {
         vec3 sampleA=texture2D(kGrain,grainUV/57.).rgb;
         vec3 sampleB=texture2D(kGrain,grainUV/10.+.036*sampleA.gb).rgb;
         float wear=(sampleA.r-.5)*.84+(sampleB.r-.5)*.49;
-        ${rock?`
-          float vein=kLocal.y*.385+kLocal.z*.062+kLocal.x*.107+sampleA.r*4.4+sampleB.r*.74;
-          diffuseColor.rgb*=vec3(1.08,1.09,1.095)*(1.+wear*1.86+.104*sin(vein)+.09*cos(3.7*vein));
-        `:`diffuseColor.rgb*=1.+wear*${metal?'.28':'.68'};`}
+        diffuseColor.rgb*=1.+wear*${metal?'.28':'.68'};
         ${stone?`
           vec2 brick=plane/vec2(9.6,4.7)+.035*(sampleB.gb-.5);
           brick.x+=.5*mod(floor(brick.y),2.);
@@ -70,7 +67,7 @@ export function illuminateKollema(model, first, U) {
         `:''}
       `).replace('#include <normal_fragment_maps>',`
         #include <normal_fragment_maps>
-        normal=normalize(normal+(sampleB.gbr-.5)*${rock?'.54':'.118'});
+        normal=normalize(normal+(sampleB.gbr-.5)*.118);
       `).replace('#include <emissivemap_fragment>',`
         float spill=kLight.x*(.94+.055*sin(kTime*1.86+kLocal.y*.088+kLocal.x*.028));
         vec3 illum=spill*vec3(.018,.24,2.1)+kLight.y*vec3(2.4,.75,.129);
@@ -89,4 +86,40 @@ export function illuminateKollema(model, first, U) {
     [x,y,z,Math.abs(r)*1.42,r<0?0xffb046:0x267dff,r<0?.68:.98]);
   lights(fx,halo,U.uTime,.22,12500,.038);
   return fx;
+}
+
+
+// The rising wings of the ridge are part of the same ground as the canyon.
+// Coordinates are relative to the gate, with +z pointing along Effigy Row.
+export function sculptKollema({H,pos,nor,nx,nz,dx,dz},[gx,gz],[sn,cs],deck,noise){
+  const step=(a,b,n)=>{const t=Math.min(1,Math.max(0,(n-a)/(b-a)));return t*t*(3-2*t)};
+  const i0=Math.max(2,Math.floor((gx-pos[0]-435)/dx)),i1=Math.min(nx-3,Math.ceil((gx-pos[0]+435)/dx));
+  const j0=Math.max(2,Math.floor((gz-pos[2]-435)/dz)),j1=Math.min(nz-3,Math.ceil((gz-pos[2]+435)/dz));
+  for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
+    const k=j*nx+i,u=pos[k*3]-gx,v=pos[k*3+2]-gz;
+    const x=u*cs-v*sn,z=u*sn+v*cs,a=Math.abs(x);
+    if(z>141||z< -364||a>241||a<51)continue;
+    const side=Math.sign(x), rise=step(50,-305,z);
+    const inner=86-28*step(-85,-223,z);
+    const mask=step(inner-11,inner+16,a)*step(238,161,a)*step(-362,-266,z)*step(141,59,z);
+    if(!mask)continue;
+    const r=noise(x/58,z/72), b=noise(x/22,z/28), grain=noise(x/9,z/10);
+    const spine=129-36*rise+10*r+side*8;
+    const h=54-.71*z+side*6+15*r+6*b+2*grain;
+    const flank=a-spine;
+    const ledge=h-Math.max(0,flank)*1.42-Math.max(0,-flank)*.51;
+    const ridge=deck+ledge+3.8*Math.sin(ledge*.205+.08*x);
+    const w=mask*step(inner,spine-3,a)*step(197,156,a);
+    // Cut down the old terrace lip beneath the side windows, then
+    // feather the natural slope over the lower foundation.
+    const sill=deck+53+63*step(-85,-120,z)+69*step(-130,-188,z);
+    const cut=step(inner-10,inner,a)*step(inner+29,inner+6,a)*step(23,-12,z)*step(-234,-198,z);
+    const ground=H[k]+mask*Math.max(0,ridge-H[k]);
+    const y=ground+w*.22*(ridge-ground);
+    H[k]=pos[k*3+1]=y-cut*Math.max(0,y-sill-6*r);
+  }
+  for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
+    const k=j*nx+i, x=(H[k-1]-H[k+1])/(2*dx),z=(H[k-nx]-H[k+nx])/(2*dz),s=1/Math.hypot(x,1,z);
+    nor[k*3]=x*s;nor[k*3+1]=s;nor[k*3+2]=z*s;
+  }
 }

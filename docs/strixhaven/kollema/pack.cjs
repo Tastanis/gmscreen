@@ -5,7 +5,7 @@ const fs = require('node:fs'), path = require('node:path'), assert = require('no
 const { MeshoptEncoder: encoder } = require('meshoptimizer');
 const destination = process.argv[2] || '.';
 const portraits=['Sentinel','Reader','Herald','Keeper','Scribe','Warden','Plinth'];
-const finishes = ['Sandstone','Alabaster','Orichalcum','BlueGlass','Lamplight','RedRock'];
+const finishes = ['Sandstone','Alabaster','Orichalcum','BlueGlass','Lamplight'];
 const extension = 'EXT_meshopt_compression';
 const align = n => (n+3)&~3;
 function pack(name,bridge=false) {

@@ -51,7 +51,7 @@ struct Random {
     uint32_t state;
     double operator()(){state=state*1664525u+1013904223u;return double(state>>8)/16777216.;}
 };
-enum Finish {ashlar, carved, bronze, sapphire, fire, crag};
+enum Finish {ashlar, carved, bronze, sapphire, fire};
 struct Paint {uint32_t color; Finish type;};
 constexpr Paint stone{0xcd9f71,ashlar}, base{0x98603d,ashlar}, warm{0xbc8150,ashlar},
     pale{0xf1d7a3,carved}, buff{0xe0b782,carved}, ochre{0xae7044,carved},
@@ -59,7 +59,7 @@ constexpr Paint stone{0xcd9f71,ashlar}, base{0x98603d,ashlar}, warm{0xbc8150,ash
     brass{0xe2a032,bronze}, gold{0xffcf69,bronze}, gilt{0xb67433,bronze},
     slate{0x365264,bronze}, patina{0x548687,bronze}, oxblood{0x8b2022,carved},
     blue{0x236dff,sapphire}, ice{0x87eaff,sapphire}, azure{0x1236c6,sapphire},
-    amber{0xffac32,fire}, sun{0xffdc75,fire}, rock{0xbc8254,crag};
+    amber{0xffac32,fire}, sun{0xffdc75,fire};
 Paint tint(Paint c,double k) {
     uint32_t val=0;
     for(int i:{0,8,16})val|=uint32_t(clamp(round(((c.color>>i)&255)*k),0.,255.))<<i;
@@ -360,32 +360,6 @@ void rotunda(double x,double y,double z,double r,double h,bool major) {
     dome(x,y+h+4,z,r,major);
 }
 
-// The quarried face is interrupted by natural buttresses. Irregular ledges
-// and splitting fins tie the smaller sanctuaries into the red sandstone.
-void spur(double x,double floor,double z,double w,double d,double top,uint32_t seed) {
-    Random rand{seed};
-    int n=detail?15:8;
-    double lean=copysign(w*(.19+rand()*.12),x);
-    vector<V> prev(n);
-    vector<double> radius(n),k(n);
-    for(int i=0;i<n;i++){radius[i]=.65+rand()*.53;k[i]=.86+rand()*.26;}
-    for(double t:{0.,.33,.49,.54,.77,.84,.981,1.}) {
-        double r=(1.08-.55*t-.35*pow(t,9))*(t==.54||t==.84?.77:1);
-        vector<V> curr(n);
-        for(int i=0;i<n;i++){
-            double a=tauStep(i,n)+.17*t;
-            double b=r*radius[i]*(.9+rand()*.18);
-            curr[i]={x+lean*t+sin(a)*b*w,floor+(top-floor)*(t+(rand()-.5)*.057)+3*cos(a),z+d*cos(a)*b};
-        }
-        if(t>0)for(int i=0;i<n;i++){
-            int j=(i+1)%n;
-            Paint m=tint(rock,k[i]*(.71+.34*t));
-            quad(prev[i],prev[j],curr[j],curr[i],m);
-            if(t==1)tri(curr[i],curr[j],{x+lean,top+2,z},m);
-        }
-        prev=curr;
-    }
-}
 void shrine(double x,double y,double z,double w,double h,int windows=3) {
     Local place({x,y,z});
     double r=w/2;
@@ -684,42 +658,7 @@ void brasswork() {
 }
 void citadel(){
     gate();galleries();crown();brasswork();outworks();
-    // Broken ledges between the side terraces. The southern face is open
-    // from the guard plinths to the axis of Effigy Row.
-    spur(-135,-31,16,53,56,79,94);
-    spur(-106,-36,46,36,48,43,95);
-    spur(-128,-26,-46,38,65,156,96);
-    spur(-147,19,-107,29,47,142,98);
-    spur(-136,76,-198,24,37,182,99);
-    spur(-101,55,-140,27,34,217,100);
-    spur(-123,86,-163,21,42,189,101);
-    spur(-91,139,-201,20,49,250,103);
-    spur(-97,120,-255,27,58,232,104);
-    spur(-67,142,-278,23,46,282,106);
-    spur(-62,-83,37,34,36,-4,107);
-    spur(-124,-34,59,17,53,40,108);
-    spur(-88,-24,32,23,19,38,109);
-    spur(52,-89,34,36,36,-13,110);
-    spur(119,-30,5,45,63,141,438);
-    spur(154,-39,22,32,60,88,439);
-    spur(103,-25,57,39,28,61,440);
-    spur(80,-21,45,19,34,23,441);
-    spur(131,8,-63,55,59,144,442);
-    spur(109,28,-103,29,58,162,443);
-    spur(121,72,-137,36,40,214,444);
-    spur(105,100,-181,34,57,236,445);
-    spur(96,129,-255,34,49,275,446);
-    spur(44,146,-275,47,43,308,448);
-    spur(62,154,-298,46,47,272,449);
-    spur(20,172,-297,27,48,287,451);
-    // Small talus and spurs are deliberately kept off the terraces.
-    Random rand{2935};
-    for(double d:{-1.,1.})for(int i=0;i<10;i++){
-        double x=(111+rand()*45)*d,z=-73+rand()*144;
-        double b=-43+max(0.,-z);
-        spur(x,b,z,14+rand()*14,16+rand()*15,b+42+rand()*55,351+i*53+(d<0?37:0));
-    }
-
+    // The surrounding sandstone is part of the map height grid.
 }
 
 // Offline shading. Cast short hemisphere rays through a BVH to bring out
@@ -864,7 +803,7 @@ struct Batch {
 };
 // Vertices of the carved patches share analytic surface normals. A sharp
 // profile on the architecture remains sharp across a change of material.
-void bake(array<Batch,6>* hall, Batch* portrait) {
+void bake(array<Batch,5>* hall, Batch* portrait) {
     for(int i=0;i<int(faces.size());i++)order.push_back(i);
     build(0,int(order.size()));
     for(auto& f:faces) {
@@ -901,7 +840,7 @@ void save(const char* name,array<Batch,N>& batches) {
 void exportHall(bool high) {
     detail=high;stars.clear();
     citadel();
-    array<Batch,6> batches;
+    array<Batch,5> batches;
     bake(&batches,nullptr);
     save(high?"kollema-citadel.raw":"kollema-citadel-lo.raw",batches);
 }

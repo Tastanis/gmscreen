@@ -264,7 +264,7 @@ import {treeSchool,enrichFen,fungusBanks,mangrove as fenMangrove} from './living
 import {spectralOrbit} from './spectator.js';
 import {nightMath} from './night-math.js';
 import {university,dawnDial,readingRooms} from './university.js';
-import {illuminateKollema} from './kollema.js';
+import {illuminateKollema,sculptKollema} from './kollema.js?ridge=1';
 import {markEffigies,installEffigies,lineShaftBridge} from './effigy-row.js';
 import {spotlightLance,inkLights} from './silver-lights.js';
 import {mageTower} from './mage-tower.js?goals=2';
@@ -949,6 +949,7 @@ const farList = () => Array.from({ length: NH }, () => new THREE.Vector2(1e9, 1e
 // Both hand-sculpted districts run on the unmodified terrain pack.
 let prismariGround;
 function gradeDistrict(grid){
+  sculptKollema(grid,Wp(KG),BR_N,Math.max(heightAt(...Wp(BR_E)),heightAt(...Wp(BR_W)))+2,nz);
   gradeCity(grid);
   gradeApproaches(grid,heightAt);
   const [x,z]=Wp(FURY);
@@ -1007,6 +1008,15 @@ vec3 sxLava = vec3(0.0); float sxRough = vMat.z;
   vec2 wp = vWPos.xz; float camD = length(vViewPosition);
   float dn = sxT(wp / 700.0) * 0.6 + sxT(wp / 90.0) * 0.4;
   diffuseColor.rgb *= 0.80 + 0.40 * dn;
+  // Sandstone bedding runs through the mountain, including the steep cuts.
+  float cliff=(1.-smoothstep(206.,337.,length(wp-vec2(-1494.,-825.))))*(1.-smoothstep(.58,.96,vWN.y));
+  if(cliff>.001){
+    vec2 cut=wp+vec2(.72,-.85)*vWPos.y;
+    float grain=sxT(cut/68.)-.5, grit=sxT(cut/13.)-.5;
+    float bed=dot(vWPos,vec3(.07,1.,-.12))+grain*6.+grit*.81;
+    float joints=pow(.5+.5*cos(.48*bed),7.);
+    diffuseColor.rgb*=1.+cliff*(1.18*grain+.69*grit+.09*sin(.84*bed)-.23*joints);
+  }
   if (vMat.y > 1.5) {   // polished marble: one smooth floor, black or white, faintly veined
     float tone = clamp(vMat.y - 2.0, 0.0, 1.0); vec2 mp = wp / uS;
     float v1 = sxT(mp / 190.0 + 0.13), v2 = sxT(mp / 47.0 + 0.71);
@@ -1405,7 +1415,7 @@ const HALLS = { 'Biblioplex': { file: 'biblioplex.glb', lo: 'biblioplex-lo.glb',
   'Strixhaven Stadium': { file: 'arena.glb', lo: 'arena-lo.glb', size: 250, lift: 0, turn: Math.PI, box: [0, -.4292, 0, 1.903], fix: (m) => arenaFix(m) },   // Brandon's Meshy arena, reworked: a true ellipse of field, towers at its ends, the five college flags, the Quandrix core on the west tower
   'Widdershins Hall': { file: 'widdershins.glb', unit: true, size: 420, fix: (m, first) => first ? widdFix(m) : null },
   'Kollema Hall': {
-    file: 'kollema-citadel.glb', lo: 'kollema-citadel-lo.glb', size: 400,
+    file: 'kollema-citadel.glb?ridge=1', lo: 'kollema-citadel-lo.glb?ridge=1', size: 400,
     place: () => {
       const [x,z]=Wp(KG), deck=Math.max(heightAt(...Wp(BR_E)),heightAt(...Wp(BR_W)))+2;
       return {s:1,ry:Math.atan2(BR_N[0],BR_N[1]),pos:[x,deck,z]};
