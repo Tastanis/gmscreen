@@ -1,6 +1,75 @@
 import * as T from 'three';
 import {Carving, lamps, group, seed, pi, sin, cos, TAU, halos} from './deep-relief.js';
 
+// Project the extremely fine suspension cables as soft ribbons. A hard
+// subpixel box breaks into rows of isolated dots on non-MSAA displays.
+// The projected normal accounts for the cable receding into the shaft.
+export function cableMaterial(pixels){
+  const m=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{pixels},
+    vertexShader:`
+      uniform float pixels;
+      varying float across, opacity;
+      void main(){
+        mat4 mv=modelViewMatrix*instanceMatrix;
+        vec4 c=mv*vec4(position.x,0.,0.,1.);
+        vec3 dir=mv[0].xyz;
+        vec2 d=normalize(dir.xy*c.z-c.xy*dir.z+vec2(.00001));
+        float z=max(1.,-c.z);
+        float width=length(mv[1].xyz)*pixels/z;
+        float span=max(1.95,width+.9);
+        c.xy+=vec2(-d.y,d.x)*position.y*span*z/pixels;
+        across=2.*position.y;
+        opacity=(1.-smoothstep(85.,280.,z))*min(.92,width/max(1.,span-1.));
+        gl_Position=projectionMatrix*c;
+      }`,
+    fragmentShader:`
+      varying float across, opacity;
+      void main(){
+        float edge=1.-smoothstep(.18,1.,abs(across));
+        gl_FragColor=vec4(.195,.145,.104,opacity*edge);
+      }`
+  });
+  m.forceSinglePass=true;
+  return m;
+}
+
+// The fall has no opaque fog disks. Apply the smoky band to the shaded
+// stone itself, *before* it fades into the exact clear colour of the scene.
+// Preserve the separate torch animation and the landing rail cutouts.
+export function depthOfShaft(root){
+  const seen=new Set();
+  root.traverse(o=>{
+    if(!o.material)return;
+    for(const m of (Array.isArray(o.material)?o.material:[o.material])){
+      if(!m || seen.has(m) || m.isShaderMaterial || !m.fog || m.blending===T.AdditiveBlending)continue;
+      seen.add(m);
+      const old=m.onBeforeCompile,key=m.customProgramCacheKey();
+      m.onBeforeCompile=function(shader,renderer){
+        old.call(this,shader,renderer);
+        shader.fragmentShader=shader.fragmentShader.replace('#include <fog_fragment>',`
+          #if defined(USE_FOG) && !defined(FOG_EXP2)
+          if(fogFar<1100.){
+            float d=clamp((vFogDepth-fogNear)/(fogFar-fogNear),0.,1.);
+            float fall=smoothstep(575.,945.,fogFar);
+            float veil=smoothstep(.01,.46,d);
+            vec3 shaft=mix(vec3(.188,.134,.092),vec3(.061,.082,.112),smoothstep(.14,.69,d));
+            vec3 haze=mix(vec3(.108,.072,.054),shaft,fall);
+            vec3 dust=mix(gl_FragColor.rgb,haze,veil*(.47+fall*.451));
+            gl_FragColor.rgb=mix(dust,fogColor,smoothstep(.085+.18*fall,1.,d));
+          }else{
+            #include <fog_fragment>
+          }
+          #else
+            #include <fog_fragment>
+          #endif
+        `);
+      };
+      m.customProgramCacheKey=()=>key+'|deep-haze-v2';
+    }
+  });
+}
+
 // A module of twelve courses for each gallery. UV zero sits at the
 // walkway, so grime follows the stone ledges rather than camera height.
 export function galleryStone(c,w,h){
@@ -67,7 +136,27 @@ export function carvings(parent,opt){
       const col=rng()<.52?0xc2844e:0xb99165;
       const variant=(j+i)%4;
       // Clerestory sunk between two load-bearing corbels.
-      if(variant===1||variant===3){
+      if((i+3*j)%7===1){
+        // Chain-slung lamps mark the vaulted bays between occupied levels.
+        u.block(0x291c19,0,16,.32,9.8,11,.45);
+        u.arch(col,0,20.35,1.46,5.31,1.7,2.7,11,0xd99855);
+        for(const e of [-1,1]){
+          u.block(0x7a4c36,5.33*e,15.48,1.4,2.32,10.18,2.62);
+          for(const v of [11.36,19.54])u.block(col,5.33*e,v,1.52,2.95,.91,3.17);
+          u.beam(0x493432,[5*e,20.1,2],[0,25.4,5.2],.48);
+          m.rod(0x513025,[e*1.38,23.35,4.3],[e*.85,19.62,4.75],.095,4);
+        }
+        u.block(0x6f4937,0,10.4,1.49,13.15,1.21,2.88);
+        const glass=j%4?0xffb052:0x84dde6;
+        m.cap(0xb97c44,0,20.25,4.75,1.74,1.5,6,.23);
+        m.cap(0x693f2b,0,15.38,4.75,1.57,-1.7,6,.24);
+        for(const v of [16.23,19.56])m.post(0xa37144,0,v,4.75,1.58,.34,6);
+        l.post(glass,0,17.9,4.75,1.26,3.11,6);
+        for(let a=0;a<6;a++){
+          m.post(0x634632,1.32*sin(a*pi/3),17.92,4.75+1.32*cos(a*pi/3),.11,3.36,4);
+        }
+        spots.push([...u.p(0,17.9,6.3),25,glass,1.1]);
+      }else if(variant===1||variant===3){
         u.block(0x321f1b,0,16.65,.39,7.53,10.66,.57);
         u.block(0x1d1518,0,16.38,.82,6.63,9.3,.35);
         u.block(0x6c422a,0,11.25,1.2,10.21,1.08,2.64);
@@ -135,6 +224,23 @@ export function doorRelief(g,d){
   u.block(0x513627,0,12.27,2.5,19.66,.73,1.56);
   u.block(0xdeac64,0,12.95,2.55,20.08,.46,1.9);
   for(let i=-3;i<=3;i++)u.gem(0x9a622c,i*2.42,13.85,2.48,.71,1.27,.71);
+  // A small crest over each threshold matches the engraving on its tablet.
+  const gleamFace=breath.at(0,0,0);
+  u.block(ink,0,10.85,2.52,10,2.57,1.01);
+  for(const e of [-1,1]){
+    u.block(0xb48245,e*3.52,10.86,3.12,2.5,.22,.26);
+    u.gem(0xc58a4a,e*2.24,10.86,3.15,.28,.51,.25);
+  }
+  if(d.world==='pyramid'){
+    for(let i=0;i<4;i++)gleamFace.block(gleam,0,11.63-i*.49,3.16,3.3-.83*i,.29,.23);
+  }else if(d.world==='mausoleum'){
+    u.arch(0xdab16e,0,10.85,3.15,1.07,.27,.26,9);
+    for(let i=-1;i<=1;i++)gleamFace.block(gleam,.76*i,10.5,3.23,.29,1.13-.24*Math.abs(i),.22);
+    u.block(0xdab16e,0,9.86,3.17,2.94,.22,.39);
+  }else{
+    u.wheel(0xd29d5b,0,10.85,3.24,1.02,.16,12);
+    gleamFace.gem(gleam,0,10.85,3.36,.58,.99,.23);
+  }
   k.mount();breath.mount();
 }
 

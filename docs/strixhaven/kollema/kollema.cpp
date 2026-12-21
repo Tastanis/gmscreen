@@ -263,7 +263,7 @@ void brazier(double x,double y,double z,double scale,bool hot=false) {
     jewel({0,10.6,0},2.16,hot?sun:ice);lamp({0,10.4,0},13,hot);
 }
 void scroll(double x,double y,double z,double width,double h) {
-    // Manuscripts unfurl over the mezzanines, weighted by brass rollers.
+    // Manuscripts hang beyond the sentries, weighted by brass rollers.
     Local paper({x,y,z}); double r=width/2;
     if(!detail){panel({0,-h*.5,1.82},X*width,Y*h,pale);return;}
     auto curve=[&](double a){return V{0,-a*h,1.96+.56*sin(7*a+.2)+.27*sin(a*15)};};
@@ -420,6 +420,16 @@ void gate() {
         box(s*19,39,13,6,1.88,4,gold);
         litBay(s*62.5,10,11.04,12.4,44);
         for(double u:{25.1,49.66,76.24})col(s*u,.3,13.21,2.88,64,true);
+        // Cantilever the manuscripts from the gate piers. Both the cloth
+        // and its brass finials must clear the outer shoulders in profile.
+        const double standard=s*54.35;
+        for(double dx:{-4.,4.}) {
+            const double x=standard+dx,anchor=s*49.66+dx*.77;
+            shaft({anchor,68,11},{x,68,27.12},.57,.57,brass);
+            shaft({anchor,64,12},{x,68,26.9},.33,.33,gold);
+            box(anchor,68,11,1.9,3,1.3,brass);
+        }
+        scroll(standard,68,25,9.2,33);
         // Sentry plinths align to the gate piers, clear of the bridge rail.
         box(37.6*s,4.93,21,20,9.67,16.4,stone);
         box(37.6*s,9.72,21,21.7,1.46,17.5,gold);
@@ -480,8 +490,6 @@ void galleries() {
     for(double x:{-70.,-29.,12.,64.})brazier(x,A,.1,.88,true);
     balustrade(0,A,8,160);
     balustrade(-3,B,-44.31,106);
-    scroll(28,B+4,-43.3,9,36);
-    scroll(41,B+4,-43.3,9,31);
     landing(-3,C,-159,163,98,111);
     for(int i=-4;i<=4;i++) {
         double x=i*16.6;

@@ -65,9 +65,10 @@ export function underlight({terrain,chasm,scale,scene,time,heightAt,anim,camera}
    fragmentShader:`uniform float time,night;varying vec3 v,site;
      void main(){
        float lamp=.88+.061*sin(4.1*time+16.*v.b)+.091*sin(27.*v.b-time);
-       float strata=.83+.16*sin(site.y*.62+.4*sin(site.x*.2)+site.z*.048);
+       float seam=site.y+.84*sin(site.x*.27)+2.7*sin(site.z*.157);
+       float strata=.69+.062*sin(seam*.42+site.z*.006)+.042*sin(seam*.86+site.x*.135);
        vec3 orange=mix(vec3(1.,.21,.068),vec3(1.,.49,.15),v.g);
-       gl_FragColor=vec4(orange*v.r*v.g*strata*lamp*(.19+.61*night),1.);
+       gl_FragColor=vec4(orange*v.r*v.g*strata*lamp*(.138+.43*night),1.);
      }`});
  const floor=new T.Mesh(g,m);floor.name='Illuminated strata';floor.raycast=()=>{};floor.renderOrder=2;root.add(floor);
  lights(root,deck,time,.095,1840,.061);
@@ -222,9 +223,9 @@ export function lightLorehold({scene,things,anim,time,camera,heightAt,bridgeY}){
  const base=heightAt(mine.x,mine.z)-mine.group.position.y;
  for(let i=0;i<16;i++){
     const a=i*2.3999,t=(i+.5)/16;
-    eye.push([17*cos(a),base+(12-base)*t,17*sin(a),8+r()*16,0x87ffcf]);
+    eye.push([17*cos(a),base+(-42-base)*t,17*sin(a),4+r()*8,0x87ffcf]);
  }
  mist(shaft,eye.map(([x,y,z])=>[x,y,z,0x7edaba]),time,{height:85,spread:4,drift:4,size:1.57,speed:.145,opacity:.38,nightGain:.75,lit:1});
- lights(shaft,eye,time,.13,1050,.069);nearby(shaft,camera,anim,97,1130);
- mine.view=264;mine.vantage={offset:[0,-19,0],angle:.21,tilt:1.01};
+ lights(shaft,eye,time,.05,1050,.069);nearby(shaft,camera,anim,97,1130);
+ mine.view=264;mine.vantage={offset:[0,-19,0],angle:-.11,tilt:.95};
 }

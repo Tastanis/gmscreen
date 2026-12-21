@@ -169,7 +169,8 @@ export function hangingWard(g,ctx){
     spans.push([l.p.p(0,0,l.edge-.1),r.p.p(0,0,r.edge-.1),true]);
   }
   for(const [a,b,cross] of spans) trestle(timber,kit,trim,flame,haze,a,b,cross);
-  for(const [x,z,y,h,tx,tz,side,reach] of scaffolds){
+  const posts=new Map();
+  for(const [x,z,y,h,tx,tz,side,reach,rim,i] of scaffolds){
     // A hoist takes the place of the last tower on its survey line.
     if(lifts.some(([lx,lz,lo,hi])=>Math.abs((hi-13)-(y+h))<5 && Math.hypot(lx-mid[0]-x,lz-mid[1]-z)<19))continue;
     const p=timber.at(x,y,z,Math.atan2(tz*side,-tx*side));
@@ -190,6 +191,73 @@ export function hangingWard(g,ctx){
           for(const v of [0,-a*.5,-a])p.block(walnut,ex,u+1,v,.43,2.63,.43);
         }
         p.beam(walnut,[0,u-10,2],[0,u-1,-a*.74],.94);
+        if(rim){
+          const heading=Math.atan2(tz*side,-tx*side);
+          const f=kit.at(x,y+h,z,heading),b=timber.at(x,y+h,z,heading),l=flame.at(x,y+h,z,heading);
+          const type=(i+(side===1?1:0))%4;
+          const shade=[oxide,0x345457,red,0xa35130][type];
+          // Raised gate frames leave the ladder and the rim path usable.
+          for(const e of [-1,1]){
+            b.block(walnut,e*3.8,3.85,6.78,.8,8.1,.81);
+            b.beam(oak,[e*3.8,4.6,6.78],[e*.86,7.59,6.78],.51);
+            f.block(brass,e*3.8,6.95,6.78,1.06,.53,.92);
+            for(const y of [1.45,2.84])b.block(oak,e*3.97,y,4.52,.37,.47,6.88);
+          }
+          b.block(walnut,0,7.81,6.78,10.36,.85,1.1);
+          // Stop houses have fired-clay roofs. The open stations carry a
+          // surveyor's standard or the tackle for hauling out small finds.
+          if(type===0||type===1){
+            for(const e of [-1,1]){
+              b.block(oak,e*3.8,3.85,1.2,.69,8.06,.7);
+              f.block(shade,e*2.66,9.42,3.95,6.35,.58,10.48,-e*.52);
+              b.block(walnut,e*5.18,7.72,3.95,.65,.48,10.81);
+              for(let j=1;j<5;j++)
+                f.block(0xba7342,e*(.38+j*1.04),10.98-(.38+j*1.04)*.58,3.95,.21,.16,10.54,-e*.52);
+            }
+            f.block(brass,0,11.09,3.95,.68,.62,10.94);
+            f.gem(leaf,0,11.41,8.91,.61,1.24,.61);
+            f.block(shade,0,8.33,7.13,4.92,.97,.58);
+          }else if(type===2){
+            b.block(walnut,-3.8,11.5,6.78,.44,10.21,.44);
+            f.gem(brass,-3.8,16.84,6.78,.52,1.27,.52);
+            f.block(brass,-1.42,15.76,6.76,6.5,.32,.43);
+            f.block(oxide,-1.24,12.2,6.74,4.49,6.77,.3);
+            f.gem(leaf,-1.23,12.82,6.98,1.49,2.13,.19);
+            f.block(brass,-1.24,9.26,6.97,4.55,.42,.24);
+          }else{
+            b.beam(walnut,[0,8.12,6.78],[0,12.72,12.47],.94);
+            b.beam(oak,[0,7.94,1.76],[0,12.92,12.47],.69);
+            f.wheel(iron,0,12.17,12.41,1.17,.24,12);
+            f.rod(rope,[0,12.34,12.41],[0,2.66,12.41],.15,5);
+            b.block(oak,0,1.35,12.41,3.13,2.87,2.85);
+            for(const Y of [.42,2.3])f.block(iron,0,Y,12.41,3.35,.36,3);
+          }
+          const col=type===1?0x88d5ce:0xffbb58;
+          f.post(iron,0,6.62,6.83,.12,2.44,5);
+          f.cap(brass,0,6.13,6.83,.97,.85,6,.28);
+          l.post(col,0,5.02,6.83,.68,1.49,6);
+          f.post(brass,0,4.24,6.83,.83,.32,6);
+          lit(f.p(0,5.16,7.51),14,col,.74);
+          const point=f.p(3.8*side,7.91,6.78),prev=posts.get(side);
+          if(prev&&prev.i===i-1&&Math.abs(prev.v[1]-point[1])<11){
+            const A=prev.v,B=point,span=Math.hypot(A[0]-B[0],A[2]-B[2]);
+            if(span>13&&span<61){
+              let last=A;
+              for(let t=1;t<=8;t++){
+                const v=B.map((p,d)=>A[d]+(p-A[d])*t/8-(d===1?.11*span*sin(pi*t/8):0));
+                kit.rod(tar,last,v,.14,4);
+                if(t%2===0&&t<8){
+                  const [px,py,pz]=v;
+                  kit.drum(brass,px,py-.24,pz,.68,.43,5);
+                  flame.gem(0xffae47,px,py-.97,pz,.55,.97,.55);
+                  lit([px,py-.97,pz],9,0xffaa46,.43);
+                }
+                last=v;
+              }
+            }
+          }
+          posts.set(side,{i,v:f.p(-3.8*side,7.91,6.78)});
+        }
       }
     }
   }
@@ -381,12 +449,12 @@ export function processionalBridge(g,len,y,W,scale){
 export function lostRim(g,h,radius,scale){
   const stone=new Carving(g,'Fractured survey ring','masonry',true),k=new Carving(g,'Oxidised anchor fittings','plain3');
   const lights=lamps(g,'Cold embers',2.9),spots=[],rng=seed(492);
-  for(let i=0;i<52;i++){
-    const angle=i*TAU/52,s=sin(angle),c=cos(angle),r=radius+11,level=h(s*r,c*r);
-    if(level<-12||i===14||i===15||i===51)continue;
+  for(let i=-11;i<=11;i++){
+    const angle=i*TAU/54,s=sin(angle),c=cos(angle),r=radius+20,level=h(s*r,c*r);
+    if(level<-3||i===4||i===9||i===-10||Math.abs(angle+.62)<.21)continue;
     const p=stone.at(s*r,level,c*r,angle);
-    p.block([0xaa8162,0x805036,0x93613e,0xb98a64][i%4],0,-1.1,0,6.31,5.7+rng(),10.6);
-    if(i%9===0||i%11===3)continue;
+    p.block([0xaa8162,0x805036,0x93613e,0xb98a64][(i+12)%4],0,-1.1,0,6.31,5.7+rng(),10.6);
+    if(i%6===0||i===-3)continue;
     p.block(0x674131,0,2.34,-3.85,6.22,2,2.6);
     p.block(0xdaa46b,0,3.36,-3.85,6.24,.54,3.06);
     if(i%4===0){
@@ -397,39 +465,22 @@ export function lostRim(g,h,radius,scale){
       spots.push([r*s,y+2,r*c,13,0x71cfb1,.84]);
     }
   }
-  // Anchors bite into the same cliff samples as the existing rock arches.
-  for(const [a,dist] of [[pi+.2,20],[2,25],[-2.15,24]]){
-    const dl=Math.acos(dist/(radius+17)),cx=sin(a)*dist,cz=cos(a)*dist;
-    const ends=[-1,1].map(side=>{
-      const u=a+dl*side,x=sin(u)*(radius+17),z=cos(u)*(radius+17),y=h(x,z)-4;
-      const p=stone.at(x,y,z,u);
-      p.block(0x633e2d,0,7,0,10.36,13.6,11.21);
-      p.block(0xbb8f60,0,13.2,0,12.4,2,12.4);
-      k.drum(iron,x,y+15,z,3.8,2.64,8);
-      k.cone(brass,x,y+18.67,z,3.15,5.82,8,.36);
-      return new T.Vector3(x,y,z);
-    });
-    const curve=new T.QuadraticBezierCurve3(ends[0],new T.Vector3(cx,34,cz),ends[1]);
-    const apex=curve.getPointAt(.5);
-    for(const side of [0,1]){
-      const b=ends[side].clone();b.y+=19;
-      const bias=.5*(b.y+apex.y)-3;
-      const sag=new T.QuadraticBezierCurve3(b,new T.Vector3((b.x+apex.x)/2,bias,(b.z+apex.z)/2),apex);
-      for(let j=0;j<9;j++)k.rod(iron,sag.getPoint(j/9).toArray(),sag.getPoint((j+1)/9).toArray(),.53,5);
-    }
-    for(let j=1;j<14;j++){
-      const u=j/14,p=curve.getPointAt(u),rot=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,0,1),curve.getTangentAt(u));
-      const rad=4.42+Math.abs(u-.5)*6.95;
-      k.put(bandMesh,j%3===0?iron:brass,p.x,p.y,p.z,rad,rad,rad,rot);
-    }
-  }
-  const alpha=-.62,s=sin(alpha),c=cos(alpha),y=h(s*(radius+14),c*(radius+14));
+  // The survey platform faces the open side of the rock shelf.
+  const alpha=-.62,s=sin(alpha),c=cos(alpha),y=h(s*(radius+20),c*(radius+20));
   const survey=k.at(s*(radius+4),y,c*(radius+4),alpha);
   for(const x of [-8,8]){
     for(const z of [-9,0,9])survey.post(iron,x,2.76,z,.4,4.55);
     survey.block(brass,x,5,0,.52,.44,19);
   }
   k.hoop(leaf,s*(radius+4),y+.62,c*(radius+4),5,.34,0,pi/2,20);
+  survey.block(0x97724e,0,-1,13.7,17,2.8,6.3);
+  for(const x of [-6.7,6.7]){
+    survey.beam(0x654536,[x,-16.4,10],[x,-2,-9.6],1.3,1.4);
+    survey.post(iron,x,-8,10,1.21,15);
+  }
+  for(let j=0;j<16;j++){
+    const a=j*TAU/16;
+    survey.gem(0xc69558,sin(a)*4.82,.81,cos(a)*4.82,.27,.12,.34);
+  }
   stone.mount();k.mount();lights.mount();halos(g,'Guide lamps',spots,scale);
 }
-const bandMesh=new T.TorusGeometry(1,.14,5,10);
