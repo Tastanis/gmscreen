@@ -86,7 +86,7 @@ require_once '../../version.php';
   #panel textarea:focus, #panel input[type=text]:focus { border-color: #a8853e; }
   #panel input[type=text] { margin-bottom: 5px; }
   .gm-only { display: none; } body.is-gm div.gm-only { display: block; }
-  #pRow { display: flex; gap: 8px; align-items: center; margin-top: 12px; } #pStatus { margin-left: auto; color: #8d8474; font-size: 12px; }
+  #pRow { display: flex; flex-wrap:wrap; gap: 8px; align-items: center; margin-top: 12px; } #pStatus { margin-left: auto; color: #8d8474; font-size: 12px; }
   #pShown { display: block; margin-top: 6px; }
   body.is-gm button.gm-only { display: inline-block; }
   #pNav { display: none; align-items: center; gap: 8px; margin: -2px 0 8px; } #pNav button { padding: 3px 10px; font-size: 14px; } #pCount { color: #8d8474; font-size: 12px; min-width: 44px; text-align: center; } #pDel { margin-left: auto; padding: 5px 9px !important; font-size: 10px !important; }
@@ -165,7 +165,7 @@ require_once '../../version.php';
   <h3>Players' notes</h3>
   <div class="gm-only"><input type="text" id="pPlTitle" placeholder="Name the players see"></div>
   <textarea id="pNotes" rows="5"></textarea>
-  <div id="pRow"><button id="pSave">Save</button><button id="pFly">Fly here</button><button id="pBelow" style="display:none" title="Go down to what lies beneath">Go below</button><span id="pStatus"></span></div>
+  <div id="pRow"><button id="pSave">Save</button><button id="pFly">Fly here</button><button id="pEagle" type="button" hidden>Watch eagle</button><button id="pBelow" style="display:none" title="Go down to what lies beneath">Go below</button><span id="pStatus"></span></div>
 </div>
 <div id="pathBar">
   <div id="pathMsg"></div>
@@ -229,6 +229,9 @@ import { esix, cultivarium, echoTree } from './quandrix-garden.js';
 import { maze } from './quandrix-maze.js';
 import { foundry, snarl, courseStone, deathfall } from './quandrix-rigs.js';
 import { origami, riverTraffic } from './quandrix-gorge.js';
+import { torusHall,hallDeck } from './torus-hall.js';
+import { wardFlight } from './ward-eagle.js';
+import { ward, shieldFade, shieldEnd } from './ward-flight.js';
 import { chalkfall, beastward, highlandSoil } from './quandrix-heights.js';
 import { crucible, monument } from './lorehold-bronze.js';
 import { breach, heapworks, boneMill, spiritStream, receivingYard } from './lorehold-industry.js?v=casting-hall-1';
@@ -264,9 +267,10 @@ import {tableSource} from './table-clock.js';
 import {installDaylight} from './campus-daylight.js?v=2';
 import {raisePrismari,bridgeStone} from './prismari-stone.js';
 import {sculptPrismari,ashFloor,lavaSurface} from './prismari-relief.js';
-import {afterDark,bakeLamplight,lampHeader,lampFloor,shadeWater} from './campus-lamplight.js?plaza=2';
+import {afterDark,bakeLamplight,lampHeader,lampFloor,shadeWater} from './campus-lamplight.js?plaza=2&row=1';
 import {underlight,lightLorehold} from './lorehold-light.js?row=3';
 import {treeSchool,enrichFen,fungusBanks,mangrove as fenMangrove} from './living-boughs.js';
+import {courser} from './pegasus.js';
 import {spectralOrbit} from './spectator.js';
 import {nightMath} from './night-math.js';
 import {university,dawnDial,readingRooms} from './university.js';
@@ -274,10 +278,12 @@ import {illuminateKollema,sculptKollema} from './kollema.js?ridge=1';
 import {markEffigies,installEffigies,lineShaftBridge} from './effigy-row.js';
 import {spotlightLance,inkLights} from './silver-lights.js';
 import {mageTower} from './mage-tower.js?goals=2';
-import {populate} from './campus-students.js';
+import {populate} from './campus-students.js?row=1';
 import {archive,plotRecord} from './silver-archive.js';
 import {installOutskirts} from './silver-exterior.js?streets=2';
 import {raiseWard,paveApproaches} from './silver-ward.js?streets=2';
+import {paving,walkHalfWidth,gradeWalks,glazeBridge} from './campus-paths.js';
+import {approach} from './effigy-approach.js';
 import {gradeApproaches} from './silver-roads.js';
 import {local as cityLocal,inset as wardInset,guardPost,plot,outskirts,inWard,nearRoad,outsideLot,joinApproach,gradeDistrict as gradeCity,walks as wardWalks,world as wardWorld} from './civic-plan.js';
 import { installVellumGuard } from './vellum-guard.js?motion=11';
@@ -954,8 +960,13 @@ const NH = 40;   // most hexes one highlighted thing can cover
 const farList = () => Array.from({ length: NH }, () => new THREE.Vector2(1e9, 1e9));
 // Both hand-sculpted districts run on the unmodified terrain pack.
 let prismariGround;
+let effigyDeck,prismariDeck;
+const effigyRoad=approach(Wp(BR_E),Wp(CEN),BR_N);
 function gradeDistrict(grid){
-  sculptKollema(grid,Wp(KG),BR_N,Math.max(heightAt(...Wp(BR_E)),heightAt(...Wp(BR_W)))+2,nz);
+  // Capture the deck once before lifting the ground at its eastern end.
+  effigyDeck=Math.max(heightAt(...Wp(BR_E)),heightAt(...Wp(BR_W)))+2;
+  effigyRoad.grade(grid,effigyDeck);
+  sculptKollema(grid,Wp(KG),BR_N,effigyDeck,nz);
   gradeCity(grid);
   gradeApproaches(grid,heightAt);
   const [x,z]=Wp(FURY);
@@ -965,6 +976,7 @@ function gradeDistrict(grid){
     rivers:RIVERS,walk:WALKS[3],wander:WPATH,streams:STREAMS,
     flows:[...OUTLETS,...VOLC.map(v=>v.path).filter(Boolean)]
   });
+  prismariDeck=gradeWalks(grid,WALK_SEGS,Wp(BR2.p));
 }
 const U = {
   ...afterDark,
@@ -1103,14 +1115,7 @@ vec3 sxLava = vec3(0.0); float sxRough = vMat.z;
   ${ashFloor}
   // paved walkways and pool surrounds (analytic, so edges stay sharp)
   {
-    float wd = 1e9; for (int i = 0; i < ${WALK_SEGS.length}; i++) wd = min(wd, sxSeg(wp, uSeg[i]));
-    if (wp.x > uRoadBox.x && wp.y > uRoadBox.y && wp.x < uRoadBox.z && wp.y < uRoadBox.w) for (int i = 0; i < ${ROAD_SEGS.length}; i++) wd = min(wd, sxSeg(wp, uRoad[i]));
-    float wj = (sxT(wp / 40.0) - 0.5) * 2.4, waa = fwidth(wd) + 0.15;
-    float wk = (1.0 - smoothstep(7.5 - waa, 7.5 + waa, wd + wj)) * vMat.w;
-    float curb = (1.0 - smoothstep(9.2 - waa, 9.2 + waa, wd + wj)) * vMat.w;
-    vec3 pave = vec3(0.44, 0.31, 0.17) * (0.82 + 0.36 * sxT(wp / 23.0)) * (0.9 + 0.1 * step(0.5, fract(wd * 0.5)));
-    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.62, curb);
-    diffuseColor.rgb = mix(diffuseColor.rgb, pave, wk);
+    ${paving(effigyRoad.turn,ROAD_SEGS.length)}
     float dC = distance(wp, uCen);
     if (dC > uPoolR.x - 18.0 && dC < uPoolR.y + 18.0) {
       float ang = atan(wp.y - uCen.y, wp.x - uCen.x), rim = 0.0, paa = fwidth(dC) + 0.1;
@@ -1433,13 +1438,13 @@ const things = [], thingRoots = [], hexOwner = new Map(), spin = [], lanternPts 
 const HALLS = { 'Biblioplex': { file: 'biblioplex.glb', lo: 'biblioplex-lo.glb', size: 295, lift: 0, turn: 0, box: [-.0004, -.60874, -.0005, 1.8998] },
   // Conjurot is built in place, including its distance detail.
 
-  'Torus Hall': { file: 'torus.glb', lo: 'torus-lo.glb', size: 380, lift: 0, turn: 0, box: [-.0002, -.9514, -.00385, 1.8554], fix: (m, first) => torusFix(m, first) },
+
   'Strixhaven Stadium': { file: 'arena.glb', lo: 'arena-lo.glb', size: 250, lift: 0, turn: Math.PI, box: [0, -.4292, 0, 1.903], fix: (m) => arenaFix(m) },   // Brandon's Meshy arena, reworked: a true ellipse of field, towers at its ends, the five college flags, the Quandrix core on the west tower
   'Widdershins Hall': { file: 'widdershins.glb', unit: true, size: 420, fix: (m, first) => first ? widdFix(m) : null },
   'Kollema Hall': {
     file: 'kollema-citadel.glb?gate=3', lo: 'kollema-citadel-lo.glb?gate=3', size: 400,
     place: () => {
-      const [x,z]=Wp(KG), deck=Math.max(heightAt(...Wp(BR_E)),heightAt(...Wp(BR_W)))+2;
+      const [x,z]=Wp(KG), deck=effigyDeck;
       return {s:1,ry:Math.atan2(BR_N[0],BR_N[1]),pos:[x,deck,z]};
     },
     fix: (m,first)=>illuminateKollema(m,first,U)
@@ -1544,28 +1549,6 @@ function widdFix(m) {
         ' vec4 mv = modelViewMatrix * vec4(c, 1.0); float s = aS.x * 1.36 * (.9 + .1 * sin(t * 1.3 + ph)); mv.xy += position.xy * s; gl_Position = projectionMatrix * mv; vU = position.xy; vC = aC; }',
       fragmentShader: 'varying vec2 vU; varying vec3 vC; void main(){ float r = length(vU), core = smoothstep(.36, .2, r), halo = exp(-r * r * 6.0) * .5 * smoothstep(1.0, .7, r); gl_FragColor = vec4(vC * (core * .97 + halo * .84), 1.0); }' });
     const orbs = new THREE.Mesh(ge, om); orbs.frustumCulled = false; orbs.renderOrder = 5; glow.add(orbs); }
-  return glow; }
-// Torus Hall: its three floating rings (nodes ring0..ring2 in the model, centred on the spire) each turn about the spire at a pace and in a direction of their own,
-// rocking a little as they go; round them float glass shapes and glowing hoops, some circling with the rings and some against them. All in the model's own units
-function torusFix(m, first = true) {
-  const rings = []; m.traverse(o => { if (/^ring\d/.test(o.name)) rings.push(o); });
-  const spins = [[.22, .05, 0], [-.3, .07, 1.7], [.12, .03, 3.1]];
-  let ringM = null; rings.forEach((o, i) => { const pv = new THREE.Group(), par = o.parent; par.add(pv); pv.add(o); const [w, rock, ph] = spins[i % 3];
-    o.traverse(r => { if (!r.isMesh) return; ringM = ringM || Object.assign(r.material.clone(), { emissive: new THREE.Color(0x36c8dc), emissiveIntensity: .55 }); ringM.emissiveMap = ringM.map; r.material = ringM; });   // the rings glow faintly, as in the painting
-    anim.push(t => { pv.rotation.set(Math.sin(t * .23 + ph) * rock, t * w, Math.cos(t * .19 + ph) * rock); }); });
-  if (!first) return null;
-  const glow = new THREE.Group(); glow.position.copy(m.position);
-  const glass = new THREE.MeshStandardMaterial({ color: 0xc8f4f8, roughness: .08, metalness: .1, transparent: true, opacity: .3, emissive: 0x4fd2e4, emissiveIntensity: .6, depthWrite: false, side: THREE.DoubleSide });
-  const edge = new THREE.LineBasicMaterial({ color: new THREE.Color(1.1, 2.2, 2.4) }), hoopM = new THREE.MeshBasicMaterial({ color: new THREE.Color(.5, 1.6, 1.7) });
-  const shapes = [[new THREE.IcosahedronGeometry(1, 0), 9], [new THREE.OctahedronGeometry(1, 0), 5], [new THREE.SphereGeometry(1, 16, 10), 5]], R = mulberry32(77); let k = 0;
-  for (const [geo, n] of shapes) { const eg = geo.type === 'SphereGeometry' ? null : new THREE.EdgesGeometry(geo);
-    for (let i = 0; i < n; i++, k++) { const g = new THREE.Group(), sz = geo.type === 'SphereGeometry' ? .022 + R() * .018 : .04 + R() * .03; g.scale.setScalar(sz);
-      g.add(new THREE.Mesh(geo, glass)); if (eg) g.add(new THREE.LineSegments(eg, edge)); glow.add(g);
-      const rad = .52 + R() * .36, y0 = -.42 + R() * .95, a0 = R() * 6.283, w = (k % 2 ? -1 : 1) * (.08 + R() * .12), bob = .02 + R() * .03, sp = [R() - .5, R() - .5, R() - .5].map(v => v * 1.6);
-      anim.push(t => { const a = a0 + t * w; g.position.set(Math.cos(a) * rad, y0 + Math.sin(t * .5 + a0) * bob, Math.sin(a) * rad); g.rotation.set(t * sp[0], t * sp[1], t * sp[2]); }); } }
-  // glowing hoops round the spire, each tipped a little and turning so it rocks like a top
-  for (const [y, r, tip, w] of [[.12, .085, .16, .5], [-.18, .11, .22, -.4], [.45, .06, .12, .7]]) { const h = new THREE.Mesh(new THREE.TorusGeometry(r, .005, 6, 48), hoopM); const pv = new THREE.Group(); pv.position.y = y; pv.add(h); h.rotation.x = Math.PI / 2 + tip; glow.add(pv);
-    anim.push(t => { pv.rotation.y = t * w; }); }
   return glow; }
 // Silverquill's houses (Oct 2026): Brandon's four Meshy buildings - black Violetspire towers and Obsidian manors on the dark side, white Angelic towers and
 // cathedrals on the bright - in place of the plain boxes, which stay until the models arrive. Each file holds five detail levels (lod0-4) on one set of pictures,
@@ -2049,35 +2032,8 @@ function buildProps(poolBeacons) {
     FL.forEach(([c1, c2], i) => { const a = i / 6 * 6.283 + .52, x = Math.cos(a) * 80, z = Math.sin(a) * 61.5; k.C(.5, .7, 30, 6, cream, x, 37, z); k.S(1, gold, x, 52.5, z);                              // five college flags and the Strixhaven star
       k.B(9, 5.5, .3, solid(c1, .8, { side: THREE.DoubleSide }), x + 4.8, 48, z); k.B(9, 2, .34, solid(c2, .8, { side: THREE.DoubleSide }), x + 4.8, 48, z); });
   }, { top: 76, view: 760 });
-  // Torus Hall: 7 hexes, set down in its basin. A ribbed ring around a needle spire, with shifting geometry turning above it
-  addThing('Torus Hall', '🌀', Wp(TORUS), 2.6, 130, g => {
-    const shellTex = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 512; const c = cv.getContext('2d');
-      const gr = c.createLinearGradient(0, 0, 0, 512); gr.addColorStop(0, '#ecebe2'); gr.addColorStop(.5, '#d6e4de'); gr.addColorStop(1, '#ecebe2'); c.fillStyle = gr; c.fillRect(0, 0, 512, 512);
-      const tri = (ax, ay, bx, by, qx, qy, d) => { c.lineWidth = .8 + d * .35; c.strokeStyle = 'rgba(38,112,118,' + (.14 + .07 * d) + ')'; c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.lineTo(qx, qy); c.closePath(); c.stroke();
-        if (d > 0) { const abx = (ax + bx) / 2, aby = (ay + by) / 2, bqx = (bx + qx) / 2, bqy = (by + qy) / 2, qax = (qx + ax) / 2, qay = (qy + ay) / 2; tri(ax, ay, abx, aby, qax, qay, d - 1); tri(abx, aby, bx, by, bqx, bqy, d - 1); tri(qax, qay, bqx, bqy, qx, qy, d - 1); } };
-      tri(10, 498, 502, 498, 256, 14, 5);
-      c.strokeStyle = 'rgba(160,138,78,.5)'; c.lineWidth = 4; c.strokeRect(2, 2, 508, 508);
-      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(12, 3); t.anisotropy = 4; return t; })();
-    const shell = new THREE.MeshStandardMaterial({ color: 0xf2efe6, map: shellTex, roughness: .45 }), rib = solid(0x2f7f86, .4), dark = solid(0x1d4254, .45, { flatShading: true });
-    const lit = new THREE.MeshStandardMaterial({ color: 0x0c3a40, emissive: 0x35e0c8, emissiveIntensity: 1.7, roughness: .4 });
-    M(g, new THREE.CylinderGeometry(51, 51, 1.6, 72), stone, 0, .8, 0);
-    for (const r of [14, 24, 36, 48]) M(g, new THREE.TorusGeometry(r, .45, 6, 72), lit, 0, 1.7, 0, { rx: Math.PI / 2 });
-    for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; M(g, new THREE.BoxGeometry(34, .5, .7), lit, Math.cos(a) * 31, 1.7, Math.sin(a) * 31, { ry: -a }); }
-    M(g, new THREE.TorusGeometry(40, 10, 28, 96), shell, 0, 11.6, 0, { rx: Math.PI / 2 });
-    for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283; M(g, new THREE.TorusGeometry(10.5, .75, 6, 22), rib, Math.cos(a) * 40, 11.6, Math.sin(a) * 40, { ry: -a }); }
-    for (const [r, y] of [[50.3, 11.6], [29.7, 11.6], [40, 21.9]]) M(g, new THREE.TorusGeometry(r, .5, 6, 96), lit, 0, y, 0, { rx: Math.PI / 2 });
-    for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283 + .52; M(g, new THREE.BoxGeometry(24, 1.6, 6), shell, Math.cos(a) * 61, 9.6, Math.sin(a) * 61, { ry: -a }); }   // bridges out to the terraces
-    M(g, new THREE.CylinderGeometry(9, 12, 8, 6), dark, 0, 5.6, 0);
-    M(g, new THREE.ConeGeometry(7.5, 112, 6), dark, 0, 65, 0);
-    for (const y of [30, 52, 74]) M(g, new THREE.TorusGeometry(8.6 - y * .06, .5, 6, 24), lit, 0, y, 0, { rx: Math.PI / 2 });
-    // the hall's shifting geometry: solids and tilted rings turning round the spire
-    const orb = new THREE.Group(), gy1 = new THREE.Group(), gy2 = new THREE.Group();
-    [new THREE.IcosahedronGeometry(4.2), new THREE.OctahedronGeometry(4.8), new THREE.TetrahedronGeometry(5.4), new THREE.DodecahedronGeometry(4), new THREE.BoxGeometry(5.5, 5.5, 5.5), new THREE.OctahedronGeometry(3.4)]
-      .forEach((ge, i) => { const a = i / 6 * 6.283; M(orb, ge, i % 2 ? rib : shell, Math.cos(a) * (19 + i * 1.5), 42 + i * 9, Math.sin(a) * (19 + i * 1.5), { rx: i, rz: i * .7 }); });
-    M(gy1, new THREE.TorusGeometry(24, .7, 6, 64), lit, 0, 0, 0, { rx: 1.15 }); gy1.position.y = 62;
-    M(gy2, new THREE.TorusGeometry(30, .6, 6, 64), rib, 0, 0, 0, { rx: 1.9, ry: .6 }); gy2.position.y = 62;
-    for (const [o, speed] of [[orb, .22], [gy1, .5], [gy2, -.35]]) { o.traverse(m => { m.userData.noShadow = true; }); g.add(o); spin.push({ o, speed, bolt: false }); }
-  }, { top: 128, view: 900 });
+  // The hall and both its approaches share one deck datum.
+  addThing('Torus Hall', '🌀', Wp(TORUS), 1, 130, g=>torusHall(g,{...fenCtx,walk:WALK_SEGS[0]}), {top:394,view:800});
   // Grandloft Hall: the great church of the city, in courses of black and white marble, facing the gate. A long nave with aisles and a clerestory, buttressed and pinnacled down both sides; a transept with a rose window in each end;
   // a ribbed dome on a windowed drum over the crossing, carrying a lantern and a spire; an apse ringed with chapels; and a west front of three portals between twin towers with open belfries and spires. The city's roads start from its plaza
   { const CWp = Wp(CITY);
@@ -2086,7 +2042,7 @@ function buildProps(poolBeacons) {
   // above it the hall climbs the mountain in carved tiers - facades cut into each rise of rock with tall windows lit blue, towers standing out from them, stairs along the faces, statues and
   // pavilions on the terraces - to the summit, where the hall proper faces the bridge, a domed rotunda stands to one side and a tall tower lifts a colossal effigy holding up a golden orb
   { const G = Wp(KG), K = Wp(KOLL), ry = Math.atan2(BR_N[0], BR_N[1]), cs = Math.cos(ry), sn = Math.sin(ry), Ky = KY * S;
-    const YB = Math.max(heightAt(BR_E[0] * S, BR_E[1] * S), heightAt(BR_W[0] * S, BR_W[1] * S)) + 2, ddx = G[0] - K[0], ddz = G[1] - K[1], OX = ddx * cs - ddz * sn, OZ = ddx * sn + ddz * cs, OY = YB - Ky;
+    const YB = effigyDeck, ddx = G[0] - K[0], ddz = G[1] - K[1], OX = ddx * cs - ddz * sn, OZ = ddx * sn + ddz * cs, OY = YB - Ky;
     const F = KTIER.map(t => t[1] * S - YB), R = KTIER.map(t => t[0] * S), HWs = KTIER.map(t => t[2] * S), XO = KTIER.map(t => t[3] * S);       // floor heights above the deck, riser positions, half widths
     const worldYmin = (lx, lz, r) => { let m = 1e9; for (let a = 0; a < 8; a++) m = Math.min(m, worldY(lx + Math.cos(a * .785) * r, lz + Math.sin(a * .785) * r)); return Math.min(m, worldY(lx, lz)); };
     const worldY = (lx, lz) => { const wx = K[0] + (lx + OX) * cs + (lz + OZ) * sn, wz = K[1] - (lx + OX) * sn + (lz + OZ) * cs; return heightAt(wx, wz) - YB; };
@@ -2258,7 +2214,7 @@ function buildProps(poolBeacons) {
     anim.push(t => { const c = t / 3.4, n = Math.floor(c), f = c - n, hh = Math.sin(n * 12.9898) * 43758.5453, pick = Math.floor((hh - Math.floor(hh)) * flashers.length), k = f < .42 ? Math.sin(f / .42 * Math.PI) * (.7 + .3 * Math.sin(t * 23)) : 0;
       flashers.forEach((m, i) => { const q = i === pick ? k : 0; if (q > 0 || m.userData.on) { m.material.emissive.copy(warm).lerp(green, clamp(q * 1.5, 0, 1)); m.material.emissiveIntensity = 5 + 6 * q; m.userData.on = q > 0; } }); }); }
   // Effigy Row: a broad two-tier arched bridge lined with statues, with gate towers at each end; linked to every hex it crosses
-  { const E = Wp(BR_E), Wd = Wp(BR_W), Pm = Wp(BR_P), y = Math.max(heightAt(E[0], E[1]), heightAt(Wd[0], Wd[1])) + 2;
+  { const E = Wp(BR_E), Wd = Wp(BR_W), Pm = Wp(BR_P), y = effigyDeck;
     const ry = -Math.atan2(BR_N[1], BR_N[0]), len = BR_HALF * 2 * S + 60, W = 40, yb = y - 6;
     const groundAt = lx => heightAt(Pm[0] + BR_N[0] * lx, Pm[1] + BR_N[1] * lx);
     addThing('Effigy Row', '🌉', Pm, 1, HEX_R * .78, g => {
@@ -3443,7 +3399,7 @@ function buildProps(poolBeacons) {
       lanternPts.push([c[0], y0 + 272, c[1], { c: [.6, 2.6, 1.4], size: 30, drift: .2, speed: .5 }]); }
 
     // Great Refractory (18,12): a great faceted mirror in a spoked frame between two pylons, lesser mirrors on arms beside it. Stairs come down from its middle to a landing, and from the landing a long ramp on piers runs down to the roof of Torus Hall
-    { const c = hexW(18, 12), y0 = heightAt(c[0], c[1]), TC = Wp(TORUS), MR = 44, MY = 64, zL = 70, yL = 16, zH = TC[1] - c[1] - 104, yH = heightAt(TC[0], TC[1]) + 21.6 * 2.6 - y0, gy = z => heightAt(c[0], c[1] + z) - y0;
+    { const c = hexW(18, 12), y0 = heightAt(c[0], c[1]), TC = Wp(TORUS), MR = 44, MY = 64, zL = 70, yL = 16, zH = TC[1] - c[1] - 104, yH = heightAt(TC[0], TC[1]) + hallDeck - y0, gy = z => heightAt(c[0], c[1] + z) - y0;
       const mirM = futureMirror();
       addThing('Great Refractory', '🪞', c, 1, 30, g => { const k = kit(g), mir = M(g, new THREE.CircleGeometry(MR, 64), mirM, 0, MY, 0); mir.onBeforeRender = qTick; mir.userData.noShadow = true; mir.userData.keepSep = 1; mirrorFrame(g,MY,MR);
         k.T(MR + .8, 2.2, gold, 0, MY, 0); k.T(MR + 7, 1, QDK, 0, MY, -.8); for (let i = 0; i < 12; i++) { const a = i * .5236; k.B(1, 7, 1, gold, Math.cos(a) * (MR + 4), MY + Math.sin(a) * (MR + 4), -.8, { rz: a - Math.PI / 2 }); M(g, new THREE.OctahedronGeometry(2.4, 0), crystal, Math.cos(a) * (MR + 10.5), MY + Math.sin(a) * (MR + 10.5), -.8, { sy: 1.8, rz: a - Math.PI / 2 }); }
@@ -3614,8 +3570,8 @@ function buildProps(poolBeacons) {
         for (let i = 0; i < 7; i++) for (const st of [1, 3]) { const A2 = tips[i], B2 = tips[(i + st) % 7], dx = B2[0] - A2[0], dy = B2[1] - A2[1], dz = B2[2] - A2[2], L = Math.hypot(dx, dy, dz), m = new THREE.Mesh(new THREE.CylinderGeometry(.35, .35, L, 5), beam); m.position.set((A2[0] + B2[0]) / 2, (A2[1] + B2[1]) / 2, (A2[2] + B2[2]) / 2); m.quaternion.setFromUnitVectors(UPV, new THREE.Vector3(dx / L, dy / L, dz / L)); m.userData.noShadow = true; m.raycast = () => {}; g.add(m); beams.push(m); }
       }, { y: y0, hexes: [[23, 14]], top: 90, view: 420 });
       // Every three minutes by the clock (so everybody at the table sees the same thing at the same moment) the pylons fire. A dome of force comes up over the Beastward, the Chalkfall and the Snarl,
-      // a giant eagle appears inside it, and for some ten seconds it flies from wall to wall, flaring and wheeling away each time it strikes. Then both are gone. Between times the beams keep their own hours
-      const EC = [-810, -1870], ER = 540, EH = 520, EY = 20, V3 = THREE.Vector3, SPEED = 190, LIM = .82, FLOOR = 335, BIG = 1.5, DT = 1 / 30;   // FLOOR keeps it clear of the Deathfall's top, the tallest thing under the dome
+      // a giant eagle circles behind Deathfall, hits the far wall and banks home before the field fades.
+      const EC=[ward.x,ward.z],ER=ward.radius,EH=ward.height,EY=ward.base,V3=THREE.Vector3;
       const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 48, 0, Math.PI * 2, 0, Math.PI / 2 + .12), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
         uniforms: { uTime: U.uTime, uK: { value: 0 }, uRise: { value: 0 }, uHit: { value: new V3(0, 1, 0) }, uHitT: { value: 99 } },
         vertexShader: 'varying vec3 vP, vN, vV; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vP = position; vN = normalMatrix * normal; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }',
@@ -3627,9 +3583,10 @@ function buildProps(poolBeacons) {
           '  float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0), an = uTime * 0.012; vec2 q = d.xz / (1.0 + max(d.y, 0.0)); q = mat2(cos(an), -sin(an), sin(an), cos(an)) * q;',
           '  vec2 fr = sxFr(q * 1.35 + vec2(0.5, 0.31)); float ln = 1.0 - smoothstep(0.0, 0.0022 + fwidth(fr.x) * 1.5, fr.x), tone = smoothstep(0.25, 0.8, fr.y);',
           '  float lip = smoothstep(uRise - 0.05, uRise, d.y) * step(uRise, 1.03);',                                                                                  // the bright edge as it climbs
-          '  float hd = acos(clamp(dot(d, uHit), -1.0, 1.0)), ring = exp(-pow((hd - uHitT * 0.55) / 0.04, 2.0)) * exp(-uHitT * 1.1) + 2.0 * exp(-hd * hd / 0.006) * exp(-uHitT * 5.0);',   // where the eagle struck: a flash, and a ring running out from it
+          '  float hd=acos(clamp(dot(d,uHit),-1.0,1.0)), q1=(hd-uHitT*.71)/.023, q2=(hd-uHitT*.49)/.048;',
+          '  float ring=(exp(-q1*q1)+.34*exp(-q2*q2))*exp(-uHitT*1.43)+1.38*exp(-hd*hd/.008-uHitT*7.6);',
           '  float foot = 1.0 - smoothstep(0.0, 0.022, abs(d.y));',
-          '  float a = 0.012 + 0.03 * tone + 0.3 * f * f + ln * (0.07 + 0.3 * f) + lip * 1.2 + ring * 1.4 + foot * 0.6;',
+          '  float a = 0.012 + 0.03 * tone + 0.3 * f * f + ln * (0.07 + 0.3 * f) + lip * 1.2 + ring * .91 + foot * 0.6;',
           '  gl_FragColor = vec4(mix(mix(vec3(0.2, 1.25, 1.1), vec3(0.5, 0.8, 1.6), tone), vec3(1.0), clamp(ln * 0.25 + ring, 0.0, 1.0)) * a * uK, 1.0); }'].join('\n') }));
       dome.position.set(EC[0], EY, EC[1]); dome.scale.set(ER, EH, ER); dome.visible = false; dome.raycast = () => {}; dome.frustumCulled = false; dome.renderOrder = 60; scene.add(dome);
       // the line of force from the pylons to the crown of the dome: an arc of energy thrown high over the land between. A bright core with no hard edge, a wide faint glow round it,
@@ -3641,7 +3598,7 @@ function buildProps(poolBeacons) {
           'uniform float uTime, uA, uGrow, uK; varying vec2 vUv; varying vec3 vN, vV;',
           'void main(){ float rim = abs(dot(normalize(vN), normalize(vV))), soft = rim * rim * rim;',                                                              // brightest through the middle, nothing at the edge: light, not a pipe
           '  float pulse = 0.62 + 0.38 * sin(vUv.x * 110.0 - uTime * 16.0) * sin(vUv.x * 27.0 - uTime * 6.0 + 1.3) + 0.5 * pow(0.5 + 0.5 * sin(vUv.x * 9.0 - uTime * 7.0), 8.0);',   // fast ripples, and now and then a surge
-          '  float head = 1.0 - smoothstep(uGrow - 0.05, uGrow, vUv.x), tip = exp(-pow((vUv.x - uGrow) / 0.03, 2.0)) * step(uGrow, 1.02);',                               // its leading end, bright as it travels
+          '  float head = 1.0 - smoothstep(uGrow - 0.05, uGrow, vUv.x), tip = exp(-pow(abs(vUv.x - uGrow) / 0.03, 2.0)) * step(uGrow, 1.02);',                               // its leading end, bright as it travels
           '  float ends = smoothstep(0.0, 0.025, vUv.x) * (1.0 - smoothstep(0.985, 1.0, vUv.x));',
           '  gl_FragColor = vec4(mix(vec3(0.22, 1.35, 1.2), vec3(0.85, 1.0, 1.0), soft * soft) * (soft * pulse * head + tip * soft * 2.0) * ends * uA * uK, 1.0); }'].join('\n') });
       const link = (() => { const a = new V3(c[0], y0 + 96, c[1]), b = new V3(EC[0], EY + EH, EC[1]), mid = a.clone().add(b).multiplyScalar(.5); mid.y += 520; const arc = new THREE.QuadraticBezierCurve3(a, mid, b), grp = new THREE.Group(), N = 220, fr = arc.computeFrenetFrames(N, false), P = arc.getSpacedPoints(N);
@@ -3649,71 +3606,18 @@ function buildProps(poolBeacons) {
         tube(arc, 2.6, 1.5, 160); tube(arc, 9, .32, 120);
         for (const ph of [0, Math.PI]) { const pts = P.map((p, i) => { const t = i / N, an = t * 6.283 * 9 + ph, rr = 12 * Math.sin(Math.PI * t); return p.clone().addScaledVector(fr.normals[i], Math.cos(an) * rr).addScaledVector(fr.binormals[i], Math.sin(an) * rr); }); tube(new THREE.CatmullRomCurve3(pts), .9, .9, 420); }   // the strands part from the core in the middle and close on it again at each end
         grp.visible = false; scene.add(grp); return grp; })();
-      // ---- the eagle: built feather by feather. Forward is +x, the right wing +z
-      const eagle = new THREE.Group(), inner = new THREE.Group(), L = 46, W = 60, C = 21, cM = new THREE.Color(), K = h => new THREE.Color(h);
-      const K1 = K(0x3e2b1c), K2 = K(0x23170f), K3 = K(0x5e4630), K4 = K(0x80633f), WH = K(0xf4f1e8), WH2 = K(0xcfc9b8);
-      const fm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .78, side: THREE.DoubleSide });
-      // one feather: a pointed vane laid from its root along a direction, drooping a little toward the tip, ridged along its shaft, one side of the shaft a shade darker than the other
-      const feather = (pos, cl, root, dir, len, wid, lift, c0, c1) => { const dl = Math.hypot(dir[0], dir[1]) || 1, dx = dir[0] / dl, dz = dir[1] / dl, sx = -dz, sz = dx,
-          P = [[0, 0], [.5, .2], [.48, .6], [.3, .9], [0, 1], [-.3, .9], [-.48, .6], [-.5, .2]].map(([a, b]) => [root[0] + sx * a * wid + dx * b * len, root[1] + lift - b * b * len * .06 + (1 - Math.abs(a) * 2) * wid * .1, root[2] + sz * a * wid + dz * b * len, b]);
-        for (let i = 1; i + 1 < P.length; i++) { const sh = i < 4 ? 1 : .8; for (const p of [P[0], P[i], P[i + 1]]) { pos.push(p[0], p[1], p[2]); cM.copy(c0).lerp(c1, p[3]).multiplyScalar(sh); cl.push(cM.r, cM.g, cM.b); } } };
-      const fmesh = (pos, cl) => { const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); ge.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); ge.computeVertexNormals(); return new THREE.Mesh(ge, fm); };
-      const limb = (g, a, b, r0, r1) => { const dv = new V3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), me = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, dv.length(), 7), new THREE.MeshStandardMaterial({ color: 0x5e4630, roughness: .8 })); me.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); me.quaternion.setFromUnitVectors(UPV, dv.normalize()); g.add(me); };
-      { const P2 = Math.PI / 2, bits = [
-          part(new THREE.SphereGeometry(1, 18, 12), 0x3e2b1c, { sx: L * .34, sy: L * .15, sz: L * .16 }),                                                          // body
-          part(new THREE.SphereGeometry(1, 14, 10), 0x4a3423, { x: L * .1, y: -L * .03, sx: L * .2, sy: L * .12, sz: L * .13 }),                                      // breast
-          part(new THREE.CylinderGeometry(L * .085, L * .135, L * .2, 12), 0xf4f1e8, { x: L * .27, y: L * .035, rz: -P2 + .12 }),                                      // neck, white
-          part(new THREE.SphereGeometry(1, 14, 10), 0xf4f1e8, { x: L * .385, y: L * .06, sx: L * .115, sy: L * .09, sz: L * .088 }),                                   // head
-          part(new THREE.CylinderGeometry(L * .024, L * .052, L * .11, 8), 0xe9b21e, { x: L * .5, y: L * .042, rz: -P2 - .12 }),                                       // beak: deep at the root...
-          part(new THREE.ConeGeometry(L * .026, L * .075, 7), 0xd49a12, { x: L * .553, y: L * .008, rz: Math.PI - .5 })];                                               // ...and hooked over at the tip
-        for (const sd of [-1, 1]) { bits.push(part(new THREE.SphereGeometry(L * .017, 8, 6), 0x140e06, { x: L * .43, y: L * .072, z: sd * L * .072 }),                // eye
-            part(new THREE.BoxGeometry(L * .1, L * .016, L * .034), 0xd8d2c2, { x: L * .425, y: L * .097, z: sd * L * .062, rz: -.3, ry: -sd * .28 }),                 // the heavy brow that gives an eagle its glare
-            part(new THREE.ConeGeometry(L * .062, L * .2, 8), 0x3e2b1c, { x: -L * .1, y: -L * .12, z: sd * L * .065, rz: P2 + .55 }),                                 // feathered thigh
-            part(new THREE.CylinderGeometry(L * .014, L * .018, L * .13, 6), 0xe2ac1c, { x: -L * .21, y: -L * .175, z: sd * L * .065, rz: P2 + .25 }),                // leg, trailing
-            part(new THREE.SphereGeometry(L * .028, 8, 6), 0xe2ac1c, { x: -L * .28, y: -L * .192, z: sd * L * .065 }));                                               // foot, clenched
-          for (let i = 0; i < 4; i++) { const a = i < 3 ? (i - 1) * .7 : Math.PI; bits.push(part(new THREE.ConeGeometry(L * .011, L * .075, 5), 0x15100c, { x: -L * .28 - Math.cos(a) * L * .035, y: -L * .215, z: sd * L * .065 + Math.sin(a) * L * .035, rz: P2 + 1.25 * Math.cos(a), rx: Math.sin(a) * .9 })); } }   // talons
-        inner.add(new THREE.Mesh(mergeGeometries(bits), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7 }))); }
-      { const bp = [], bc = [];
-        for (let r = 0; r < 5; r++) for (let j = -2; j <= 2; j++) { const x = L * (.17 - r * .095), z = j * L * .052 * (1 - .12 * Math.abs(r - 2)), yt = L * .15 * Math.sqrt(Math.max(1 - Math.pow(x / (L * .34), 2) - Math.pow(z / (L * .16), 2), .05)) + .3; feather(bp, bc, [x, yt, z], [-1, j * .08], L * .15, L * .09, 0, K3, K4); }   // the mantle: rows of pale-edged feathers down the back
-        for (let j = -3; j <= 3; j++) feather(bp, bc, [L * .275, L * .135 - Math.abs(j) * L * .014, j * L * .036], [-1, j * .12], L * .15, L * .062, 0, WH, WH2);                                                // white hackles lapping back from the head
-        for (let i = 0; i < 11; i++) { const a = (i - 5) / 5 * .62; feather(bp, bc, [-L * .28, L * .01 - Math.abs(i - 5) * .12, Math.sin(a) * L * .03], [-Math.cos(a), Math.sin(a)], L * .44, L * .086, 0, WH2, WH); }   // the tail, a white fan
-        for (let i = 0; i < 7; i++) { const a = (i - 3) / 3 * .5; feather(bp, bc, [-L * .2, L * .065, Math.sin(a) * L * .04], [-Math.cos(a), Math.sin(a)], L * .21, L * .078, 0, K1, K3); }                         // brown coverts over its root
-        inner.add(fmesh(bp, bc)); }
-      const wings = [-1, 1].map(sd => { const arm = new THREE.Group(), hand = new THREE.Group(), E = [C * .22, 0, W * .44 * sd], T = [-C * .32, 0, W * .56 * sd], ap = [], ac = [], hp = [], hc = [];   // E: the wrist, from the shoulder; T: the wingtip, from the wrist
-        for (let i = 0; i < 3; i++) { const a = -.5 + i * .14; feather(ap, ac, [-C * .12 * i, -.15, sd * W * .015], [-Math.cos(a), Math.sin(a) * sd], C * (1.02 - i * .1), W * .09, 0, K1, K3); }                                                                       // tertials, closing the wing to the body
-        for (let i = 0; i < 11; i++) { const f = i / 10, a = (-6 + 20 * f) * Math.PI / 180; feather(ap, ac, [E[0] * f, 0, E[2] * f], [-Math.cos(a), Math.sin(a) * sd], C * (1.02 + .1 * f), W * .084, 0, K1, K2); }                                                     // secondaries
-        for (let i = 0; i < 13; i++) { const f = i / 12, a = (-4 + 18 * f) * Math.PI / 180; feather(ap, ac, [E[0] * f + C * .04, 0, E[2] * f], [-Math.cos(a), Math.sin(a) * sd], C * .56, W * .064, C * .03, K3, K1); }                                                 // greater coverts over their roots
-        for (let i = 0; i < 14; i++) { const f = i / 13; feather(ap, ac, [E[0] * f + C * .09, 0, E[2] * f], [-1, .08 * sd], C * .34, W * .055, C * .055, K3, K4); }                                                                                                     // median coverts
-        for (let i = 0; i < 15; i++) { const f = i / 14; feather(ap, ac, [E[0] * f + C * .14, 0, E[2] * f], [-1, .05 * sd], C * .21, W * .05, C * .075, K4, K3); }                                                                                                      // lesser coverts, along the leading edge
-        for (let i = 0; i < 10; i++) { const f = i / 9, a = (20 + 62 * f) * Math.PI / 180, fing = sstep(.35, .8, f); feather(hp, hc, [T[0] * f, 0, T[2] * f], [-Math.cos(a), Math.sin(a) * sd], C * (1.1 + .55 * Math.sin(f * 2.3)), W * lerp(.08, .046, fing), 0, K1, K2); }   // primaries: the outer ones narrow and spread apart - the "fingers" of a soaring eagle
-        for (let i = 0; i < 9; i++) { const f = i / 8, a = (14 + 46 * f) * Math.PI / 180; feather(hp, hc, [T[0] * f + C * .03, 0, T[2] * f], [-Math.cos(a), Math.sin(a) * sd], C * .52, W * .056, C * .03, K3, K1); }                                                       // primary coverts
-        feather(hp, hc, [C * .04, C * .04, 0], [.22, sd], C * .4, W * .04, 0, K1, K2);                                                                                                                                                                                 // the alula, at the wrist
-        arm.add(fmesh(ap, ac)); hand.add(fmesh(hp, hc)); limb(arm, [0, C * .03, 0], [E[0] + C * .14, C * .03, E[2]], C * .075, C * .05); limb(hand, [C * .12, C * .03, 0], [T[0] * .8 + C * .1, C * .03, T[2] * .8], C * .05, C * .016);
-        hand.position.set(E[0], 0, E[2]); arm.add(hand); arm.position.set(L * .08, L * .09, sd * L * .1); inner.add(arm); return { arm, hand, sd }; });
-      eagle.add(inner); eagle.traverse(m => { if (m.isMesh) { m.castShadow = true; m.raycast = () => {}; m.frustumCulled = false; } }); eagle.visible = false; scene.add(eagle);
-      // its flight is worked out in fixed steps from a seed, so the same event is the same flight on every screen
-      const ev = { idx: -1, t: 0, hitAt: -9, turnAt: -9, pos: new V3(), prev: new V3(), dir: new V3(1, 0, 0), tgt: new V3(1, 0, 0), hitDir: new V3(0, 1, 0), rng: null }, face = new V3(1, 0, 0), rp = new V3(), nV = new V3(); let yawPrev = 0, bank = 0;
-      const reset = idx => { ev.idx = idx; ev.rng = mulberry32(idx * 7919 + 13); ev.t = 0; ev.hitAt = -9; ev.turnAt = -9; ev.pos.set(120, 395, 60); ev.prev.copy(ev.pos); const a = ev.rng() * 6.283; ev.dir.set(Math.cos(a), 0, Math.sin(a)); ev.tgt.copy(ev.dir); face.copy(ev.dir); ev.hitDir.set(0, 1, 0); };
-      const step = () => { ev.prev.copy(ev.pos); ev.dir.lerp(ev.tgt, 1 - Math.exp(-DT * 2.2)).normalize(); ev.pos.addScaledVector(ev.dir, SPEED * DT);
-        const m = Math.hypot(ev.pos.x / ER, ev.pos.y / EH, ev.pos.z / ER), wall = m > LIM, low = ev.pos.y < FLOOR, ox = ev.pos.x + 100, oz = ev.pos.z + 191, tower = Math.hypot(ox, oz) < 150;   // the Deathfall's column stands as high as the eagle flies, so it steers round that too
-        if ((wall || low || tower) && ev.t - ev.turnAt > .6) { ev.turnAt = ev.t; if (wall) { nV.set(-ev.pos.x / (ER * ER), -ev.pos.y / (EH * EH), -ev.pos.z / (ER * ER)).normalize(); ev.hitDir.set(ev.pos.x / ER, ev.pos.y / EH, ev.pos.z / ER).normalize(); ev.hitAt = ev.t; } else if (tower) nV.set(ox, 0, oz).normalize(); else nV.set(0, 1, 0);
-          const dn = ev.dir.dot(nV); if (dn < 0) ev.dir.addScaledVector(nV, -2 * dn);                                                                       // thrown back off the wall...
-          const a = ev.rng() * 6.283; ev.tgt.set(Math.cos(a), (ev.rng() - .5) * .5, Math.sin(a)).addScaledVector(nV, .9).normalize(); if (ev.tgt.dot(nV) < .3) ev.tgt.addScaledVector(nV, .6).normalize(); }   // ...and away on some new heading
-        if (low) { ev.dir.y = Math.abs(ev.dir.y); ev.tgt.y = Math.abs(ev.tgt.y) + .15; ev.tgt.normalize(); }                                                 // it keeps above the hilltops
-        ev.t += DT; };
-      anim.push((t, dt) => { const now = (window.__clock ? window.__clock() : Date.now() / 1000) + (window.__eagleOff || 0), idx = Math.floor(now / 180), e = now - idx * 180, on = e < 13, hold = sstep(0, .9, e) * (1 - sstep(11, 13, e)), flash = Math.exp(-Math.pow((e - 1.1) / .3, 2));
+      const flight=wardFlight(scene,dome.material.uniforms,camera,guardShadow.request);
+      eagleWatch=flight.observer;
+      anim.push(t => {
+        const now=(window.__clock?window.__clock():Date.now()/1000)+(window.__eagleOff||0);
+        const e=flight.clock(t,now), on = e < shieldEnd, power = 1 - sstep(shieldFade, shieldEnd, e), hold = sstep(0, .9, e) * power, flash = Math.exp(-Math.pow((e - 1.1) / .3, 2));
         beams.forEach((m, i) => { const sg = Math.sin(t * (.23 + .05 * (i % 5)) + i * 1.9) + Math.sin(t * (.61 + .03 * (i % 7)) + i * .7), own = sstep(.2, .45, sg), lit = Math.max(own, hold);
           const fl = lit > .02 && lit < .98 ? .45 + .55 * Math.abs(Math.sin(t * 31 + i * 2.3)) : 1, th = 1 + 2.2 * flash + .5 * hold; m.visible = lit > .02; m.material.opacity = Math.min(1, lit * fl * (.5 + .3 * hold + .5 * flash)); m.scale.set(th, 1, th); });
         tipsM.forEach((m, i) => { m.material.emissiveIntensity = 2.2 + 1.6 * hold + 6 * flash + .5 * Math.sin(t * 3 + i); m.scale.setScalar(1 + .18 * hold + .55 * flash); });
-        link.visible = hold > .01; linkU.uA.value = Math.min(1.8, .85 * hold + 1.1 * flash) * (.9 + .1 * Math.sin(t * 9)); linkU.uGrow.value = sstep(.25, 1.25, e) * 1.08; if (dome.visible && !on) Q.nudge(); dome.visible = on; eagle.visible = on && e > 1.5; if (!on) return;
-        const du = dome.material.uniforms, ts = clamp(e - 1.5, 0, 11); du.uRise.value = sstep(0, 2, e) * 1.12; du.uK.value = (1 - sstep(11, 13, e)) * (.85 + .08 * Math.sin(t * 2.1));
-        if (idx !== ev.idx || ts < ev.t - .2) reset(idx); let guard = 0; while (ev.t + DT <= ts && guard++ < 1600) step();
-        const since = Math.max(ts - ev.hitAt, 0), flare = Math.exp(-Math.pow(since / .45, 2)); du.uHit.value.copy(ev.hitDir); du.uHitT.value = since;
-        rp.copy(ev.prev).lerp(ev.pos, clamp((ts - ev.t) / DT, 0, 1)); const fdt = Math.min(dt || .016, .1); face.lerp(ev.dir, 1 - Math.exp(-fdt * 4)).normalize();
-        const yaw = Math.atan2(-face.z, face.x); let dyw = yaw - yawPrev; dyw = Math.atan2(Math.sin(dyw), Math.cos(dyw)); yawPrev = yaw; bank = lerp(bank, clamp(dyw / Math.max(fdt, .004) * .45, -1, 1), .08);
-        const sc = sstep(1.5, 2.5, e) * (1 - sstep(10, 11.5, e)); eagle.position.set(EC[0] + rp.x, EY + rp.y, EC[1] + rp.z); eagle.scale.setScalar(Math.max(sc * BIG, .001)); eagle.rotation.set(-bank, yaw, Math.asin(clamp(face.y, -1, 1)) * .8 + .5 * flare, 'YZX');   // banking into each turn, rearing as it strikes
-        const glide = sstep(-.2, .5, Math.sin(ts * .55 + idx)), w = ts * 5.2, amp = .25 + .75 * glide, f1 = .1 + .5 * amp * Math.sin(w) + .55 * flare, f2 = .12 + .45 * amp * Math.sin(w - .9) + .3 * flare;                                                         // a few deep beats, then a glide; the hand trails the arm
-        for (const wg of wings) { wg.arm.rotation.x = -wg.sd * f1; wg.hand.rotation.x = -wg.sd * f2; } inner.position.y = -Math.sin(w) * 1.6 * amp; }); }
+        link.visible = hold > .01; linkU.uA.value = Math.min(1.8, .85 * hold + 1.1 * flash) * (.9 + .1 * Math.sin(t * 9)); linkU.uGrow.value = sstep(.25, 1.25, e) * 1.08; if (dome.visible && !on) Q.nudge(); dome.visible = on; flight.show(e,!UNDER.on&&sun.castShadow&&renderer.shadowMap.enabled); if (!on) return;
+        const du = dome.material.uniforms; du.uRise.value = sstep(0, 2, e) * 1.12; du.uK.value = power * (.85 + .08 * Math.sin(t * 2.1));
+      });
+    }
   }
 
   // ================= Silverquill locations from the live map =================
@@ -3848,30 +3752,51 @@ function buildProps(poolBeacons) {
     { const c = Wp(COLDS), cy = heightAt(c[0], c[1]), gh = (x, z) => heightAt(c[0] + x, c[1] + z) - cy; addThing('Cold Anchor Stones', '🗿', c, 1, 30, g => anchorStone(g, gh), { y: cy, hexes: [[35, 4]], top: 84, view: 360 }); coldField(c[0], cy, c[1]);
       lanternPts.push([c[0], cy + 36, c[1], { c: [.9, 1.8, 2.8], size: 30, drift: .2, speed: .5 }]); }
 
-    // a pegasus on the wing over Ewfall Guardens, south of Clarentine's house: the horse from three.js's examples (by Mirada, kept beside this page in models/), turned white and given wings, going round and round. If the model is missing the map goes without.
-    // Each wing is built the way a bird's is: an arm and a hand, jointed at the wrist; long primaries fanning from the hand, secondaries along the arm, and two rows of shorter coverts lapping over their roots. The hand trails the arm a little on each beat
-    { const ew = outskirts['Ewfall Guardens'].at, cx = ew[0], cz = ew[1], RR = 64, FY = 15 * S + 112;
-      laterGL.load('models/Horse.glb', gltf => { const m = gltf.scene.children[0] || gltf.scene, holder = new THREE.Group(), inner = new THREE.Group(), sz = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()); m.scale.multiplyScalar(24 / Math.max(sz.x, sz.y, sz.z)); inner.add(m); holder.add(inner); holder.updateMatrixWorld(true);
-          const bx = new THREE.Box3().setFromObject(m), cen = bx.getCenter(new THREE.Vector3()), s2 = bx.getSize(new THREE.Vector3()), alongX = s2.x > s2.z, L = Math.max(s2.x, s2.z), top = new THREE.Vector3(0, -1e9, 0), v = new THREE.Vector3();
-          m.traverse(o => { if (!o.isMesh) return; o.material = o.material.clone(); o.material.vertexColors = false; o.material.color.set(0xf4f2ec); o.material.roughness = .6; o.castShadow = true; o.raycast = () => {}; o.frustumCulled = false; const pa = o.geometry.attributes.position; for (let i = 0; i < pa.count; i += 3) { v.fromBufferAttribute(pa, i); o.localToWorld(v); if (v.y > top.y) top.copy(v); } });   // the highest point of a standing horse is its head: that tells which way it faces
-          const sign = (alongX ? top.x - cen.x : top.z - cen.z) > 0 ? 1 : -1; m.position.x -= cen.x; m.position.z -= cen.z; m.position.y -= bx.min.y; inner.rotation.y = alongX ? (sign > 0 ? 0 : Math.PI) : (sign > 0 ? Math.PI / 2 : -Math.PI / 2);                 // so that it faces along the holder's own x
-          const featherM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .75, side: THREE.DoubleSide }), boneM = new THREE.MeshStandardMaterial({ color: 0xece8de, roughness: .7 }), W = L * .52, C = L * .23, cQ = new THREE.Color(0xcfc8ba), cT = new THREE.Color(0xffffff), cM = new THREE.Color();
+    // Ewfall's Pegasus uses the airborne poses from Mirada's Horse.glb.
+    { const [cx,cz]=outskirts['Ewfall Guardens'].at, RR=64, FY=15*S+118;
+      laterGL.load('models/Horse.glb',gltf=>{
+          const holder=new THREE.Group(),L=24;
+          holder.userData.centered=true;
+          const flex=courser(holder,gltf.scene);
+          const featherM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .75, side: THREE.DoubleSide }), boneM = new THREE.MeshStandardMaterial({ color: 0xece8de, roughness: .7 }), W = L * .69, C = L * .304, cQ = new THREE.Color(0x8994b3), cT = new THREE.Color(0xffffff), cM = new THREE.Color();
           // one feather: a vane with a pointed tip, laid from its root along a direction in the wing's plane, sagging a little toward the tip; paler toward the tip
-          const feather = (pos, col, root, dir, len, wid, lift) => { const dx = dir[0], dz = dir[1], sx = -dz, sz2 = dx, P = [[0, 0], [.5, .22], [.46, .62], [.26, .9], [0, 1], [-.26, .9], [-.46, .62], [-.5, .22]].map(([a, b]) => [root[0] + sx * a * wid + dx * b * len, root[1] + lift - b * b * len * .07 + (1 - Math.abs(a) * 2) * wid * .08, root[2] + sz2 * a * wid + dz * b * len, b]);
-            for (let i = 1; i + 1 < P.length; i++) for (const p of [P[0], P[i], P[i + 1]]) { pos.push(p[0], p[1], p[2]); cM.copy(cQ).lerp(cT, .25 + .75 * p[3]); col.push(cM.r, cM.g, cM.b); } };
+          const feather = (pos, col, root, dir, len, wid, lift) => { const dx = dir[0], dz = dir[1], sx = -dz, sz2 = dx, P = [[0, 0], [.55, .22], [.56, .62], [.32, .9], [0, 1], [-.26, .9], [-.46, .62], [-.5, .22]].map(([a, b]) => [root[0] + sx * a * wid + dx * b * len, root[1] + lift - b * b * len * .07 + (1 - Math.abs(a) * 2) * wid * .08, root[2] + sz2 * a * wid + dz * b * len, b]);
+            for (let i = 1; i + 1 < P.length; i++) for (const p of [P[0], P[i], P[i + 1]]) { pos.push(p[0], p[1], p[2]); cM.copy(cQ).lerp(cT, .32 + .68 * p[3]); col.push(cM.r, cM.g, cM.b); } };
           const mesh = (pos, col) => { const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); ge.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); ge.computeVertexNormals(); const me = new THREE.Mesh(ge, featherM); me.castShadow = true; me.raycast = () => {}; me.frustumCulled = false; return me; };
           const limb = (g, a, b, r0, r1) => { const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), me = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, d.length(), 7), boneM); me.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); me.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); me.castShadow = true; me.raycast = () => {}; me.frustumCulled = false; g.add(me); };
           const wings = [-1, 1].map(sd => { const arm = new THREE.Group(), hand = new THREE.Group(), E = [C * .16, 0, W * .42 * sd], T = [-C * .22, 0, W * .58 * sd], ap = [], ac = [], hp = [], hc = [];   // E: the wrist, from the shoulder; T: the wingtip, from the wrist
-              for (let i = 0; i < 9; i++) { const f = i / 8, r = [E[0] * f, 0, E[2] * f], a = (-8 + 26 * f) * Math.PI / 180; feather(ap, ac, r, [-Math.cos(a), Math.sin(a) * sd], C * (.92 + .16 * f), W * .075, 0); }                                      // secondaries
+              for (let i = 0; i < 9; i++) { const f = i / 8, r = [E[0] * f, 0, E[2] * f], a = (-8 + 26 * f) * Math.PI / 180; feather(ap, ac, r, [-Math.cos(a), Math.sin(a) * sd], C * (.92 + .16 * f), W * .091, 0); }                                      // secondaries
               for (let i = 0; i < 11; i++) { const f = i / 10, r = [E[0] * f, 0, E[2] * f], a = (-4 + 22 * f) * Math.PI / 180; feather(ap, ac, [r[0] + C * .03, 0, r[2]], [-Math.cos(a), Math.sin(a) * sd], C * .5, W * .06, C * .035); }                  // greater coverts over them
               for (let i = 0; i < 12; i++) { const f = i / 11, r = [E[0] * f, 0, E[2] * f]; feather(ap, ac, [r[0] + C * .06, 0, r[2]], [-1, .1 * sd], C * .26, W * .05, C * .06); }                                                                  // lesser coverts along the arm
-              for (let i = 0; i < 10; i++) { const f = i / 9, r = [T[0] * f, 0, T[2] * f], a = (22 + 58 * f) * Math.PI / 180; feather(hp, hc, r, [-Math.cos(a), Math.sin(a) * sd], C * (1.08 + .5 * Math.sin(f * 2.2)), W * .07, 0); }                       // primaries, fanning round to the tip
+              for (let i = 0; i < 10; i++) { const f = i / 9, r = [T[0] * f, 0, T[2] * f], a = (22 + 58 * f) * Math.PI / 180; feather(hp, hc, r, [-Math.cos(a), Math.sin(a) * sd], C * (1.08 + .5 * Math.sin(f * 2.2)), W * .098, 0); }                       // primaries, fanning round to the tip
               for (let i = 0; i < 9; i++) { const f = i / 8, r = [T[0] * f, 0, T[2] * f], a = (16 + 44 * f) * Math.PI / 180; feather(hp, hc, [r[0] + C * .03, 0, r[2]], [-Math.cos(a), Math.sin(a) * sd], C * .5, W * .055, C * .035); }                 // primary coverts
               arm.add(mesh(ap, ac)); hand.add(mesh(hp, hc)); limb(arm, [0, C * .04, 0], [E[0], C * .04, E[2]], C * .07, C * .045); limb(hand, [0, C * .04, 0], [T[0] * .8, C * .04, T[2] * .8], C * .045, C * .015);
-              hand.position.set(E[0], 0, E[2]); arm.add(hand); arm.position.set(L * .1, s2.y * .64, sd * L * .06); holder.add(arm); return { arm, hand, sd }; });
-          scene.add(holder); const mixer = new THREE.AnimationMixer(m); if (gltf.animations[0]) mixer.clipAction(gltf.animations[0]).setDuration(1.3).play(); window.__pegasus = holder;
-          anim.push((t, dt) => { mixer.update(Math.min(dt || 0, .1)); const a = t * .2; holder.position.set(cx + Math.cos(a) * RR, FY + 8 * Math.sin(t * .45), cz + Math.sin(a) * RR); holder.rotation.set(.2, Math.atan2(-Math.cos(a), -Math.sin(a)), .06 * Math.sin(t * .45 + 1.5), 'YXZ');
-            const f1 = .12 + .5 * Math.sin(t * 3.1), f2 = .1 + .42 * Math.sin(t * 3.1 - 1); for (const w of wings) { w.arm.rotation.x = -w.sd * f1; w.hand.rotation.x = -w.sd * f2; } }); (window.__beasts = window.__beasts || []).push('pegasus');
+              hand.position.set(E[0], 0, E[2]); arm.add(hand); arm.position.set(2.52,1.39,sd*1.05); holder.add(arm); return { arm, hand, sd }; });
+          scene.add(holder);window.__pegasus=holder;
+          const place=t=>{
+            const a=t*.202,beat=3.02*t+.15*Math.sin(.77*t),power=.78+.22*Math.cos(a*3);
+            holder.position.set(cx+Math.cos(a)*RR,FY+6*Math.sin(2*a)-.94*power*Math.sin(beat-.92),cz+Math.sin(a)*RR);
+            holder.rotation.set(.19,Math.atan2(-Math.cos(a),-Math.sin(a)),.085*Math.cos(2*a)-.048*power*Math.sin(beat-.66),'YXZ');
+            if(camera.position.distanceToSquared(holder.position)<1500*1500)flex(t,beat);
+            for(const {arm,hand,sd} of wings){
+              arm.rotation.set(-sd*(.24+power*.73*Math.sin(beat)),sd*.13*Math.sin(beat-.7),.094*Math.cos(beat),'YXZ');
+              hand.rotation.set(-sd*(.39*power*Math.sin(beat-1.16)-.13),-sd*.17*(1+Math.cos(beat)),.17*Math.cos(beat-.5),'YXZ');
+            }
+          };
+          let following=false;
+          const aim=new THREE.Vector3(),offset=new THREE.Vector3();
+          pegasus={title:'Pegasus',min:24,place,get following(){return following},
+            start(){following=true},stop(){following=false},anchor(){
+              const yaw=holder.rotation.y+.58;
+              aim.copy(holder.position);aim.y+=1.8;
+              offset.set(71*Math.sin(yaw),16,71*Math.cos(yaw)).multiplyScalar(Math.max(1,1/camera.aspect));
+              return {aim,offset};
+            }};
+          place(U.uTime.value);
+          movers.push({o:holder,zone:new THREE.Sphere(holder.position,10),target:()=>({watch:pegasus})});
+          anim.push(t=>{if(!following)place(t)});
+          if(location.hash==='#pegasus'&&window.__sx)rideAlong(pegasus,true);
+          (window.__beasts = window.__beasts || []).push('pegasus');
         }, undefined, () => console.warn('animal model not loaded: Horse.glb')); }
 
     for (const t of things) if (t.name === 'Damatha Inkfountains') inkify(t);
@@ -4494,7 +4419,7 @@ function buildProps(poolBeacons) {
       if (rng() < .5) L.dead.push(it); else L.conifer.push({ ...it, rz: 0, tint: [.28, .3, .3] }); } });
   // Witherbloom mangrove swamp + Detention Bog snags
   for (let n = 0; n < 32000; n++) { const [x, z] = rnd(); const h = heightAt(x, z); weightsW(x, z);
-    if (WT[WITH] > .55 && h > -1.6 * S && h < 3.4 * S && fbm(x / 170 + 3, z / 170, 2) > -.25 && L.mangrove.length < 5000 && free(x, z) && !nearWalk(x, z, 14))
+    if (WT[WITH] > .55 && h > -1.6 * S && h < 3.4 * S && fbm(x / 170 + 3, z / 170, 2) > -.25 && L.mangrove.length < 5000 && free(x, z) && !nearWalk(x, z, 18))
       { const e = sstep(X(.64) * S, X(.725) * S, x), t = tintv(); L.mangrove.push({ x, y: h - .6, z, s: rng() < .03 ? 3.3 + rng() * 1.5 : rng() < .1 ? 1.9 + rng() * 1.4 : .7 + rng() * .9, ry: rng() * 6.3, tint: [t[0], t[1] * (1 - .25 * e), t[2] * (1 - .5 * e)] }); }
     else if (WT[BOG] > .55 && h > -2.4 * S && rng() < .42 && free(x, z)) L.bog.push({ x, y: h - .5, z, s: 1.3 + rng() * 1.7, ry: rng() * 6.3, rz: (rng() - .5) * .45, rx: (rng() - .5) * .3, tint: tintv() }); }
   const PH=Wp(PRISHALL), FW=Wp(FURY);
@@ -4597,20 +4522,23 @@ function buildProps(poolBeacons) {
   // the black bridge where the Prismari walkway crosses the mountain river: an arched span of obsidian, with low, raked buttresses on the four cutwaters
   { const mid = Wp(BR2.p), dir = BR2.dir, len = 150, half = len / 2, ry = -Math.atan2(dir[1], dir[0]), HL = half + 16;
     const eA = [mid[0] - dir[0] * half, mid[1] - dir[1] * half], eB = [mid[0] + dir[0] * half, mid[1] + dir[1] * half];
-    const y = Math.max(heightAt(eA[0], eA[1]), heightAt(eB[0], eB[1]), 4) + 2, obsM = solid(0x16121c, .32, { flatShading: true });
+    const y = prismariDeck, obsM = solid(0x16121c, .32, { flatShading: true });
     const deckY = x => y + 8 * (1 - (x / HL) * (x / HL)), toW = (x, z) => [mid[0] + x * dir[0] - z * dir[1], mid[1] + x * dir[1] + z * dir[0]];                 // the deck rises gently to the middle
     const brT = addThing('Prismari Bridge', '🌉', mid, 1, HEX_R * .78, g => { const paveM = solid(0x4a4258, .6), seam = glowM(0xb070ff, 2.2);
+      paveM.name='Prismari crossing';
       obsidianBridge(g,prismari,HL,y,deckY);
       const side = new THREE.Shape(); side.moveTo(-HL, y - 40); side.lineTo(-HL, y); side.quadraticCurveTo(0, y + 16, HL, y); side.lineTo(HL, y - 40); side.lineTo(HL - 24, y - 40); side.quadraticCurveTo(0, y + 26, -HL + 24, y - 40); side.closePath();
       M(g, new THREE.ExtrudeGeometry(side, { depth: 22, bevelEnabled: false, curveSegments: 20 }), obsM, 0, 0, -11);                                             // the span and its arch, cut from one piece
       for (let i = -8; i < 8; i++) { const x0 = i * HL / 8, x1 = (i + 1) * HL / 8, xm = (x0 + x1) / 2, ym = (deckY(x0) + deckY(x1)) / 2, sl2 = Math.atan2(deckY(x1) - deckY(x0), x1 - x0), L = Math.hypot(x1 - x0, deckY(x1) - deckY(x0)) + .5;
-        M(g, new THREE.BoxGeometry(L, .7, 12), paveM, xm, ym + .25, 0, { rz: sl2 });                                                                              // paving
+        M(g, new THREE.BoxGeometry(L, .7, 18), paveM, xm, ym + .25, 0, { rz: sl2 });                                                                              // paving
         for (const sd of [-1, 1]) { M(g, new THREE.BoxGeometry(L, 3.4, 2), obsM, xm, ym + 1.6, sd * 10, { rz: sl2 }); NS(M(g, new THREE.BoxGeometry(L, .5, .5), seam, xm, ym + .4, sd * 11.2, { rz: sl2 })); } }   // parapets, and a seam of light along each flank
       for (const sx of [-1, 1]) { M(g, new THREE.BoxGeometry(28, 46, 34), obsM, sx * (HL - 12), y - 22.5, 0); M(g, new THREE.CylinderGeometry(9, 15, 44, 6), obsM, sx * (HL - 30), y - 24, 0, { sz: 1.5 });   // abutments and cutwaters
         for (const sd of [-1, 1]) { const px = sx * (HL - 16), py = deckY(px), w = toW(px, sd * 14); M(g, new THREE.CylinderGeometry(1.8, 3.2, 15, 4), obsM, px, py + 7, sd * 14, { ry: .785 }); NS(M(g, new THREE.OctahedronGeometry(2.2, 0), seam, px, py + 17.5, sd * 14));
           lanternPts.push([w[0], py + 17.5, w[1], { c: [1.6, .8, 2.6], size: 10, drift: .3, speed: .6 }]); } }
       bridgeStone(g,HL,deckY,crags.mat,mulberry32);
     }, { y: 0, ry, top: y + 60, seg: [eA[0], eA[1], eB[0], eB[1]], view: 480 });
+    // addThing clones the materials when it batches the deck slabs.
+    for(const mat of brT.mats)if(mat.name==='Prismari crossing')glazeBridge(mat,WALK_SEGS[4]);
     if (reefThing) { for (const h of brT.hexes) hexOwner.delete(hexKey(h.q, h.r)); brT.group.userData.thing = reefThing; things.splice(things.indexOf(brT), 1);
       for(const x of [-75,75])for(const side of [-1,1]){
         const p=toW(x,side*14);reefTips.push([p[0],deckY(x)+24.41,p[1]]);
@@ -4988,7 +4916,7 @@ function setHover(t) {
   tip.textContent = t.thing ? (role.gm ? t.thing.displayName||t.thing.name : `Hex ${hoverHex.q},${hoverHex.r}`) : t.label && (role.gm || t.hex.q > 50) ? (role.gm ? t.label : '') : `Hex ${t.hex.q},${t.hex.r}`; tip.style.visibility = tip.textContent ? '' : 'hidden';
   tip.style.display = 'block'; canvas.style.cursor = 'pointer';
 }
-let fly=null, aerialFocus=null, prime, brooms, guide;
+let fly=null, aerialFocus=null, prime, brooms, guide, pegasus, eagleWatch;
 const leaveFlight=document.createElement('button');
 leaveFlight.id='sx-leave-flight';leaveFlight.type='button';leaveFlight.hidden=true;
 leaveFlight.addEventListener('click',()=>{releaseObserver();setHover(null)});
@@ -5174,7 +5102,9 @@ $('pMountain').onclick=()=>{
   }
 };
 $('pDetails').onclick=()=>workshopPanel(!panel.classList.contains('section-view'));
-async function select(t) { if(!t.directory)endDirectoryView(); $('pBelow').style.display = t.thing && UNDER_AT[t.thing.name] ? '' : 'none'; release(cur); selected = t; setList(U.uSelA, U.uSelN, hexesOf(t)); workshopPanel(true); const list = candidates(t), mine = cur = { t, q: list[0][0], r: list[0][1], data: null, dirty: false, i: null }; $('pStatus').textContent = ''; render(); panel.style.display = 'block';
+async function select(t) {
+  $('pEagle').hidden=UNDER.on||t.thing?.name!=='Terraced Beastward';
+  if(!t.directory)endDirectoryView(); $('pBelow').style.display = t.thing && UNDER_AT[t.thing.name] ? '' : 'none'; release(cur); selected = t; setList(U.uSelA, U.uSelN, hexesOf(t)); workshopPanel(true); const list = candidates(t), mine = cur = { t, q: list[0][0], r: list[0][1], data: null, dirty: false, i: null }; $('pStatus').textContent = ''; render(); panel.style.display = 'block';
   try { const res = await Promise.all(list.slice(0, 16).map(([q, r]) => hexApi('load', { q, r }).catch(() => null))); if (cur !== mine) return; const k = chooseRecord(t,list,res); if (res[k] && res[k].success) { cur.q = list[k][0]; cur.r = list[k][1]; cur.data = res[k].data; if (!HALL_IMG[t.thing?.name]) cur.i = null; role.ok = true; } render(); } catch (e) {} }
 const reload = async (mine = cur) => { if (!mine || cur !== mine) return; const request = mine.reloadRequest = (mine.reloadRequest || 0) + 1; const d = await hexApi('load', { q: mine.q, r: mine.r }); if (cur !== mine || mine.reloadRequest !== request) return; if (d.success) mine.data = d.data; render(); };
 for (const id of FIELDS) { $(id).addEventListener('focus', claim); $(id).addEventListener('input', () => { if (cur && !cur.blocked) { cur.editRevision = (cur.editRevision || 0) + 1; cur.dirty = true; $('pStatus').textContent = 'Not saved yet'; claim(); } }); }
@@ -5192,6 +5122,12 @@ $('pDel').onclick = async () => { const mine = cur; if (!mine || !role.gm) retur
 $('pFile').onchange = async e => { const mine = cur, file = e.target.files[0]; if (!file || !mine) return; const fd = new FormData(); fd.append('action', 'upload_image'); fd.append('q', mine.q); fd.append('r', mine.r); fd.append('section', 'gm'); fd.append('image', file); e.target.value = ''; $('pStatus').textContent = 'Uploading…';
   try { const d = await fetch(API + 'hex-data-handler.php', { method: 'POST', body: fd, credentials: 'same-origin' }).then(r => r.json()); if (cur !== mine) return; $('pStatus').textContent = d.success ? 'Image added' : (d.error || 'Upload failed'); mine.i = null; await reload(mine); } catch (x) { if (cur === mine) $('pStatus').textContent = 'Upload failed'; } };
 $('pFly').onclick = () => selected && flyTarget(selected);
+$('pEagle').onclick=()=>{
+  if(UNDER.on||selected?.thing?.name!=='Terraced Beastward'||!eagleWatch)return;
+  if(!cur?.dirty&&!cur?.saving)$('pClose').click();
+  eagleWatch.replay(U.uTime.value);
+  rideAlong(eagleWatch,true);
+};
 const smallAddress = matchMedia('(max-width:869px), (max-aspect-ratio:6/5)');
 const addressToggle = document.createElement('button');
 addressToggle.id='pAddressToggle';
@@ -8306,9 +8242,9 @@ setTimeout(async () => {
   buildWater(); buildFrame(); const t1b = performance.now(); const poolBeacons=[], stats = buildProps(poolBeacons); registerSilverquillHexes(things, hexOwner, hexAt, hexKey, worldToHex); hallsSetup(); installSilverquill(things, camera, renderer, anim, U.uTime);
   const verge=installOutskirts({things,renderer,scene,camera,anim,time:U.uTime,heightAt,sites:wardSites});
   paveApproaches(scene,terrainMesh,verge);
-  prime=spectralOrbit({scene,camera,anim,time:U.uTime,torus:things.find(t=>t.name==='Torus Hall'),movers});
+  prime=spectralOrbit({scene,camera,anim,things,heightAt,time:U.uTime,torus:things.find(t=>t.name==='Torus Hall'),movers});
   lightLorehold({scene,things,anim,camera,time:U.uTime,heightAt,
-    bridgeY:Math.max(heightAt(...Wp(BR_E)),heightAt(...Wp(BR_W)))+2});
+    bridgeY:effigyDeck});
   enrichFen({things,time:U.uTime,camera,anim,heightAt});
   nightMath({scene,camera,things,anim,time:U.uTime});
   residenceCourt(things.find(t=>t.name==='First Year Dorms'),U.uTime,anim,camera,daylight.dial);
@@ -8317,8 +8253,10 @@ setTimeout(async () => {
   const plaza=things.find(t=>t.name==='Spotlight Lance Plaza');
   spotlightLance({scene,plaza,scale:wardSites['Spotlight Lance Plaza'].scale,anim,time:U.uTime});
   brooms=mageTower({movers,stadium:things.find(t=>t.name==='Strixhaven Stadium'),camera,anim,time:U.uTime,loader:laterGL});
+  for(let i=0;i<4;i++) WALKS[i].halfWidth=walkHalfWidth;
+  WALKS[4].approach=effigyRoad;
   populate({scene,camera,things,anim,time:U.uTime,heightAt,walks:WALKS,scale:S,
-    bridge:{a:Wp(BR_E),b:Wp(BR_W),y:Math.max(heightAt(...Wp(BR_E)),heightAt(...Wp(BR_W)))+2}});
+    bridge:{a:Wp(BR_E),b:Wp(BR_W),y:effigyDeck}});
   // Campaign, save and model keys predate the corrected printed name.
   const manor=things.find(t=>t.campus==='Silverquill'&&t.name==='Ashgrave Mannor');
   if(manor)manor.displayName='Ashgrave Manor';
@@ -8363,6 +8301,13 @@ setTimeout(async () => {
     veil.rotation.x = -Math.PI / 2; veil.position.y = 40; veil.renderOrder = 9999; veil.frustumCulled = false; veil.raycast = () => {}; scene.add(veil); const lb = document.getElementById('labels'); if (lb) lb.style.opacity = 0;
     const tv = performance.now(), DUR = 3200; anim.push(() => { if (!veil.parent) return; const f = Math.min((performance.now() - tv) / DUR, 1); veil.material.uniforms.uR.value = -400 + 6400 * f * f * (3 - 2 * f); if (f >= 1) { scene.remove(veil); veil.geometry.dispose(); veil.material.dispose(); if (lb) { lb.style.transition = 'opacity .6s'; lb.style.opacity = 1; } } }); }
   const inspectionViews = {
+    ...Object.fromEntries(['quandrix','silverquill','witherbloom','prismari','lorehold'].map((school,i)=>{
+      const s=WALK_SEGS[[0,1,3,4,5][i]],len=Math.hypot(s.z-s.x,s.w-s.y);
+      const a=(s.z-s.x)/len,b=(s.w-s.y)/len;
+      return ['#'+school+'-path',['Biblioplex',[254*a,0,254*b],[45*b-61*a,64,-45*a-61*b]]];
+    })),
+    '#prismari-span':['Biblioplex',[-428.89,22,675.32],[127,191,-126]],
+    '#silverquill-fork':['Biblioplex',[756,8,-402.88],[5,417,92]],
     '#sporewind-conservatory': ["Sporewind Conservatory",[2,12,12],[28.9686,45.637,94.6525]],
     '#greenward-conservatory': ["Greenward Conservatory",[0,10,1],[67.1135,54.3619,95.8205]],
     '#boneroot-causeway': ["Boneroot Causeway",[4,14,-41],[-110.2492,86.1259,134.4003]],
@@ -8403,6 +8348,7 @@ setTimeout(async () => {
     '#chalkfall-cliffs-signs': ["Chalkfall Cliffs",[0,50,53],[-1.4499,209.7676,144.9844]],
     '#origami-gorge': ["Origami Gorge",[0,35,0],[195.3031,82.7016,45.893]],
     '#origami-gorge-paper-near': ["Origami Gorge",[2,43,6],[87.5094,45.6965,90.6087]],
+    '#beastward-dome': ["Terraced Beastward",[-40,182,-51],[126,372,1350]],
     '#terraced-beastward': ["Terraced Beastward",[0,95,0],[383.5786,204.6263,268.5452]],
     '#terraced-beastward-paddocks': ["Terraced Beastward",[-85,78,21],[-183.1382,77.5448,35.3724]],
     '#keystone-wall': ["Keystone Wall",[51,44,25],[-188.8673,55.8772,-95.749]],
@@ -8423,6 +8369,7 @@ setTimeout(async () => {
     '#breakline-trenches-siege': ["Breakline Trenches",[-49,86,-82],[-54.045,60.3432,122.6655]],
     '#breakline-trenches-kings': ["Breakline Trenches",[13,87,101],[95.8317,127.943,-166.757]],
     '#furygale': ["Furygale",[8,110,17],[284.2504,331.3463,482.9206]],
+    '#pigment-serpents': ["Penta Falls",[69,77,-28],[136,39,-89]],
     '#penta-falls': ["Penta Falls",[54,75,-20],[233.2608,119.6172,-225.8255]],
     '#conjurot-hall': ["Conjurot Hall",[0,107,8],[224.0931,174.519,455.735]],
     '#rainspires': ["Rainspires",[0,116,56],[-391.619,227.5888,-402.584]],
@@ -8471,6 +8418,9 @@ setTimeout(async () => {
     '#kollema-keeper': ['Kollema Hall',[180.77,-207.23,216.82],[57.84,10,12.32]],
     '#kollema-watch': ['Kollema Hall',[219.24,-207.43,152.21],[38.21,10,41.37]],
     '#kollema-globe': ['Kollema Hall',[45.26,116.57,16.73],[128.25,30,91.49]],
+    '#effigy-landing': ['Effigy Row',[135.06,71,68.06],[129,89,81]],
+    '#effigy-road': ['Effigy Row',[309.59,45,119.68],[-60,375,405]],
+    '#lorehold-junction': ['Effigy Row',[507.12,31,178.12],[-140,132,163]],
     '#effigy-procession': ['Effigy Row',[-117.72,99.57,-70.09],[119.09,23,69.74]],
     '#effigy-gallery': ['Effigy Row',[-21.91,100.57,-37.48],[35.07,27,126.79]],
     '#effigy-sentinel': ['Effigy Row',[114.19,100.57,93.01],[69.35,14,20.34]],
@@ -8493,6 +8443,9 @@ setTimeout(async () => {
     '#fire-and-ice': ['Conjurot Hall',[8,124,9],[216,168,414]],
     '#tree-school': ['Widdershins Hall',[0,107,0],[182,91,365]],
     '#wiltroot-galleries': ['Wiltroot Hall',[0,93,0],[93,71,221]],
+    '#torus-terraces': ['Torus Hall',[0,72,2],[221,226,253]],
+    '#torus-entrance': ['Torus Hall',[0,67,109],[49,52,162]],
+    '#torus-court': ['Torus Hall',[0,56,21],[61,61,117]],
     '#torus-hall': ['Torus Hall',[0,193,0],[211,216,652]],
     '#quandrix-night': ['Torus Hall',[0,146,40],[-260,604,1132]],
     '#archway-commons': ['Archway Commons',[0,8,-5],[31,47,99]],
@@ -8542,6 +8495,8 @@ setTimeout(async () => {
   function inspectLandmark() {
     if(panel.classList.contains('sq-landing')&&!location.hash.startsWith('#sq-')&&!cur?.dirty)$('pClose').click();
     releaseObserver();
+    if(location.hash==='#pegasus'){rideAlong(pegasus,true);return}
+    if(location.hash==='#beastward-flight'){rideAlong(eagleWatch,true);return}
     if(location.hash==='#spectator-prime'){rideAlong(prime,true);return}
     if(location.hash==='#broom-chase'){rideAlong(brooms?.[0],true);return}
     if(location.hash==='#tower-guard'){rideAlong(brooms?.[3],true);return}

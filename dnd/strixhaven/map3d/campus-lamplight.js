@@ -66,7 +66,8 @@ export function bakeLamplight({width,depth,lamps,things,heightAt,low,heatAt,scen
     const L=Math.hypot(X-x,Z-z),dx=(X-x)/L,dz=(Z-z)/L;
     for(let d=204,j=0;d<L-121;d+=78,j++){
       if(d>309&&d<444)continue;
-      const side=(j%2?1:-1)*10.8,px=x+d*dx-dz*side,pz=z+d*dz+dx*side;
+      const approach=walks[i].approach;
+      const side=(j%2?1:-1)*(approach?approach.width(L-d)+3.3:walks[i].halfWidth+3.3),px=x+d*dx-dz*side,pz=z+d*dz+dx*side;
       const floor=heightAt(px,pz);
       if(floor<6||Math.abs(floor-heightAt(px+dz*side,pz-dx*side))>4.2||
          Math.hypot(px-bridge[0],pz-bridge[1])<124||heatAt(px,pz)>.2||

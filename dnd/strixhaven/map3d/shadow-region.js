@@ -11,7 +11,12 @@ export function movingShadow(renderer, light) {
   const localFrustum = () => region;
   let pending = null, hasPrevious = false, active = false, oldTest, getFrustum;
 
-  function request(mesh) { pending = mesh; }
+  function request(mesh) {
+    // If two different creatures are in view, the second request must
+    // not leave the first creature's old silhouette in the cached atlas.
+    if (pending && pending!==mesh) renderer.shadowMap.needsUpdate=true;
+    pending=mesh;
+  }
   function prepare() {
     if (!pending) return;
     const mesh = pending, atlas = shadow.map;

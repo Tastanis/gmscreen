@@ -1,3 +1,4 @@
+import {habitats} from './ward-gardens.js';
 import {T,Garden,seed,TAU,pi,sin,cos,lerp,between,shade,closeWork,finish,halos,placeMesh} from './marsh-craft.js';
 import {polar,phi,palette as q,quartz} from './quandrix-garden.js';
 
@@ -186,6 +187,7 @@ export function chalkfall(g,ctx,mz,lip,top,bot){
 // of the two frogs lands with its toes just 6.7 units outside this radius.
 export function beastward(g,ctx,BK,S,lvl){
  const rnd=seed(1118),near=closeWork(g,ctx,705);
+ habitats(g,near,ctx,BK,S,lvl);
  const wall=new Garden(g,'Paddock walls','stone',true),
        rail=new Garden(g,'Split chestnut rails','wood'),
        dial=new Garden(g,'Weather stones','stone',true),

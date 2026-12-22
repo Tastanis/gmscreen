@@ -87,6 +87,16 @@ function pave(group,sites,houses,renderer){
      line([trim,0],[len<18?len:len-10,0],w,dark?'#635874':'#bda885');
      for(const side of [-1,1])line([trim,side*w*.44],[len<18?len:len-10,side*w*.44],.9,'#c9a769');
    }
+   if(type==='approach'){
+     for(const sign of [-1,1])line([0,sign*w*.216],[len,sign*w*.216],w*.432,sign>0?'#453959':'#efe2cd');
+     line([0,0],[len,0],1.2,'#d9af58');
+     for(let j=15;j<len;j+=30){
+       for(const sign of [-1,1]){
+         line([j-8,0],[j,sign*4],1,'#d9af58');
+         line([j,sign*4],[j+8,0],1,'#d9af58');
+       }
+     }
+   }
    for(let j=5;j<len;j+=4.5){
      line([j,2-w/2],[j,w/2-2],.42,'rgba(34,22,26,.32)');
      if(type==='approach'||type==='spine')line([j-3,0],[j-.5,0],.65,'#c69c4c');
@@ -322,18 +332,28 @@ export function paveApproaches(scene,terrain,plants){
  // Terrain tiles share buffers. Clip once, before upload releases them.
  const {attributes:{position,normal},index}=terrain.children[0].geometry;
  const spans=terrain.children.map(({geometry:g})=>({...g.drawRange,box:g.boundingBox}));
- const {stone:{P,N,UV,I},light}=streetMesh(position.array,normal.array,index.array,spans,plants);
+ const {stone:{P,N,UV,I,procession},light}=streetMesh(position.array,normal.array,index.array,spans,plants);
  const geo=new T.BufferGeometry();
  geo.setAttribute('position',new T.Float32BufferAttribute(P,3));
  geo.setAttribute('normal',new T.Float32BufferAttribute(N,3));
  geo.setAttribute('uv',new T.Float32BufferAttribute(UV,2));geo.setIndex(I);
+ geo.setAttribute('procession',new T.Float32BufferAttribute(procession,1));
  const o=new T.Mesh(geo,new T.MeshStandardMaterial({map:inlaidStone(),roughness:.76,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2}));
  // Only the brass inlay catches the last light along the approach.
  o.material.onBeforeCompile=s=>{
    s.uniforms.evening=night;
-   s.fragmentShader='uniform float evening;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',`
+   s.vertexShader='attribute float procession; varying float mainWalk;\n'+s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n mainWalk=procession;');
+   s.fragmentShader='varying float mainWalk; uniform float evening;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',`
      #include <emissivemap_fragment>
+     if(abs(mainWalk)>.5){
+       float u=(vMapUv.x-.25)*mainWalk;
+       float aa=clamp(fwidth(vMapUv.x)*.52,.002,.05);
+       vec3 stone=mix(vec3(.079,.052,.124),vec3(.75,.69,.62),smoothstep(-aa,aa,u));
+       float nib=abs(u)+abs(fract(vMapUv.y)-.5)*.36;
+       float gilt=1.-smoothstep(.006,.012+aa,min(abs(u),abs(nib-.082)));
+       diffuseColor.rgb=mix(diffuseColor.rgb,mix(stone*(.73+diffuseColor.r),vec3(.88,.56,.18),gilt),1.-smoothstep(.158,.18,abs(u)));
+     }
      float gilding=smoothstep(.18,.39,diffuseColor.r-diffuseColor.b);
      float medallion=step(.5,vMapUv.x);
      totalEmissiveRadiance+=evening*gilding*vec3(.98,.57,.21)*(.044+medallion*.22);

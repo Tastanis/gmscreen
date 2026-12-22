@@ -169,14 +169,18 @@ export const outskirts={
 };
 export const outer=[];
 function road(width,...ps){
-  for(let i=1;i<ps.length;i++)outer.push({width,a:ps[i-1],b:ps[i]});
+  for(let i=1;i<ps.length;i++){
+    const a=ps[i-1],b=ps[i];
+    const procession=ps[0]===gate?-1:(a===publicFork&&b===elbow)||(a===elbow&&b===square)?1:0;
+    outer.push({width,a,b,procession});
+  }
 }
 export const guardPost=world(-116,467);
-const gate=world(0,348),square=[946,-558],west=[705,-702];
+const gate=world(0,348),elbow=[821,-585],square=[946,-558],west=[705,-702];
 export const publicFork=[737,-567];
 // Bell court and theatre district. The north spur stops before the sentry.
 road(22,gate,world(0,413),[919,-596],square);
-road(15,west,[695,-618],publicFork,[821,-585],square,[1040,-518],[1150,-440],[1236,-392],[1348,-392],[1485,-393],[1587,-452],[1664,-553],[1762,-653],[1776,-768],[1777,-880]);
+road(15,west,[695,-618],publicFork,elbow,square,[1040,-518],[1150,-440],[1236,-392],[1348,-392],[1485,-393],[1587,-452],[1664,-553],[1762,-653],[1776,-768],[1777,-880]);
 road(13,[1348,-392],[1348,-364]);
 road(14,[1587,-452],[1659,-452]);
 road(14,[1040,-518],[1085,-442],[1085,-372.7]);

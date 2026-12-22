@@ -348,17 +348,23 @@ export function school({scene,camera,anim,time,heightAt}){
     style:Math.floor(rnd()*4),coat:options.coat??color[0],trim:options.trim??color[1],...options};
    poses.push(actor);return actor;
  }
- function stroll(a,b,college,k=2.75,{ground,offset=rnd(),pace=1.26,role=WALK,y=0,...rest}={}){
+ function stroll(a,b,college,k=2.75,{ground,offset=rnd(),pace=1.26,role=WALK,y=0,approach,...rest}={}){
    const [x,z]=a,dx=b[0]-x,dz=b[1]-z,len=Math.hypot(dx,dz),dir=Math.atan2(dx,dz);
    const duration=len/(pace*k),period=2*duration+2;
    return person(null,x,y,z,dir,role,college,k,{pace,route(t,pos){
      const s=(t+offset*period)%period,back=s>duration+1,r=back?s-duration-1:s,walk=Math.min(r/duration,1);
      const across=back?1-walk:walk;
      pos.x=x+dx*across;pos.z=z+dz*across;
+     let heading=dir;
+     if(approach){
+       const distance=51+len*(1-across),shift=approach.offset(distance);
+       pos.x+=dz/len*shift;pos.z-=dx/len*shift;
+       heading-=Math.atan((approach.offset(distance+1)-approach.offset(distance-1))*.5);
+     }
      pos.y=(typeof ground==='function'?ground(walk,back):ground??heightAt(pos.x,pos.z))+y;
      const turn=Math.max(0,r-duration);
      this.brake=.5*(1.-Math.min(1,Math.max(0,Math.min(r,duration-r)/.22)));
-     return dir+(back?Math.PI:0)+Math.PI*turn*turn*(3-2*turn);
+     return heading+(back?Math.PI:0)+Math.PI*turn*turn*(3-2*turn);
    },...rest});
  }
  function start(){
@@ -603,7 +609,7 @@ export function populate(ctx){
    const [cx,cz,bx,bz]=walks[4].pts,dx=(bx-cx)*scale,dz=(bz-cz)*scale,n=Math.hypot(dx,dz);
    const place=(d,s)=>[cx*scale+(d*dx-s*dz)/n,cz*scale+(d*dz+s*dx)/n];
    for(const [j,lane] of [-3,0,3,-2,2,-2,1,3].entries()){
-     stroll(place(579,lane),place(n-51,lane),0,3.01,{role:TORCH,offset:[.024,.036,.054,.32,.34,.69,.7,.732][j],pace:1.19});
+     stroll(place(579,lane),place(n-51,lane),0,3.01,{approach:walks[4].approach,role:TORCH,offset:[.024,.036,.054,.32,.34,.69,.7,.732][j],pace:1.19});
    }
  }
  // Fronts of the occupied seating blocks were sampled on the arena's

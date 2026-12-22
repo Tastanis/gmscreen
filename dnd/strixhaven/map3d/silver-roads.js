@@ -11,9 +11,9 @@ function node(p,dx,dz,width){
   hub.w=Math.max(width,hub.w);hub.arms.push([dx,dz]);
   return hub;
 }
-const lanes=outer.map(({a,b,width})=>{
+const lanes=outer.map(({a,b,width,procession})=>{
   const len=Math.hypot(b[0]-a[0],b[1]-a[1]),dx=(b[0]-a[0])/len,dz=(b[1]-a[1])/len;
-  return {a:node(a,dx,dz,width),b:node(b,-dx,-dz,width),dx,dz,len,width};
+  return {procession,a:node(a,dx,dz,width),b:node(b,-dx,-dz,width),dx,dz,len,width};
 });
 export const squares=[...junctions.values()].filter(q=>q.arms.length>=3);
 const smooth=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
@@ -106,7 +106,7 @@ function clip(poly,[a,b,c]){
 }
 
 export function streetMesh(pos,nor,idx,spans,plants=[]){
-  const stone={P:[],N:[],UV:[],I:[]},light={P:[],UV:[],I:[],source:[]},bins=new Map();
+  const stone={procession:[],P:[],N:[],UV:[],I:[]},light={P:[],UV:[],I:[],source:[]},bins=new Map();
   const cell=x=>Math.floor(x/64);
   function register(x0,z0,x1,z1,planes,uv,lift,source=null){
     const tile={x0,z0,x1,z1,planes,uv,lift,source,last:-1};
@@ -116,7 +116,7 @@ export function streetMesh(pos,nor,idx,spans,plants=[]){
       bins.get(k).push(tile);
     }
   }
-  for(const {a,b,dx,dz,width:w,len} of lanes){
+  for(const {a,b,dx,dz,width:w,len,procession} of lanes){
     const c=dz*a.x-dx*a.z;
     const planes=[[-dz,dx,c+w/2],[dz,-dx,-c+w/2]];
     for(const [q,sign] of [[a,1],[b,-1]]){
@@ -129,7 +129,7 @@ export function streetMesh(pos,nor,idx,spans,plants=[]){
     }
     const repeat=Math.max(1,Math.round(len/28))/len;
     register(Math.min(a.x,b.x)-w,Math.min(a.z,b.z)-w,Math.max(a.x,b.x)+w,Math.max(a.z,b.z)+w,
-      planes,(x,z)=>stone.UV.push(.25+.4375*(c-dz*x+dx*z)/w,repeat*((x-a.x)*dx+(z-a.z)*dz)),.105);
+      planes,(x,z)=>{stone.procession.push(procession);stone.UV.push(.25+.4375*(c-dz*x+dx*z)/w,repeat*((x-a.x)*dx+(z-a.z)*dz))},.105);
   }
   for(const q of squares){
     const r=radius(q),planes=[];
@@ -137,7 +137,7 @@ export function streetMesh(pos,nor,idx,spans,plants=[]){
       const a=j*Math.PI/20,u=Math.cos(a),v=Math.sin(a);
       planes.push([u,v,r-q.x*u-q.z*v]);
     }
-    register(q.x-r,q.z-r,q.x+r,q.z+r,planes,(x,z)=>stone.UV.push(.75+.21875*(x-q.x)/r,.5+.4375*(z-q.z)/r),.21);
+    register(q.x-r,q.z-r,q.x+r,q.z+r,planes,(x,z)=>{stone.procession.push(0);stone.UV.push(.75+.21875*(x-q.x)/r,.5+.4375*(z-q.z)/r)},.21);
   }
   // One translucent pass for the contact shadows and the lamps. The same
   // clipping seats them on the slope rather than floating discs in the air.
