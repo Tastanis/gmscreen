@@ -91,9 +91,19 @@
     return { action: 'project_set_back', character: heroId, index: String(p.index), name: p.project_name, ...(p.projectId ? { projectId: p.projectId } : {}), to_index: String(pos), to: String(hist[pos]) };
   }
 
+  const paths = {
+    compass: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 3v2M12 19v2M3 12h2M19 12h2M7 17l3-7 7-3-3 7ZM10 10l4 4',
+    book: 'M6 3h13v15H6a2 2 0 0 0 0 4h13M4 20V5a2 2 0 0 1 2-2M7 3v15M10 15l5-6M11 13q-2-5 6-6 0 7-6 6M17 18v4',
+    chart: 'M5 16 8 9 15 13 19 6M8 5v7M5 9h6M19 3v6M16 6h6M4 17h3M5.5 15v4M15 11v4M13 13h4M3 6h.1M14 5h.1M18 19h.1M11 20h.1',
+    lantern: 'M7 9H17L16 19H8ZM5 9l5-4h4l5 4ZM10 5V4a2 2 0 0 1 4 0v1M6 21h12M12 11q-5 6 0 6t0-6ZM3 12l2 1M21 12l-2 1M3 17l2-1M21 17l-2-1',
+    help: 'M2 17v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M11 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M15 5a3 3 0 0 1 0 6M17 12a5 5 0 0 1 5 5',
+    search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
+  };
+  const icon = name => `<svg class="project-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[name]}"/></svg>`;
+
   function projectCard(state, h, p) {
     const gm = !!state.isGM;
-    const key = `${h.id}:${p.index}`;
+    const key = esc(`${h.id}:${p.index}`);
     const waiting = !!p.waiting, done = isDone(p), close = isClose(p);
     const pct = percentOf(p);
     let hist = '';
@@ -109,17 +119,34 @@
     const owner = other ? `<span class="owner-tag" title="${esc(h.name)} owns this project; you can still roll on it">${esc(h.name)}’s project</span>` : '';
     const pending = state.pending && state.pending[key] !== undefined
       ? `<div class="pending">⏳ ${gm ? `Roll of <b>${esc(state.pending[key])}</b> sent to chat` : 'Roll sent to chat'} — waiting for the Director</div>` : '';
-    return `<article class="pj${done ? ' done' : close ? ' close' : ''}" data-key="${key}">
-      <header>${heroDot(state, h, other)}<div class="ttl"><h4 title="${esc(p.project_name || 'Project')}">${esc(p.project_name || 'Project')}</h4>${owner}${done ? '<span class="ribbon">Complete</span>' : close ? '<span class="ribbon soon" title="75% or more of the way">Nearly done</span>' : ''}</div></header>
-      <div class="body">
-        ${gm && p.source ? `<div class="src">Source: ${esc(p.source)}</div>` : ''}
-        ${waiting ? `<div class="await">Waiting for the Director to set the total${gm ? ' — click ✎ to set it' : ''}</div>`
-        : `<div class="pbar"><div class="fill" style="width:${Math.min(100, Math.max(0, pct))}%"></div><span>${num(p.total_points) > 0 ? `${num(p.points_earned)} / ${num(p.total_points)} ` : ''}<small>${pct}%</small></span></div>`}
-        ${hist}
-        ${gm && cleanNote(p.extra) ? `<p class="notes">${esc(cleanNote(p.extra))}</p>` : ''}
-        ${pending}
-      </div>
-      <footer>${done ? '<span class="muted">Finished</span>' : waiting ? '<span class="muted">Roll once the total is set</span>' : `<button class="roll-btn" data-roll="${key}">${DIE}Project roll</button>`}${gm ? `<span class="gm"><button class="ic2" data-pts="${key}" title="Add points by hand" aria-label="Add points by hand">±</button><button class="ic2" data-pedit="${key}" title="Edit: name, source, total, points, notes" aria-label="Edit project">✎</button></span>` : ''}</footer>
+    const mark = ['compass', 'book', 'chart', 'lantern'][num(p.index) % 4];
+    const goal = num(p.total_points), remaining = goal - num(p.points_earned);
+    const points = goal > 0 ? `${num(p.points_earned)} / ${goal} ` : '';
+    const id = esc(h.id + ':' + (p.projectId || p.index));
+    const name = esc(p.project_name || 'Project');
+    return `<article class="project-row" data-key="${key}" data-name="${name}">
+      <details data-card="${id}">
+        <summary>
+          ${heroDot(state, h, other) || `<span class="sigil ${mark}">${icon(mark)}</span>`}
+          <div class="ttl"><h4 title="${name}">${name}</h4>${owner}
+            ${state.who === 'all' && !other ? `<small>${esc(h.name)}</small>` : ''}
+            ${waiting ? `<div class="waiting">${p.points_earned != null ? num(p.points_earned) + ' pts · ' : ''}Waiting for the Director to set the total</div>`
+            : `<div class="progress" title="${pct}%"><span class="track"><span class="fill" style="width:${pct}%"></span></span><b class="${points ? 'has-points' : ''}">${points}<small>${pct}%</small></b></div>`}
+          </div>
+        </summary>
+        <div class="project-info">
+          ${gm && cleanNote(p.extra) ? `<p class="notes">${esc(cleanNote(p.extra))}</p>` : ''}
+          ${gm && p.source ? `<div>Source: ${esc(p.source)}</div>` : ''}
+          ${done ? '<span class="ribbon">Complete</span>' : waiting ? 'Roll once the total is set' :
+            `${remaining > 0 ? remaining + (remaining === 1 ? ' point' : ' points') + ' left · ' : ''}${pct}%${close ? ' <span class="ribbon soon" title="75% or more of the way">Nearly done</span>' : ''}`}
+          ${gm ? `<details data-history="${id}"><summary>Details &amp; rolls</summary>
+            <button data-pts="${key}" aria-label="Add points by hand">± Points</button>
+            <button data-pedit="${key}" aria-label="Edit project">✎ Edit project</button>${hist}</details>` : ''}
+        </div>
+      </details>
+      ${done ? '<span class="finished">Finished</span>' : waiting ? (gm ? `<button data-pedit="${key}">Set goal</button>` : '') :
+        `<button class="roll-btn" data-roll="${key}" aria-label="Roll for ${name}">${DIE}<span>Roll</span></button>`}
+      ${pending}
     </article>`;
   }
 
@@ -138,12 +165,36 @@
     if (q) shown = shown.filter(([h, p]) => `${p.project_name} ${p.source || ''} ${p.extra || ''} ${h.name}`.toLowerCase().includes(q));
     if (state.filter !== 'done') shown = shown.slice().sort((a, b) => progress(b[1]) - progress(a[1]));
     const canAdd = state.isGM || state.heroes.length > 0;
-    // The counts per filter are on the filter chips; the summary says only what the chips do not: how many are close.
-    const summary = ready ? `<b>${ready}</b> nearly done <small>(75% or more)</small>` : '';
-    return `<section id="projectBlocks" aria-label="Project rolls by block"></section>${summary ? `<div class="summary">${summary}</div>` : ''}
-      <div class="filters"><div class="subtabs">${[['active', 'In progress'], ['done', 'Complete'], ['all', 'All']].map(([k, l]) => `<button data-filter="${k}" class="${state.filter === k ? 'on' : ''}">${l}<i>${counts[k]}</i></button>`).join('')}</div>
-        <input class="search" type="search" placeholder="Search projects…" value="${esc(state.query || '')}">${canAdd ? '<button class="add-btn" data-newproj>+ New project</button>' : ''}</div>
-      <div class="pj-grid">${shown.map(([h, p]) => projectCard(state, h, p)).join('') || '<p class="placeholder">No projects here.</p>'}</div>`;
+    const actor = state.projectActor || (state.isGM ? state.who : state.me);
+    const hero = state.heroes.find(h => h.id === actor);
+    const helping = actor && state.who !== actor;
+    const heading = state.isGM ? `<select aria-label="Hero making the roll" data-actor>${state.heroes.map(h =>
+      `<option value="${esc(h.id)}" ${actor === h.id ? 'selected' : ''}>${esc(h.name)}’s projects</option>`).join('')}</select>`
+      : `<strong>${hero ? esc(hero.name) + '’s projects' : 'Projects'}</strong>`;
+    return `<main class="project-list">
+      <header class="project-head">${heading}
+        ${canAdd ? '<button data-newproj>+ New project</button>' : ''}
+        <details class="project-menu"><summary aria-label="More options">•••</summary><div>
+          <button data-view="relationships">Relationships</button>
+          <button data-theme-toggle>${state.theme === 'parchment' ? '☾ Diablo' : '☀ Parchment'}</button>
+          ${ready ? `<small>${ready} nearly done (75% or more)</small>` : ''}
+        </div></details>
+      </header>
+      <section id="projectBlocks" aria-label="Project rolls by block"></section>
+      <div class="project-tools">
+        <select data-status aria-label="Project status">${[['active','In progress'],['done','Completed'],['all','All']].map(([k,l]) =>
+          `<option value="${k}"${state.filter === k ? ' selected' : ''}>${l} (${counts[k]})</option>`).join('')}</select>
+        <label class="help-hero">${icon('help')} Help a hero<select data-owner aria-label="Choose whose projects to help with">
+          <option value="${esc(actor)}" ${helping ? '' : 'selected'}>My projects</option>
+          ${state.heroes.filter(h => h.id !== actor).map(h => `<option value="${esc(h.id)}" ${h.id === state.who ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}
+          <option value="all" ${state.who === 'all' ? 'selected' : ''}>All heroes</option></select></label>
+        <button data-search aria-label="Search projects" aria-expanded="${!!state.searchOpen}">${icon('search')}</button>
+      </div>
+      ${state.searchOpen ? `<input class="search" type="search" placeholder="Search projects…" value="${esc(state.query || '')}">` : ''}
+      ${helping ? `<div class="help-banner"><div><b>${state.who === 'all' ? 'All heroes' : esc(visibleHeroes(state)[0]?.name) + '’s projects'}</b>
+        <div data-rolling></div></div><button data-back>↶ Back to ${esc(hero?.name)}</button></div>` : ''}
+      <div class="project-rows">${shown.map(([h, p]) => projectCard(state, h, p)).join('') || '<p class="placeholder">No projects here.</p>'}</div>
+    </main>`;
   }
 
   // ---------------------------------------------------------------- relationships
@@ -208,7 +259,7 @@
   // ---------------------------------------------------------------- the page
 
   function page(state) {
-    // Projects: everyone sees every hero (players: title, bar and roll). Relationships: a player sees only their own.
+    if (state.view === 'projects') return projectsView(state);
     const ownOnly = !state.isGM && state.view === 'relationships';
     const chipHeroes = ownOnly ? state.heroes.filter((h) => h.id === state.me) : state.heroes;
     const chips = `${ownOnly ? '' : `<button data-who="all" class="hchip${state.who === 'all' ? ' on' : ''}">All heroes</button>`}${chipHeroes.map((h) => `<button data-who="${esc(h.id)}" class="hchip${state.who === h.id ? ' on' : ''}"><span class="hero-dot" style="${bg(mediaUrl(state.base, h.info && h.info.portrait))}"></span>${esc(h.name)}</button>`).join('')}`;
@@ -216,7 +267,7 @@
         <nav class="tabs"><button data-view="projects" class="${state.view === 'projects' ? 'on' : ''}">Projects</button><button data-view="relationships" class="${state.view === 'relationships' ? 'on' : ''}">Relationships</button>
           <span class="tab-tools"><button class="theme-toggle" data-theme-toggle>${state.theme === 'parchment' ? '☾ Diablo' : '☀ Parchment'}</button></span></nav>
         <div class="heroes-bar">${chips}</div>
-      </div><div class="cm-body">${state.view === 'relationships' ? relationshipsView(state) : projectsView(state)}</div>`;
+      </div><div class="cm-body">${relationshipsView(state)}</div>`;
   }
 
   /** Project rolls waiting in chat: { 'hero:index': total } from the chat's messages. */

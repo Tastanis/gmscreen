@@ -325,7 +325,7 @@
     'Submitted PCs': ['/dnd/character_sheet/builder/library.php?scope=pcs', 'heroes', [980, 700]],
     'Monster Creator': ['/dnd/strixhaven/monster-creator/', 'workshop', [960, 660]], 'Templates': ['/dnd/strixhaven/templates/', 'workshop', [800, 600]],
     'Arcane Construction': ['/dnd/strixhaven/arcaneconstruction/', 'workshop', [800, 600]], 'Players': ['/dnd/players.php', 'heroes', [640, 540]],
-    'Projects': ['/dnd/campaign/index.php?view=projects&character=all', 'projects', [980, 680]], 'Relationships': ['/dnd/campaign/index.php?view=relationships&character=all', 'relations', [980, 680]],
+    'Projects': ['/dnd/campaign/index.php?view=projects&character=all', 'projects', [410, 740]], 'Relationships': ['/dnd/campaign/index.php?view=relationships&character=all', 'relations', [980, 680]],
     'Conditions': ['/dnd/rules/conditions/index.html'], 'Tests & Studying': ['/dnd/rules/tests-studying/index.html'], 'Project rules': ['/dnd/rules/projects/index.html'], 'Skills': ['/dnd/rules/skills/index.html'],
     'Falling & Jumping': ['/dnd/rules/fall-jump/index.html'], 'Breakthrough': ['/dnd/rules/breakthrough/index.html'], 'Respites': ['/dnd/rules/respites/index.html'], 'Negotiation': ['/dnd/rules/negotiation/index.html'], 'Universal Actions': ['/dnd/rules/universal-actions/index.html'],
   };

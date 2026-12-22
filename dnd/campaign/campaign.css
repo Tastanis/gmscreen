@@ -62,40 +62,14 @@ html.diablo .filters .search { background: #0e0c09; border-color: #4a3b24; color
 .add-btn:hover { border-style: solid; color: var(--ink); }
 
 /* ---------- project cards ---------- */
-/* Cards in a row share their header, body and footer heights (subgrid): bars and roll buttons line up across the
-   row and there are no ragged gaps. Titles get a fixed two-line box (the full name is the tooltip). */
-.pj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; align-items: stretch; grid-auto-flow: row dense; }
-@supports (grid-template-rows: subgrid) {
-  .pj-grid { row-gap: 0; }
-  .pj { display: grid !important; grid-template-rows: subgrid; grid-row: span 3; margin-bottom: 10px; }
-}
-.pj { background: #f8f2e4; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; box-shadow: 0 1px 0 rgba(0, 0, 0, .08), 0 3px 10px rgba(80, 50, 20, .12); display: flex; flex-direction: column; }
-.pj header { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: linear-gradient(#3e2e20, #2f2318); color: #f1e3c2; }
-.pj header { align-items: center; }
-/* The title gets the header's full width (two lines at most, balanced so no word sits alone); the badge goes under it. */
-.pj header .ttl { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
-.pj header h4 { margin: 0; width: 100%; font: 700 15px/1.2 var(--title); letter-spacing: .02em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: break-word; text-wrap: balance; }
-@supports not (grid-template-rows: subgrid) { .pj header .ttl { min-height: 2.4em; } }
-.pj.done header { background: linear-gradient(#5c4a1e, #463815); }
 .ribbon { font: 700 10.5px var(--font); letter-spacing: .06em; text-transform: uppercase; background: #c8a95e; color: #2a1d12; border-radius: 10px; padding: 1px 8px; }
 /* "Nearly done" (75%+): green-gold, so it is not read as a close button. */
 .ribbon.soon { background: linear-gradient(#a7b45a, #7f9140); color: #1c220c; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); }
 html.diablo .ribbon.soon { background: rgba(140, 160, 70, .2); color: #cfdc8e; box-shadow: inset 0 0 0 1px #7f9140; }
 .ribbon { white-space: nowrap; flex: none; }
-.pj .body { padding: 8px 10px; font-size: 12.5px; flex: 1; }
-.pj .src { color: var(--faint); margin-bottom: 4px; }
-.pbar { position: relative; height: 22px; border-radius: 6px; background: #a8977a; overflow: hidden; box-shadow: inset 0 0 0 1px #cdb994; }
-.pbar .fill { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#3a7a4a, #2a5c37); transition: width .3s; }
-.pj.done .pbar .fill { background: linear-gradient(#b8933e, #8a6a2a); }
-/* The label sits on its own dark pill in the middle, so it reads over the fill, its edge or the empty track. */
-.pbar { display: grid; place-items: center; }
-.pbar span { position: relative; z-index: 1; display: inline-block; padding: 0 9px; border-radius: 9px; line-height: 18px; font-weight: 700; font-size: 12.5px; color: #f6ecd6; background: rgba(8, 7, 6, .66); box-shadow: inset 0 0 0 1px rgba(200, 169, 94, .3); text-shadow: 0 1px 1px rgba(0, 0, 0, .6); white-space: nowrap; }
-.pbar span small { font-size: 11.5px; font-weight: 600; opacity: .92; margin-left: 4px; }
-.pbar span small:only-child { margin-left: 0; }
-.pj .notes, .rel .notes { margin: 6px 0 0; color: var(--dim); font-style: italic; white-space: pre-wrap; }
+.rel .notes { margin: 6px 0 0; color: var(--dim); font-style: italic; white-space: pre-wrap; }
 .pending { margin-top: 7px; padding: 5px 8px; border-radius: 6px; background: #fbf1d8; border: 1px dashed #c9a959; color: #6b4a1a; }
 .await { padding: 6px 8px; border-radius: 6px; border: 1px dashed var(--line2); color: var(--dim); font-style: italic; }
-.pj footer { display: flex; align-items: center; gap: 6px; padding: 6px 10px 9px; align-self: end; }
 /* Project roll: bronze and gold (red is for damage). */
 .roll-btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #6b5226; background: linear-gradient(#9a7a3a, #7a5e28 55%, #654c1f); color: #fbf3df; border-radius: 7px; padding: 5px 12px; font-weight: 700; cursor: pointer; letter-spacing: .02em; text-shadow: 0 1px 1px rgba(0, 0, 0, .45); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18); }
 .roll-btn .die { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; flex: none; }
@@ -161,12 +135,9 @@ html.diablo .roll-btn:hover, html.diablo .roll-btn:focus-visible { color: #f1dc9
 .rel footer { display: flex; gap: 4px; margin-top: auto; padding-top: 6px; }
 
 /* ---------- Diablo cards ---------- */
-html.diablo .pj, html.diablo .rel { background: linear-gradient(#16130f, #0e0c09); color: #c4bcac; border: 1px solid #000; box-shadow: inset 0 0 0 1px #6e5a33, inset 0 0 0 2px #241d12, 0 8px 20px rgba(0, 0, 0, .6); }
+html.diablo .rel { background: linear-gradient(#16130f, #0e0c09); color: #c4bcac; border: 1px solid #000; box-shadow: inset 0 0 0 1px #6e5a33, inset 0 0 0 2px #241d12, 0 8px 20px rgba(0, 0, 0, .6); }
 html.diablo .rel { border-left: 4px solid #4a3b24; }
 html.diablo .rel.pos { border-left-color: #3f8a52; } html.diablo .rel.neg { border-left-color: #a8402f; }
-html.diablo .pj header { background: linear-gradient(#2a231a, #1a150f); border-bottom: 1px solid #6e5a33; color: #c8a95e; }
-html.diablo .pj.done header { background: linear-gradient(#3a2f16, #261f0e); }
-html.diablo .pbar { background: #1d1914; box-shadow: inset 0 0 0 1px #4a3b24; }
 html.diablo .meter span { background: #221d15; }
 html.diablo .nm b { color: #d8cfbd; }
 html.diablo .nm .link { color: #c8a95e; }
@@ -234,11 +205,6 @@ html.diablo .flash-note.bad { background: #4e1812; color: #f3c2b4; }
 .hero-dot.owner { --ring: #c8a95e; width: 28px; height: 28px; background-color: #5c4b36; box-shadow: 0 0 0 1.5px var(--ring), 0 0 0 3px rgba(0, 0, 0, .45); }
 .hero-dot.owner.c-lorehold { --ring: #b8653a; } .hero-dot.owner.c-prismari { --ring: #b04a3c; } .hero-dot.owner.c-quandrix { --ring: #4f9160; }
 .hero-dot.owner.c-silverquill { --ring: #c9c9c4; } .hero-dot.owner.c-witherbloom { --ring: #6f9c52; }
-.pj header .hero-dot.owner { align-self: center; margin: 0 2px; }
-/* Badges on one line across a row: the header fills its (shared) row height and the title block sits at its bottom,
-   so "Nearly done" lines up whether the title takes one line or two. */
-.pj header { align-items: stretch; }
-.pj header .ttl { justify-content: flex-end; }
 /* A relationship with no notes says so, quietly, instead of an empty patch. */
 .rel .notes.none { color: var(--faint); opacity: .75; font-size: 12px; }
 /* Someone with no known college (an unmatched NPC): a neutral bronze face, like the college ones. */

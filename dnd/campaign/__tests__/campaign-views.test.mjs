@@ -69,13 +69,11 @@ test('closest to done comes first; complete ones only under Complete', () => {
   const html = V.projectsView({ ...base, isGM: false, heroes: [hero(ps)] });
   assert.ok(html.indexOf('High') < html.indexOf('Low'));
   assert.doesNotMatch(html, /Done<\/h4>/);
-  // Counts live on the filter chips only; the summary adds just the "nearly done" number the chips do not give.
-  assert.match(html, /<div class="summary"><b>1<\/b> nearly done <small>\(75% or more\)<\/small><\/div>/);
-  assert.doesNotMatch(html, /in progress ·|· <b>\d+<\/b> complete/);
-  assert.match(html, /data-filter="active" class="on">In progress<i>2<\/i>/);
-  assert.match(html, /data-filter="done" class="">Complete<i>1<\/i>/);
+  assert.match(html, /1 nearly done \(75% or more\)/);
+  assert.match(html, /value="active" selected>In progress \(2\)/);
+  assert.match(html, /value="done">Completed \(1\)/);
   const done = V.projectsView({ ...base, isGM: false, filter: 'done', heroes: [hero(ps)] });
-  assert.match(done, /<div class="ttl"><h4 title="Done">Done<\/h4><span class="ribbon">Complete/, 'the badge sits under the title');
+  assert.match(done, /<h4 title="Done">Done<\/h4>[\s\S]*class="ribbon">Complete/);
   assert.match(done, /Finished/);
 });
 
@@ -157,7 +155,7 @@ test('notes are tidied on screen: trailing commas and spaces, double spaces, "+2
 
 test('roll button: a drawn die (no emoji); Director tools have labels', () => {
   const html = V.projectsView({ ...base, isGM: true, heroes: [hero([gmProject])] });
-  assert.match(html, /<button class="roll-btn" data-roll="cal:0"><svg class="die"[^>]*>.*<\/svg>Project roll<\/button>/);
+  assert.match(html, /<button class="roll-btn" data-roll="cal:0" aria-label="Roll for Golem"><svg class="die"[^>]*>.*<\/svg><span>Roll<\/span><\/button>/);
   assert.doesNotMatch(html, /🎲/);
   assert.match(html, /data-pts="cal:0"[^>]*aria-label="Add points by hand"/);
 });
@@ -211,7 +209,7 @@ test('a player sees whose project another hero’s card is ("Sharon’s project"
   const sharon = { id: 'sharon', name: 'Sharon', info: { portrait: 'p/sharon.png', college: 'Witherbloom' }, projects: [{ ...playerProject, project_name: 'Ink' }], relationships: [] };
   const html = V.projectsView({ ...base, who: 'all', isGM: false, me: 'cal', heroes: [sharon, hero([playerProject])] });
   assert.match(html, /<h4 title="Ink">Ink<\/h4><span class="owner-tag"[^>]*>Sharon’s project<\/span>/);
-  assert.doesNotMatch(html, /Cal’s project/, 'not on the player’s own card');
+  assert.doesNotMatch(html, /Cal’s project<\/span>/, 'not on the player’s own card');
   assert.match(html, /data-roll="sharon:0"/, 'they can still roll on it');
   const one = V.projectsView({ ...base, who: 'sharon', isGM: false, me: 'cal', heroes: [sharon, hero([playerProject])] });
   assert.match(one, /hero-dot owner c-witherbloom/, 'the face shows even when only Sharon is picked');

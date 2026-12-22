@@ -53,7 +53,7 @@
     document.body.classList.add('project-roll-window');
     // The detached calculator has no Projects list and needs no revision polling.
     window.addEventListener('DOMContentLoaded', () => {
-      window.startProjectRollWindow(api, () => syncChannel?.postMessage({ type: 'changed' }))
+      window.startProjectRollWindow(api, receipt => syncChannel?.postMessage({ type: 'changed', receipt }))
         .catch(error => {
           const notice = $('#app .placeholder');
           notice.textContent = error.message + ' Reopen the roll from Projects.';
@@ -62,10 +62,34 @@
     }, { once: true });
     return;
   }
+  // The contributor stays fixed when browsing another hero's projects.
+  function selectProjects(owner) {
+    state.who = owner;
+    state.query = '';
+    state.filter = 'active';
+    state.searchOpen = false;
+  }
+  function posted(receipt) {
+    if (!receipt) return;
+    if (state.view === 'projects' && state.projectActor === receipt.actor &&
+        state.who !== state.projectActor && (state.who === receipt.owner || state.who === 'all')) {
+      selectProjects(state.projectActor);
+    }
+  }
+  function switchView(view) {
+    if (view === 'projects') {
+      if (state.isGM && state.who !== 'all') state.projectActor = state.who;
+      selectProjects(state.projectActor);
+    }
+    else { state.who = state.isGM ? state.projectActor : state.me; state.query = ''; }
+    state.view = view;
+    remember();
+    render();
+  }
   const blocks = window.ProjectBlocks?.(state, {
     api, flash,
-    changed() { syncChannel?.postMessage({ type: 'changed' }); load(); },
-    showProjects() { state.view = 'projects'; remember(); render(); },
+    changed(receipt) { posted(receipt); syncChannel?.postMessage({ type: 'changed', receipt }); load(); },
+    showProjects() { switchView('projects'); },
   });
 
   let reloadWanted = false;
@@ -74,7 +98,12 @@
       const j = await api({ action: 'character', character: 'all' });
       state.heroes = j.heroes || [];
       rev = j.rev;
-      if (state.who !== 'all' && !state.heroes.some((h) => h.id === state.who)) state.who = state.isGM ? 'all' : (cfg.user || 'all');
+      const exists = id => state.heroes.some(h => h.id === id);
+      if (!exists(state.projectActor)) {
+        state.projectActor = state.isGM ? (exists(state.who) ? state.who : state.heroes[0]?.id) : state.me;
+        if (state.view === 'projects' && (state.who === 'all' || !exists(state.who))) state.who = state.projectActor || 'all';
+      }
+      if (state.who !== 'all' && !exists(state.who)) state.who = state.projectActor || 'all';
       // A player's relationships are their own: that view always shows their hero.
       if (!state.isGM && state.view === 'relationships') state.who = cfg.user;
       state.pending = currentPending();
@@ -106,6 +135,10 @@
   async function change(params, done) {
     try {
       const j = await api(params);
+      if (params.action === 'project_add' && state.view === 'projects') {
+        selectProjects(params.character);
+        if (Number(params.total_points) > 0 && Number(params.points_earned) >= Number(params.total_points)) state.filter = 'done';
+      }
       if (syncChannel) syncChannel.postMessage({ type: 'changed' });
       const fresh = await load();
       if (j.warning) flash(j.warning, true);
@@ -136,13 +169,30 @@
     const s = $('.search');
     const focused = s && document.activeElement === s;
     const pos = focused ? s.selectionStart : 0;
+    const open = new Map();
+    document.querySelectorAll('[data-card][open]').forEach(card => {
+      const row = card.closest('.project-row');
+      const historyOpen = !!card.querySelector('[data-history][open]');
+      open.set(card.dataset.card, historyOpen);
+      // Older projects get a permanent ID on their first write.
+      if (card.dataset.card.includes(':legacy_')) open.set(row.dataset.key + ':' + row.dataset.name, historyOpen);
+    });
+    const scroll = window.scrollY;
     $('#app').innerHTML = V.page(state);
+    document.querySelectorAll('.project-row').forEach(row => {
+      const card = row.querySelector('[data-card]');
+      const historyOpen = open.get(card.dataset.card) ?? open.get(row.dataset.key + ':' + row.dataset.name);
+      card.open = historyOpen !== undefined;
+      if (historyOpen) card.querySelector('[data-history]').open = true;
+    });
     blocks?.mount();
+    if (scroll) window.scrollTo(0, scroll);
     document.title = state.view === 'relationships' ? 'Relationships' : 'Projects';
     if (focused) { const n = $('.search'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }
   }
   function remember() {
-    try { history.replaceState(null, '', `?view=${state.view}&character=${encodeURIComponent(state.who)}`); } catch (_) { /* sandboxed */ }
+    const character = state.view === 'projects' ? state.projectActor || state.who : state.who;
+    try { history.replaceState(null, '', `?view=${state.view}&character=${encodeURIComponent(character)}`); } catch (_) { /* sandboxed */ }
   }
 
   function flash(text, bad) {
@@ -316,12 +366,31 @@
   // ---------------------------------------------------------------- clicks
   function wire() {
     const app = $('#app');
+    app.addEventListener('change', e => {
+      const d = e.target.dataset;
+      if ('actor' in d && state.isGM) {
+        state.projectActor = e.target.value;
+        selectProjects(state.projectActor);
+        remember();
+      } else if ('owner' in d) selectProjects(e.target.value);
+      else if ('status' in d) state.filter = e.target.value;
+      else return;
+      render();
+    });
     app.addEventListener('click', (e) => {
+      if (!e.target.closest('.project-menu summary')) $('.project-menu')?.removeAttribute('open');
       const t = e.target.closest('button'); if (!t) return;
       const d = t.dataset;
-      if (d.view) { state.view = d.view; state.query = ''; if (!state.isGM && state.view === 'relationships') state.who = state.me; remember(); render(); return; }
+      if (d.view) { switchView(d.view); return; }
+      if ('back' in d) { selectProjects(state.projectActor); render(); return; }
+      if ('search' in d) {
+        state.searchOpen = !state.searchOpen;
+        state.query = '';
+        render();
+        $('.search')?.focus();
+        return;
+      }
       if (d.who) { state.who = d.who; remember(); render(); return; }
-      if (d.filter) { state.filter = d.filter; render(); return; }
       if ('themeToggle' in d) { state.theme = state.theme === 'diablo' ? 'parchment' : 'diablo'; try { localStorage.setItem('sheet-theme', state.theme); } catch (_) { /* no storage */ } applyTheme(); render(); return; }
       if (d.roll) { roll(d.roll); return; }
       if ('newproj' in d) { newProject(); return; }
@@ -383,7 +452,11 @@
       }
     });
   } catch (_) { /* polling covers it */ }
-  if (syncChannel) syncChannel.addEventListener('message', reloadSoon);
+  if (syncChannel) syncChannel.addEventListener('message', e => {
+    if (e.data?.receipt) rollsChanged = true;
+    posted(e.data?.receipt);
+    reloadSoon();
+  });
   // When this page's own (hidden) chat accepted a roll — only if the Director ever uses it here.
   window.handleAcceptedProjectRoll = () => reloadSoon();
 

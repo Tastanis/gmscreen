@@ -63,6 +63,36 @@ async function setup(t, rows = [], api) {
   };
 }
 
+test('only the GM can advance party time, browsing a block never advances it', async t => {
+  const { $, clicks, state, blocks, writes } = await setup(t);
+  assert.equal($('[data-advance]'), null);
+  state.isGM = true;
+  state.projectActor = actor.id;
+  blocks.mount();
+  clicks('[data-phase=block3]');
+  clicks('[data-step="1"]');
+  assert.deepEqual(writes, []);
+  clicks('[data-advance]');
+  await tick();
+  assert.deepEqual(writes.map(body => JSON.parse(body)), [{ revision: 1, action: 'next' }]);
+});
+
+test('GM helping another hero keeps the selected contributor and shows their used slot', async t => {
+  const { $, clicks, state, blocks, open } = await setup(t, [
+    { ...morning, actor: actor.id, followerId: '', project: 'Bridge', status: 'pending' },
+  ]);
+  state.isGM = true;
+  state.projectActor = actor.id;
+  blocks.mount();
+  assert.match($('.block-detail').textContent, /Cal rolled on Bridge · Awaiting DM/);
+  clicks('[data-phase=block3]');
+  clicks('[data-follower="' + actor.followers[1].id + '"]');
+  blocks.mount();
+  open();
+  assert.match($('.roll-target').textContent, /Cal · Rune.*Evening/);
+  assert.match($('.dice-project-name').textContent, /Sharon.*Compass/);
+});
+
 test('an independent project roll resolves fresh records and keeps the contributor, owner and follower slot', async t => {
   const { w, $, clicks, roller, sent, writes } = await setup(t);
   w.dashboardDiceRoller = roller;
@@ -165,7 +195,9 @@ test('each evening follower is separate from the hero, and can be selected from 
     { ...morning, block: 'block3', actor: 'cal', followerId: actor.followers[1].id, id: 'm2', project: 'Bridge', status: 'pending' },
   ]);
   clicks('[data-phase=block3]');
-  assert.match($('[data-phase=block3]').textContent, /1\/2 followers left/);
+  assert.match($('[data-phase=block3]').textContent, /2\/3 rolled/);
+  assert.equal($('[data-follower][aria-pressed=true]').dataset.follower, actor.followers[0].id);
+  clicks('[data-follower=""]');
   open();
   assert.equal($('.dice-project-roll-btn').disabled, true);
   clicks('.block-roll [data-followers]');

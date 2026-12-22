@@ -1548,3 +1548,10 @@ uses disposable actors in `shared-elementalist-hooks.test.mjs`.
 - Break uses the same height-filtered list for outlines, hover, break and
   repair. Check an elevated hole over another floor, the exact height
   boundary and the existing upper-story cut. Keep Height local to the GM.
+
+## Projects drawer
+- Keep the contributor (projectActor) independent from the viewed project
+  owner (who). Help a hero changes only the destination. Preserve the
+  selected follower and roll block when filtering or switching owners.
+- Test narrow pinned windows and detached rolls. Only the GM's Next block
+  advances party time. Keep source, notes and point history GM-only.

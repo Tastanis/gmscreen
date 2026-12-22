@@ -258,7 +258,7 @@ window.startProjectRollWindow = async function (api, changed) {
     addFollower: callback => followers.open(actor.id, actor.name, callback),
     posted(result, recorded) {
       message = result.total + ' sent to chat · ' + (recorded ? time.describe(recorded) : 'Multi-day roll');
-      changed();
+      changed({ actor: actor.id, owner: owner.id });
     },
     refresh: changed,
   });

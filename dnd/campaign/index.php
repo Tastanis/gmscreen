@@ -70,6 +70,7 @@ $json = static function ($value) {
   <link rel="stylesheet" href="../dice-roller/diablo-dice.css?v=<?php echo $v('../dice-roller/diablo-dice.css'); ?>">
   <link rel="stylesheet" href="campaign.css?v=<?php echo $v('campaign.css'); ?>">
   <link rel="stylesheet" href="project-blocks.css?v=<?php echo $v('project-blocks.css'); ?>">
+  <link rel="stylesheet" href="project-list.css?v=<?php echo $v('project-list.css'); ?>">
   <link rel="stylesheet" href="../table/follower-portrait.css?v=<?php echo $v('../table/follower-portrait.css'); ?>">
 </head>
 <body>

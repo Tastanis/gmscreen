@@ -30,13 +30,11 @@ window.ProjectBlocks = function (state, { api, flash, changed, showProjects }) {
   const requested = time.selection(location.search);
   let at = requested || time.clock, follow = !requested || same(requested, time.clock);
   let actorId = '', followerId = '', loadedWeek = null, rows = [], failed = false;
-  let request = 0, loadingWeek, unsubscribe;
-  const contributor = () => state.heroes.find(h => h.id === (state.isGM ? actorId || state.who : state.me))
+  let request = 0, loadingWeek, unsubscribe, manual = false;
+  const contributor = () => state.heroes.find(h => h.id === (state.isGM ? state.projectActor || state.who : state.me))
     || (state.isGM ? state.heroes[0] : null);
   const entries = (actor, slot) => rows.filter(r => r.actor === actor.id && same(slot, r));
-  const selected = (actor, slot) => entries(actor, slot).filter(r => r.followerId === followerId);
   const slotLabel = b => time.labels[b] + (b === 'block3' ? ' ½' : '');
-  const latest = used => used[used.length - 1];
   const rollStatus = roll => roll.status === 'pending' ? 'Awaiting DM' : title(roll.status);
 
   async function refresh(force = false) {
@@ -63,7 +61,7 @@ window.ProjectBlocks = function (state, { api, flash, changed, showProjects }) {
   function choose(slot, follows = same(slot, time.clock)) {
     if (!slot) return;
     follow = follows;
-    if (!same(at, slot)) followerId = '';
+    if (!same(at, slot)) manual = false;
     at = date(slot);
     if (loadedWeek !== at.week) {
       loadedWeek = null;
@@ -83,57 +81,60 @@ window.ProjectBlocks = function (state, { api, flash, changed, showProjects }) {
       return;
     }
     const roster = actor.followers || [];
-    if (at.block !== 'block3' || !roster.some(f => f.id === followerId)) followerId = '';
+    const usedHere = entries(actor, at);
+    const people = [{ id: '', name: actor.name }, ...(at.block === 'block3' ? roster : [])];
+    const usedBy = id => usedHere.some(r => r.followerId === id);
+    if (actorId !== actor.id || !people.some(f => f.id === followerId)) manual = false;
+    actorId = actor.id;
+    if (!manual) followerId = people.find(f => !usedBy(f.id))?.id || '';
+    const contributorName = id => people.find(f => f.id === id)?.name || 'Follower';
     const ready = !failed && loadedWeek === at.week;
     const disabled = step => time.shift(at, step) ? '' : 'disabled';
     const playing = same(at, time.clock);
-    const picker = state.isGM
-      ? `<label>Roll as <select data-actor>${state.heroes.map(h =>
-        `<option value="${esc(h.id)}" ${actor.id === h.id ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}</select></label>`
-      : `<strong>${esc(actor.name)}</strong>`;
     const phases = time.blocks.map(block => {
       const slot = { ...at, block };
       const used = entries(actor, slot);
-      const own = latest(used.filter(r => !r.followerId));
-      const left = roster.filter(f => !used.some(r => r.followerId === f.id)).length;
-      const extra = block === 'block3' && roster.length ? ` · ${left}/${roster.length} ${roster.length === 1 ? 'follower' : 'followers'} left` : '';
-      const status = ready ? (own ? 'Rolled' : 'Available') + extra : failed ? 'Unknown' : 'Checking…';
+      const own = used.some(r => !r.followerId);
+      const total = block === 'block3' ? roster.length + 1 : 1;
+      const count = Number(own) + (total > 1 ? roster.filter(f => used.some(r => r.followerId === f.id)).length : 0);
+      const status = !ready ? (failed ? 'Unknown' : 'Checking…') :
+        count === total ? '✓ Rolled' : count ? `${count}/${total} rolled` : 'Ready';
       return `<button data-phase="${block}" aria-pressed="${block === at.block}" ${same(slot, time.clock) ? 'aria-current="time"' : ''}>
-        <span>${time.icon(block)}${slotLabel(block)}</span>
-        <small ${used.length ? 'class="used"' : ''}>${status}</small></button>`;
+        <span>${slotLabel(block)}</span><small class="${ready && count === total ? 'used' : ''}">${status}</small></button>`;
     }).join('');
-    const who = (id, name) => {
-      const used = entries(actor, at).filter(r => r.followerId === id);
-      return `<button data-follower="${esc(id)}" aria-pressed="${id === followerId}">
-        <span class="${used.length ? 'used' : ''}">${esc(name)}</span>${ready ? (used.length ? ' · Rolled' : ' · Ready') : ''}</button>`;
-    };
-    const people = at.block !== 'block3' || !roster.length ? '' :
-      `<div class="contributors" role="group" aria-label="Evening contributor">${who('', actor.name)}${roster.map(f => who(f.id, f.name)).join('')}</div>`;
-    const history = selected(actor, at).map(r => `<span class="used">${esc(r.project)} · ${esc(rollStatus(r))}</span>`).join('');
-    const live = time.clock ? esc(time.describe(time.clock)) : 'Unavailable';
+    const contributors = people.length === 1 ? '' : `<div class="contributors" role="group" aria-label="Evening contributor">
+      ${people.map(f => `<button data-follower="${esc(f.id)}" aria-pressed="${f.id === followerId}">
+        ${esc(f.name)}${ready ? (usedBy(f.id) ? '<small class="used">✓ Rolled</small>' : '<small>○ Ready</small>') : ''}</button>`).join('')}
+    </div>`;
+    const history = usedHere.map(r => `<div>✓ <b>${esc(contributorName(r.followerId))}</b> rolled on ${esc(r.project)} · ${esc(rollStatus(r))}</div>`).join('');
+    const live = time.clock ? esc(playing ? slotLabel(at.block) : time.describe(time.clock)) : 'Unavailable';
     const schedule = '../schedule/?' + new URLSearchParams(at);
     root.innerHTML = `<div class="block-top">
       <div class="block-date"><button data-step="-4" aria-label="Previous day" ${disabled(-4)}>‹</button>
-        <strong>Week ${at.week} · ${title(at.day)}</strong>
+        <a data-schedule href="${esc(schedule)}" title="Open calendar" target="_blank" rel="noopener">${time.icon(at.block)}Week ${at.week} · ${title(at.day)}</a>
         <button data-step="4" aria-label="Next day" ${disabled(4)}>›</button></div>
-      <button data-now class="${playing ? 'here' : ''}" title="Follow the current party block" ${time.clock ? '' : 'disabled'}>${playing ? 'Party time' : 'Back to now'}</button>
-      <a data-schedule href="${esc(schedule)}" target="_blank" rel="noopener">Calendar</a>
-      <div class="block-person">${picker}<button data-followers>Followers (${roster.length})</button></div>
+      ${state.isGM ? `<button data-advance title="Advance party time for everyone" ${!time.clock || time.status || time.pending ? 'disabled' : ''}>GM · Next block ›</button>` : ''}
     </div>
     <div class="phases" role="group" aria-label="Choose a project block">${phases}</div>
-    ${people}
-    <div class="block-detail"><span>${playing ? '' : `Party now · ${live} &nbsp; / &nbsp; `}<b>Rolling for ${esc(slotLabel(at.block))}</b></span>
-      ${history}
+    <div class="block-tools">Party time · ${live}
+      <button data-now class="${playing ? 'used' : ''}" ${time.clock ? '' : 'disabled'}>${playing ? '● Now' : '↶ Back to now'}</button>
+    </div>
+    ${contributors}
+    <div class="block-detail">${history}</div>
+    <div class="block-tools">
+      <button data-followers>Followers (${roster.length})</button>
       <button data-step="1" title="Select the next roll block without changing the clock" ${disabled(1)}>Next roll block ›</button>
     </div>
     ${time.status ? `<p role="status">${esc(time.status)}</p>` : ''}
     ${failed ? '<p role="alert">Could not check project rolls. <button data-retry>Retry</button></p>' : ''}`;
-    root.onchange = event => {
-      if (!event.target.matches('[data-actor]')) return;
-      actorId = event.target.value;
-      followerId = '';
-      paint();
-    };
+    const banner = document.querySelector('[data-rolling]');
+    if (banner) banner.textContent = 'Rolling as ' + contributorName(followerId);
+    document.querySelectorAll('.project-row [data-roll]').forEach(button => {
+      const repeat = ready && usedBy(followerId);
+      button.classList.toggle('repeat', repeat);
+      button.querySelector('span').textContent = repeat ? 'Extra roll' : 'Roll';
+      button.title = contributorName(followerId) + ' · ' + time.describe(at);
+    });
     root.onclick = event => {
       const button = event.target.closest('button, a');
       if (!button) return;
@@ -142,7 +143,10 @@ window.ProjectBlocks = function (state, { api, flash, changed, showProjects }) {
       if (d.step) choose(time.shift(at, Number(d.step)));
       if ('now' in d) choose(time.clock, true);
       if ('followers' in d) followers.open(actor.id, actor.name);
-      if ('follower' in d) { followerId = d.follower; paint(); }
+      if ('follower' in d) { manual = true; followerId = d.follower; paint(); }
+      if ('advance' in d && state.isGM) {
+        time.change({ action: 'next' }).then(() => choose(time.clock, true)).catch(error => flash(error.message, true));
+      }
       if ('retry' in d) refresh(true);
       if ('schedule' in d && window.parent !== window && window.parent.TableApps?.openBlock('Schedule', date(at))) {
         event.preventDefault();
@@ -178,13 +182,14 @@ window.ProjectBlocks = function (state, { api, flash, changed, showProjects }) {
       actor, owner, project, roller, slot, time, history, evening,
       addFollower: callback => followers.open(actor.id, actor.name, callback),
       posted(result, recorded) {
-        if (recorded && same(at, recorded) && contributor()?.id === actor.id) followerId = recorded.followerId;
+        if (recorded && same(at, recorded) && contributor()?.id === actor.id) manual = false;
         flash(`${result.total} sent to chat · ${recorded ? time.describe(recorded) : 'Multi-day roll'}`);
         refresh(true);
-        changed();
+        changed({ actor: actor.id, owner: owner.id });
       },
       refresh: () => refresh(true),
     });
+    if (actor.id !== owner.id) roller.projectSelectedLabel.textContent = owner.name + ' · ' + project.project_name;
   }
 
   function clockChanged(clock) {
