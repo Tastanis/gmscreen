@@ -113,18 +113,14 @@ window.ProjectBlocks = function (state, { api, flash, changed, showProjects }) {
       <div class="block-date"><button data-step="-4" aria-label="Previous day" ${disabled(-4)}>‹</button>
         <a data-schedule href="${esc(schedule)}" title="Open calendar" target="_blank" rel="noopener">${time.icon(at.block)}Week ${at.week} · ${title(at.day)}</a>
         <button data-step="4" aria-label="Next day" ${disabled(4)}>›</button></div>
-      ${state.isGM ? `<button data-advance title="Advance party time for everyone" ${!time.clock || time.status || time.pending ? 'disabled' : ''}>GM · Next block ›</button>` : ''}
+      <button data-followers>Followers (${roster.length})</button>
     </div>
-    <div class="phases" role="group" aria-label="Choose a project block">${phases}</div>
+    <div class="phases" role="group" aria-label="Choose when this roll counts" title="Select a roll block without changing party time">${phases}</div>
     <div class="block-tools">Party time · ${live}
-      <button data-now class="${playing ? 'used' : ''}" ${time.clock ? '' : 'disabled'}>${playing ? '● Now' : '↶ Back to now'}</button>
+      ${!playing && time.clock ? '<button data-now>↶ Back to now</button>' : ''}
     </div>
     ${contributors}
     <div class="block-detail">${history}</div>
-    <div class="block-tools">
-      <button data-followers>Followers (${roster.length})</button>
-      <button data-step="1" title="Select the next roll block without changing the clock" ${disabled(1)}>Next roll block ›</button>
-    </div>
     ${time.status ? `<p role="status">${esc(time.status)}</p>` : ''}
     ${failed ? '<p role="alert">Could not check project rolls. <button data-retry>Retry</button></p>' : ''}`;
     const banner = document.querySelector('[data-rolling]');
@@ -144,9 +140,6 @@ window.ProjectBlocks = function (state, { api, flash, changed, showProjects }) {
       if ('now' in d) choose(time.clock, true);
       if ('followers' in d) followers.open(actor.id, actor.name);
       if ('follower' in d) { manual = true; followerId = d.follower; paint(); }
-      if ('advance' in d && state.isGM) {
-        time.change({ action: 'next' }).then(() => choose(time.clock, true)).catch(error => flash(error.message, true));
-      }
       if ('retry' in d) refresh(true);
       if ('schedule' in d && window.parent !== window && window.parent.TableApps?.openBlock('Schedule', date(at))) {
         event.preventDefault();

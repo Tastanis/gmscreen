@@ -1553,5 +1553,6 @@ uses disposable actors in `shared-elementalist-hooks.test.mjs`.
 - Keep the contributor (projectActor) independent from the viewed project
   owner (who). Help a hero changes only the destination. Preserve the
   selected follower and roll block when filtering or switching owners.
-- Test narrow pinned windows and detached rolls. Only the GM's Next block
-  advances party time. Keep source, notes and point history GM-only.
+- Test narrow pinned windows and detached rolls. Projects reads party time
+  and selects roll slots locally. Only advance time from the clock or
+  Schedule. Keep source, notes and point history GM-only.

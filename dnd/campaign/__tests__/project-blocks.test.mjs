@@ -63,18 +63,24 @@ async function setup(t, rows = [], api) {
   };
 }
 
-test('only the GM can advance party time, browsing a block never advances it', async t => {
+test('Projects only selects roll dates and blocks for both players and GM', async t => {
   const { $, clicks, state, blocks, writes } = await setup(t);
-  assert.equal($('[data-advance]'), null);
-  state.isGM = true;
   state.projectActor = actor.id;
-  blocks.mount();
-  clicks('[data-phase=block3]');
-  clicks('[data-step="1"]');
+  for (const isGM of [false, true]) {
+    state.isGM = isGM;
+    blocks.mount();
+    assert.equal($('[data-advance], [data-step="1"]'), null);
+    for (const step of [-4, 4]) {
+      clicks('[data-step="' + step + '"]');
+      await tick();
+      clicks('[data-phase=block3]');
+      assert.equal($('[aria-pressed=true][data-phase]').dataset.phase, 'block3');
+      clicks('[data-now]');
+      await tick();
+      assert.equal($('[aria-pressed=true][data-phase]').dataset.phase, 'block1');
+    }
+  }
   assert.deepEqual(writes, []);
-  clicks('[data-advance]');
-  await tick();
-  assert.deepEqual(writes.map(body => JSON.parse(body)), [{ revision: 1, action: 'next' }]);
 });
 
 test('GM helping another hero keeps the selected contributor and shows their used slot', async t => {

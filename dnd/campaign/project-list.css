@@ -5,8 +5,9 @@
   color: var(--ink); overflow-wrap: anywhere; font: 13px/1.4 var(--font);
 }
 .diablo .project-list {
-  --accent: #f5d18e; --good: #9cdbb7; --panel: #29231c; --help: #1e3331;
-  --bg2: #181614; --ink: #f3e9d8; --dim: #c9bfaf; --line: #ffffff17; --line2: #ffffff26;
+  --accent: #e0c27a; --good: #c8a95e; --panel: #221d15; --help: #2a2115;
+  --ink: #d8cfbd; --dim: #b9ac92;
+  background: linear-gradient(#16130f, #0e0c09);
   color-scheme: dark;
 }
 .project-list :is(button,select,summary) { cursor: pointer; }
@@ -37,14 +38,13 @@
 .block-date { gap: 2px; }
 .block-date a { color: inherit; font-weight: 600; font-size: 12px; text-decoration: none; }
 .block-date a:hover { text-decoration: underline; }
-#projectBlocks [data-advance] { color: var(--accent); }
 #projectBlocks [data-step], #projectBlocks [data-now], #projectBlocks [data-followers] {
   border: none; padding: 2px; min-height: 24px; font-size: 11.5px;
 }
 #projectBlocks .block-date button { width: 20px; font: 20px Georgia,serif; }
 .phases { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; margin: 7px 0 4px; }
 #projectBlocks .phases button { padding: 6px 0; font-size: clamp(11px,3.4vw,13px); }
-#projectBlocks [aria-current=time] { box-shadow: inset 0 -3px #83beab; }
+#projectBlocks [aria-current=time] { box-shadow: inset 0 -3px var(--good); }
 #projectBlocks [aria-pressed=true] { background: var(--marked); border-color: var(--accent); color: var(--accent); }
 .phases small,.contributors small { display: block; font: 500 11px/1.45 var(--font); color: var(--dim); }
 #projectBlocks .used { color: var(--good); }
@@ -77,11 +77,16 @@
 .progress { display: flex; align-items: center; gap: 7px; margin-top: 5px; font-size: 12px; color: var(--accent); }
 .track { flex: 1; background: #0003; height: 5px; border-radius: 5px; }
 .track .fill { display: block; height: 100%; background: linear-gradient(90deg,#458479,#92c6a0); border-radius: inherit; }
+.diablo .track { background: #080706; box-shadow: 0 0 0 1px var(--line); }
+.diablo .track .fill { background: linear-gradient(90deg,#80561e,#c8a95e 80%,#e0c27a); }
+.diablo .project-info .ribbon.soon { background: var(--panel); color: var(--accent); box-shadow: inset 0 0 0 1px #6e5a33; }
 .progress b { font-weight: 600; }
 .progress small { font-size: 12px; }
 .progress .has-points small { display: none; }
 .project-row > :is(button,.finished) { position: absolute; top: 18px; right: 0; width: 74px; height: 36px; text-align: center; color: var(--good); line-height: 24px; }
-.project-list .project-row .roll-btn { background: linear-gradient(#ffdd95,#d49d4d); border: 1px solid #efc57c; color: #281702; text-shadow: none; font-weight: bold; justify-content: center; padding: 0; }
+.project-list .project-row .roll-btn { font-weight: bold; justify-content: center; padding: 0; }
+.diablo .project-row .roll-btn { background: linear-gradient(#3a2f1c,#1f190f); color: var(--accent); border-color: #000; }
+html:not(.diablo) .project-row .roll-btn { background: linear-gradient(#ffdd95,#d49d4d); border: 1px solid #efc57c; color: #281702; text-shadow: none; }
 .project-list .project-row .repeat { background: var(--panel); color: var(--accent); border-color: var(--line2); }
 .repeat svg { display: none; }
 .project-info { padding: 5px 9px; margin: 12px 0 0; color: var(--dim); border-left: 2px solid var(--gold); background: #0001; font-size: 12px; }
