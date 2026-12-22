@@ -92,10 +92,6 @@
   }
 
   const paths = {
-    compass: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 3v2M12 19v2M3 12h2M19 12h2M7 17l3-7 7-3-3 7ZM10 10l4 4',
-    book: 'M6 3h13v15H6a2 2 0 0 0 0 4h13M4 20V5a2 2 0 0 1 2-2M7 3v15M10 15l5-6M11 13q-2-5 6-6 0 7-6 6M17 18v4',
-    chart: 'M5 16 8 9 15 13 19 6M8 5v7M5 9h6M19 3v6M16 6h6M4 17h3M5.5 15v4M15 11v4M13 13h4M3 6h.1M14 5h.1M18 19h.1M11 20h.1',
-    lantern: 'M7 9H17L16 19H8ZM5 9l5-4h4l5 4ZM10 5V4a2 2 0 0 1 4 0v1M6 21h12M12 11q-5 6 0 6t0-6ZM3 12l2 1M21 12l-2 1M3 17l2-1M21 17l-2-1',
     help: 'M2 17v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M11 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0M15 5a3 3 0 0 1 0 6M17 12a5 5 0 0 1 5 5',
     search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
   };
@@ -119,7 +115,6 @@
     const owner = other ? `<span class="owner-tag" title="${esc(h.name)} owns this project; you can still roll on it">${esc(h.name)}’s project</span>` : '';
     const pending = state.pending && state.pending[key] !== undefined
       ? `<div class="pending">⏳ ${gm ? `Roll of <b>${esc(state.pending[key])}</b> sent to chat` : 'Roll sent to chat'} — waiting for the Director</div>` : '';
-    const mark = ['compass', 'book', 'chart', 'lantern'][num(p.index) % 4];
     const goal = num(p.total_points), remaining = goal - num(p.points_earned);
     const points = goal > 0 ? `${num(p.points_earned)} / ${goal} ` : '';
     const id = esc(h.id + ':' + (p.projectId || p.index));
@@ -127,7 +122,7 @@
     return `<article class="project-row" data-key="${key}" data-name="${name}">
       <details data-card="${id}">
         <summary>
-          ${heroDot(state, h, other) || `<span class="sigil ${mark}">${icon(mark)}</span>`}
+          ${heroDot(state, h, other)}
           <div class="ttl"><h4 title="${name}">${name}</h4>${owner}
             ${state.who === 'all' && !other ? `<small>${esc(h.name)}</small>` : ''}
             ${waiting ? `<div class="waiting">${p.points_earned != null ? num(p.points_earned) + ' pts · ' : ''}Waiting for the Director to set the total</div>`
