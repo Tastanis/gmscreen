@@ -34,6 +34,7 @@ $blockName = static fn ($block) => SCHEDULE_LABELS[$block] . ($block === 'block3
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Schedule · Strixhaven</title>
     <link rel="stylesheet" href="schedule.css?v=<?= filemtime(__DIR__ . '/schedule.css') ?>">
+    <link rel="stylesheet" href="../css/project-roll-marker.css?v=<?= filemtime(__DIR__ . '/../css/project-roll-marker.css') ?>">
     <script>
         window.SCHEDULE_CONFIG = <?= json_encode($config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
         const isGM = SCHEDULE_CONFIG.isGM;
@@ -80,7 +81,6 @@ $blockName = static fn ($block) => SCHEDULE_LABELS[$block] . ($block === 'block3
             <button id="nextWeekBtn" aria-label="Next week" title="Next week"><?= $icon('right') ?></button>
         </div>
         <button id="goNow" title="Return to the current block"><?= $icon('now') ?>Now</button>
-        <span id="hint"><span class="dot"></span> Project roll</span>
         <div class="sync">
             <button type="button" class="save-status" id="saveStatus" aria-live="polite" title="Save pending edits or retry">Loading…</button>
             <button type="button" id="useSaved" hidden>Keep saved version</button>

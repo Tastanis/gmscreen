@@ -125,7 +125,6 @@ button.gold:hover:enabled { background: #ffe2a0; color: #211608; border-color: #
 .week-picker button { padding-inline: 5px; }
 #goNow { background: transparent; }
 #goNow.away, #goNow:hover:enabled { color: var(--on); border-color: var(--trim); background: var(--accent); }
-#hint { margin-left: auto; color: var(--dim); font-size: 11px; white-space: nowrap; }
 #toggleCalendar { color: var(--brass); }
 #toggleCalendar svg { transform: rotate(-90deg); }
 #toggleCalendar[aria-expanded=true] svg { transform: rotate(90deg); }
@@ -194,8 +193,6 @@ button.gold:hover:enabled { background: #ffe2a0; color: #211608; border-color: #
 }
 .who { color: var(--brass); font-size: 11px; }
 .what { font-weight: 400; }
-.dot, .roll-badge::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #e8675b; margin-right: 5px; }
-.parchment .dot, .parchment .roll-badge::before { background: #ad3226; }
 .roll-badge { font-size: 11px; color: var(--ink); }
 /* Preserve the entire week in the small window. Full names and plans are
    available on hover, in the accessible cell label and in the editor. */
@@ -232,14 +229,13 @@ button.gold:hover:enabled { background: #ffe2a0; color: #211608; border-color: #
 .schedule-input.error { border-color: var(--error); }
 .schedule-punctuation { font-size: 11px; padding: 2px; }
 .empty { padding: 20px; text-align: center; }
-.sync { gap: 4px; min-width: 0; }
+.sync { gap: 4px; min-width: 0; margin-left: auto; }
 .browse .save-status { background: transparent; padding: 2px 5px; border: 0; min-height: 24px; font-size: 11px; }
 .save-status::before { content: ''; width: 6px; height: 6px; background: currentColor; border-radius: 50%; flex: none; }
 .save-status.ready, .save-status.saved { color: var(--success); }
 .save-status.saving { color: var(--brass); }
 .save-status.error { color: var(--error); text-align: left; max-width: 100%; overflow-wrap: anywhere; flex: 1 1 200px; justify-content: start; }
 .sync:has(.error) { order: 1; width: 100%; flex-wrap: wrap; }
-.browse:has(.error) #hint { visibility: hidden; }
 
 /* The GM's explicit jump, also usable when the window is docked. */
 dialog {
@@ -288,7 +284,7 @@ fieldset input:checked + span { color: var(--on); border-color: var(--brass); ba
     .schedule-input { font-size: 16px; line-height: 19px; min-height: 33px; }
 }
 @media (max-width: 470px) {
-    #hint, #toggleCalendar span { display: none; }
+    #toggleCalendar span { display: none; }
     #toggleCalendar { margin-left: auto; }
     .cell .plan .what { white-space: normal; overflow-wrap: anywhere; hyphens: auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
     .browse { gap: 4px; }

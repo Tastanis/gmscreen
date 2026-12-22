@@ -98,9 +98,9 @@ window.ProjectBlocks = function (state, { api, flash, changed, showProjects }) {
       const total = block === 'block3' ? roster.length + 1 : 1;
       const count = Number(own) + (total > 1 ? roster.filter(f => used.some(r => r.followerId === f.id)).length : 0);
       const status = !ready ? (failed ? 'Unknown' : 'Checking…') :
-        count === total ? '✓ Rolled' : count ? `${count}/${total} rolled` : 'Ready';
+        count === total ? 'Rolled' : count ? `${count}/${total} rolled` : 'Ready';
       return `<button data-phase="${block}" aria-pressed="${block === at.block}" ${same(slot, time.clock) ? 'aria-current="time"' : ''}>
-        <span>${slotLabel(block)}</span><small class="${ready && count === total ? 'used' : ''}">${status}</small></button>`;
+        <span>${slotLabel(block)}</span><small class="${ready && count ? 'roll-badge used' : ''}">${status}</small></button>`;
     }).join('');
     const contributors = people.length === 1 ? '' : `<div class="contributors" role="group" aria-label="Evening contributor">
       ${people.map(f => `<button data-follower="${esc(f.id)}" aria-pressed="${f.id === followerId}">

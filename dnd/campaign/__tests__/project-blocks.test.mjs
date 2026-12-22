@@ -202,6 +202,8 @@ test('each evening follower is separate from the hero, and can be selected from 
   ]);
   clicks('[data-phase=block3]');
   assert.match($('[data-phase=block3]').textContent, /2\/3 rolled/);
+  assert.ok($('[data-phase=block3] .roll-badge'));
+  assert.equal($('[data-phase=block1] .roll-badge'), null);
   assert.equal($('[data-follower][aria-pressed=true]').dataset.follower, actor.followers[0].id);
   clicks('[data-follower=""]');
   open();
@@ -269,6 +271,7 @@ test('quick week changes do not lose the markings from the week returned to', as
   resolve({ ok: true, json: async () => ({ success: true, week: 4, rolls: [] }) });
   await tick();
   assert.match($('[data-phase=block1]').textContent, /Rolled/);
+  assert.ok($('[data-phase=block1] .roll-badge'));
   assert.match($('.block-detail').textContent, /Compass/);
 });
 
