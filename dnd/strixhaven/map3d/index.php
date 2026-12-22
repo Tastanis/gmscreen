@@ -227,7 +227,7 @@ import { mycelium, sinkhole } from './fen-gates.js';
 import { stiltHouse, pondMargin, den, condemned, elixirs } from './fen-doors.js';
 import { esix, cultivarium, echoTree } from './quandrix-garden.js';
 import { maze } from './quandrix-maze.js';
-import { foundry, snarl, courseStone, deathfall } from './quandrix-rigs.js';
+import { foundry, snarl, courseStone, deathfall } from './quandrix-rigs.js?v=snarl-1';
 import { origami, riverTraffic } from './quandrix-gorge.js';
 import { torusHall,hallDeck } from './torus-hall.js';
 import { wardFlight } from './ward-eagle.js';
@@ -271,7 +271,7 @@ import {afterDark,bakeLamplight,lampHeader,lampFloor,shadeWater} from './campus-
 import {underlight,lightLorehold} from './lorehold-light.js?row=3';
 import {treeSchool,enrichFen,fungusBanks,mangrove as fenMangrove} from './living-boughs.js';
 import {courser} from './pegasus.js';
-import {spectralOrbit} from './spectator.js';
+import {spectralOrbit} from './spectator.js?v=snarl-1';
 import {surge,wardCue} from './snarl-surge.js';
 import {mooseHerds} from './moose-herds.js';
 import {nightMath} from './night-math.js';

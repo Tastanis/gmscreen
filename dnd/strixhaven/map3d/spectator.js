@@ -1,5 +1,5 @@
-import {spellwork} from './spectator-spells.js';
-import {patrol,duration,snarlName,tableTime} from './spectator-route.js';
+import {spellwork} from './spectator-spells.js?v=snarl-1';
+import {patrol,duration,snarlName,tableTime} from './spectator-route.js?v=snarl-1';
 import {greatLids,neckAt,stalkHead,stalkSkin,tendril} from './spectator-stalks.js';
 import {beamInks,wildMagic} from './snarl-surge.js';
 import * as T from 'three';

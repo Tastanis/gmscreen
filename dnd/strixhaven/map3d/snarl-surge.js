@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {night} from './campus-craft.js';
-import {filaments} from './spectator-spells.js';
+import {filaments} from './spectator-spells.js?v=snarl-1';
 
 // Once a patrol the Spectator circles the Great Snarl with four eyes fixed on
 // it. The knot drinks the beams, swells to twice its size and lets go.
