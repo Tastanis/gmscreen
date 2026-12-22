@@ -4362,8 +4362,9 @@ function buildProps(poolBeacons) {
       const HIP = .93 * (LEGS[0].L1 + LEGS[0].L2);
       let rig = null; const wq = new THREE.Quaternion();
       laterGL.load('models/hut.glb', gltf => { const m = gltf.scene; m.scale.setScalar(KS); m.rotation.y = Math.PI / 2; m.position.set(CY * KS, .2 * KS, 0); hut.add(m);   // its front turned to the way it walks, the hips at the group's origin
-        let mat = null; m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; o.computeBoundingSphere(); o.boundingSphere.radius *= 1.4; o.raycast = () => {}; o.material.metalness = .05; mat = o.material; } });   // wood and thatch, not metal; clicked through the movers box
-        hut.updateMatrixWorld(true); const bqi = hut.getWorldQuaternion(new THREE.Quaternion()).invert(), rel = o => o.getWorldQuaternion(new THREE.Quaternion()).premultiply(bqi), loc = o => hut.worldToLocal(o.getWorldPosition(new THREE.Vector3()));
+        let mat = null; hut.updateMatrixWorld(true);   // bones in their places before the bounds are measured, as for the Wanderer
+        m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; o.computeBoundingSphere(); o.boundingSphere.radius *= 1.4; o.raycast = () => {}; o.material.metalness = .05; mat = o.material; } });   // wood and thatch, not metal; clicked through the movers box
+        const bqi = hut.getWorldQuaternion(new THREE.Quaternion()).invert(), rel = o => o.getWorldQuaternion(new THREE.Quaternion()).premultiply(bqi), loc = o => hut.worldToLocal(o.getWorldPosition(new THREE.Vector3()));
         for (const leg of LEGS) { const T = m.getObjectByName('thigh_' + leg.n), Sh = m.getObjectByName('shin_' + leg.n), Toe = m.getObjectByName('toe_' + leg.n); if (!T || !Sh || !Toe) continue;
           const hp = loc(T), kp = loc(Sh), fp = loc(Toe), kd = kp.clone().sub(hp), fd = fp.clone().sub(hp).normalize(); kd.addScaledVector(fd, -kd.dot(fd)).normalize();
           Object.assign(leg, { T, Sh, kd, L1: hp.distanceTo(kp), L2: kp.distanceTo(fp), a: hp.x, b: hp.z, fa: fp.x, fb: fp.z, tq0: rel(T), sq0: rel(Sh), pq: rel(T.parent), d1: kp.clone().sub(hp).normalize(), d2: fp.clone().sub(kp).normalize() }); }
@@ -4584,8 +4585,9 @@ function buildProps(poolBeacons) {
       ({ n, ph, kn, a: (.27 - hy) * KS, b: -hx * KS, fb: -fx * KS, L1: LT, L2: LS, k: null, F0: [0, 0, 0], F1: [0, 0, 0], f: [0, 0, 0], lift: 0, T: null }));
     let rig = null; const qA = new THREE.Quaternion();
     laterGL.load('models/wanderer.glb', gltf => { const m = gltf.scene; m.scale.setScalar(KS); m.rotation.y = Math.PI / 2; m.position.set(.27 * KS, -.07 * KS, 0); body.add(m);   // its +Z front turned to +x, the hips at the body's origin
-      let mat = null; m.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = false; o.computeBoundingSphere(); o.boundingSphere.radius *= 1.6; o.raycast = () => {}; o.material.metalness = .05; mat = o.material; } });   // stone, not metal (the model came marked metallic); clicked through the movers box
-      body.updateMatrixWorld(true); const bqi = body.getWorldQuaternion(new THREE.Quaternion()).invert(), rel = o => o.getWorldQuaternion(new THREE.Quaternion()).premultiply(bqi), loc = o => body.worldToLocal(o.getWorldPosition(new THREE.Vector3()));
+      let mat = null; body.updateMatrixWorld(true);   // the bones take their places first: measured before that, the beast's bounds shrink to a point by one hoof, and it vanishes whenever that point leaves the screen
+      m.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = false; o.computeBoundingSphere(); o.boundingSphere.radius *= 1.3; o.raycast = () => {}; o.material.metalness = .05; mat = o.material; } });   // stone, not metal (the model came marked metallic); clicked through the movers box
+      const bqi = body.getWorldQuaternion(new THREE.Quaternion()).invert(), rel = o => o.getWorldQuaternion(new THREE.Quaternion()).premultiply(bqi), loc = o => body.worldToLocal(o.getWorldPosition(new THREE.Vector3()));
       for (const leg of LEGS) { const T = m.getObjectByName('thigh_' + leg.n), Sh = m.getObjectByName('shin_' + leg.n), Toe = m.getObjectByName('toe_' + leg.n); if (!T || !Sh || !Toe) continue;
         const hp = loc(T), kp = loc(Sh), fp = loc(Toe);
         Object.assign(leg, { T, Sh, k: null, L1: hp.distanceTo(kp), L2: kp.distanceTo(fp), a: hp.x, b: hp.z, fb: fp.z, tq0: rel(T), sq0: rel(Sh), pq: rel(T.parent), d1: kp.clone().sub(hp).normalize(), d2: fp.clone().sub(kp).normalize() }); }
