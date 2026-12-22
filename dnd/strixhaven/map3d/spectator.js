@@ -1,5 +1,7 @@
 import {spellwork} from './spectator-spells.js';
-import {patrol} from './spectator-route.js';
+import {patrol,duration,snarlName,tableTime} from './spectator-route.js';
+import {greatLids,neckAt,stalkHead,stalkSkin,tendril} from './spectator-stalks.js';
+import {beamInks,wildMagic} from './snarl-surge.js';
 import * as T from 'three';
 import {tau,point,night,layer,workshop} from './campus-craft.js';
 
@@ -35,8 +37,9 @@ function skin(){
 
 // A real spherical cornea under two closing shells. The fine radial fibres,
 // amber collarette and reflections stay with the iris as the gaze turns.
-function organ(parent,x,y,z,r,ordinal,hide){
- const eye=layer(parent,'Lens '+ordinal,[x,y,z]);eye.scale.setScalar(r);
+// `depth` flattens the globe so that it lies in its socket.
+function organ(parent,x,y,z,r,ordinal,hide,depth){
+ const eye=layer(parent,'Lens '+ordinal,[x,y,z]);eye.scale.set(r,r,r*depth);
  const yaw={value:new T.Vector2()},goldEye={value:ordinal?1:0};
  const radiance={value:new T.Color(0)};
  const m=new T.ShaderMaterial({uniforms:{gaze:yaw,goldEye,night,radiance},
@@ -65,6 +68,8 @@ function organ(parent,x,y,z,r,ordinal,hide){
       c+=vec3(1.2,1.9,1.8)*(1.-smoothstep(.085,.109,length(at-vec2(-.197,.23))));
       c+=vec3(1.)*.91*(1.-smoothstep(.022,.041,length(at-vec2(-.04,.31))));
       c+=vec3(.24,.77,.74)*.68*(1.-smoothstep(.009,.018,abs(r-.543)))*max(0.,-sin(a));
+      // The lids shade the globe where it slips beneath them.
+      c*=1.-.58*smoothstep(.56,.86,length(n.xy*vec2(1.,1.16)))-.22*smoothstep(.1,.7,n.y);
       float charge=min(1.,max(max(radiance.r,radiance.g),radiance.b));
       c*=1.-charge*.72*(1.-smoothstep(.69,.92,r));
       c+=radiance*(.82+.3*f+1.2*ring)*(1.-smoothstep(.6,.87,r))*smoothstep(.19,.26,pupil);
@@ -89,54 +94,13 @@ function organ(parent,x,y,z,r,ordinal,hide){
  return {eye,aim};
 }
 
-// Continuous tapered rings transported along the curve keep the neck attached
-// at both ends through head turns. No geometry or material allocation per frame.
-function tendril(base,pts,r0,r1,wave,paint){
- const n=32,k=12,g=new T.BufferGeometry(),indices=[],colors=[];
- const pos=new T.BufferAttribute(new Float32Array(3*(n+1)*k),3).setUsage(T.DynamicDrawUsage);
- const normals=new T.BufferAttribute(new Float32Array(pos.array.length),3).setUsage(T.DynamicDrawUsage);
- for(let j=0;j<=n;j++)for(let l=0;l<k;l++){
-   const q=j*k+l,p=j*k+(l+1)%k;
-   if(j)indices.push(q-k,p-k,p,q-k,p,q);
-   const color=new T.Color(l===2||l===3?0x446578:j%3?0x13263a:0x384960);
-   colors.push(color.r,color.g,color.b);
- }
- g.setAttribute('position',pos);g.setAttribute('normal',normals);g.setAttribute('color',new T.Float32BufferAttribute(colors,3));g.setIndex(indices);
- const body=mesh(base,g,paint,'Articulated tendril');body.frustumCulled=false;
- g.boundingSphere=new T.Sphere(point(),26);
- g.boundingBox=new T.Box3(point(-18,-18,-12),point(18,19,9));
- const [a,b,c,d]=pts.map(p=>point(...p)),a1=b.clone(),a2=c.clone(),tip=d.clone(),right=point(),normal=point(),tan=point(),bin=point(),p=point();
- const at=(h,i)=>h.copy(a).multiplyScalar((1-i)**3).addScaledVector(a1,3*i*(1-i)**2)
-     .addScaledVector(a2,3*i*i*(1-i)).addScaledVector(tip,i*i*i);
- return (t,reach=0)=>{
-   const s=t*1.18+wave;
-   const m=sin(s),v=sin(.83*s+1.27),z=cos(1.19*s);
-   a1.copy(b);a1.z+=.82*v;
-   a2.copy(c);a2.y+=m*.79;a2.x+=cos(s)*.61;
-   tip.copy(d);tip.x+=0.77*m;tip.y+=.88*v;tip.z+=1.73*z+reach;
-   tip.x+=Math.sign(d.x)*reach*.47;a2.z+=reach*.6;
-   right.set(0,0,1);
-   for(let j=0;j<=n;j++){
-     const f=j/n;at(p,f);at(tan,f+.006).sub(p).normalize();
-     bin.crossVectors(tan,right).normalize();right.crossVectors(bin,tan).normalize();
-     const r=(r0+(r1-r0)*f)*(.965+.066*cos(29*f+s));
-     for(let l=0;l<k;l++){
-       normal.copy(right).multiplyScalar(cos(tau*l/k)).addScaledVector(bin,sin(tau*l/k));
-       const index=j*k+l;
-       pos.setXYZ(index,p.x+normal.x*r,p.y+normal.y*r,p.z+normal.z*r);
-       normals.setXYZ(index,normal.x,normal.y,normal.z);
-     }
-   }
-   pos.needsUpdate=true;normals.needsUpdate=true;
-   return tip;
- };
-}
-
 export function sculpt(parent,time){
  const body=layer(parent,'Spectator Prime',[0,0,0]);
  const head=layer(body,'Mantle',[0,0,0]),hide=skin();
  const orb=mesh(head,new T.SphereGeometry(1,44,26),hide,'Iridescent mantle');orb.scale.set(8.49,8.19,7.25);
- const central=organ(head,.46,.25,5.55,4.72,0,hide);
+ const flesh=stalkSkin();
+ const central=organ(head,.46,.25,4.86,4.72,0,hide,.6);
+ mesh(head,greatLids(),flesh,'Lids of the great eye').position.set(.46,.25,0);
  const atlas=new T.TextureLoader().load(new URL('./models/spectator-prime.png',import.meta.url).href);
  atlas.colorSpace=T.SRGBColorSpace;
  const shell=new T.MeshStandardMaterial({map:atlas,emissiveMap:atlas,emissive:0xffffff,emissiveIntensity:.235,roughness:.51,metalness:.12,side:T.DoubleSide,alphaTest:.42});
@@ -218,28 +182,17 @@ export function sculpt(parent,time){
  }
  w.bead(0x5ddcc7,0,0,-7.2,1.27,1.27,.57,0,'lamp',2);
  w.finish().traverse(o=>{o.castShadow=o.receiveShadow=false});
- const stalks=[],feelers=[],paint=new T.MeshStandardMaterial({vertexColors:true,roughness:.49,side:T.DoubleSide});
+ const stalks=[],feelers=[];
  for(const d of [-1,1]){
    for(const [j,curve] of [
-     [[5*d,5,-1],[10*d,9,-2],[4*d,14,2],[12*d,11,3]],
-     [[6*d,-3,-1],[14*d,-4,-2],[16*d,-8,1],[11*d,-10,3]]
+     [[5*d,5,-1],[10*d,8,-4],[6*d,17,-4],[12*d,11,3]],
+     [[6*d,-3,-1],[14*d,-2,-4],[18*d,-8,-3],[11*d,-10,3]]
    ].entries()){
-     const i=stalks.length+1,move=tendril(head,curve,1.23,.674,i*1.38,paint);
+     const i=stalks.length+1,move=tendril(head,curve,1.3,.93,i*1.38,flesh,mesh);
      const socket=layer(head,'Peripheral lens',[0,0,0]);
-     const o=organ(socket,0,0,.97,1.8,i,hide);
-     const b=workshop(socket,'Brass collar');
-     b.bead(teal,0,0,-.1,2.16,2.17,1.99,0,'stone',2);
-     b.band(gold,0,0,1.07,1.88,.236,[0,0,0],'metal',22);
-     for(const side of [-1,1]){
-       b.bar(teal,[0,side*1.7,.77],[side*3.18*d,side*.35,1.32],.812,.05,8,'metal');
-       b.bar(shine,[0,side*2.37,.77],[side*3.18*d,side*.35,1.32],.079,.023,5,'metal');
-     }
-     for(let k=0;k<5;k++){
-       const a=k*tau/5;
-       b.bead(k%2?0x12666a:0x145357,cos(a)*1.41,sin(a)*1.41,-.25,1.22,.78,1.88,[0,0,a+pi/2],'metal',1);
-       b.bar(gold,[cos(a)*2.18,sin(a)*2.18,.2],[cos(a)*.68,sin(a)*.68,-2.02],.07,.017,5,'metal');
-     }
-     b.finish().traverse(o=>{o.castShadow=false});
+     const o=organ(socket,0,0,1.27,1.75,i,hide,.85);
+     // The long corner points out on the upper pair and in on the lower.
+     mesh(socket,stalkHead(j?-d:d),flesh,'Plated eyestalk');
      stalks.push({i,d,move,socket,o});
    }
  }
@@ -264,45 +217,78 @@ export function sculpt(parent,time){
    });
  }
  const magic=spellwork(body);
- const animate=(t,heading=0,dist=0)=>{
-   magic.prepare(t,heading,dist);
+ const rear=point(),back=point(),goal=point(),gaze=point(),ahead=point(),turn=new T.Quaternion();
+ const corneas=stalks.map(()=>point());
+ // While he circles the Snarl, `vigil` holds what every eye is looking at.
+ const animate=(t,heading=0,dist=0,vigil=null)=>{
+   const fixed=vigil?vigil.focus:0;
+   magic.prepare(t,heading,dist,sat(fixed*3));
    const qx=.153*Math.tanh(3.31*sin(t*.831)),qy=.117*sin(t*.74)-.083;
    const glance=magic.eye<3?-1:1,high=magic.eye%2?1:-1;
-   const attention=magic.power;
-   central.aim(t,qx+(glance*.177-qx)*attention,qy+(high*.097-qy)*attention);
+   const attention=magic.power,idle=1-.85*fixed;
+   central.aim(t,(qx+(glance*.177-qx)*attention)*idle,(qy+(high*.097-qy)*attention)*idle);
    head.rotation.set(.124+.072*sin(t*.812)-high*.1*attention,
      .24*sin(t*.832)*(1-attention)+glance*.15*attention,.062*sin(1.31*t),'YXZ');
+   if(fixed>0){head.updateWorldMatrix(true,false);goal.copy(vigil.target);head.worldToLocal(goal)}
    for(const {i,d,move,socket,o} of stalks){
      const a=.91*t+i*2.13;
      const active=i===magic.eye;
-     socket.position.copy(move(t,active?magic.reach:0));
+     const reach=(active?magic.reach:0)+1.3*fixed;
+     socket.position.copy(move.swing(t,reach));
      socket.rotation.set(.09+.22*cos(.71*a),.13*d+.25*sin(a),-.21*d,'YXZ');
      if(active)magic.focus(head,socket);
-     o.aim(t,.14*cos(a*1.37),.123*sin(a*.73),active?magic:null);
+     if(fixed>0){
+       gaze.subVectors(goal,socket.position).normalize();
+       ahead.set(0,0,1).applyQuaternion(socket.quaternion);
+       turn.setFromUnitVectors(ahead,gaze).multiply(socket.quaternion);
+       socket.quaternion.slerp(turn,fixed);
+     }
+     back.set(0,0,-1).applyQuaternion(socket.quaternion);
+     move.lay(t,rear.copy(socket.position).addScaledVector(back,neckAt),back,reach);
+     if(fixed>0)head.localToWorld(corneas[i-1].copy(socket.position).addScaledVector(back,-2.76));
+     const lit=vigil&&vigil.beams[i-1]>.002?{power:vigil.beams[i-1],tint:beamInks[i-1]}:null;
+     o.aim(t,.14*cos(a*1.37)*idle,.123*sin(a*.73)*idle,active?magic:lit);
    }
    for(const tip of feelers)tip(t);
  };
  animate(0);
- return {body,animate};
+ return {body,animate,corneas};
 }
 
 export function spectralOrbit({scene,camera,anim,time,torus,movers,things,heightAt}){
- const survey=patrol(torus,things,heightAt);
+ const survey=patrol(torus,things,heightAt),knot=things.find(o=>o.name===snarlName);
+ const magic=knot&&wildMagic({scene,snarl:knot,heightAt,time,camera});
+ const {enter}=survey.circle;
+ let vigil=null;
  const prime=sculpt(scene,time);
  const relative=point(),previous=point(),future=point(),flight=prime.body;
- const origin=point(torus.x,0,torus.z),offset=point(),aim=point();
+ const origin=point(torus.x,0,torus.z),offset=point(),aim=point(),back=point();
+ // Where he is belongs to the table's clock; `t` only stirs his eyes and limbs.
+ const since=(now=tableTime())=>(((now-enter)%duration)+duration)%duration;
  function place(t,force=false){
-   survey(t,relative);
+   const now=tableTime();
+   survey(now,relative);
    flight.position.copy(origin).add(relative);
    const dist=camera.position.distanceTo(flight.position);
-   flight.visible=force||dist<1670;
+   const state=magic?.show(since(now));
+   vigil=state?.on?{focus:state.focus,beams:state.beams,target:magic.core}:null;
+   flight.visible=force||!!vigil||dist<1670;
    if(!flight.visible)return;
-   survey(t+1.1,future);survey(t-1.1,previous);
+   survey(now+1.1,future);survey(now-1.1,previous);
    const dx=future.x-previous.x,dz=future.z-previous.z;
    const heading=Math.atan2(dx,dz);
    const turn=Math.sin(Math.atan2(future.x-relative.x,future.z-relative.z)-Math.atan2(relative.x-previous.x,relative.z-previous.z));
-   flight.rotation.set(-Math.atan2(future.y-previous.y,Math.hypot(dx,dz))*.62,heading+.18*sin(.52*t),-.45*turn,'YXZ');
-   prime.animate(t,heading,dist);
+   let face=heading+.18*sin(.52*t),pitch=-Math.atan2(future.y-previous.y,Math.hypot(dx,dz))*.62;
+   if(vigil){
+     // He turns to face the knot and drifts sideways round it.
+     const bx=vigil.target.x-flight.position.x,by=vigil.target.y-flight.position.y,bz=vigil.target.z-flight.position.z;
+     const swing=Math.atan2(bx,bz)-face;
+     face+=Math.atan2(sin(swing),cos(swing))*.94*vigil.focus;
+     pitch+=(-Math.atan2(by,Math.hypot(bx,bz))*.8-pitch)*vigil.focus;
+   }
+   flight.rotation.set(pitch,face,-.45*turn,'YXZ');
+   prime.animate(t,face,dist,vigil);
+   if(vigil)magic.paint(prime.corneas);
  }
  place(0,true);
  // One simple interaction volume; stalks move within it and don't create
@@ -315,11 +301,19 @@ export function spectralOrbit({scene,camera,anim,time,torus,movers,things,height
    // so the camera stays outside the glass canopy on the south turn.
    const shoulder=.26-.22*smooth((.95-camera.aspect)/.47);
    const a=Math.atan2(future.x-previous.x,future.z-previous.z)+shoulder;
-   offset.set(Math.sin(a)*82,21,Math.cos(a)*82).multiplyScalar(Math.max(1,1.35/camera.aspect));
+   offset.set(Math.sin(a)*82,21,Math.cos(a)*82);
    aim.copy(flight.position);aim.y+=1.63;
+   if(vigil){
+     // Swing out behind his shoulder, so the beams and the knot share the view.
+     const k=vigil.focus,away=Math.atan2(flight.position.x-vigil.target.x,flight.position.z-vigil.target.z);
+     const drift=away+.95-a,b=a+Math.atan2(sin(drift),cos(drift))*k,far=82+38*k;
+     offset.set(sin(b)*far,21+23*k,cos(b)*far);
+     back.subVectors(vigil.target,aim);aim.addScaledVector(back,.42*k);offset.addScaledVector(back,-.42*k);
+   }
+   offset.multiplyScalar(Math.max(1,1.35/camera.aspect));
    return {aim,offset};
  };
- const observer={object:flight,title:'Spectator Prime',min:36,anchor,place,get following(){return following},start(){following=true},stop(){following=false}};
+ const observer={object:flight,title:'Spectator Prime',min:36,anchor,place,since,get following(){return following},start(){following=true},stop(){following=false}};
  movers.push({o:flight,zone,target:()=>flight.visible?{watch:observer}:null});
  return observer;
 }

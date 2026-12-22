@@ -12,8 +12,8 @@ const noPick=()=>{};
 
 // Short strokes, sparks and halos share a single draw. Expand the strokes
 // in view space so their width survives changes in the viewing angle.
-function filaments(parent){
- const g=new T.InstancedBufferGeometry(),limit=256;
+export function filaments(parent,limit=256){
+ const g=new T.InstancedBufferGeometry();
  g.setAttribute('position',new T.Float32BufferAttribute([0,-1,0,1,-1,0,1,1,0,0,1,0],3));
  g.setIndex([0,1,2,0,2,3]);
  const attr=name=>{
@@ -32,9 +32,12 @@ function filaments(parent){
      void main(){
        vec3 a=(modelViewMatrix*vec4(startRadius.xyz,1.)).xyz;
        vec3 b=(modelViewMatrix*vec4(endIntensity.xyz,1.)).xyz;
-       vec2 diff=b.xy-a.xy;
-       float len=length(diff);
-       vec2 dir=len>.0001?diff/len:vec2(1.,0.);
+       float len=length(b.xy-a.xy);
+       // Turn the stroke along its path on screen, so that the pieces of a
+       // long curve meet cleanly while it runs toward or away from the eye.
+       vec2 diff=a.z<-1.&&b.z<-1.?a.z*b.xy/b.z-a.xy:b.xy-a.xy;
+       float run=length(diff);
+       vec2 dir=run>.0001?diff/run:vec2(1.,0.);
        float r=startRadius.w;
        float extra=(position.x*2.-1.)*r;
        vec3 p=mix(a,b,position.x);
@@ -61,7 +64,7 @@ function filaments(parent){
  parent.add(o);
  let n=0;
  function line(a,b,r,c,p=1,core=1){
-   if(r<=0||p<=.001)return;
+   if(r<=0||p<=.001||n>=limit)return;
    start.setXYZW(n,a.x,a.y,a.z,r);end.setXYZW(n,b.x,b.y,b.z,p);
    ink.setXYZW(n++,c.r,c.g,c.b,core);
  }
@@ -144,9 +147,10 @@ export function spellwork(body){
  const rot=new T.Quaternion(),angles=new T.Euler();
  const cast={eye:0,power:0,tint:amber,reach:0,prepare,focus};
  let u,time,level;
- function prepare(t,heading,dist){
+ // `hush` quiets the everyday spells while all four eyes are on the Snarl.
+ function prepare(t,heading,dist,hush=0){
    blocks.visible=panels.visible=pit.visible=fragments.visible=false;
-   level=1-ease(540,890,dist);
+   level=(1-ease(540,890,dist))*(1-hush);
    frame.visible=level>0;
    cast.eye=0;cast.power=cast.reach=0;
    if(!frame.visible)return;

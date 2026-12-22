@@ -272,6 +272,8 @@ import {underlight,lightLorehold} from './lorehold-light.js?row=3';
 import {treeSchool,enrichFen,fungusBanks,mangrove as fenMangrove} from './living-boughs.js';
 import {courser} from './pegasus.js';
 import {spectralOrbit} from './spectator.js';
+import {surge,wardCue} from './snarl-surge.js';
+import {mooseHerds} from './moose-herds.js';
 import {nightMath} from './night-math.js';
 import {university,dawnDial,readingRooms} from './university.js';
 import {illuminateKollema,sculptKollema} from './kollema.js?ridge=1';
@@ -3471,7 +3473,7 @@ function buildProps(poolBeacons) {
       for (const [j, a, col] of [[0, 1.2, [.9, .93, .98]], [2, 3.6, [.9, .93, .98]], [3, 5.3, [1, .95, .8]]]) { const mm = mist({ n: 46, seed: 20 + j, r0: 5, r1: 24, y0: 2, y1: 15, spin: .2, rise: 0, size: 20, alpha: .13, col }); mm.position.set(c[0] + Math.cos(a) * rad(j), lvl(j), c[1] + Math.sin(a) * rad(j)); scene.add(mm); }
       // Brandon's beasts (Oct 24): a swarm of tiny moose drifting round the terraces in place of the little herds; the horse galloping its terrace; giant rats running the rings and frogs hopping round them
       const mR = j => rad(j) + 2.7 * S;   // the middle of a terrace's flat (rad() sits near the foot of the next cliff up, where moose were running into the slope)
-      mooseHerds(c, [{ n: 90, R: mR(0), w: 9, a0: .4, spread: .6, speed: .05, y: lvl(0), size: .44 }, { n: 80, R: mR(0), w: 9, a0: 3.4, spread: .5, speed: .05, y: lvl(0), size: .44 }, { n: 64, R: mR(2), w: 9, a0: 2.2, spread: .7, speed: -.07, y: lvl(2), size: .4 }, { n: 52, R: mR(3), w: 8, a0: 5, spread: .8, speed: .09, y: lvl(3), size: .37 }, { n: 34, R: mR(4), w: 8, a0: 1, spread: 1, speed: -.12, y: lvl(4), size: .37 }]);
+      mooseHerds({ scene, loader: laterGL, camera, anim, time: U.uTime, low: LOW }, c, [{ n: 90, R: mR(0), w: 9, a0: .4, spread: .6, speed: .05, y: lvl(0), size: .44 }, { n: 80, R: mR(0), w: 9, a0: 3.4, spread: .5, speed: .05, y: lvl(0), size: .44 }, { n: 64, R: mR(2), w: 9, a0: 2.2, spread: .7, speed: -.07, y: lvl(2), size: .4 }, { n: 52, R: mR(3), w: 8, a0: 5, spread: .8, speed: .09, y: lvl(3), size: .37 }, { n: 34, R: mR(4), w: 8, a0: 1, spread: 1, speed: -.12, y: lvl(4), size: .37 }]);
       for (const [j, w, a0] of [[0, .22, .3], [0, .2, 3.6], [2, -.27, 1.2], [2, -.25, 4.4], [3, .3, 2.6]]) beastLoad('beast-rat', 28, 'gallop', ringRun(c[0], c[1], rad(j), lvl(j), w, a0, 2.3), { yaw: Math.PI - .28, frontMax: .3, nod: 0 });   // (the rat sits 16 degrees askew in its own file: turned straight, so it runs nose first)
       for (const [j, sg, a0, fi] of [[0, 1, 1.8, 0], [0, 1, 5, 1], [2, -1, .2, 0], [2, -1, 3, 1], [3, 1, 4.2, 0], [4, -1, 2, 1]]) beastLoad(fi ? 'beast-frogB' : 'beast-frogA', 19, 'hop', ringHop(c[0], c[1], rad(j), lvl(j), sg * 30 / rad(j), 1.6 + .1 * j, .58, 11, a0), { plate: fi ? .045 : .065 });   // the two frogs on a ring hop the same way at the same pace, half a ring apart, so neither lands on the other
       beastLoad('beast-horse', 48, 'gallop4', ringRun(c[0], c[1], rad(1), lvl(1), .16, 1, 1.25));
@@ -3506,8 +3508,8 @@ function buildProps(poolBeacons) {
     { const c=Wp(SNARL),y0=30*S;
       addThing('Ebenhollow - The Great Snarl','🌀',c,1,30,g=>snarl(g,fenCtx),
         {y:y0,hexes:[[8,19],[7,20],[8,20]],top:190,view:620});
-      for (const [col, r0, r1, sp, arms, sd] of [[[1.6, .3, 1.4], 6, 80, .9, 3, 11], [[.2, 1.4, 1.3], 10, 100, -.6, 4, 12], [[1.6, 1.1, .2], 4, 60, 1.3, 2, 13], [[.6, .4, 1.6], 14, 115, .4, 5, 14]]) { const m = mist({ n: 131, seed: sd, arms, jit: .5, r0, r1, y0: 20, y1: 170, spin: sp, rise: .08, twist: 6 * Math.sign(sp), pow: .7, size: 13.4, alpha: .064, col, add: true }); m.position.set(c[0], y0, c[1]); scene.add(m); }
-      const core = fieldShell([.9, .5, 1.4], .29); core.position.set(c[0], y0 + 100, c[1]); scene.add(core); anim.push(t => { core.scale.setScalar(26 + 2.5 * Math.sin(t * 1.3)); }); }
+      for (const [col, r0, r1, sp, arms, sd] of [[[1.6, .3, 1.4], 6, 80, .9, 3, 11], [[.2, 1.4, 1.3], 10, 100, -.6, 4, 12], [[1.6, 1.1, .2], 4, 60, 1.3, 2, 13], [[.6, .4, 1.6], 14, 115, .4, 5, 14]]) { const m = mist({ n: 131, seed: sd, arms, jit: .5, r0, r1, y0: 20, y1: 170, spin: sp, rise: .08, twist: 6 * Math.sign(sp), pow: .7, size: 13.4, alpha: .064, col, add: true }); m.position.set(c[0], y0, c[1]); scene.add(m); surge.mist.push(m); }
+      const core = fieldShell([.9, .5, 1.4], .29); core.position.set(c[0], y0 + 100, c[1]); scene.add(core); anim.push(t => { core.scale.setScalar((26 + 2.5 * Math.sin(t * 1.3)) * surge.swell.value); core.material.uniforms.uK.value = .29 * (1 + .7 * surge.heat.value); }); }
 
     // Vice Foundry (25,11): a quarry floor under a rock face, set out with screw-vices the size of cottages and crank wheels as tall as an ogre
     addThing('Vice Foundry','🗜️',Wp(VICE),1,30,g=>foundry(g,fenCtx),{y:13*S,hexes:[[25,11]],top:60,view:460});
@@ -3569,7 +3571,7 @@ function buildProps(poolBeacons) {
         axiomStones(g,sites,(x,z)=>heightAt(c[0]+x,c[1]+z)-y0);
         for (let i = 0; i < 7; i++) for (const st of [1, 3]) { const A2 = tips[i], B2 = tips[(i + st) % 7], dx = B2[0] - A2[0], dy = B2[1] - A2[1], dz = B2[2] - A2[2], L = Math.hypot(dx, dy, dz), m = new THREE.Mesh(new THREE.CylinderGeometry(.35, .35, L, 5), beam); m.position.set((A2[0] + B2[0]) / 2, (A2[1] + B2[1]) / 2, (A2[2] + B2[2]) / 2); m.quaternion.setFromUnitVectors(UPV, new THREE.Vector3(dx / L, dy / L, dz / L)); m.userData.noShadow = true; m.raycast = () => {}; g.add(m); beams.push(m); }
       }, { y: y0, hexes: [[23, 14]], top: 90, view: 420 });
-      // Every three minutes by the clock (so everybody at the table sees the same thing at the same moment) the pylons fire. A dome of force comes up over the Beastward, the Chalkfall and the Snarl,
+      // The Great Snarl sets this off. Once a patrol the Spectator goads it into a burst of wild magic, and as it settles the pylons fire (by the shared clock, so everybody at the table sees it at the same moment). A dome of force comes up over the Beastward, the Chalkfall and the Snarl,
       // a giant eagle circles behind Deathfall, hits the far wall and banks home before the field fades.
       const EC=[ward.x,ward.z],ER=ward.radius,EH=ward.height,EY=ward.base,V3=THREE.Vector3;
       const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 48, 0, Math.PI * 2, 0, Math.PI / 2 + .12), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
@@ -3609,8 +3611,7 @@ function buildProps(poolBeacons) {
       const flight=wardFlight(scene,dome.material.uniforms,camera,guardShadow.request);
       eagleWatch=flight.observer;
       anim.push(t => {
-        const now=(window.__clock?window.__clock():Date.now()/1000)+(window.__eagleOff||0);
-        const e=flight.clock(t,now), on = e < shieldEnd, power = 1 - sstep(shieldFade, shieldEnd, e), hold = sstep(0, .9, e) * power, flash = Math.exp(-Math.pow((e - 1.1) / .3, 2));
+        const e=flight.clock(t,(prime?prime.since():0)-wardCue), on = e < shieldEnd, power = 1 - sstep(shieldFade, shieldEnd, e), hold = sstep(0, .9, e) * power, flash = Math.exp(-Math.pow((e - 1.1) / .3, 2));
         beams.forEach((m, i) => { const sg = Math.sin(t * (.23 + .05 * (i % 5)) + i * 1.9) + Math.sin(t * (.61 + .03 * (i % 7)) + i * .7), own = sstep(.2, .45, sg), lit = Math.max(own, hold);
           const fl = lit > .02 && lit < .98 ? .45 + .55 * Math.abs(Math.sin(t * 31 + i * 2.3)) : 1, th = 1 + 2.2 * flash + .5 * hold; m.visible = lit > .02; m.material.opacity = Math.min(1, lit * fl * (.5 + .3 * hold + .5 * flash)); m.scale.set(th, 1, th); });
         tipsM.forEach((m, i) => { m.material.emissiveIntensity = 2.2 + 1.6 * hold + 6 * flash + .5 * Math.sin(t * 3 + i); m.scale.setScalar(1 + .18 * hold + .55 * flash); });
@@ -7945,30 +7946,6 @@ function ringRun(cx, cz, R, y, w, a0, hz) { return (t, o) => { const a = a0 + t 
 // hopping round a ring: a spring every 'per' seconds, in the air for 'airT' of them, covering 'step' of the ring and rising 'hgt' at the top
 function ringHop(cx, cz, R, y, step, per, airT, hgt, a0) { return (t, o) => { const k = t / per + a0 * 7, n = Math.floor(k), fr = (k - n) * per, inAir = fr < airT, u = inAir ? fr / airT : 1, e = u * u * (3 - 2 * u), a = a0 + (n + e) * step, sg = Math.sign(step);
     o.x = cx + Math.cos(a) * R; o.z = cz + Math.sin(a) * R; o.y = y + (inAir ? 4 * u * (1 - u) * hgt : 0); o.fx = -Math.sin(a) * sg; o.fz = Math.cos(a) * sg; o.air = inAir ? u : -Math.min(1, (fr - airT) / (per - airT)); o.ph = 0; }; }
-// a swarm of tiny moose in place of the little box herds: the same rings and drifting, each one galloping as it goes
-function mooseHerds(c, list) { laterGL.load('models/beast-moose-tiny.glb', gltf => { let geo = null; gltf.scene.updateMatrixWorld(true); gltf.scene.traverse(o => { if (o.isMesh && !geo) { geo = o.geometry.clone();
-      for (const k of Object.keys(geo.attributes)) { const a = geo.attributes[k]; if (a.array instanceof Float32Array) continue; const f = new Float32Array(a.count * a.itemSize); for (let i = 0; i < a.count; i++) for (let c2 = 0; c2 < a.itemSize; c2++) f[i * a.itemSize + c2] = c2 === 0 ? a.getX(i) : c2 === 1 ? a.getY(i) : c2 === 2 ? a.getZ(i) : a.getW(i); geo.setAttribute(k, new THREE.BufferAttribute(f, a.itemSize)); } geo.applyMatrix4(o.matrixWorld); } });
-    geo.rotateY(Math.PI / 2); geo.computeBoundingBox(); const bb = geo.boundingBox, s = 3 / (bb.max.x - bb.min.x); geo.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2).scale(s, s, s); geo.computeBoundingBox(); const h = geo.boundingBox.max.y;
-    const tot = list.reduce((a, v) => a + v.n, 0), aH = new Float32Array(tot * 4), aG = new Float32Array(tot * 3), hr = mulberry32(78); let o = 0;
-    list.forEach((hd, hi) => { for (let i = 0; i < hd.n; i++, o++) { aH[4 * o] = hd.R + (hr() - .5) * hd.w; aH[4 * o + 1] = hd.a0 + (hr() - .5) * hd.spread; aH[4 * o + 2] = hd.speed; aH[4 * o + 3] = hd.y; aG[3 * o] = hd.size * (.7 + .6 * hr()); aG[3 * o + 1] = hr() * 6.3; aG[3 * o + 2] = hi * 2.3; } });
-    const ig = new THREE.InstancedBufferGeometry(); ig.index = geo.index; for (const k of ['position', 'normal', 'color']) if (geo.attributes[k]) ig.setAttribute(k, geo.attributes[k]); ig.setAttribute('aH', new THREE.InstancedBufferAttribute(aH, 4)); ig.setAttribute('aG', new THREE.InstancedBufferAttribute(aG, 3)); ig.instanceCount = tot;
-    const NL = String.fromCharCode(10), f = v => v.toFixed(3);
-    const m = new THREE.Mesh(ig, new THREE.ShaderMaterial({ fog: false, vertexColors: true, uniforms: { uTime: U.uTime, uC: { value: new THREE.Vector3(c[0], 0, c[1]) } },
-      vertexShader: 'attribute vec4 aH; attribute vec3 aG; uniform vec3 uC; uniform float uTime; varying float vL; varying vec3 vC; vec2 mRot(vec2 q, float a){ float c = cos(a), s = sin(a); return vec2(q.x * c - q.y * s, q.x * s + q.y * c); }' +
-        ' void main(){ float th = aH.y + uTime * aH.z + 0.08 * sin(uTime * 0.1 + aG.z); vec2 rd = vec2(cos(th), sin(th)); vec2 hd = vec2(-rd.y, rd.x) * sign(aH.z); float rr = aH.x + 1.5 * sin(uTime * 0.4 + aG.y);' +
-        ' float gp = uTime * 9.0 + aG.y * 4.0; vec3 p = position; float legs = 1.0 - smoothstep(' + f(h * .4) + ', ' + f(h * .55) + ', p.y); float fr = step(0.0, p.x) * legs, bk = (1.0 - step(0.0, p.x)) * legs;' +
-        ' vec2 q = mRot(vec2(p.x - 0.8, p.y - ' + f(h * .5) + '), sin(gp) * 0.55 * fr); p.x = mix(p.x, q.x + 0.8, fr); p.y = mix(p.y, q.y + ' + f(h * .5) + ', fr); q = mRot(vec2(p.x + 0.8, p.y - ' + f(h * .5) + '), sin(gp + 2.6) * 0.6 * bk); p.x = mix(p.x, q.x - 0.8, bk); p.y = mix(p.y, q.y + ' + f(h * .5) + ', bk);' +
-        ' p.y *= 0.9; p *= aG.x; vec3 w = vec3(uC.x + rd.x * rr + hd.x * p.x - hd.y * p.z, aH.w + 0.35 + max(0.0, sin(gp + 0.5)) * 0.25 * aG.x + p.y, uC.z + rd.y * rr + hd.y * p.x + hd.x * p.z); vec3 nn = vec3(hd.x * normal.x - hd.y * normal.z, normal.y, hd.y * normal.x + hd.x * normal.z);' +
-        ' vL = 0.55 + 0.75 * max(dot(nn, vec3(-0.59, 0.66, -0.45)), 0.0);' + NL + '#if defined( USE_COLOR_ALPHA )' + NL + ' vC = color.rgb;' + NL + '#else' + NL + ' vC = color;' + NL + '#endif' + NL + ' gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }',
-      fragmentShader: 'varying float vL; varying vec3 vC; void main(){ gl_FragColor = vec4(vC * vL * 1.2, 1.0); }' }));
-    // These instances orbit at different heights and have a world-space
-    // vertex shader, so the undeformed source mesh has the wrong centre.
-    const lowY=Math.min(...list.map(l=>l.y)),highY=Math.max(...list.map(l=>l.y));
-    const radius=Math.max(...list.map(l=>l.R+.5*l.w+1.5));
-    ig.boundingSphere=new THREE.Sphere(new THREE.Vector3(c[0],(highY+lowY)/2,c[1]),
-      Math.hypot(radius,(highY-lowY)/2)+10);
-    m.name='Terraced Beastward herds';m.raycast=()=>{};scene.add(m);
-  }, undefined, () => console.warn('moose not loaded')); }
 // how each kind looks: body, head, legs colours; build (width, height); and how it moves (pace, stride, arms)
 const CREW = { person: { cols: [[0x7a3a2a, 0xc89870, 0x3a2c22], [0x3a5a6a, 0xb08060, 0x2a2420], [0x6a6a3a, 0xd0a080, 0x3a2c22], [0x8a6a4a, 0x9a6a48, 0x2a2018], [0x4a3a5a, 0xc89870, 0x2a2420]], w: .55, h: 1.2, pace: 1, stride: .55, arms: 'swing' },
   skeleton: { cols: [[0xd8d0bc, 0xe8e0cc, 0xcfc6b0]], w: .26, h: 1.15, pace: 1.15, stride: .7, arms: 'swing' },

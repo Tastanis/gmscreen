@@ -1,5 +1,6 @@
 import {T,group,Garden,seed,TAU,pi,sin,cos,lerp,between,shade,closeWork,finish,halos,placeMesh} from './marsh-craft.js';
 import {polar,ring,palette as q,quartz} from './quandrix-garden.js';
+import {surge} from './snarl-surge.js';
 
 const coal=0x202b33,cast=0x364552,plate=0x576776,brass=0xb47b30,grey=0x8b9fa2,steel=0xb6ccca;
 const carbon=0x172229,teak=0x6d4631;
@@ -214,10 +215,10 @@ function wound(g,ctx){
  }
  const geo=new T.BufferGeometry();
  for(const [name,data,n] of [['position',pos,3],['uv',uv,2],['role',role,2]])geo.setAttribute(name,new T.Float32BufferAttribute(data,n));
- geo.setIndex(idx);geo.computeVertexNormals();geo.computeBoundingSphere();geo.boundingSphere.radius+=4;
- const mat=new T.ShaderMaterial({uniforms:{snarlClock:ctx.time},transparent:true,side:T.FrontSide,depthWrite:false,
+ geo.setIndex(idx);geo.computeVertexNormals();geo.computeBoundingSphere();geo.boundingSphere.radius=geo.boundingSphere.radius*1.6+4;
+ const mat=new T.ShaderMaterial({uniforms:{snarlClock:ctx.time,snarlSwell:surge.swell,snarlHeat:surge.heat},transparent:true,side:T.FrontSide,depthWrite:false,
    blending:T.AdditiveBlending,forceSinglePass:true,
-   vertexShader:`uniform float snarlClock;
+   vertexShader:`uniform float snarlClock,snarlSwell,snarlHeat;
      attribute vec2 role;
      varying vec2 params;
      varying vec2 course;
@@ -231,12 +232,17 @@ function wound(g,ctx){
        p.xz=mat2(cos(ang),sin(ang),-sin(ang),cos(ang))*p.xz;
        float wave=sin(t*1.4-p.y*.086);
        p.y+=1.53*wave*smoothstep(14.,72.,p.y);
+       // Under the Spectator's gaze the knot swells about its own middle.
+       // The lower ends of the strands stay in their sockets.
+       float loose=smoothstep(14.,70.,position.y);
+       p=mix(p,vec3(0.,100.,0.)+(p-vec3(0.,100.,0.))*snarlSwell,loose);
+       p+=loose*snarlHeat*.85*sin(position.yzx*.31+t*vec3(23.,29.,19.));
        vec4 view=modelViewMatrix*vec4(p,1.);
        side=abs(dot(normalize(normalMatrix*normal),normalize(view.xyz)));
        params=role;course=uv;
        gl_Position=projectionMatrix*view;
      }`,
-   fragmentShader:`uniform float snarlClock;
+   fragmentShader:`uniform float snarlClock,snarlHeat;
      varying vec2 params;varying vec2 course;varying float side;
      void main(){
        float p=course.y,a=params.x,t=snarlClock;
@@ -247,7 +253,7 @@ function wound(g,ctx){
        float bright=smoothstep(.27,.91,side);
        float crest=.14+.33*arc+.42*bright;
        if(a<.5)crest*=.52+.36*smoothstep(.08,.91,p)+.19*arc;
-       gl_FragColor=vec4((hue+.26*arc+.065*bright)*1.21,crest);
+       gl_FragColor=vec4((hue+.26*arc+.065*bright)*(1.21+.42*snarlHeat),min(1.,crest*(1.+.12*snarlHeat)));
      }`});
  const strands=placeMesh(g,geo,mat,'Wound in the Snarl',false);
  strands.renderOrder=4;
