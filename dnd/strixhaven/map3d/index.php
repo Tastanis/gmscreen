@@ -273,7 +273,7 @@ import {treeSchool,enrichFen,fungusBanks,mangrove as fenMangrove} from './living
 import {courser} from './pegasus.js';
 import {spectralOrbit} from './spectator.js?v=snarl-1';
 import {surge,wardCue} from './snarl-surge.js';
-import {mooseHerds} from './moose-herds.js';
+import {mooseHerds} from './moose-herds.js?v=snarl-1';
 import {nightMath} from './night-math.js';
 import {university,dawnDial,readingRooms} from './university.js';
 import {illuminateKollema,sculptKollema} from './kollema.js?ridge=1';
