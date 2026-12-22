@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { routeLedgeDrop } from '../route-walker.mjs';
 import { pieceKeysOf, brokenPieces, pieceMismatch, attachPieces, hasArtPiece } from '../../../../board3d/breakable-art.mjs';
 
 // Breakable map art (Brandon, November 8, 2026, plan part 4: "Breaking a square hides the intact piece and shows its
@@ -89,8 +90,16 @@ test('the board ties it together: the art loads its pieces, the board follows th
 });
 
 test('no-climb ground is walked down as well as up: no ledge question, and the planner sees no drop', () => {
-  const board = readFileSync(new URL('../board-interactions.js', import.meta.url), 'utf8');
-  assert.match(board, /high - height < MOVEMENT_RULES\.climbGrade - 1e-6 && window\.terrainZones\?\.noClimb\?\.\(/);
+  const start = { column: 3, row: 5, levelId: 'balcony' }, end = { column: 4, row: 5 };
+  const ledge = height => () => ({
+    placement: end, height: 0, samples: [{ placement: start, height }, { placement: end, height: 0 }],
+  });
+  const marked = (x, y, level) => x === 3 && y === 5 && level === 'balcony';
+  assert.equal(routeLedgeDrop(start, [start, end], ledge(1.75), marked), null);
+  assert.equal(routeLedgeDrop(start, [start, end], ledge(1.75)).squares, 2);
+  assert.equal(routeLedgeDrop(start, [start, end], ledge(2), marked).squares, 2, 'a cliff still asks');
+  const terrain = readFileSync(new URL('../terrain-prototype.js', import.meta.url), 'utf8');
+  assert.match(terrain, /routeLedgeDrop\(.*window\.terrainZones\?\.noClimb\?\.\(/);
   const planner = readFileSync(new URL('../../../../board3d/route-planner.mjs', import.meta.url), 'utf8');
   assert.match(planner, /const drop=!onStair&&!walkedDown&&/);
 });

@@ -1731,29 +1731,8 @@ export function mountBoardInteractions(store, routes = {}) {
    * gently and is no ledge. Fliers have no ledges.
    */
   function ledgeDrop(origin, points) {
-    const terrain = window.terrainPrototype;
-    if (!origin || ['fly', 'hover'].includes(origin.movementMode) || typeof terrain?.movementPlacement !== 'function' || typeof terrain?.groundFor !== 'function') return null;
     try {
-      const step = MOVEMENT_RULES.stepUp;
-      let ghost = { ...origin }, top = null;
-      // Ground the map marks no-climb is walked both ways (MapLabels::walkedBump): no ledge is asked about stepping
-      // down out of such a square, unless the drop is a cliff's height.
-      const window8 = [{ height: terrain.groundFor(ghost), at: ghost }];
-      for (const point of points.slice(1)) {
-        const dx = point.column - ghost.column, dy = point.row - ghost.row, n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) * 8));
-        const start = ghost;
-        for (let i = 1; i <= n; i++) {
-          ghost = terrain.movementPlacement(start, { ...start, column: start.column + dx * i / n, row: start.row + dy * i / n });
-          const height = terrain.groundFor(ghost);
-          window8.push({ height, at: ghost }); if (window8.length > 5) window8.shift();
-          const highest = window8.reduce((a, b) => (b.height > a.height ? b : a));
-          const high = highest.height;
-          if (top === null && high - height > step + 1e-6 && !(high - height < MOVEMENT_RULES.climbGrade - 1e-6 && window.terrainZones?.noClimb?.(Math.floor(highest.at.column + (highest.at.width || 1) / 2 + 1e-9), Math.floor(highest.at.row + (highest.at.height || 1) / 2 + 1e-9), highest.at.levelId || 'level-0') === true)) top = high;
-        }
-      }
-      if (top === null) return null;
-      const bottom = terrain.groundFor(ghost), squares = Math.round(top - bottom);
-      return squares >= 1 && top - bottom > step + 1e-6 ? { top, bottom, squares } : null;
+      return window.terrainPrototype?.ledgeDrop?.(origin, points) ?? null;
     } catch (error) {
       return null;
     }

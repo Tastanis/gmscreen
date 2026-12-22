@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRouteWalker } from '../route-walker.mjs';
+import { createRouteWalker, routeLedgeDrop, traceSurfaceLeg, commandSurfaceEnding } from '../route-walker.mjs';
 import { routeSteps } from '../terrain-math.mjs';
 import { rampAt, rampHeight, rampGround, rampCarries, rampLanding } from '../imported-ramps.mjs';
 import { intersectsFloor, floorSupported } from '../floor-support.js';
@@ -50,6 +50,33 @@ function price(actor, squares, carriedFirst = true) {
   return { cost, heights, ghost: carried };
 }
 const token = (column, row, levelId, plate) => ({ id: 't', column, row, width: 1, height: 1, levelId, _supportSurfaceId: plate });
+
+const scene = { surfaces: plates, mapLevels, terrain: () => 0, standing: standingBy(true) };
+const traceLeg = (actor, end) => traceSurfaceLeg({ actor, end, ...scene });
+const lastTread = { ...token(16, 10, 'level-0', 'ground'), _floorTraversal: { stairId: 'stair', entry: 'red' } };
+const landing = { column: 16, row: 9 };
+
+test('one-square shift off the green end uses the upper landing even with a floor underneath', () => {
+  const points = [{ column: 16, row: 10 }, landing];
+  const moved = commandSurfaceEnding({ actor: lastTread, points, ...scene, kind: 'shift' });
+  assert.equal(moved.height, 2);
+  assert.equal(traceLeg(lastTread, landing).height, moved.height);
+  assert.equal(routeLedgeDrop(lastTread, points, traceLeg), null);
+  assert.equal(lastTread._supportSurfaceId, 'ground');
+});
+
+test('the stair transition survives waypoints and a real drop after the landing still asks', () => {
+  const start = token(16, 13, 'level-0', 'ground');
+  const path = [start, { column: 16, row: 10 }, landing, { column: 17, row: 9 }];
+  assert.equal(routeLedgeDrop(start, path, traceLeg), null);
+  assert.deepEqual(routeLedgeDrop(start, [...path, { column: 17, row: 10 }], traceLeg),
+    { top: 2, bottom: 0, squares: 2 });
+});
+
+test('descending through the red end follows the stair slope', () => {
+  const start = token(16, 9, 'first', 'first');
+  assert.equal(routeLedgeDrop(start, [start, { column: 16, row: 12 }, { column: 16, row: 13 }], traceLeg), null);
+});
 
 test('a token is carried by a ramp it came onto by the end that belongs to its floor', () => {
   const [stair] = ramps;

@@ -12,6 +12,7 @@
 import { walkFloorContact, cubeStepDown, createFloorContactWalker, floorSupported, intersectsFloor, terrainFloorContact, PLATE_REACH } from './floor-support.js';
 import { stairStep, nearStair, stairCrossing, stairLane, stairPerimeter } from './stair-walk.mjs';
 import {floorElevations} from '../state/normalize/floor-elevation.js';
+import { MOVEMENT_RULES } from './movement-rules.mjs';
 
 /**
  * The ground's height just beyond one end of a stair: the middle of its edges of that colour ('red' foot of an up
@@ -188,6 +189,41 @@ export function traceSurfaceLeg({actor,end,surfaces=[],mapLevels=null,terrain=()
   samples.push({...point,height,placement:{...ghost}});
  }
  return {samples,placement:ghost,height,stairExit:firedThisLeg};
+}
+
+/** First ledge within half a square, measured down to where the route ends.
+ * Consume the same samples and carry the same placement between legs as the
+ * ruler. Rechecking the landing on the starting floor invents a drop at the
+ * top of a stair. A real ledge later in the route still needs a question. */
+export function routeLedgeDrop(actor, points, traceLeg, noClimb) {
+  if (!actor || ['fly', 'hover'].includes(actor.movementMode)) return null;
+  let ghost = actor, top = null, bottom;
+  const recent = [];
+  for (const end of points.slice(1)) {
+    if (end.column === ghost.column && end.row === ghost.row) continue;
+    const leg = traceLeg(ghost, end);
+    ghost = leg.placement;
+    bottom = leg.height;
+    if (top !== null) continue;
+    // Adjacent legs share a sample at the waypoint.
+    for (let i = recent.length ? 1 : 0; i < leg.samples.length; i++) {
+      const sample = leg.samples[i];
+      recent.push(sample);
+      if (recent.length > 5) recent.shift();
+      const highest = recent.reduce((a, b) => b.height > a.height ? b : a);
+      const drop = highest.height - sample.height;
+      if (drop <= MOVEMENT_RULES.stepUp + 1e-6) continue;
+      const p = highest.placement;
+      if (drop < MOVEMENT_RULES.climbGrade - 1e-6 && noClimb?.(
+        Math.floor(p.column + (p.width || 1) / 2 + 1e-9),
+        Math.floor(p.row + (p.height || 1) / 2 + 1e-9), p.levelId || 'level-0'
+      ) === true) continue;
+      top = highest.height;
+      break;
+    }
+  }
+  if (top === null || !(top - bottom > MOVEMENT_RULES.stepUp + 1e-6)) return null;
+  return { top, bottom, squares: Math.round(top - bottom) };
 }
 
 /** The floors in the order the move falls through them: the ground, then each raised floor by zIndex (as

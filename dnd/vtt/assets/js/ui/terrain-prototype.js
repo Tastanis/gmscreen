@@ -9,7 +9,7 @@ import {claimActiveTool,publishActiveTool} from './active-tool.js';
 import {sample,paint,clamp,groundSquare,heightBand,effectiveHeight,routeSteps,slopeColor,brushRate} from './terrain-math.mjs';
 import {floorElevations} from '../state/normalize/floor-elevation.js';
 import {terrainContact} from './terrain-contact.js';
-import {createRouteWalker,stepGhost,walksPlates,hasStairs,traceSurfaceLeg,commandSurfaceEnding,surfaceBelow} from './route-walker.mjs';
+import {createRouteWalker,stepGhost,walksPlates,hasStairs,traceSurfaceLeg,commandSurfaceEnding,surfaceBelow,routeLedgeDrop} from './route-walker.mjs';
 import {nearStair} from './stair-walk.mjs';
 import {pickView,floorDrawn} from './pointer-pick.mjs';
 import {createRulerPass,passActorKey} from './ruler-pass.mjs';
@@ -269,6 +269,23 @@ function surfaceLeg(placement,end){
  const d=dimensions(),design=importedDesign();
  return traceSurfaceLeg({actor:placement,end,surfaces:designSurfaces(design||{}),mapLevels:levelConfig(),
   terrain:p=>heightAt((ctx.view.gridOffsets.left||0)+(p.column+(p.width||1)/2)*d.grid,(ctx.view.gridOffsets.top||0)+(p.row+(p.height||1)/2)*d.grid),standing:p=>groundFor(p)});
+}
+// Keep the original ground sampler for native maps without imported stairs
+// or 3D surfaces. Their heights can come from the floor itself.
+function nativeLedgeLeg(start,end){
+ const dx=end.column-start.column,dy=end.row-start.row;
+ const steps=Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))*8);
+ const samples=[{placement:start,height:groundFor(start)}];
+ for(let i=1;i<=steps;i++){
+  const placement=movementPlacement(start,{...start,column:start.column+dx*i/steps,row:start.row+dy*i/steps});
+  samples.push({placement,height:groundFor(placement)});
+ }
+ return {...samples.at(-1),samples};
+}
+function ledgeDrop(placement,points){
+ const design=importedDesign();
+ const trace=design&&(window.vtt3dActive||design.ramps?.length)?surfaceLeg:nativeLedgeLeg;
+ return routeLedgeDrop(placement,points,trace,(x,y,level)=>window.terrainZones?.noClimb?.(x,y,level));
 }
 function walkEnding(placement,points){
  if(window.vtt3dActive&&importedDesign()&&placement&&!['fly','hover'].includes(placement.movementMode)){
@@ -630,7 +647,7 @@ function heightShown(z){
  const height=Number(z)||0,view=pointerView();
  return height<=0||!view||floorDrawn(height,view);
 }
-window.terrainPrototype={heightShown,get flightRevision(){return flight.revision;},setTokenHeight:(token,z)=>{if(!Number.isFinite(z)||z<0||z>1000000)throw Error('Height must be between 0 and 1000000.');return window.submitFlightHeight(token,z);},setMarkersVisible,slopeMarks,get markersVisible(){return markersVisible;},stairRoute,walkEnding,pickedSurfaceReached,walkReaches,rampTargetHeight,heightAt,groundFor,landingHeight,movementGroundFor,movementGroundAlong,movementPlacement,highGround,isCliff,climbFace,walkerNear,get design(){return importedDesign();},route,rulerPass,movementPresentation,squarePresentation,get revision(){return terrainRevision;},get viewerHeight(){return viewerHeight;},refresh:()=>{dirty=true;},get field(){return field;},get fieldVersion(){return fieldVersion;},get brush3d(){return panel.hidden?null:brush3d;},get key(){return key;},get storageError(){return storageError;},get active(){return active;}};
+window.terrainPrototype={heightShown,get flightRevision(){return flight.revision;},setTokenHeight:(token,z)=>{if(!Number.isFinite(z)||z<0||z>1000000)throw Error('Height must be between 0 and 1000000.');return window.submitFlightHeight(token,z);},setMarkersVisible,slopeMarks,get markersVisible(){return markersVisible;},stairRoute,walkEnding,ledgeDrop,pickedSurfaceReached,walkReaches,rampTargetHeight,heightAt,groundFor,landingHeight,movementGroundFor,movementGroundAlong,movementPlacement,highGround,isCliff,climbFace,walkerNear,get design(){return importedDesign();},route,rulerPass,movementPresentation,squarePresentation,get revision(){return terrainRevision;},get viewerHeight(){return viewerHeight;},refresh:()=>{dirty=true;},get field(){return field;},get fieldVersion(){return fieldVersion;},get brush3d(){return panel.hidden?null:brush3d;},get key(){return key;},get storageError(){return storageError;},get active(){return active;}};
 requestAnimationFrame(tick);
 
 import('./wall-prototype.js');

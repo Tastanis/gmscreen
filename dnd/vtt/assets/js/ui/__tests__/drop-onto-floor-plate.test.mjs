@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { traceSurfaceLeg, commandSurfaceEnding, fallLanding } from '../route-walker.mjs';
+import { traceSurfaceLeg, commandSurfaceEnding, fallLanding, routeLedgeDrop } from '../route-walker.mjs';
 import { intersectsFloor, floorSupported } from '../floor-support.js';
 
 // Medpilis (October 25, 2026, the Map maker's walk test): Cal on the hall gallery (floor at 6) vaults the rail onto
@@ -45,6 +45,8 @@ test('over the gallery rail: the walk lands on the hall floor at 3, as the move 
   assert.equal(moved.height, 3, 'the move lands him there too');
   assert.equal(moved.placement.levelId, walked.placement.levelId);
   assert.equal(walked.samples.at(-1).height, 3, 'the drawn line ends on the hall floor');
+  assert.deepEqual(routeLedgeDrop(from, [from, to], walk), { top: 6, bottom: 3, squares: 3 });
+  assert.equal(routeLedgeDrop({ ...from, movementMode: 'hover' }, [from, to], walk), null);
 });
 
 test('landed on the hall floor he walks on along it in the same leg', () => {
