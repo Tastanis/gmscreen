@@ -153,9 +153,9 @@
     ciPendingSaves++;
     inventoryRequest({
       method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      headers: body instanceof FormData ? {} : { "Content-Type": "application/x-www-form-urlencoded" },
       credentials: "same-origin",
-      body: body.toString()
+      body: body instanceof FormData ? body : body.toString()
     })
       .then(function (result) {
         ciPendingSaves--;
@@ -481,6 +481,7 @@
     // Footer actions
     var actions = "";
     if (editable) {
+      actions += '<button type="button" class="ci-btn ci-btn--small" data-ci-action="automation" data-item-id="' + escapeHtml(item.id) + '">' + (item.automation ? "Edit VTT JSON" : "Add VTT JSON") + "</button>";
       actions += '<button type="button" class="ci-btn ci-btn--small" data-ci-action="upload-image" data-item-id="' + escapeHtml(item.id) + '">' + (item.image ? "Change Image" : "Add Image") + "</button>";
       if (isGM) {
         actions += '<button type="button" class="ci-btn ci-btn--small" data-ci-action="toggle-visibility" data-item-id="' + escapeHtml(item.id) + '">' + (item.visible === false ? "Show" : "Hide") + "</button>";
@@ -613,6 +614,27 @@
     });
   }
 
+  function editItemAutomation(folder, id) {
+    var item = findItem(folder, id);
+    if (!item || !isEditMode() || !canEditFolder(folder)) return;
+    window.AbilityAutomation.open(id, "items", item.automation, function (automation) {
+      if (automation && (!automation.cards.length || automation.warnings?.length)) return false;
+      return new Promise(function (resolve) {
+        var params = new URLSearchParams({ action: "update_item_field", tab: folder,
+          item_id: id, field: "automation", value: JSON.stringify(automation || null) });
+        if (item._fieldRevisions?.automation) params.set("expected_revision", item._fieldRevisions.automation);
+        post(params, function (result) {
+          if (result.success) {
+            item.automation = automation;
+            item._fieldRevisions = Object.assign({}, item._fieldRevisions, result.field_revisions);
+            render();
+          }
+          resolve(result.success);
+        });
+      });
+    });
+  }
+
   function importItem() {
     var folder = ciFolder;
     if (!isEditMode() || !canEditFolder(folder)) return;
@@ -626,7 +648,18 @@
         var json = await file.text();
         var item = JSON.parse(json);
         if (!item || typeof item.name !== 'string' || !item.name.trim()) throw new Error('Item JSON needs a name.');
-        var params = new URLSearchParams();
+        var params = new FormData();
+        if (item.automation != null) {
+          var checked = window.AbilityAutomationSchema.normalizeAutomation(item.automation);
+          if (checked.warnings?.length || !checked.cards.length) throw new Error(checked.warnings?.[0] || 'Add an automation card.');
+        }
+        if (item.imageData != null) {
+          if (typeof item.imageData !== 'string' || !/^data:image\/png;base64,/.test(item.imageData)) throw new Error('Expected embedded PNG artwork.');
+          var bytes = Uint8Array.from(atob(item.imageData.split(',')[1]), function (c) { return c.charCodeAt(0); });
+          params.append('image', new Blob([bytes], {type: 'image/png'}), 'item.png');
+          delete item.imageData;
+          json = JSON.stringify(item);
+        }
         params.append('action', 'import_item'); params.append('tab', folder); params.append('item_data', json);
         post(params, function (result) {
           if (!result.success || !result.item) return;
@@ -922,6 +955,9 @@
         break;
       case "table-edit":
         editEffectTable(target);
+        break;
+      case "automation":
+        editItemAutomation(ciFolder, itemId);
         break;
       case "import-item":
         importItem();

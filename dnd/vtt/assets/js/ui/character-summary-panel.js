@@ -1180,6 +1180,21 @@ export function mountCharacterSummaryPanel(routes = {}, userContext = {}) {
       return;
     }
 
+    const use = target.closest('[data-use-inventory-item]');
+    if (use && activeSheet) {
+      event.preventDefault();
+      event.stopPropagation();
+      const items = INVENTORY_ITEM_CACHE.get(normalizeCharacterId(activeCharacterId))?.items;
+      const item = items?.[use.dataset.useInventoryItem];
+      if (!hasAbilityAutomation(item?.automation)) return;
+      const automationAnchor = use.getBoundingClientRect();
+      activeAbilityCategory = null;
+      hideAbilityPreview(abilityPreview);
+      renderCurrentAbilityTray();
+      runInventoryItem(activeSheet, item, activeToken, { characterId: activeCharacterId, routes, automationAnchor });
+      return;
+    }
+
     const chatPost = target.closest('[data-character-chat-post]');
     if (chatPost && activeSheet) {
       event.preventDefault();
@@ -1339,6 +1354,7 @@ export function mountCharacterSummaryPanel(routes = {}, userContext = {}) {
     }
     const category = categoryButton.dataset.characterAbilityCategory || '';
     activeAbilityCategory = activeAbilityCategory === category ? null : category;
+    if (activeAbilityCategory === ITEM_TRAY_CATEGORY.key) INVENTORY_ITEM_CACHE.delete(normalizeCharacterId(activeCharacterId));
     hideAbilityPreview(abilityPreview);
     renderCurrentAbilityTray();
   });
@@ -1719,6 +1735,7 @@ function getInventoryItemsForTray(characterId, routes = {}, onInventoryLoaded = 
   INVENTORY_ITEM_CACHE.set(normalizedCharacterId, state);
   fetchCharacterInventoryItems(routes, normalizedCharacterId)
     .then((items) => {
+      if (INVENTORY_ITEM_CACHE.get(normalizedCharacterId) !== state) return;
       INVENTORY_ITEM_CACHE.set(normalizedCharacterId, { status: 'loaded', items });
       if (typeof onInventoryLoaded === 'function') {
         onInventoryLoaded(normalizedCharacterId);
@@ -1726,6 +1743,7 @@ function getInventoryItemsForTray(characterId, routes = {}, onInventoryLoaded = 
     })
     .catch((error) => {
       console.warn('[VTT] Failed to load inventory items', error);
+      if (INVENTORY_ITEM_CACHE.get(normalizedCharacterId) !== state) return;
       INVENTORY_ITEM_CACHE.set(normalizedCharacterId, { status: 'error', items: [] });
       if (typeof onInventoryLoaded === 'function') {
         onInventoryLoaded(normalizedCharacterId);
@@ -1758,10 +1776,19 @@ function renderInventoryItemList(category, state) {
   `;
 }
 
+function runInventoryItem(sheet, item, token, options) {
+  const actionLabel = item.effectSections?.[0]?.cost || '';
+  const kind = normalizeActionUsageKind(actionLabel);
+  const category = kind === 'main' ? 'mains' : kind === 'maneuver' ? 'maneuvers' : 'items';
+  return startAbilityAutomation(sheet, { ...item, actionLabel, id: 'item:' + item.id }, category, token, options);
+}
+
 function renderInventoryTrayItem(item, index) {
   return `
     <div class="vtt-character-inventory-item" role="menuitem" data-character-inventory-item>
-      <span class="vtt-character-inventory-item__name">${escapeHtml(item?.name || 'Unnamed Item')}</span>
+      ${hasAbilityAutomation(item?.automation)
+        ? '<button type="button" class="vtt-character-inventory-item__name" style="color:inherit;background:transparent;border:0;text-align:left;cursor:pointer" data-use-inventory-item="' + index + '">Use · ' + escapeHtml(item.name) + '</button>'
+        : '<span class="vtt-character-inventory-item__name">' + escapeHtml(item?.name || 'Unnamed Item') + '</span>'}
       <button
         class="vtt-character-chat-dot"
         type="button"
@@ -2273,6 +2300,7 @@ async function fetchCharacterInventoryItems(routes, characterId) {
           description: typeof item?.description === 'string' ? item.description : '',
           keywords: typeof item?.keywords === 'string' ? item.keywords : '',
           effect: typeof item?.effect === 'string' ? item.effect : '',
+          automation: item?.automation || null,
           effectSections: Array.isArray(item?.effectSections)
             ? item.effectSections.map((section) => ({
                 title: typeof section?.title === 'string' ? section.title : '',
@@ -4385,6 +4413,7 @@ export const __testing = {
   saveCharacterSummaryResources,
   spendHeroicResource,
   startAbilityAutomation,
+  runInventoryItem, renderInventoryTrayItem, fetchCharacterInventoryItems,
 };
 
 function parseStaticAutoResource(value) {

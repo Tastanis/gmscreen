@@ -148,7 +148,8 @@
         statusEl.innerHTML = `<span class="ability-paste__status-error">JSON parse error: ${escapeHtml(payload.error.message)}</span>`;
         return { ok: false, parsed: null, warnings: [], normalized: null };
       }
-      const normalized = schema.normalizeAutomation(payload.automationInput);
+      const input = actionType === "items" && payload.parsed?.automation ? payload.parsed.automation : payload.automationInput;
+      const normalized = schema.normalizeAutomation(input);
       const warnings = normalized.warnings || [];
       const summaries = (normalized.cards || []).map((block, index) => `${index + 1}. ${block.type}`);
       const modifierCount = Array.isArray(normalized.modifiers) ? normalized.modifiers.length : 0;
@@ -265,7 +266,7 @@
         }
         let keepOpen = false;
         setFieldWarnings([]);
-        if (result.wrapped) {
+        if (result.wrapped && actionType !== "items") {
           const fieldWarnings = [];
           const beforeFields = fieldMap?.snapshotFields?.(actionId, actionType) || {};
           const applyResult = fieldMap?.applyFields?.(actionId, actionType, result.fields) || { touched: [], unknown: [], missing: [] };

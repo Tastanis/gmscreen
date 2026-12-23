@@ -153,3 +153,31 @@ late success, retained draft and no subsequent move/confirmation. Existing field
 ordering, pending Move/Copy and refresh regressions pass. No live campaign writes.
 Durable inventory operation receipts and post-reload outcome recovery remain open;
 this timeout is not a backup or proof that an interrupted write failed to save.
+
+## Clickable VTT items
+
+In Inventory edit mode, import one JSON file or open an item and choose Add VTT JSON.
+The editor accepts the automation object alone or the full item file. Clear the editor
+and save to remove the ability. The file picker accepts an optional imageData field
+containing a PNG data URI. It sends the picture through normal image storage and the
+item through import_item. Keep the whole file under 1 MB.
+
+```json
+{
+  "name": "Fog charm",
+  "effectSections": [{"cost":"Maneuver","title":"Fog","text":"Place a 4-cube within 5 squares."}],
+  "automation": {
+    "schema":"ability-automation/v3",
+    "cards":[
+      {"type":"target","name":"fog","mode":"area","shape":"cube","size":4,"predicate":"creature","distance":{"form":"cube","value":4,"within":5}},
+      {"type":"persistent","target":"fog","label":"Fog","tag":"concealment","tickAt":"never","effects":[]}
+    ]
+  }
+}
+```
+
+Select the hero on the board and open Items. Use starts the normal ability runner.
+The dot only shares text. Reopening Items refreshes the list. The first effect's cost
+sets the action category (Maneuver or Main Action). Use one active automation per
+item and choice cards for alternatives. Passive and automatic trigger registration,
+consumption and charge changes are outside this click workflow.

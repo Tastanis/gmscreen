@@ -207,6 +207,23 @@ function ciBuildLegacyEffect($sections, $fallback = '')
     return implode("\n\n", array_filter($parts));
 }
 
+// Items use the same declarative V3 cards as actions. Never execute uploaded code.
+function ciItemAutomation($value)
+{
+    if ($value === null) return null;
+    $cards = is_array($value) ? ($value['cards'] ?? null) : null;
+    if (!is_array($cards) || !array_is_list($cards) || !$cards || count($cards) > 100 ||
+        ($value['schema'] ?? '') !== 'ability-automation/v3' || strlen(json_encode($value, JSON_THROW_ON_ERROR)) > 250000) {
+        ciFail('Use ability-automation/v3 JSON with 1 to 100 cards, up to 250 KB.');
+    }
+    foreach ($cards as $card) {
+        if (!is_array($card) || !in_array($card['type'] ?? '', array('target', 'powerRoll', 'requestedTest', 'effect', 'trigger', 'persistent', 'branch', 'choice'), true)) {
+            ciFail('Unknown item automation card.');
+        }
+    }
+    return $value;
+}
+
 function ciCleanItem($raw, $previous = array())
 {
     $item = is_array($raw) ? $raw : array();
@@ -222,6 +239,8 @@ function ciCleanItem($raw, $previous = array())
         'charges' => isset($item['charges']) ? max(0, min(999, (int) $item['charges'])) : 0
     );
 
+    $clean['automation'] = ciItemAutomation(array_key_exists('automation', $item)
+        ? $item['automation'] : ($previous['automation'] ?? null));
     $clean['effectSections'] = ciNormalizeEffectSections(
         isset($item['effectSections']) ? $item['effectSections'] : array(),
         isset($item['effect']) ? $item['effect'] : '',
@@ -347,7 +366,7 @@ function ciRevisionFields($field)
 
 function ciFieldRevisions($item, $fields = null)
 {
-    $fields = $fields ?? array('name', 'description', 'keywords', 'effect', 'effectSections', 'visible', 'image', 'hasCharges', 'charges');
+    $fields = $fields ?? array('name', 'description', 'keywords', 'automation', 'effect', 'effectSections', 'visible', 'image', 'hasCharges', 'charges');
     $result = array();
     foreach ($fields as $field) {
         $values = array();
@@ -455,7 +474,7 @@ switch ($action) {
             if (!is_string($json) || strlen($json) > 1000000) ciFail('Use an item JSON file smaller than 1 MB.');
             $import = json_decode($json, true);
             if (!is_array($import) || !isset($import['name']) || !is_string($import['name']) || trim($import['name']) === '') ciFail('Item JSON needs a name.');
-            $allowed = array('id', 'name', 'description', 'keywords', 'effect', 'effectSections', 'image', 'visible', 'hasCharges', 'charges');
+            $allowed = array('id', 'name', 'description', 'keywords', 'automation', 'effect', 'effectSections', 'image', 'visible', 'hasCharges', 'charges');
             foreach (array_keys($import) as $key) if (!in_array($key, $allowed, true)) ciFail('Unsupported item field: ' . $key);
             foreach (array('name'=>200, 'description'=>8000, 'keywords'=>500, 'effect'=>4000, 'image'=>500) as $key=>$limit) {
                 if (isset($import[$key]) && (!is_string($import[$key]) || strlen($import[$key]) > $limit)) ciFail('Invalid or too long item ' . $key . '.');
@@ -474,6 +493,17 @@ switch ($action) {
             }
             $import['id'] = ciGenerateId();
             $newItem = ciCleanItem($import);
+            if (isset($_FILES['image'])) {
+                require_once __DIR__ . '/../includes/picture-store.php';
+                try {
+                    $importFile = PictureStore::store($_FILES['image'], CI_IMAGES_DIR, $newItem['id'] . '_' . bin2hex(random_bytes(12)));
+                    $newItem['image'] = CI_IMAGES_WEB_PATH . '/' . $importFile;
+                } catch (InvalidArgumentException $refused) {
+                    ciFail($refused->getMessage());
+                } catch (Throwable $failed) {
+                    ciFail('Failed to save item image.');
+                }
+            }
         }
 
         $data = ciLoadData();
@@ -482,6 +512,7 @@ switch ($action) {
         if (ciSaveData($data)) {
             ciRespond(array('success' => true, 'item' => $newItem, 'tab' => $tab));
         }
+        if (isset($importFile)) PictureStore::remove(CI_IMAGES_DIR, $importFile);
         ciFail('Failed to save data');
         break;
 
@@ -527,7 +558,7 @@ switch ($action) {
             ciFail('Invalid tab');
         }
         $chargeFields = array('hasCharges', 'charges');
-        $allowedFields = array('name', 'description', 'keywords', 'effect', 'effectSections', 'visible', 'image', 'hasCharges', 'charges');
+        $allowedFields = array('name', 'description', 'keywords', 'automation', 'effect', 'effectSections', 'visible', 'image', 'hasCharges', 'charges');
         if ($itemId === '' || !in_array($field, $allowedFields, true)) {
             ciFail('Invalid parameters');
         }
@@ -564,6 +595,11 @@ switch ($action) {
         } elseif ($field === 'charges') {
             $value = max(0, min(999, (int) $value));
             $data[$tab]['items'][$index]['hasCharges'] = true;
+        } elseif ($field === 'automation') {
+            if (!is_string($value)) ciFail('Expected automation JSON.');
+            $value = json_decode($value, true);
+            if (json_last_error() !== JSON_ERROR_NONE) ciFail('Invalid automation JSON.');
+            $value = ciItemAutomation($value);
         } elseif ($field === 'effectSections') {
             $value = ciNormalizeEffectSections(
                 $value,

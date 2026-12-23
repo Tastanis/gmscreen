@@ -40,6 +40,7 @@ if (is_array($rawItems)) {
         $items[] = [
             'id' => (string)($item['id'] ?? ''),
             'name' => $name,
+            'automation' => $item['automation'] ?? null,
             'description' => (string)($item['description'] ?? ''),
             'keywords' => (string)($item['keywords'] ?? ''),
             'effect' => (string)($item['effect'] ?? ''),
@@ -66,11 +67,11 @@ function loadVttInventoryData(): array
     // Items now come from the character sheet inventory rather than the
     // legacy dashboard inventory (dnd/data/inventory.json).
     $path = __DIR__ . '/../../data/character_inventory.json';
-    if (!is_readable($path)) {
+    if (!is_file($path)) {
         return [];
     }
 
-    $contents = file_get_contents($path);
+    $contents = @file_get_contents($path);
     if ($contents === false || $contents === '') {
         return [];
     }

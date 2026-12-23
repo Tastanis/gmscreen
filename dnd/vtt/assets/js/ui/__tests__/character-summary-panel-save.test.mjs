@@ -150,3 +150,25 @@ test('spendHeroicResource reports insufficient when an allowNegative resource is
     required: 1,
   });
 });
+
+test('inventory offers Use alongside chat only for automated items and passes the selected hero to the runner', async () => {
+  const oldWindow = globalThis.window, oldFetch = globalThis.fetch;
+  const automation = {schema:'ability-automation/v3',cards:[{type:'target',mode:'area',shape:'cube',size:4}]};
+  const item = {id:'candy', name:'Cloud <Candy>', effectSections:[{cost:'Maneuver'}], automation};
+  let run;
+  try {
+    globalThis.window = {location:{href:'http://localhost/'},AbilityAutomationRunner:{open:args=>{run=args;}}};
+    globalThis.fetch = async () => ({ok:true,json:async()=>({items:[item,{name:'Plain'}]})});
+    const [active, plain] = await __testing.fetchCharacterInventoryItems({},'cal');
+    const html = __testing.renderInventoryTrayItem(active,0);
+    assert.match(html,/data-use-inventory-item="0"/);
+    assert.match(html,/data-character-chat-post="item"/);
+    assert.match(html,/Cloud &lt;Candy&gt;/);
+    assert.doesNotMatch(__testing.renderInventoryTrayItem(plain,1),/data-use-inventory-item/);
+    __testing.runInventoryItem({hero:{name:'Cal'}},active,{id:'p1'},{characterId:'cal'});
+    assert.deepEqual(run.automation,automation);
+    assert.equal(run.sourcePlacement.id,'p1');
+    assert.equal(run.actionType,'maneuvers');
+    assert.equal(run.action.id,'item:candy');
+  } finally { globalThis.window=oldWindow;globalThis.fetch=oldFetch; }
+});

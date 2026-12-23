@@ -199,3 +199,27 @@ test('invalid table input cannot partially save an inventory edit', async () => 
     }
   } finally { await f.close(); }
 });
+
+test('VTT automation survives import, can be added or cleared and rejects malformed or stale changes', async () => {
+  const f = await fixture();
+  try {
+    const automation = {schema:'ability-automation/v3', cards:[{type:'effect',target:'self',effects:[{kind:'note',text:'Home'}]}]};
+    const add = value => f.request({action:'import_item',tab:'cal',item_data:JSON.stringify({name:'Stone',automation:value})});
+    const {item} = await add(automation);
+    assert.deepEqual(item.automation, automation);
+    const save = (value, revision) => f.request({action:'update_item_field',tab:'cal',item_id:item.id,
+      field:'automation',value,expected_revision:revision});
+    const rev = item._fieldRevisions.automation;
+    assert.equal((await save('{',rev)).success,false);
+    const clear = await save('null',rev);
+    assert.equal(clear.success,true);
+    assert.equal((await save(JSON.stringify(automation),rev)).success,false);
+    assert.equal((await save(JSON.stringify(automation),clear.field_revisions.automation)).success,true);
+    for (const bad of [{}, {...automation,cards:[]}, {...automation,cards:[{type:'script'}]}]) {
+      assert.equal((await add(bad)).success,false);
+    }
+    const items = JSON.parse(await readFile(f.data,'utf8')).cal.items;
+    assert.equal(items.length,1);
+    assert.deepEqual(items[0].automation,automation);
+  } finally { await f.close(); }
+});
