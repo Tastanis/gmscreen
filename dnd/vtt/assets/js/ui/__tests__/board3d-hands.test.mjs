@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { monsterMini } from '../../../../board3d/mini-variants.mjs';
 import { normalizePlacementEntry } from '../../state/normalize/placements.js';
 
 // Build 518, Brandon's list for the 3D board (October 2026):
@@ -134,7 +135,10 @@ test('players see the monster minis: the token names its mini, the page keeps it
   assert.deepEqual(kept.mini, { model: 'algis', scale: 1, noBase: true });
   assert.equal(normalizePlacementEntry({ id: 'x', column: 1, row: 1, mini: { model: '' } }).mini, undefined);
   assert.match(board3d, /\{hero:p\.characterProfileId,monster:p\.monsterId,mini:p\.mini,name:p\.name\}/);
-  assert.match(minis, /monster=who\.mini\|\|config\.monsters\?\.\[who\.monster\]/);
+  assert.match(minis, /monsterMini\(config,\s*who,\s*r\.id\)/);
+  const config = { monsters: { decoy: { model: 'decoy' } } };
+  assert.deepEqual(monsterMini(config, { mini: kept.mini, monster: 'decoy' }, kept.id), kept.mini);
+  assert.deepEqual(monsterMini(config, { monster: 'decoy' }, kept.id), config.monsters.decoy);
 });
 
 test('keyboard camera: W A S D move the view, Q and E straight up and down, up and down arrows zoom, left and right turn (Builds 542, 545)', () => {
