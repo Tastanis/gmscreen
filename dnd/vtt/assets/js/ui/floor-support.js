@@ -175,7 +175,7 @@ export const SQUARE_KEY=/^-?\d{1,6},-?\d{1,6}$/;
 const holed=new WeakMap();
 export function withBrokenHoles(s){
  if(!Array.isArray(s?.broken)||!s.broken.length)return s;
- const kept=holed.get(s);if(kept)return kept;
+ const kept=holed.get(s);if(kept?.broken===s.broken)return kept;
  const holes=[...(s.holes||[])];
  for(const key of s.broken)if(typeof key==='string'&&SQUARE_KEY.test(key)){const [c,r]=key.split(',').map(Number);holes.push([{x:c,y:r},{x:c+1,y:r},{x:c+1,y:r+1},{x:c,y:r+1}]);}
  const out={...s,holes};holed.set(s,out);return out;

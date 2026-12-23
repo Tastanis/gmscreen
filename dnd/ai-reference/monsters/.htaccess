@@ -1,0 +1,4 @@
+# Keep the Annex GM import sources out of direct web requests.
+<FilesMatch "^devil-(clerk|scrivener|notary|magistrate|adjudicator|high-judge)\.json$">
+    Require all denied
+</FilesMatch>

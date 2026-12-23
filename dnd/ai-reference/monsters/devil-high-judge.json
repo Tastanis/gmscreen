@@ -1,0 +1,1515 @@
+{
+  "id": "devil-high-judge",
+  "name": "Devil High Judge",
+  "level": 6,
+  "role": "Leader",
+  "types": "Infernal, Devil",
+  "ev": 32,
+  "size": "1M",
+  "speed": 7,
+  "movement": "Fly",
+  "stamina": 181,
+  "stability": 2,
+  "free_strike": 6,
+  "immunities": [],
+  "weaknesses": [],
+  "attributes": {
+    "might": 1,
+    "agility": 3,
+    "reason": 2,
+    "intuition": 1,
+    "presence": 4
+  },
+  "traits": [],
+  "with_captain": "",
+  "abilities": {
+    "passive": [
+      {
+        "name": "End Effect",
+        "effect": "At the end of each of their turns, the high judge can take 10 damage to end one effect on them that can be ended by a saving throw. This damage can’t be reduced in any way.",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "passives": [
+            {
+              "kind": "endEffect",
+              "damage": 10,
+              "count": 1
+            }
+          ]
+        }
+      },
+      {
+        "name": "True Name",
+        "effect": "If a creature within 10 squares speaks the high judge’s true name, the high judge loses their damage immunities, any nondamaging effects of their signature ability, and their Devilish Suggestion triggered action. Use this card once when spoken to suppress signature riders. Remove the marker when the effect ends.",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "effect",
+              "effects": [
+                {
+                  "kind": "buff",
+                  "label": "True Name spoken",
+                  "duration": "endOfEncounter",
+                  "consume": "duration",
+                  "removeImmunity": "all",
+                  "noTriggeredActions": true
+                },
+                {
+                  "kind": "note",
+                  "text": "If a creature within 10 squares speaks the high judge’s true name, the high judge loses their damage immunities, any nondamaging effects of their signature ability, and their Devilish Suggestion triggered action. Use this card once when spoken to suppress signature riders. Remove the marker when the effect ends."
+                }
+              ],
+              "target": "self"
+            }
+          ],
+          "passives": [
+            {
+              "kind": "rollModifier",
+              "label": "Empowered Infernal Decree",
+              "modifier": "edge",
+              "side": "own",
+              "appliesTo": "strikes",
+              "when": {
+                "targetCondition": "Infernal Decree — cannot hide (empowered)"
+              }
+            }
+          ],
+          "keepsHidden": true
+        }
+      },
+      {
+        "name": "Charm • move one creature",
+        "effect": "On the judge’s turn, spend 1 Malice to move one creature still charmed by this judge up to 3 squares. Use only for the movement granted by charm.",
+        "action_type": "Resolution aid",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "target",
+              "mode": "token",
+              "name": "subject",
+              "predicate": "creature",
+              "count": {
+                "mode": "exact",
+                "value": 1
+              },
+              "promptText": "Select one creature charmed by this judge.",
+              "eligible": [
+                {
+                  "condition": "Charmed by High Judge"
+                }
+              ]
+            },
+            {
+              "type": "effect",
+              "effects": [
+                {
+                  "kind": "ifTarget",
+                  "then": [
+                    {
+                      "kind": "move",
+                      "distance": 3,
+                      "verb": "move",
+                      "heroesMove": false
+                    }
+                  ],
+                  "condition": "Charmed by High Judge",
+                  "conditionFrom": "self"
+                }
+              ],
+              "target": "subject"
+            }
+          ]
+        },
+        "resource_cost": "1 Malice"
+      },
+      {
+        "name": "Deceptive Stratagem • strike",
+        "effect": "Only during villain action 3. Resolve one free strike per use. Ally strikes are optional and charmed strikes are mandatory. For ranged free strikes resolve separately.",
+        "action_type": "Resolution aid",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "choice",
+              "name": "actorKind",
+              "prompt": "Who makes the next free strike?",
+              "options": [
+                {
+                  "id": "ally",
+                  "label": "Ally within 12",
+                  "cards": [
+                    {
+                      "type": "target",
+                      "mode": "token",
+                      "name": "actor",
+                      "predicate": "ally",
+                      "count": {
+                        "mode": "exact",
+                        "value": 1
+                      },
+                      "distance": {
+                        "form": "ranged",
+                        "value": 12
+                      },
+                      "promptText": "Choose a willing ally within 12 of the judge after the swap."
+                    },
+                    {
+                      "type": "effect",
+                      "effects": [
+                        {
+                          "kind": "freeStrike",
+                          "against": "creature",
+                          "text": "Choose the target for this creature’s free strike. For a ranged strike, skip this melee picker and resolve the strike separately."
+                        }
+                      ],
+                      "target": "actor"
+                    }
+                  ]
+                },
+                {
+                  "id": "charmed",
+                  "label": "Charmed creature",
+                  "cards": [
+                    {
+                      "type": "target",
+                      "mode": "token",
+                      "name": "actor",
+                      "predicate": "creature",
+                      "count": {
+                        "mode": "exact",
+                        "value": 1
+                      },
+                      "promptText": "Select one creature charmed by this judge.",
+                      "eligible": [
+                        {
+                          "condition": "Charmed by High Judge"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "effect",
+                      "effects": [
+                        {
+                          "kind": "ifTarget",
+                          "then": [
+                            {
+                              "kind": "freeStrike",
+                              "against": "creature",
+                              "text": "Choose the target for this creature’s free strike. For a ranged strike, skip this melee picker and resolve the strike separately."
+                            }
+                          ],
+                          "condition": "Charmed by High Judge",
+                          "conditionFrom": "self"
+                        }
+                      ],
+                      "target": "actor"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "name": "Underhanded Tactics • extra devil",
+        "effect": "Only while resolving Underhanded Tactics. Spend 2 additional Malice to teleport one more distinct devil.",
+        "action_type": "Resolution aid",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "target",
+              "mode": "token",
+              "name": "extra",
+              "predicate": "selfOrAlly",
+              "count": {
+                "mode": "exact",
+                "value": 1
+              },
+              "promptText": "Select a participating devil."
+            },
+            {
+              "type": "target",
+              "mode": "token",
+              "name": "extraAnchor",
+              "predicate": "creature",
+              "count": {
+                "mode": "exact",
+                "value": 1
+              },
+              "promptText": "Choose a creature that is not hidden. Land in an adjacent unoccupied square.",
+              "excludeGroups": [
+                "extra"
+              ]
+            },
+            {
+              "type": "effect",
+              "effects": [
+                {
+                  "kind": "teleport",
+                  "distance": 1,
+                  "rangeOrigin": "extraAnchor",
+                  "target": "extra"
+                }
+              ],
+              "target": "extra"
+            },
+            {
+              "type": "branch",
+              "condition": {
+                "kind": "prompt",
+                "question": "Did this devil teleport to a legal square and choose to make a melee free strike?"
+              },
+              "then": [
+                {
+                  "type": "effect",
+                  "effects": [
+                    {
+                      "kind": "freeStrike",
+                      "against": "creature",
+                      "text": "Choose the target for this creature’s free strike. For a ranged strike, skip this melee picker and resolve the strike separately."
+                    }
+                  ],
+                  "target": "extra"
+                }
+              ],
+              "else": []
+            }
+          ]
+        },
+        "resource_cost": "2 Malice"
+      }
+    ],
+    "maneuver": [
+      {
+        "name": "Compel the Jury",
+        "effect": "",
+        "keywords": "Magic, Ranged, Strike",
+        "range": "Ranged 12",
+        "targets": "Two creatures",
+        "roll_bonus": 4,
+        "has_test": true,
+        "test": {
+          "tier1": {
+            "damage_amount": "",
+            "damage_type": "",
+            "tier_effect": "",
+            "has_attribute_check": true,
+            "attribute": "intuition",
+            "attribute_threshold": 2,
+            "attribute_effect": "charmed (save ends)"
+          },
+          "tier2": {
+            "damage_amount": "",
+            "damage_type": "",
+            "tier_effect": "",
+            "has_attribute_check": true,
+            "attribute": "intuition",
+            "attribute_threshold": 3,
+            "attribute_effect": "charmed (save ends)"
+          },
+          "tier3": {
+            "damage_amount": "",
+            "damage_type": "",
+            "tier_effect": "",
+            "has_attribute_check": true,
+            "attribute": "intuition",
+            "attribute_threshold": 4,
+            "attribute_effect": "charmed (save ends)"
+          }
+        },
+        "additional_effect": "While charmed this way, a creature treats the high judge as an ally, and the high judge can spend 1 Malice on their turn to make that creature move up to 3 squares.",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "target",
+              "mode": "token",
+              "name": "victims",
+              "predicate": "creature",
+              "count": {
+                "mode": "exact",
+                "value": 2
+              },
+              "distance": {
+                "form": "ranged",
+                "value": 12
+              },
+              "promptText": "Two creatures."
+            },
+            {
+              "type": "powerRoll",
+              "target": "victims",
+              "flatBonus": 4,
+              "tiers": {
+                "tier1": {
+                  "effects": [
+                    {
+                      "kind": "potency",
+                      "attribute": "I",
+                      "threshold": 2,
+                      "onFail": [
+                        {
+                          "kind": "condition",
+                          "name": "other",
+                          "duration": "saveEnds",
+                          "text": "Charmed by High Judge"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "tier2": {
+                  "effects": [
+                    {
+                      "kind": "potency",
+                      "attribute": "I",
+                      "threshold": 3,
+                      "onFail": [
+                        {
+                          "kind": "condition",
+                          "name": "other",
+                          "duration": "saveEnds",
+                          "text": "Charmed by High Judge"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "tier3": {
+                  "effects": [
+                    {
+                      "kind": "potency",
+                      "attribute": "I",
+                      "threshold": 4,
+                      "onFail": [
+                        {
+                          "kind": "condition",
+                          "name": "other",
+                          "duration": "saveEnds",
+                          "text": "Charmed by High Judge"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              "targetTiers": true
+            },
+            {
+              "type": "effect",
+              "effects": [
+                {
+                  "kind": "note",
+                  "text": "While charmed this way, a creature treats the high judge as an ally, and the high judge can spend 1 Malice on their turn to make that creature move up to 3 squares."
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "action": [
+      {
+        "name": "Infernal Decree",
+        "effect": "",
+        "keywords": "Magic, Ranged, Strike",
+        "range": "Ranged 12",
+        "targets": "Three creatures or objects",
+        "roll_bonus": 4,
+        "has_test": true,
+        "test": {
+          "tier1": {
+            "damage_amount": "10",
+            "damage_type": "",
+            "tier_effect": "",
+            "has_attribute_check": true,
+            "attribute": "presence",
+            "attribute_threshold": 2,
+            "attribute_effect": "the target can’t hide (save ends)"
+          },
+          "tier2": {
+            "damage_amount": "15",
+            "damage_type": "",
+            "tier_effect": "",
+            "has_attribute_check": true,
+            "attribute": "presence",
+            "attribute_threshold": 3,
+            "attribute_effect": "the target can’t hide (save ends)"
+          },
+          "tier3": {
+            "damage_amount": "19",
+            "damage_type": "",
+            "tier_effect": "",
+            "has_attribute_check": true,
+            "attribute": "presence",
+            "attribute_threshold": 4,
+            "attribute_effect": "the target can’t hide (save ends)"
+          }
+        },
+        "additional_effect": "2 Malice: While a target is unable to hide this way, any strike against them made by a devil gains an edge.",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "branch",
+              "condition": {
+                "kind": "target",
+                "who": "self",
+                "condition": "True Name spoken"
+              },
+              "then": [
+                {
+                  "type": "target",
+                  "mode": "token",
+                  "name": "reducedTargets",
+                  "predicate": "creatureOrObject",
+                  "count": {
+                    "mode": "exact",
+                    "value": 3
+                  },
+                  "distance": {
+                    "form": "ranged",
+                    "value": 12
+                  },
+                  "promptText": "Three creatures or objects."
+                },
+                {
+                  "type": "powerRoll",
+                  "target": "reducedTargets",
+                  "flatBonus": 4,
+                  "tiers": {
+                    "tier1": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 10
+                        }
+                      ]
+                    },
+                    "tier2": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 15
+                        }
+                      ]
+                    },
+                    "tier3": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 19
+                        }
+                      ]
+                    }
+                  },
+                  "targetTiers": true
+                }
+              ],
+              "else": [
+                {
+                  "type": "target",
+                  "mode": "token",
+                  "name": "victims",
+                  "predicate": "creatureOrObject",
+                  "count": {
+                    "mode": "exact",
+                    "value": 3
+                  },
+                  "distance": {
+                    "form": "ranged",
+                    "value": 12
+                  },
+                  "promptText": "Three creatures or objects."
+                },
+                {
+                  "type": "branch",
+                  "condition": {
+                    "kind": "prompt",
+                    "question": "Spend 2 Malice to grant devils an edge on strikes against affected targets?"
+                  },
+                  "then": [
+                    {
+                      "type": "powerRoll",
+                      "target": "victims",
+                      "flatBonus": 4,
+                      "tiers": {
+                        "tier1": {
+                          "effects": [
+                            {
+                              "kind": "damage",
+                              "amount": 10
+                            },
+                            {
+                              "kind": "potency",
+                              "attribute": "P",
+                              "threshold": 2,
+                              "onFail": [
+                                {
+                                  "kind": "condition",
+                                  "name": "other",
+                                  "duration": "saveEnds",
+                                  "text": "Infernal Decree — cannot hide (empowered)"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        "tier2": {
+                          "effects": [
+                            {
+                              "kind": "damage",
+                              "amount": 15
+                            },
+                            {
+                              "kind": "potency",
+                              "attribute": "P",
+                              "threshold": 3,
+                              "onFail": [
+                                {
+                                  "kind": "condition",
+                                  "name": "other",
+                                  "duration": "saveEnds",
+                                  "text": "Infernal Decree — cannot hide (empowered)"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        "tier3": {
+                          "effects": [
+                            {
+                              "kind": "damage",
+                              "amount": 19
+                            },
+                            {
+                              "kind": "potency",
+                              "attribute": "P",
+                              "threshold": 4,
+                              "onFail": [
+                                {
+                                  "kind": "condition",
+                                  "name": "other",
+                                  "duration": "saveEnds",
+                                  "text": "Infernal Decree — cannot hide (empowered)"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      },
+                      "targetTiers": true
+                    },
+                    {
+                      "type": "effect",
+                      "effects": [
+                        {
+                          "kind": "maliceGain",
+                          "amount": -2
+                        }
+                      ],
+                      "target": "self"
+                    }
+                  ],
+                  "else": [
+                    {
+                      "type": "powerRoll",
+                      "target": "victims",
+                      "flatBonus": 4,
+                      "tiers": {
+                        "tier1": {
+                          "effects": [
+                            {
+                              "kind": "damage",
+                              "amount": 10
+                            },
+                            {
+                              "kind": "potency",
+                              "attribute": "P",
+                              "threshold": 2,
+                              "onFail": [
+                                {
+                                  "kind": "condition",
+                                  "name": "other",
+                                  "duration": "saveEnds",
+                                  "text": "Infernal Decree — cannot hide"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        "tier2": {
+                          "effects": [
+                            {
+                              "kind": "damage",
+                              "amount": 15
+                            },
+                            {
+                              "kind": "potency",
+                              "attribute": "P",
+                              "threshold": 3,
+                              "onFail": [
+                                {
+                                  "kind": "condition",
+                                  "name": "other",
+                                  "duration": "saveEnds",
+                                  "text": "Infernal Decree — cannot hide"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        "tier3": {
+                          "effects": [
+                            {
+                              "kind": "damage",
+                              "amount": 19
+                            },
+                            {
+                              "kind": "potency",
+                              "attribute": "P",
+                              "threshold": 4,
+                              "onFail": [
+                                {
+                                  "kind": "condition",
+                                  "name": "other",
+                                  "duration": "saveEnds",
+                                  "text": "Infernal Decree — cannot hide"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      },
+                      "targetTiers": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "action_type": "Main action • Signature Ability"
+      }
+    ],
+    "triggered_action": [
+      {
+        "name": "Devilish Suggestion",
+        "effect": "The target makes a Presence test.\nTier 1: The target is charmed (save ends).\nTier 2: The high judge chooses a new target for the strike.\nTier 3: The target takes a bane on the strike.",
+        "keywords": "Magic, Ranged",
+        "range": "Ranged 5",
+        "targets": "The triggering creature",
+        "trigger": "A creature targets the high judge with a strike.",
+        "resource_cost": "2 Malice",
+        "additional_effect": "While charmed this way, a creature treats the high judge as an ally, and the high judge can spend 1 Malice on their turn to make that creature move up to 3 squares. Confirm the attacker is within 5 and True Name is inactive before accepting. Apply any redirection, damage reduction or bane to the triggering strike by hand.",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "trigger",
+              "condition": "A creature targets the high judge with a strike.",
+              "match": {
+                "event": "targeted",
+                "filter": {
+                  "whose": "self",
+                  "keywordsAny": [
+                    "Strike"
+                  ],
+                  "withinSquares": 5
+                }
+              },
+              "resolve": "popup",
+              "usesTriggeredAction": true
+            },
+            {
+              "type": "branch",
+              "condition": {
+                "kind": "distance",
+                "from": "self",
+                "to": "eventSource",
+                "max": 5
+              },
+              "then": [
+                {
+                  "type": "requestedTest",
+                  "target": "eventSource",
+                  "attribute": "Presence",
+                  "rollMode": "individual",
+                  "label": "Devilish Suggestion · Presence test",
+                  "prompt": "Roll Presence against Devilish Suggestion.",
+                  "tiers": {
+                    "tier1": {
+                      "effects": [
+                        {
+                          "kind": "condition",
+                          "name": "other",
+                          "duration": "saveEnds",
+                          "text": "Charmed by High Judge"
+                        },
+                        {
+                          "kind": "note",
+                          "text": "While charmed this way, a creature treats the high judge as an ally, and the high judge can spend 1 Malice on their turn to make that creature move up to 3 squares."
+                        }
+                      ]
+                    },
+                    "tier2": {
+                      "effects": [
+                        {
+                          "kind": "note",
+                          "text": "The high judge chooses a new target. Redirect the strike manually."
+                        }
+                      ]
+                    },
+                    "tier3": {
+                      "effects": [
+                        {
+                          "kind": "note",
+                          "text": "Apply a bane to this strike manually."
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "else": [
+                {
+                  "type": "target",
+                  "mode": "token",
+                  "name": "striker",
+                  "predicate": "creature",
+                  "count": {
+                    "mode": "exact",
+                    "value": 1
+                  },
+                  "distance": {
+                    "form": "ranged",
+                    "value": 5
+                  },
+                  "promptText": "Pick the creature targeting this devil with a strike."
+                },
+                {
+                  "type": "requestedTest",
+                  "target": "striker",
+                  "attribute": "Presence",
+                  "rollMode": "individual",
+                  "label": "Devilish Suggestion · Presence test",
+                  "prompt": "Roll Presence against Devilish Suggestion.",
+                  "tiers": {
+                    "tier1": {
+                      "effects": [
+                        {
+                          "kind": "condition",
+                          "name": "other",
+                          "duration": "saveEnds",
+                          "text": "Charmed by High Judge"
+                        },
+                        {
+                          "kind": "note",
+                          "text": "While charmed this way, a creature treats the high judge as an ally, and the high judge can spend 1 Malice on their turn to make that creature move up to 3 squares."
+                        }
+                      ]
+                    },
+                    "tier2": {
+                      "effects": [
+                        {
+                          "kind": "note",
+                          "text": "The high judge chooses a new target. Redirect the strike manually."
+                        }
+                      ]
+                    },
+                    "tier3": {
+                      "effects": [
+                        {
+                          "kind": "note",
+                          "text": "Apply a bane to this strike manually."
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "villain_action": [
+      {
+        "name": "All Rise",
+        "effect": "The target makes a Presence test.\nTier 1: 15 psychic damage and charmed (save ends).\nTier 2: 12 psychic damage and charmed (save ends).\nTier 3: 7 psychic damage.",
+        "action_type": "Villain Action 1",
+        "keywords": "Area, Magic",
+        "range": "3 burst",
+        "targets": "Each enemy in the area",
+        "additional_effect": "While charmed this way, a creature treats the high judge as an ally, and the high judge can spend 1 Malice on their turn to make that creature move up to 3 squares.",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "target",
+              "name": "areaTargets",
+              "mode": "area",
+              "predicate": "enemy",
+              "shape": "burst",
+              "size": 3,
+              "distance": {
+                "form": "burst",
+                "value": 3
+              }
+            },
+            {
+              "type": "requestedTest",
+              "target": "areaTargets",
+              "attribute": "Presence",
+              "rollMode": "individual",
+              "label": "All Rise · Presence test",
+              "prompt": "Roll a Presence test for each target.",
+              "tiers": {
+                "tier1": {
+                  "effects": [
+                    {
+                      "kind": "damage",
+                      "amount": 15,
+                      "damageType": "psychic"
+                    },
+                    {
+                      "kind": "condition",
+                      "name": "other",
+                      "duration": "saveEnds",
+                      "text": "Charmed by High Judge"
+                    }
+                  ]
+                },
+                "tier2": {
+                  "effects": [
+                    {
+                      "kind": "damage",
+                      "amount": 12,
+                      "damageType": "psychic"
+                    },
+                    {
+                      "kind": "condition",
+                      "name": "other",
+                      "duration": "saveEnds",
+                      "text": "Charmed by High Judge"
+                    }
+                  ]
+                },
+                "tier3": {
+                  "effects": [
+                    {
+                      "kind": "damage",
+                      "amount": 7,
+                      "damageType": "psychic"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "type": "effect",
+              "effects": [
+                {
+                  "kind": "note",
+                  "text": "While charmed this way, a creature treats the high judge as an ally, and the high judge can spend 1 Malice on their turn to make that creature move up to 3 squares."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "name": "Heed My Decree",
+        "effect": "Each target shifts up to their speed. The high judge can make each creature charmed by All Rise, Compel the Jury, or Devilish Suggestion move up to half that creature’s speed.",
+        "action_type": "Villain Action 2",
+        "keywords": "Area",
+        "range": "5 burst",
+        "targets": "Self and each ally in the area",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "target",
+              "name": "areaTargets",
+              "mode": "area",
+              "predicate": "selfAndAlly",
+              "shape": "burst",
+              "size": 5,
+              "distance": {
+                "form": "burst",
+                "value": 5
+              }
+            },
+            {
+              "type": "effect",
+              "effects": [
+                {
+                  "kind": "move",
+                  "verb": "shift",
+                  "distance": "speed"
+                }
+              ],
+              "target": "areaTargets"
+            },
+            {
+              "type": "target",
+              "mode": "token",
+              "name": "compelled",
+              "predicate": "creature",
+              "count": "all",
+              "promptText": "Pick any creatures charmed by this judge for the additional half-speed move. Skip if none.",
+              "optional": true,
+              "eligible": [
+                {
+                  "condition": "Charmed by High Judge"
+                }
+              ]
+            },
+            {
+              "type": "effect",
+              "effects": [
+                {
+                  "kind": "ifTarget",
+                  "then": [
+                    {
+                      "kind": "move",
+                      "distance": "halfSpeed",
+                      "verb": "move",
+                      "heroesMove": false
+                    }
+                  ],
+                  "condition": "Charmed by High Judge",
+                  "conditionFrom": "self"
+                }
+              ],
+              "target": "compelled"
+            }
+          ]
+        }
+      },
+      {
+        "name": "Deceptive Stratagem",
+        "effect": "If the target is an ally or a creature charmed by All Rise, Compel the Jury, or Devilish Suggestion, the high judge and the target teleport to swap places. Each ally within 12 squares of the high judge can then make a free strike against a target of the high judge’s choice. Each creature charmed by All Rise, Compel the Jury, or Devilish Suggestion makes a free strike against a target of the high judge’s choice.",
+        "action_type": "Villain Action 3",
+        "keywords": "Magic, Ranged",
+        "range": "Ranged 12",
+        "targets": "One creature",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "target",
+              "mode": "token",
+              "name": "swapTarget",
+              "predicate": "creature",
+              "count": {
+                "mode": "exact",
+                "value": 1
+              },
+              "distance": {
+                "form": "ranged",
+                "value": 12
+              },
+              "promptText": "Choose an ally or a creature charmed by this judge within 12.",
+              "eligible": [
+                {
+                  "relation": "ally"
+                },
+                {
+                  "condition": "Charmed by High Judge"
+                }
+              ]
+            },
+            {
+              "type": "effect",
+              "effects": [
+                {
+                  "kind": "swap"
+                }
+              ],
+              "target": "swapTarget"
+            },
+            {
+              "type": "effect",
+              "effects": [
+                {
+                  "kind": "note",
+                  "text": "After the swap, use Deceptive Stratagem • strike once per participating ally within 12, then once per creature charmed by the judge. The judge chooses the targets."
+                }
+              ]
+            }
+          ]
+        },
+        "additional_effect": "After the swap, use Deceptive Stratagem • strike once per participating ally within 12, then once per creature charmed by the judge. The judge chooses the targets."
+      }
+    ],
+    "malice": [
+      {
+        "name": "Bureaucratic Tape",
+        "resource_cost": "3 Malice",
+        "effect": "At the start of any devil’s turn, choose at most one Devil Malice feature. One devil acting this turn uses a signature ability against an adjacent creature. On a tier 3 outcome, the target of the ability has a double bane on strikes (save ends). Launch on the acting devil. Pick one adjacent creature. The signature and tier 3 double bane resolve together.",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "target",
+              "mode": "token",
+              "name": "adjacent",
+              "predicate": "creature",
+              "count": {
+                "mode": "exact",
+                "value": 1
+              },
+              "distance": {
+                "form": "melee",
+                "value": 1
+              },
+              "promptText": "Pick one adjacent creature."
+            },
+            {
+              "type": "branch",
+              "condition": {
+                "kind": "target",
+                "who": "self",
+                "condition": "True Name spoken"
+              },
+              "then": [
+                {
+                  "type": "powerRoll",
+                  "target": "adjacent",
+                  "flatBonus": 4,
+                  "tiers": {
+                    "tier1": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 10
+                        }
+                      ]
+                    },
+                    "tier2": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 15
+                        }
+                      ]
+                    },
+                    "tier3": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 19
+                        },
+                        {
+                          "kind": "buff",
+                          "modifier": "doubleBane",
+                          "label": "Bureaucratic Tape",
+                          "duration": "saveEnds",
+                          "appliesTo": "strikes",
+                          "consume": "duration"
+                        }
+                      ]
+                    }
+                  },
+                  "targetTiers": true
+                }
+              ],
+              "else": [
+                {
+                  "type": "branch",
+                  "condition": {
+                    "kind": "prompt",
+                    "question": "Spend 2 more Malice for the empowered Decree?"
+                  },
+                  "then": [
+                    {
+                      "type": "powerRoll",
+                      "target": "adjacent",
+                      "flatBonus": 4,
+                      "tiers": {
+                        "tier1": {
+                          "effects": [
+                            {
+                              "kind": "damage",
+                              "amount": 10
+                            },
+                            {
+                              "kind": "potency",
+                              "attribute": "P",
+                              "threshold": 2,
+                              "onFail": [
+                                {
+                                  "kind": "condition",
+                                  "name": "other",
+                                  "duration": "saveEnds",
+                                  "text": "Infernal Decree — cannot hide (empowered)"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        "tier2": {
+                          "effects": [
+                            {
+                              "kind": "damage",
+                              "amount": 15
+                            },
+                            {
+                              "kind": "potency",
+                              "attribute": "P",
+                              "threshold": 3,
+                              "onFail": [
+                                {
+                                  "kind": "condition",
+                                  "name": "other",
+                                  "duration": "saveEnds",
+                                  "text": "Infernal Decree — cannot hide (empowered)"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        "tier3": {
+                          "effects": [
+                            {
+                              "kind": "damage",
+                              "amount": 19
+                            },
+                            {
+                              "kind": "potency",
+                              "attribute": "P",
+                              "threshold": 4,
+                              "onFail": [
+                                {
+                                  "kind": "condition",
+                                  "name": "other",
+                                  "duration": "saveEnds",
+                                  "text": "Infernal Decree — cannot hide (empowered)"
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "buff",
+                              "modifier": "doubleBane",
+                              "label": "Bureaucratic Tape",
+                              "duration": "saveEnds",
+                              "appliesTo": "strikes",
+                              "consume": "duration"
+                            }
+                          ]
+                        }
+                      },
+                      "targetTiers": true
+                    },
+                    {
+                      "type": "effect",
+                      "effects": [
+                        {
+                          "kind": "maliceGain",
+                          "amount": -2
+                        }
+                      ],
+                      "target": "self"
+                    }
+                  ],
+                  "else": [
+                    {
+                      "type": "powerRoll",
+                      "target": "adjacent",
+                      "flatBonus": 4,
+                      "tiers": {
+                        "tier1": {
+                          "effects": [
+                            {
+                              "kind": "damage",
+                              "amount": 10
+                            },
+                            {
+                              "kind": "potency",
+                              "attribute": "P",
+                              "threshold": 2,
+                              "onFail": [
+                                {
+                                  "kind": "condition",
+                                  "name": "other",
+                                  "duration": "saveEnds",
+                                  "text": "Infernal Decree — cannot hide (empowered)"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        "tier2": {
+                          "effects": [
+                            {
+                              "kind": "damage",
+                              "amount": 15
+                            },
+                            {
+                              "kind": "potency",
+                              "attribute": "P",
+                              "threshold": 3,
+                              "onFail": [
+                                {
+                                  "kind": "condition",
+                                  "name": "other",
+                                  "duration": "saveEnds",
+                                  "text": "Infernal Decree — cannot hide (empowered)"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        "tier3": {
+                          "effects": [
+                            {
+                              "kind": "damage",
+                              "amount": 19
+                            },
+                            {
+                              "kind": "potency",
+                              "attribute": "P",
+                              "threshold": 4,
+                              "onFail": [
+                                {
+                                  "kind": "condition",
+                                  "name": "other",
+                                  "duration": "saveEnds",
+                                  "text": "Infernal Decree — cannot hide (empowered)"
+                                }
+                              ]
+                            },
+                            {
+                              "kind": "buff",
+                              "modifier": "doubleBane",
+                              "label": "Bureaucratic Tape",
+                              "duration": "saveEnds",
+                              "appliesTo": "strikes",
+                              "consume": "duration"
+                            }
+                          ]
+                        }
+                      },
+                      "targetTiers": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "keywords": "Magic, Ranged, Strike",
+        "roll_bonus": 4,
+        "range": "Melee 1",
+        "targets": "One adjacent creature"
+      },
+      {
+        "name": "Underhanded Tactics",
+        "resource_cost": "5+ Malice",
+        "effect": "At the start of any devil’s turn, choose at most one Devil Malice feature. One or two devils can teleport to a space adjacent to one or more creatures who aren’t hidden and make a free strike. For each 2 additional Malice spent on this feature, one additional devil can teleport. For each devil beyond the first two use Underhanded Tactics • extra devil once. For a ranged free strike decline the melee picker and resolve separately.",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "target",
+              "mode": "token",
+              "name": "one",
+              "predicate": "selfOrAlly",
+              "count": {
+                "mode": "exact",
+                "value": 1
+              },
+              "promptText": "Select a participating devil."
+            },
+            {
+              "type": "target",
+              "mode": "token",
+              "name": "oneAnchor",
+              "predicate": "creature",
+              "count": {
+                "mode": "exact",
+                "value": 1
+              },
+              "promptText": "Choose a creature that is not hidden. Land in an adjacent unoccupied square.",
+              "excludeGroups": [
+                "one"
+              ]
+            },
+            {
+              "type": "effect",
+              "effects": [
+                {
+                  "kind": "teleport",
+                  "distance": 1,
+                  "rangeOrigin": "oneAnchor",
+                  "target": "one"
+                }
+              ],
+              "target": "one"
+            },
+            {
+              "type": "branch",
+              "condition": {
+                "kind": "prompt",
+                "question": "Did this devil teleport to a legal square and choose to make a melee free strike?"
+              },
+              "then": [
+                {
+                  "type": "effect",
+                  "effects": [
+                    {
+                      "kind": "freeStrike",
+                      "against": "creature",
+                      "text": "Choose the target for this creature’s free strike. For a ranged strike, skip this melee picker and resolve the strike separately."
+                    }
+                  ],
+                  "target": "one"
+                }
+              ],
+              "else": []
+            },
+            {
+              "type": "branch",
+              "condition": {
+                "kind": "prompt",
+                "question": "Teleport a second devil at no extra cost?"
+              },
+              "then": [
+                {
+                  "type": "target",
+                  "mode": "token",
+                  "name": "two",
+                  "predicate": "selfOrAlly",
+                  "count": {
+                    "mode": "exact",
+                    "value": 1
+                  },
+                  "promptText": "Select a participating devil.",
+                  "excludeGroups": [
+                    "one"
+                  ]
+                },
+                {
+                  "type": "target",
+                  "mode": "token",
+                  "name": "twoAnchor",
+                  "predicate": "creature",
+                  "count": {
+                    "mode": "exact",
+                    "value": 1
+                  },
+                  "promptText": "Choose a creature that is not hidden. Land in an adjacent unoccupied square.",
+                  "excludeGroups": [
+                    "two"
+                  ]
+                },
+                {
+                  "type": "effect",
+                  "effects": [
+                    {
+                      "kind": "teleport",
+                      "distance": 1,
+                      "rangeOrigin": "twoAnchor",
+                      "target": "two"
+                    }
+                  ],
+                  "target": "two"
+                },
+                {
+                  "type": "branch",
+                  "condition": {
+                    "kind": "prompt",
+                    "question": "Did this devil teleport to a legal square and choose to make a melee free strike?"
+                  },
+                  "then": [
+                    {
+                      "type": "effect",
+                      "effects": [
+                        {
+                          "kind": "freeStrike",
+                          "against": "creature",
+                          "text": "Choose the target for this creature’s free strike. For a ranged strike, skip this melee picker and resolve the strike separately."
+                        }
+                      ],
+                      "target": "two"
+                    }
+                  ],
+                  "else": []
+                }
+              ],
+              "else": []
+            }
+          ]
+        }
+      },
+      {
+        "name": "Read the Small Print",
+        "resource_cost": "7 Malice",
+        "effect": "At the start of any devil’s turn, choose at most one Devil Malice feature. Each enemy in the encounter is subject to a bad deal proposed by the devils. An enemy must choose between having damage weakness 5 or taking a bane on power rolls. The bad deal lasts until the end of the encounter.",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "target",
+              "mode": "token",
+              "name": "weak",
+              "predicate": "enemy",
+              "count": "all",
+              "promptText": "Pick enemies choosing weakness 5. Done if none.",
+              "optional": true
+            },
+            {
+              "type": "target",
+              "mode": "token",
+              "name": "baned",
+              "predicate": "enemy",
+              "count": "all",
+              "promptText": "Pick all remaining enemies for the bane. Done if none.",
+              "optional": true,
+              "excludeGroups": [
+                "weak"
+              ]
+            },
+            {
+              "type": "effect",
+              "effects": [
+                {
+                  "kind": "condition",
+                  "name": "damageWeakness",
+                  "duration": "endOfEncounter",
+                  "amount": 5
+                }
+              ],
+              "target": "weak"
+            },
+            {
+              "type": "effect",
+              "effects": [
+                {
+                  "kind": "condition",
+                  "name": "hiddenEffect",
+                  "duration": "endOfEncounter",
+                  "label": "Read the Small Print",
+                  "rider": {
+                    "type": "rollModifier",
+                    "modifier": "bane",
+                    "appliesTo": {
+                      "rollEvent": "powerRoll"
+                    },
+                    "consume": "manual"
+                  }
+                }
+              ],
+              "target": "baned"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,869 @@
+{
+  "id": "devil-scrivener",
+  "name": "Devil Scrivener",
+  "level": 5,
+  "role": "Minion Harrier",
+  "types": "Devil, Infernal",
+  "ev": 7,
+  "size": "1M",
+  "speed": 6,
+  "movement": "Fly",
+  "stamina": 9,
+  "stability": 0,
+  "free_strike": 3,
+  "immunities": [
+    {
+      "type": "fire",
+      "value": 5
+    }
+  ],
+  "weaknesses": [],
+  "attributes": {
+    "might": 0,
+    "agility": 3,
+    "reason": 1,
+    "intuition": 1,
+    "presence": 2
+  },
+  "traits": [],
+  "with_captain": "+3 bonus to speed",
+  "abilities": {
+    "passive": [
+      {
+        "name": "True Name",
+        "effect": "If a creature within 10 squares speaks the scrivener’s true name, the scrivener loses their fire immunity and any nondamaging effects of their signature ability. Use this card once when spoken to suppress signature riders. Remove the marker when the effect ends.",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "effect",
+              "effects": [
+                {
+                  "kind": "buff",
+                  "label": "True Name spoken",
+                  "duration": "endOfEncounter",
+                  "consume": "duration",
+                  "removeImmunity": "fire"
+                },
+                {
+                  "kind": "note",
+                  "text": "If a creature within 10 squares speaks the scrivener’s true name, the scrivener loses their fire immunity and any nondamaging effects of their signature ability. Use this card once when spoken to suppress signature riders. Remove the marker when the effect ends."
+                }
+              ],
+              "target": "self"
+            }
+          ],
+          "passives": [
+            {
+              "kind": "rollModifier",
+              "label": "Empowered Infernal Decree",
+              "modifier": "edge",
+              "side": "own",
+              "appliesTo": "strikes",
+              "when": {
+                "targetCondition": "Infernal Decree — cannot hide (empowered)"
+              }
+            }
+          ],
+          "keepsHidden": true
+        }
+      },
+      {
+        "name": "Underhanded Tactics • extra devil",
+        "effect": "Only while resolving Underhanded Tactics. Spend 2 additional Malice to teleport one more distinct devil.",
+        "action_type": "Resolution aid",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "target",
+              "mode": "token",
+              "name": "extra",
+              "predicate": "selfOrAlly",
+              "count": {
+                "mode": "exact",
+                "value": 1
+              },
+              "promptText": "Select a participating devil."
+            },
+            {
+              "type": "target",
+              "mode": "token",
+              "name": "extraAnchor",
+              "predicate": "creature",
+              "count": {
+                "mode": "exact",
+                "value": 1
+              },
+              "promptText": "Choose a creature that is not hidden. Land in an adjacent unoccupied square.",
+              "excludeGroups": [
+                "extra"
+              ]
+            },
+            {
+              "type": "effect",
+              "effects": [
+                {
+                  "kind": "teleport",
+                  "distance": 1,
+                  "rangeOrigin": "extraAnchor",
+                  "target": "extra"
+                }
+              ],
+              "target": "extra"
+            },
+            {
+              "type": "branch",
+              "condition": {
+                "kind": "prompt",
+                "question": "Did this devil teleport to a legal square and choose to make a melee free strike?"
+              },
+              "then": [
+                {
+                  "type": "effect",
+                  "effects": [
+                    {
+                      "kind": "freeStrike",
+                      "against": "creature",
+                      "text": "Choose the target for this creature’s free strike. For a ranged strike, skip this melee picker and resolve the strike separately."
+                    }
+                  ],
+                  "target": "extra"
+                }
+              ],
+              "else": []
+            }
+          ]
+        },
+        "resource_cost": "2 Malice"
+      }
+    ],
+    "maneuver": [],
+    "action": [
+      {
+        "name": "Litigation",
+        "effect": "",
+        "keywords": "Charge, Magic, Melee, Strike",
+        "range": "Melee 1",
+        "targets": "One creature or object per minion",
+        "roll_bonus": 3,
+        "has_test": true,
+        "test": {
+          "tier1": {
+            "damage_amount": "3",
+            "damage_type": "corruption",
+            "tier_effect": ""
+          },
+          "tier2": {
+            "damage_amount": "5",
+            "damage_type": "corruption",
+            "tier_effect": "slowed (EoT)"
+          },
+          "tier3": {
+            "damage_amount": "6",
+            "damage_type": "corruption",
+            "tier_effect": "slowed (EoT)"
+          }
+        },
+        "additional_effect": "The scrivener can shift 1 square. Resolve the tier once per distinct target. Each additional participating minion on it adds 3 damage of the same type, to a maximum of two extras. Answer the attacker count prompt for each target. The extra damage is included. Select only other participating Scriveners whose true names have not been spoken for the extra movement pickers.",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "branch",
+              "condition": {
+                "kind": "target",
+                "who": "self",
+                "condition": "True Name spoken"
+              },
+              "then": [
+                {
+                  "type": "target",
+                  "mode": "token",
+                  "name": "reducedTargets",
+                  "predicate": "creatureOrObject",
+                  "count": "all",
+                  "distance": {
+                    "form": "melee",
+                    "value": 1
+                  },
+                  "promptText": "Select a target for each participating minion. Use the squad rules for repeated targets."
+                },
+                {
+                  "type": "powerRoll",
+                  "target": "reducedTargets",
+                  "flatBonus": 3,
+                  "tiers": {
+                    "tier1": {
+                      "effects": [
+                        {
+                          "kind": "ifPrompt",
+                          "question": "Is just one minion attacking {target}?",
+                          "yesLabel": "One",
+                          "noLabel": "Two or three",
+                          "then": [
+                            {
+                              "kind": "damage",
+                              "amount": 3,
+                              "damageType": "corruption"
+                            }
+                          ],
+                          "else": [
+                            {
+                              "kind": "ifPrompt",
+                              "question": "Are three minions attacking {target}?",
+                              "yesLabel": "Three (+6)",
+                              "noLabel": "Two (+3)",
+                              "then": [
+                                {
+                                  "kind": "damage",
+                                  "amount": 9,
+                                  "damageType": "corruption"
+                                }
+                              ],
+                              "else": [
+                                {
+                                  "kind": "damage",
+                                  "amount": 6,
+                                  "damageType": "corruption"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    "tier2": {
+                      "effects": [
+                        {
+                          "kind": "ifPrompt",
+                          "question": "Is just one minion attacking {target}?",
+                          "yesLabel": "One",
+                          "noLabel": "Two or three",
+                          "then": [
+                            {
+                              "kind": "damage",
+                              "amount": 5,
+                              "damageType": "corruption"
+                            }
+                          ],
+                          "else": [
+                            {
+                              "kind": "ifPrompt",
+                              "question": "Are three minions attacking {target}?",
+                              "yesLabel": "Three (+6)",
+                              "noLabel": "Two (+3)",
+                              "then": [
+                                {
+                                  "kind": "damage",
+                                  "amount": 11,
+                                  "damageType": "corruption"
+                                }
+                              ],
+                              "else": [
+                                {
+                                  "kind": "damage",
+                                  "amount": 8,
+                                  "damageType": "corruption"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    "tier3": {
+                      "effects": [
+                        {
+                          "kind": "ifPrompt",
+                          "question": "Is just one minion attacking {target}?",
+                          "yesLabel": "One",
+                          "noLabel": "Two or three",
+                          "then": [
+                            {
+                              "kind": "damage",
+                              "amount": 6,
+                              "damageType": "corruption"
+                            }
+                          ],
+                          "else": [
+                            {
+                              "kind": "ifPrompt",
+                              "question": "Are three minions attacking {target}?",
+                              "yesLabel": "Three (+6)",
+                              "noLabel": "Two (+3)",
+                              "then": [
+                                {
+                                  "kind": "damage",
+                                  "amount": 12,
+                                  "damageType": "corruption"
+                                }
+                              ],
+                              "else": [
+                                {
+                                  "kind": "damage",
+                                  "amount": 9,
+                                  "damageType": "corruption"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "targetTiers": true
+                }
+              ],
+              "else": [
+                {
+                  "type": "target",
+                  "mode": "token",
+                  "name": "victims",
+                  "predicate": "creatureOrObject",
+                  "count": "all",
+                  "distance": {
+                    "form": "melee",
+                    "value": 1
+                  },
+                  "promptText": "Select a target for each participating minion. Use the squad rules for repeated targets."
+                },
+                {
+                  "type": "powerRoll",
+                  "target": "victims",
+                  "flatBonus": 3,
+                  "tiers": {
+                    "tier1": {
+                      "effects": [
+                        {
+                          "kind": "ifPrompt",
+                          "question": "Is just one minion attacking {target}?",
+                          "yesLabel": "One",
+                          "noLabel": "Two or three",
+                          "then": [
+                            {
+                              "kind": "damage",
+                              "amount": 3,
+                              "damageType": "corruption"
+                            }
+                          ],
+                          "else": [
+                            {
+                              "kind": "ifPrompt",
+                              "question": "Are three minions attacking {target}?",
+                              "yesLabel": "Three (+6)",
+                              "noLabel": "Two (+3)",
+                              "then": [
+                                {
+                                  "kind": "damage",
+                                  "amount": 9,
+                                  "damageType": "corruption"
+                                }
+                              ],
+                              "else": [
+                                {
+                                  "kind": "damage",
+                                  "amount": 6,
+                                  "damageType": "corruption"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    "tier2": {
+                      "effects": [
+                        {
+                          "kind": "ifPrompt",
+                          "question": "Is just one minion attacking {target}?",
+                          "yesLabel": "One",
+                          "noLabel": "Two or three",
+                          "then": [
+                            {
+                              "kind": "damage",
+                              "amount": 5,
+                              "damageType": "corruption"
+                            }
+                          ],
+                          "else": [
+                            {
+                              "kind": "ifPrompt",
+                              "question": "Are three minions attacking {target}?",
+                              "yesLabel": "Three (+6)",
+                              "noLabel": "Two (+3)",
+                              "then": [
+                                {
+                                  "kind": "damage",
+                                  "amount": 11,
+                                  "damageType": "corruption"
+                                }
+                              ],
+                              "else": [
+                                {
+                                  "kind": "damage",
+                                  "amount": 8,
+                                  "damageType": "corruption"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "condition",
+                          "name": "slowed",
+                          "duration": "endOfTurn"
+                        }
+                      ]
+                    },
+                    "tier3": {
+                      "effects": [
+                        {
+                          "kind": "ifPrompt",
+                          "question": "Is just one minion attacking {target}?",
+                          "yesLabel": "One",
+                          "noLabel": "Two or three",
+                          "then": [
+                            {
+                              "kind": "damage",
+                              "amount": 6,
+                              "damageType": "corruption"
+                            }
+                          ],
+                          "else": [
+                            {
+                              "kind": "ifPrompt",
+                              "question": "Are three minions attacking {target}?",
+                              "yesLabel": "Three (+6)",
+                              "noLabel": "Two (+3)",
+                              "then": [
+                                {
+                                  "kind": "damage",
+                                  "amount": 12,
+                                  "damageType": "corruption"
+                                }
+                              ],
+                              "else": [
+                                {
+                                  "kind": "damage",
+                                  "amount": 9,
+                                  "damageType": "corruption"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "condition",
+                          "name": "slowed",
+                          "duration": "endOfTurn"
+                        }
+                      ]
+                    }
+                  },
+                  "targetTiers": true
+                },
+                {
+                  "type": "effect",
+                  "effects": [
+                    {
+                      "kind": "shift",
+                      "distance": 1
+                    }
+                  ],
+                  "target": "self"
+                },
+                {
+                  "type": "target",
+                  "mode": "token",
+                  "name": "otherCouriers",
+                  "predicate": "ally",
+                  "count": "all",
+                  "promptText": "Pick the other participating Scriveners that want to shift 1. Skip for a single courier.",
+                  "optional": true
+                },
+                {
+                  "type": "effect",
+                  "effects": [
+                    {
+                      "kind": "ifTarget",
+                      "then": [
+                        {
+                          "kind": "move",
+                          "verb": "shift",
+                          "distance": 1
+                        }
+                      ],
+                      "keyword": "devil scrivener",
+                      "else": [
+                        {
+                          "kind": "note",
+                          "text": "Only participating Devil Scriveners may shift."
+                        }
+                      ]
+                    }
+                  ],
+                  "target": "otherCouriers"
+                }
+              ]
+            }
+          ]
+        },
+        "action_type": "Main action • Signature Ability"
+      }
+    ],
+    "triggered_action": [],
+    "villain_action": [],
+    "malice": [
+      {
+        "name": "Bureaucratic Tape",
+        "resource_cost": "3 Malice",
+        "effect": "At the start of any devil’s turn, choose at most one Devil Malice feature. One devil acting this turn uses a signature ability against an adjacent creature. On a tier 3 outcome, the target of the ability has a double bane on strikes (save ends). Launch on the acting devil. Pick one adjacent creature. The signature and tier 3 double bane resolve together.",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "target",
+              "mode": "token",
+              "name": "adjacent",
+              "predicate": "creature",
+              "count": {
+                "mode": "exact",
+                "value": 1
+              },
+              "distance": {
+                "form": "melee",
+                "value": 1
+              },
+              "promptText": "Pick one adjacent creature."
+            },
+            {
+              "type": "branch",
+              "condition": {
+                "kind": "target",
+                "who": "self",
+                "condition": "True Name spoken"
+              },
+              "then": [
+                {
+                  "type": "powerRoll",
+                  "target": "adjacent",
+                  "flatBonus": 3,
+                  "tiers": {
+                    "tier1": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 3,
+                          "damageType": "corruption"
+                        }
+                      ]
+                    },
+                    "tier2": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 5,
+                          "damageType": "corruption"
+                        }
+                      ]
+                    },
+                    "tier3": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 6,
+                          "damageType": "corruption"
+                        },
+                        {
+                          "kind": "buff",
+                          "modifier": "doubleBane",
+                          "label": "Bureaucratic Tape",
+                          "duration": "saveEnds",
+                          "appliesTo": "strikes",
+                          "consume": "duration"
+                        }
+                      ]
+                    }
+                  },
+                  "targetTiers": true
+                }
+              ],
+              "else": [
+                {
+                  "type": "powerRoll",
+                  "target": "adjacent",
+                  "flatBonus": 3,
+                  "tiers": {
+                    "tier1": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 3,
+                          "damageType": "corruption"
+                        }
+                      ]
+                    },
+                    "tier2": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 5,
+                          "damageType": "corruption"
+                        },
+                        {
+                          "kind": "condition",
+                          "name": "slowed",
+                          "duration": "endOfTurn"
+                        }
+                      ]
+                    },
+                    "tier3": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 6,
+                          "damageType": "corruption"
+                        },
+                        {
+                          "kind": "condition",
+                          "name": "slowed",
+                          "duration": "endOfTurn"
+                        },
+                        {
+                          "kind": "buff",
+                          "modifier": "doubleBane",
+                          "label": "Bureaucratic Tape",
+                          "duration": "saveEnds",
+                          "appliesTo": "strikes",
+                          "consume": "duration"
+                        }
+                      ]
+                    }
+                  },
+                  "targetTiers": true
+                },
+                {
+                  "type": "effect",
+                  "effects": [
+                    {
+                      "kind": "shift",
+                      "distance": 1
+                    }
+                  ],
+                  "target": "self"
+                }
+              ]
+            }
+          ]
+        },
+        "keywords": "Charge, Magic, Melee, Strike",
+        "roll_bonus": 3,
+        "range": "Melee 1",
+        "targets": "One adjacent creature"
+      },
+      {
+        "name": "Underhanded Tactics",
+        "resource_cost": "5+ Malice",
+        "effect": "At the start of any devil’s turn, choose at most one Devil Malice feature. One or two devils can teleport to a space adjacent to one or more creatures who aren’t hidden and make a free strike. For each 2 additional Malice spent on this feature, one additional devil can teleport. For each devil beyond the first two use Underhanded Tactics • extra devil once. For a ranged free strike decline the melee picker and resolve separately.",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "target",
+              "mode": "token",
+              "name": "one",
+              "predicate": "selfOrAlly",
+              "count": {
+                "mode": "exact",
+                "value": 1
+              },
+              "promptText": "Select a participating devil."
+            },
+            {
+              "type": "target",
+              "mode": "token",
+              "name": "oneAnchor",
+              "predicate": "creature",
+              "count": {
+                "mode": "exact",
+                "value": 1
+              },
+              "promptText": "Choose a creature that is not hidden. Land in an adjacent unoccupied square.",
+              "excludeGroups": [
+                "one"
+              ]
+            },
+            {
+              "type": "effect",
+              "effects": [
+                {
+                  "kind": "teleport",
+                  "distance": 1,
+                  "rangeOrigin": "oneAnchor",
+                  "target": "one"
+                }
+              ],
+              "target": "one"
+            },
+            {
+              "type": "branch",
+              "condition": {
+                "kind": "prompt",
+                "question": "Did this devil teleport to a legal square and choose to make a melee free strike?"
+              },
+              "then": [
+                {
+                  "type": "effect",
+                  "effects": [
+                    {
+                      "kind": "freeStrike",
+                      "against": "creature",
+                      "text": "Choose the target for this creature’s free strike. For a ranged strike, skip this melee picker and resolve the strike separately."
+                    }
+                  ],
+                  "target": "one"
+                }
+              ],
+              "else": []
+            },
+            {
+              "type": "branch",
+              "condition": {
+                "kind": "prompt",
+                "question": "Teleport a second devil at no extra cost?"
+              },
+              "then": [
+                {
+                  "type": "target",
+                  "mode": "token",
+                  "name": "two",
+                  "predicate": "selfOrAlly",
+                  "count": {
+                    "mode": "exact",
+                    "value": 1
+                  },
+                  "promptText": "Select a participating devil.",
+                  "excludeGroups": [
+                    "one"
+                  ]
+                },
+                {
+                  "type": "target",
+                  "mode": "token",
+                  "name": "twoAnchor",
+                  "predicate": "creature",
+                  "count": {
+                    "mode": "exact",
+                    "value": 1
+                  },
+                  "promptText": "Choose a creature that is not hidden. Land in an adjacent unoccupied square.",
+                  "excludeGroups": [
+                    "two"
+                  ]
+                },
+                {
+                  "type": "effect",
+                  "effects": [
+                    {
+                      "kind": "teleport",
+                      "distance": 1,
+                      "rangeOrigin": "twoAnchor",
+                      "target": "two"
+                    }
+                  ],
+                  "target": "two"
+                },
+                {
+                  "type": "branch",
+                  "condition": {
+                    "kind": "prompt",
+                    "question": "Did this devil teleport to a legal square and choose to make a melee free strike?"
+                  },
+                  "then": [
+                    {
+                      "type": "effect",
+                      "effects": [
+                        {
+                          "kind": "freeStrike",
+                          "against": "creature",
+                          "text": "Choose the target for this creature’s free strike. For a ranged strike, skip this melee picker and resolve the strike separately."
+                        }
+                      ],
+                      "target": "two"
+                    }
+                  ],
+                  "else": []
+                }
+              ],
+              "else": []
+            }
+          ]
+        }
+      },
+      {
+        "name": "Read the Small Print",
+        "resource_cost": "7 Malice",
+        "effect": "At the start of any devil’s turn, choose at most one Devil Malice feature. Each enemy in the encounter is subject to a bad deal proposed by the devils. An enemy must choose between having damage weakness 5 or taking a bane on power rolls. The bad deal lasts until the end of the encounter.",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "target",
+              "mode": "token",
+              "name": "weak",
+              "predicate": "enemy",
+              "count": "all",
+              "promptText": "Pick enemies choosing weakness 5. Done if none.",
+              "optional": true
+            },
+            {
+              "type": "target",
+              "mode": "token",
+              "name": "baned",
+              "predicate": "enemy",
+              "count": "all",
+              "promptText": "Pick all remaining enemies for the bane. Done if none.",
+              "optional": true,
+              "excludeGroups": [
+                "weak"
+              ]
+            },
+            {
+              "type": "effect",
+              "effects": [
+                {
+                  "kind": "condition",
+                  "name": "damageWeakness",
+                  "duration": "endOfEncounter",
+                  "amount": 5
+                }
+              ],
+              "target": "weak"
+            },
+            {
+              "type": "effect",
+              "effects": [
+                {
+                  "kind": "condition",
+                  "name": "hiddenEffect",
+                  "duration": "endOfEncounter",
+                  "label": "Read the Small Print",
+                  "rider": {
+                    "type": "rollModifier",
+                    "modifier": "bane",
+                    "appliesTo": {
+                      "rollEvent": "powerRoll"
+                    },
+                    "consume": "manual"
+                  }
+                }
+              ],
+              "target": "baned"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

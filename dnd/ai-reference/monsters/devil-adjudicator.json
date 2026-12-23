@@ -12,7 +12,10 @@
   "stability": 1,
   "free_strike": 7,
   "immunities": [
-    { "type": "fire", "value": 5 }
+    {
+      "type": "fire",
+      "value": 5
+    }
   ],
   "weaknesses": [],
   "attributes": {
@@ -27,7 +30,7 @@
     "passive": [
       {
         "name": "Vexatious Litigation",
-        "effect": "Any creature within 10 squares of the adjudicator who has P<3 takes a −2 penalty to saving throws.",
+        "effect": "Any creature within 10 squares of the adjudicator who has P<3 takes a −2 penalty to saving throws. The aura marks the area. Subtract 2 from eligible saves.",
         "automation": {
           "schema": "ability-automation/v3",
           "cards": [
@@ -36,7 +39,8 @@
               "condition": "Combat starts.",
               "match": {
                 "event": "combatStart"
-              }
+              },
+              "resolve": "run"
             },
             {
               "type": "effect",
@@ -55,12 +59,13 @@
                 }
               ]
             }
-          ]
+          ],
+          "keepsHidden": true
         }
       },
       {
         "name": "True Name",
-        "effect": "If a creature within 10 squares speaks the adjudicator’s true name, the adjudicator loses their damage immunities, any nondamaging effects of their signature ability, and their Devilish Charm ability.",
+        "effect": "If a creature within 10 squares speaks the adjudicator’s true name, the adjudicator loses their damage immunities, any nondamaging effects of their signature ability, and their Devilish Charm ability. Use this card once when spoken to suppress signature riders. Remove the marker when the effect ends.",
         "automation": {
           "schema": "ability-automation/v3",
           "cards": [
@@ -68,12 +73,204 @@
               "type": "effect",
               "effects": [
                 {
+                  "kind": "buff",
+                  "label": "True Name spoken",
+                  "duration": "endOfEncounter",
+                  "consume": "duration",
+                  "removeImmunity": "all",
+                  "noTriggeredActions": true
+                },
+                {
                   "kind": "note",
-                  "text": "TRUE NAME: If a creature within 10 squares speaks the adjudicator’s true name, the adjudicator loses their damage immunities, the frightened and slide effects of Infernal Injunction, and Devilish Charm. Remove these effects manually."
+                  "text": "If a creature within 10 squares speaks the adjudicator’s true name, the adjudicator loses their damage immunities, any nondamaging effects of their signature ability, and their Devilish Charm ability. Use this card once when spoken to suppress signature riders. Remove the marker when the effect ends."
                 }
+              ],
+              "target": "self"
+            }
+          ],
+          "passives": [
+            {
+              "kind": "rollModifier",
+              "label": "Empowered Infernal Decree",
+              "modifier": "edge",
+              "side": "own",
+              "appliesTo": "strikes",
+              "when": {
+                "targetCondition": "Infernal Decree — cannot hide (empowered)"
+              }
+            }
+          ],
+          "keepsHidden": true
+        }
+      },
+      {
+        "name": "Underhanded Tactics • extra devil",
+        "effect": "Only while resolving Underhanded Tactics. Spend 2 additional Malice to teleport one more distinct devil.",
+        "action_type": "Resolution aid",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "target",
+              "mode": "token",
+              "name": "extra",
+              "predicate": "selfOrAlly",
+              "count": {
+                "mode": "exact",
+                "value": 1
+              },
+              "promptText": "Select a participating devil."
+            },
+            {
+              "type": "target",
+              "mode": "token",
+              "name": "extraAnchor",
+              "predicate": "creature",
+              "count": {
+                "mode": "exact",
+                "value": 1
+              },
+              "promptText": "Choose a creature that is not hidden. Land in an adjacent unoccupied square.",
+              "excludeGroups": [
+                "extra"
               ]
+            },
+            {
+              "type": "effect",
+              "effects": [
+                {
+                  "kind": "teleport",
+                  "distance": 1,
+                  "rangeOrigin": "extraAnchor",
+                  "target": "extra"
+                }
+              ],
+              "target": "extra"
+            },
+            {
+              "type": "branch",
+              "condition": {
+                "kind": "prompt",
+                "question": "Did this devil teleport to a legal square and choose to make a melee free strike?"
+              },
+              "then": [
+                {
+                  "type": "effect",
+                  "effects": [
+                    {
+                      "kind": "freeStrike",
+                      "against": "creature",
+                      "text": "Choose the target for this creature’s free strike. For a ranged strike, skip this melee picker and resolve the strike separately."
+                    }
+                  ],
+                  "target": "extra"
+                }
+              ],
+              "else": []
             }
           ]
+        },
+        "resource_cost": "2 Malice"
+      },
+      {
+        "name": "Interdiction • expiry",
+        "effect": "When the Interdiction marker ends, clear its linked slow if no other Interdiction from this adjudicator remains.",
+        "action_type": "Resolution aid",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "trigger",
+              "match": {
+                "event": "conditionEnded",
+                "filter": {
+                  "whose": "any",
+                  "conditionName": [
+                    "Interdiction • bane and no healing",
+                    "Interdiction • bane"
+                  ]
+                }
+              },
+              "resolve": "run",
+              "usesTriggeredAction": false
+            },
+            {
+              "type": "branch",
+              "condition": {
+                "kind": "target",
+                "target": "eventTarget",
+                "condition": "slowed",
+                "conditionFrom": "self"
+              },
+              "then": [
+                {
+                  "type": "branch",
+                  "condition": {
+                    "kind": "target",
+                    "target": "eventTarget",
+                    "condition": [
+                      "Interdiction • bane and no healing",
+                      "Interdiction • bane"
+                    ],
+                    "conditionFrom": "self"
+                  },
+                  "then": [
+                    {
+                      "type": "effect",
+                      "effects": [
+                        {
+                          "kind": "note",
+                          "text": "Another Interdiction is active."
+                        }
+                      ]
+                    }
+                  ],
+                  "else": [
+                    {
+                      "type": "effect",
+                      "effects": [
+                        {
+                          "kind": "endCondition",
+                          "condition": "slowed",
+                          "duration": "endOfEncounter",
+                          "count": 1
+                        }
+                      ],
+                      "target": "eventTarget"
+                    }
+                  ]
+                }
+              ],
+              "else": []
+            }
+          ],
+          "passives": [
+            {
+              "kind": "conditionRule",
+              "name": "Interdiction • bane and no healing",
+              "rider": {
+                "type": "rollModifier",
+                "modifier": "bane",
+                "appliesTo": {
+                  "rollEvent": "powerRoll"
+                },
+                "consume": "manual"
+              }
+            },
+            {
+              "kind": "conditionRule",
+              "name": "Interdiction • bane",
+              "rider": {
+                "type": "rollModifier",
+                "modifier": "bane",
+                "appliesTo": {
+                  "rollEvent": "powerRoll"
+                },
+                "consume": "manual"
+              }
+            }
+          ],
+          "keepsHidden": true
         }
       }
     ],
@@ -92,16 +289,32 @@
               "name": "quidProQuoTarget",
               "mode": "token",
               "predicate": "creature",
-              "count": { "value": 1, "mode": "exact" },
-              "distance": { "form": "ranged", "value": 10 },
+              "count": {
+                "value": 1,
+                "mode": "exact"
+              },
+              "distance": {
+                "form": "ranged",
+                "value": 10
+              },
               "promptTitle": "Quid Pro Quo",
-              "promptText": "Select one ally or frightened creature. Target eligibility is adjudicated manually."
+              "promptText": "Choose an ally or a frightened creature within 10.",
+              "eligible": [
+                {
+                  "relation": "ally"
+                },
+                {
+                  "condition": "frightened"
+                }
+              ]
             },
             {
               "type": "effect",
               "target": "quidProQuoTarget",
               "effects": [
-                { "kind": "swap" }
+                {
+                  "kind": "swap"
+                }
               ]
             }
           ]
@@ -151,66 +364,176 @@
           "schema": "ability-automation/v3",
           "cards": [
             {
-              "type": "target",
-              "name": "injunctionTargets",
-              "mode": "token",
-              "predicate": "creatureOrObject",
-              "count": { "value": 2, "mode": "exact" },
-              "distance": { "form": "ranged", "value": 10 },
-              "promptTitle": "Infernal Injunction Targets",
-              "promptText": "Select one or two creatures or objects. Choose Done after the first target if there is no second target."
-            },
-            {
-              "type": "powerRoll",
-              "target": "injunctionTargets",
-              "flatBonus": 3,
-              "tiers": {
-                "tier1": {
-                  "effects": [
-                    { "kind": "damage", "amount": 10, "damageType": "fire" },
-                    {
-                      "kind": "potency",
-                      "attribute": "I",
-                      "threshold": 1,
-                      "onFail": [
-                        { "kind": "condition", "name": "frightened", "duration": "saveEnds" },
-                        { "kind": "forcedMovement", "verb": "slide", "distance": 2, "upTo": true }
-                      ]
-                    }
-                  ]
+              "type": "branch",
+              "condition": {
+                "kind": "target",
+                "who": "self",
+                "condition": "True Name spoken"
+              },
+              "then": [
+                {
+                  "type": "target",
+                  "name": "reducedTargets",
+                  "mode": "token",
+                  "predicate": "creatureOrObject",
+                  "count": {
+                    "value": 2,
+                    "mode": "exact"
+                  },
+                  "distance": {
+                    "form": "ranged",
+                    "value": 10
+                  },
+                  "promptTitle": "Infernal Injunction Targets",
+                  "promptText": "Select one or two creatures or objects. Choose Done after the first target if there is no second target."
                 },
-                "tier2": {
-                  "effects": [
-                    { "kind": "damage", "amount": 15, "damageType": "fire" },
-                    {
-                      "kind": "potency",
-                      "attribute": "I",
-                      "threshold": 1,
-                      "onFail": [
-                        { "kind": "condition", "name": "frightened", "duration": "saveEnds" },
-                        { "kind": "forcedMovement", "verb": "slide", "distance": 2, "upTo": true }
+                {
+                  "type": "powerRoll",
+                  "target": "reducedTargets",
+                  "flatBonus": 3,
+                  "tiers": {
+                    "tier1": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 10,
+                          "damageType": "fire"
+                        }
+                      ]
+                    },
+                    "tier2": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 15,
+                          "damageType": "fire"
+                        }
+                      ]
+                    },
+                    "tier3": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 18,
+                          "damageType": "fire"
+                        }
                       ]
                     }
-                  ]
-                },
-                "tier3": {
-                  "effects": [
-                    { "kind": "damage", "amount": 18, "damageType": "fire" },
-                    {
-                      "kind": "potency",
-                      "attribute": "I",
-                      "threshold": 1,
-                      "onFail": [
-                        { "kind": "condition", "name": "frightened", "duration": "saveEnds" },
-                        { "kind": "forcedMovement", "verb": "slide", "distance": 2, "upTo": true }
-                      ]
-                    }
-                  ]
+                  },
+                  "targetTiers": true
                 }
-              }
+              ],
+              "else": [
+                {
+                  "type": "target",
+                  "name": "injunctionTargets",
+                  "mode": "token",
+                  "predicate": "creatureOrObject",
+                  "count": {
+                    "value": 2,
+                    "mode": "exact"
+                  },
+                  "distance": {
+                    "form": "ranged",
+                    "value": 10
+                  },
+                  "promptTitle": "Infernal Injunction Targets",
+                  "promptText": "Select one or two creatures or objects. Choose Done after the first target if there is no second target."
+                },
+                {
+                  "type": "powerRoll",
+                  "target": "injunctionTargets",
+                  "flatBonus": 3,
+                  "tiers": {
+                    "tier1": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 10,
+                          "damageType": "fire"
+                        },
+                        {
+                          "kind": "potency",
+                          "attribute": "I",
+                          "threshold": 1,
+                          "onFail": [
+                            {
+                              "kind": "condition",
+                              "name": "frightened",
+                              "duration": "saveEnds"
+                            },
+                            {
+                              "kind": "forcedMovement",
+                              "verb": "slide",
+                              "distance": 2,
+                              "upTo": true
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    "tier2": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 15,
+                          "damageType": "fire"
+                        },
+                        {
+                          "kind": "potency",
+                          "attribute": "I",
+                          "threshold": 1,
+                          "onFail": [
+                            {
+                              "kind": "condition",
+                              "name": "frightened",
+                              "duration": "saveEnds"
+                            },
+                            {
+                              "kind": "forcedMovement",
+                              "verb": "slide",
+                              "distance": 2,
+                              "upTo": true
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    "tier3": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 18,
+                          "damageType": "fire"
+                        },
+                        {
+                          "kind": "potency",
+                          "attribute": "I",
+                          "threshold": 1,
+                          "onFail": [
+                            {
+                              "kind": "condition",
+                              "name": "frightened",
+                              "duration": "saveEnds"
+                            },
+                            {
+                              "kind": "forcedMovement",
+                              "verb": "slide",
+                              "distance": 2,
+                              "upTo": true
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "targetTiers": true
+                }
+              ]
             }
           ]
-        }
+        },
+        "action_type": "Main action • Signature Ability"
       },
       {
         "name": "Adjudicator’s Interdiction",
@@ -226,8 +549,14 @@
               "name": "interdictionTarget",
               "mode": "token",
               "predicate": "creature",
-              "count": { "value": 1, "mode": "exact" },
-              "distance": { "form": "ranged", "value": 10 }
+              "count": {
+                "value": 1,
+                "mode": "exact"
+              },
+              "distance": {
+                "form": "ranged",
+                "value": 10
+              }
             },
             {
               "type": "requestedTest",
@@ -241,19 +570,18 @@
                   "effects": [
                     {
                       "kind": "condition",
-                      "name": "hiddenEffect",
-                      "label": "Adjudicator’s Interdiction: slowed, bane on power rolls, and can’t regain Stamina",
+                      "name": "other",
                       "duration": "saveEnds",
-                      "rider": {
-                        "type": "rollModifier",
-                        "modifier": "bane",
-                        "appliesTo": { "rollEvent": "powerRoll" },
-                        "consume": "manual"
-                      }
+                      "text": "Interdiction • bane and no healing"
+                    },
+                    {
+                      "kind": "condition",
+                      "name": "slowed",
+                      "duration": "endOfEncounter"
                     },
                     {
                       "kind": "note",
-                      "text": "ADJUDICATOR’S INTERDICTION — TIER 1: The target is slowed, takes a bane on power rolls, and can’t regain Stamina (save ends). The target can’t regain Stamina while this effect remains."
+                      "text": "Do not restore Stamina to this target while Interdiction persists."
                     }
                   ]
                 },
@@ -261,27 +589,31 @@
                   "effects": [
                     {
                       "kind": "condition",
-                      "name": "hiddenEffect",
-                      "label": "Adjudicator’s Interdiction: slowed and bane on power rolls",
+                      "name": "other",
                       "duration": "saveEnds",
-                      "rider": {
-                        "type": "rollModifier",
-                        "modifier": "bane",
-                        "appliesTo": { "rollEvent": "powerRoll" },
-                        "consume": "manual"
-                      }
+                      "text": "Interdiction • bane"
+                    },
+                    {
+                      "kind": "condition",
+                      "name": "slowed",
+                      "duration": "endOfEncounter"
                     }
                   ]
                 },
                 "tier3": {
                   "effects": [
-                    { "kind": "condition", "name": "slowed", "duration": "saveEnds" }
+                    {
+                      "kind": "condition",
+                      "name": "slowed",
+                      "duration": "saveEnds"
+                    }
                   ]
                 }
               }
             }
           ]
-        }
+        },
+        "additional_effect": "On tiers 1 and 2, save once against the Interdiction marker. Its removal clears the linked slow. On tier 1, block healing manually. Check the slow if the adjudicator leaves the map."
       }
     ],
     "triggered_action": [
@@ -300,46 +632,117 @@
               "type": "trigger",
               "condition": "A creature targets the adjudicator with a strike.",
               "match": {
-                "event": "damage",
+                "event": "targeted",
                 "filter": {
                   "whose": "self",
+                  "keywordsAny": [
+                    "Strike"
+                  ],
                   "withinSquares": 5
                 }
-              }
+              },
+              "resolve": "popup",
+              "usesTriggeredAction": true
             },
             {
-              "type": "requestedTest",
-              "target": "eventActor",
-              "attribute": "Presence",
-              "rollMode": "individual",
-              "label": "Devilish Charm Presence test",
-              "prompt": "A creature targets the adjudicator with a strike.",
-              "tiers": {
-                "tier1": {
-                  "effects": [
-                    {
-                      "kind": "note",
-                      "text": "TIER 1: The adjudicator chooses a new target for the strike. Manually undo the original damage, choose the new target, and resolve the strike against that target."
+              "type": "branch",
+              "condition": {
+                "kind": "distance",
+                "from": "self",
+                "to": "eventSource",
+                "max": 5
+              },
+              "then": [
+                {
+                  "type": "requestedTest",
+                  "target": "eventSource",
+                  "attribute": "Presence",
+                  "rollMode": "individual",
+                  "label": "Devilish Charm Presence test",
+                  "prompt": "Roll Presence against Devilish Charm.",
+                  "tiers": {
+                    "tier1": {
+                      "effects": [
+                        {
+                          "kind": "note",
+                          "text": "Choose a new target for the strike and redirect it manually."
+                        }
+                      ]
+                    },
+                    "tier2": {
+                      "effects": [
+                        {
+                          "kind": "note",
+                          "text": "Halve the triggering damage manually when the strike resolves."
+                        }
+                      ]
+                    },
+                    "tier3": {
+                      "effects": [
+                        {
+                          "kind": "note",
+                          "text": "TIER 3: The target takes a bane on the strike. Correct or reroll the triggering strike manually if it was already resolved."
+                        }
+                      ]
                     }
-                  ]
-                },
-                "tier2": {
-                  "effects": [
-                    { "kind": "halveTriggeringDamage", "rounding": "down" }
-                  ]
-                },
-                "tier3": {
-                  "effects": [
-                    {
-                      "kind": "note",
-                      "text": "TIER 3: The target takes a bane on the strike. Correct or reroll the triggering strike manually if it was already resolved."
-                    }
-                  ]
+                  }
                 }
-              }
+              ],
+              "else": [
+                {
+                  "type": "target",
+                  "mode": "token",
+                  "name": "striker",
+                  "predicate": "creature",
+                  "count": {
+                    "mode": "exact",
+                    "value": 1
+                  },
+                  "distance": {
+                    "form": "ranged",
+                    "value": 5
+                  },
+                  "promptText": "Pick the creature targeting this devil with a strike."
+                },
+                {
+                  "type": "requestedTest",
+                  "target": "striker",
+                  "attribute": "Presence",
+                  "rollMode": "individual",
+                  "label": "Devilish Charm Presence test",
+                  "prompt": "Roll Presence against Devilish Charm.",
+                  "tiers": {
+                    "tier1": {
+                      "effects": [
+                        {
+                          "kind": "note",
+                          "text": "Choose a new target for the strike and redirect it manually."
+                        }
+                      ]
+                    },
+                    "tier2": {
+                      "effects": [
+                        {
+                          "kind": "note",
+                          "text": "Halve the triggering damage manually when the strike resolves."
+                        }
+                      ]
+                    },
+                    "tier3": {
+                      "effects": [
+                        {
+                          "kind": "note",
+                          "text": "TIER 3: The target takes a bane on the strike. Correct or reroll the triggering strike manually if it was already resolved."
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
             }
           ]
-        }
+        },
+        "additional_effect": "Confirm the attacker is within 5 and True Name is inactive before accepting. Apply any redirection, damage reduction or bane to the triggering strike by hand."
       }
     ],
     "villain_action": [],
@@ -347,31 +750,319 @@
       {
         "name": "Bureaucratic Tape",
         "resource_cost": "3 Malice",
-        "effect": "One devil acting this turn uses a signature ability against an adjacent creature. On a tier 3 outcome, the target of the ability has a double bane on strikes (save ends).",
+        "effect": "At the start of any devil’s turn, choose at most one Devil Malice feature. One devil acting this turn uses a signature ability against an adjacent creature. On a tier 3 outcome, the target of the ability has a double bane on strikes (save ends). Launch on the acting devil. Pick one adjacent creature. The signature and tier 3 double bane resolve together.",
         "automation": {
           "schema": "ability-automation/v3",
           "cards": [
             {
-              "type": "effect",
-              "effects": [
-                { "kind": "note", "text": "BUREAUCRATIC TAPE: Resolve the chosen devil’s signature ability against an adjacent creature. On tier 3, manually apply a double bane on strikes (save ends)." }
+              "type": "target",
+              "mode": "token",
+              "name": "adjacent",
+              "predicate": "creature",
+              "count": {
+                "mode": "exact",
+                "value": 1
+              },
+              "distance": {
+                "form": "melee",
+                "value": 1
+              },
+              "promptText": "Pick one adjacent creature."
+            },
+            {
+              "type": "branch",
+              "condition": {
+                "kind": "target",
+                "who": "self",
+                "condition": "True Name spoken"
+              },
+              "then": [
+                {
+                  "type": "powerRoll",
+                  "target": "adjacent",
+                  "flatBonus": 3,
+                  "tiers": {
+                    "tier1": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 10,
+                          "damageType": "fire"
+                        }
+                      ]
+                    },
+                    "tier2": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 15,
+                          "damageType": "fire"
+                        }
+                      ]
+                    },
+                    "tier3": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 18,
+                          "damageType": "fire"
+                        },
+                        {
+                          "kind": "buff",
+                          "modifier": "doubleBane",
+                          "label": "Bureaucratic Tape",
+                          "duration": "saveEnds",
+                          "appliesTo": "strikes",
+                          "consume": "duration"
+                        }
+                      ]
+                    }
+                  },
+                  "targetTiers": true
+                }
+              ],
+              "else": [
+                {
+                  "type": "powerRoll",
+                  "target": "adjacent",
+                  "flatBonus": 3,
+                  "tiers": {
+                    "tier1": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 10,
+                          "damageType": "fire"
+                        },
+                        {
+                          "kind": "potency",
+                          "attribute": "I",
+                          "threshold": 1,
+                          "onFail": [
+                            {
+                              "kind": "condition",
+                              "name": "frightened",
+                              "duration": "saveEnds"
+                            },
+                            {
+                              "kind": "forcedMovement",
+                              "verb": "slide",
+                              "distance": 2,
+                              "upTo": true
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    "tier2": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 15,
+                          "damageType": "fire"
+                        },
+                        {
+                          "kind": "potency",
+                          "attribute": "I",
+                          "threshold": 1,
+                          "onFail": [
+                            {
+                              "kind": "condition",
+                              "name": "frightened",
+                              "duration": "saveEnds"
+                            },
+                            {
+                              "kind": "forcedMovement",
+                              "verb": "slide",
+                              "distance": 2,
+                              "upTo": true
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    "tier3": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 18,
+                          "damageType": "fire"
+                        },
+                        {
+                          "kind": "potency",
+                          "attribute": "I",
+                          "threshold": 1,
+                          "onFail": [
+                            {
+                              "kind": "condition",
+                              "name": "frightened",
+                              "duration": "saveEnds"
+                            },
+                            {
+                              "kind": "forcedMovement",
+                              "verb": "slide",
+                              "distance": 2,
+                              "upTo": true
+                            }
+                          ]
+                        },
+                        {
+                          "kind": "buff",
+                          "modifier": "doubleBane",
+                          "label": "Bureaucratic Tape",
+                          "duration": "saveEnds",
+                          "appliesTo": "strikes",
+                          "consume": "duration"
+                        }
+                      ]
+                    }
+                  },
+                  "targetTiers": true
+                }
               ]
             }
           ]
-        }
+        },
+        "keywords": "Magic, Ranged, Strike",
+        "roll_bonus": 3,
+        "range": "Melee 1",
+        "targets": "One adjacent creature"
       },
       {
         "name": "Underhanded Tactics",
         "resource_cost": "5+ Malice",
-        "effect": "One or two devils can teleport to a space adjacent to one or more creatures who aren’t hidden and make a free strike. For each 2 additional Malice spent on this feature, one additional devil can teleport.",
+        "effect": "At the start of any devil’s turn, choose at most one Devil Malice feature. One or two devils can teleport to a space adjacent to one or more creatures who aren’t hidden and make a free strike. For each 2 additional Malice spent on this feature, one additional devil can teleport. For each devil beyond the first two use Underhanded Tactics • extra devil once. For a ranged free strike decline the melee picker and resolve separately.",
         "automation": {
           "schema": "ability-automation/v3",
           "cards": [
             {
+              "type": "target",
+              "mode": "token",
+              "name": "one",
+              "predicate": "selfOrAlly",
+              "count": {
+                "mode": "exact",
+                "value": 1
+              },
+              "promptText": "Select a participating devil."
+            },
+            {
+              "type": "target",
+              "mode": "token",
+              "name": "oneAnchor",
+              "predicate": "creature",
+              "count": {
+                "mode": "exact",
+                "value": 1
+              },
+              "promptText": "Choose a creature that is not hidden. Land in an adjacent unoccupied square.",
+              "excludeGroups": [
+                "one"
+              ]
+            },
+            {
               "type": "effect",
               "effects": [
-                { "kind": "note", "text": "UNDERHANDED TACTICS: Resolve the teleports and free strikes manually. Spend 2 additional Malice manually for each additional devil beyond the first two." }
-              ]
+                {
+                  "kind": "teleport",
+                  "distance": 1,
+                  "rangeOrigin": "oneAnchor",
+                  "target": "one"
+                }
+              ],
+              "target": "one"
+            },
+            {
+              "type": "branch",
+              "condition": {
+                "kind": "prompt",
+                "question": "Did this devil teleport to a legal square and choose to make a melee free strike?"
+              },
+              "then": [
+                {
+                  "type": "effect",
+                  "effects": [
+                    {
+                      "kind": "freeStrike",
+                      "against": "creature",
+                      "text": "Choose the target for this creature’s free strike. For a ranged strike, skip this melee picker and resolve the strike separately."
+                    }
+                  ],
+                  "target": "one"
+                }
+              ],
+              "else": []
+            },
+            {
+              "type": "branch",
+              "condition": {
+                "kind": "prompt",
+                "question": "Teleport a second devil at no extra cost?"
+              },
+              "then": [
+                {
+                  "type": "target",
+                  "mode": "token",
+                  "name": "two",
+                  "predicate": "selfOrAlly",
+                  "count": {
+                    "mode": "exact",
+                    "value": 1
+                  },
+                  "promptText": "Select a participating devil.",
+                  "excludeGroups": [
+                    "one"
+                  ]
+                },
+                {
+                  "type": "target",
+                  "mode": "token",
+                  "name": "twoAnchor",
+                  "predicate": "creature",
+                  "count": {
+                    "mode": "exact",
+                    "value": 1
+                  },
+                  "promptText": "Choose a creature that is not hidden. Land in an adjacent unoccupied square.",
+                  "excludeGroups": [
+                    "two"
+                  ]
+                },
+                {
+                  "type": "effect",
+                  "effects": [
+                    {
+                      "kind": "teleport",
+                      "distance": 1,
+                      "rangeOrigin": "twoAnchor",
+                      "target": "two"
+                    }
+                  ],
+                  "target": "two"
+                },
+                {
+                  "type": "branch",
+                  "condition": {
+                    "kind": "prompt",
+                    "question": "Did this devil teleport to a legal square and choose to make a melee free strike?"
+                  },
+                  "then": [
+                    {
+                      "type": "effect",
+                      "effects": [
+                        {
+                          "kind": "freeStrike",
+                          "against": "creature",
+                          "text": "Choose the target for this creature’s free strike. For a ranged strike, skip this melee picker and resolve the strike separately."
+                        }
+                      ],
+                      "target": "two"
+                    }
+                  ],
+                  "else": []
+                }
+              ],
+              "else": []
             }
           ]
         }
@@ -379,15 +1070,62 @@
       {
         "name": "Read the Small Print",
         "resource_cost": "7 Malice",
-        "effect": "Each enemy in the encounter is subject to a bad deal proposed by the devils. An enemy must choose between having damage weakness 5 or taking a bane on power rolls. The bad deal lasts until the end of the encounter.",
+        "effect": "At the start of any devil’s turn, choose at most one Devil Malice feature. Each enemy in the encounter is subject to a bad deal proposed by the devils. An enemy must choose between having damage weakness 5 or taking a bane on power rolls. The bad deal lasts until the end of the encounter.",
         "automation": {
           "schema": "ability-automation/v3",
           "cards": [
             {
+              "type": "target",
+              "mode": "token",
+              "name": "weak",
+              "predicate": "enemy",
+              "count": "all",
+              "promptText": "Pick enemies choosing weakness 5. Done if none.",
+              "optional": true
+            },
+            {
+              "type": "target",
+              "mode": "token",
+              "name": "baned",
+              "predicate": "enemy",
+              "count": "all",
+              "promptText": "Pick all remaining enemies for the bane. Done if none.",
+              "optional": true,
+              "excludeGroups": [
+                "weak"
+              ]
+            },
+            {
               "type": "effect",
               "effects": [
-                { "kind": "note", "text": "READ THE SMALL PRINT: Each enemy chooses damage weakness 5 or a bane on power rolls until the end of the encounter. Record each choice manually." }
-              ]
+                {
+                  "kind": "condition",
+                  "name": "damageWeakness",
+                  "duration": "endOfEncounter",
+                  "amount": 5
+                }
+              ],
+              "target": "weak"
+            },
+            {
+              "type": "effect",
+              "effects": [
+                {
+                  "kind": "condition",
+                  "name": "hiddenEffect",
+                  "duration": "endOfEncounter",
+                  "label": "Read the Small Print",
+                  "rider": {
+                    "type": "rollModifier",
+                    "modifier": "bane",
+                    "appliesTo": {
+                      "rollEvent": "powerRoll"
+                    },
+                    "consume": "manual"
+                  }
+                }
+              ],
+              "target": "baned"
             }
           ]
         }

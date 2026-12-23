@@ -673,5 +673,48 @@
       }
     },
     "lilyBob": "thornbriar/lily-bob-db1fa32f3d.json"
+  },
+  {
+    "id": "annex-addenda-89053c4915",
+    "match": {
+      "terrain": [
+        273,
+        241
+      ],
+      "roofs": [
+        "annex4-Foundation",
+        "annex4-Street",
+        "annex4-Parapet",
+        "annex4-Gallery",
+        "annex4-Flat-12",
+        "annex4-Flat-42",
+        "annex4-Loom",
+        "annex4-Hoist",
+        "annex4-Roof-walk",
+        "annex4-Bell-cap"
+      ]
+    },
+    "glb": "annex-v4/Annex.glb",
+    "pieces": "annex-v4/pieces.json",
+    "levels": {
+      "level-0": 0,
+      "level-4": 4,
+      "level-8": 8,
+      "level-12": 12,
+      "level-15": 15
+    },
+    "light": {
+      "hemi": [
+        "#acc2d6",
+        "#817367",
+        1.57
+      ],
+      "sun": [
+        "#f3e5d2",
+        2.15
+      ],
+      "rim": 0.54,
+      "exposure": 1.09
+    }
   }
 ]

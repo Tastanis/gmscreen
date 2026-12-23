@@ -1,5 +1,5 @@
 {
-  "note": "Minis on the 3D board (minis.mjs). heroes: character sheet id (a token's characterProfileId) -> model, scaled by scale x token size. monsters: monster id (a token's monsterId) -> {model, scale (true size, default 1), noBase (floats at the token height with no base or ring)}. names: token name (lower case) -> the same as a monster entry, for a creature with no monster id.",
+  "note": "Minis on the 3D board (minis.mjs). heroes: character sheet id (a token's characterProfileId) -> model, scaled by scale x token size. monsters: monster id (a token's monsterId) -> {model, scale (true size, default 1), noBase (floats at the token height with no base or ring)}. names: token name (lower case) -> the same as a monster entry, for a creature with no monster id. variants: base model -> ordered list of looks for one stat block. End a token name with #1, #2, etc. to select a look. Otherwise the token id determines it.",
   "scale": 1.15,
   "heroes": {
     "cal": "mycelian-meshy",
@@ -81,6 +81,30 @@
       "model": "thorn-briar",
       "scale": 0.62,
       "noBase": true
+    },
+    "devil-clerk": {
+      "model": "annex-archivist",
+      "scale": 1
+    },
+    "devil-scrivener": {
+      "model": "annex-courier",
+      "scale": 1
+    },
+    "devil-notary": {
+      "model": "annex-waiter",
+      "scale": 1
+    },
+    "devil-magistrate": {
+      "model": "annex-captain",
+      "scale": 1
+    },
+    "devil-adjudicator": {
+      "model": "annex-contract-devil",
+      "scale": 1
+    },
+    "devil-high-judge": {
+      "model": "annex-eyeless",
+      "scale": 1
     }
   },
   "names": {
@@ -101,6 +125,53 @@
       "model": "thorn-briar",
       "scale": 0.62,
       "noBase": true
+    },
+    "devil clerk": {
+      "model": "annex-archivist",
+      "scale": 1
+    },
+    "devil scrivener": {
+      "model": "annex-courier",
+      "scale": 1
+    },
+    "devil notary": {
+      "model": "annex-waiter",
+      "scale": 1
+    },
+    "devil magistrate": {
+      "model": "annex-captain",
+      "scale": 1
+    },
+    "devil adjudicator": {
+      "model": "annex-contract-devil",
+      "scale": 1
+    },
+    "devil high judge": {
+      "model": "annex-eyeless",
+      "scale": 1
     }
+  },
+  "variants": {
+    "annex-archivist": [
+      "annex-archivist",
+      "annex-archivist-2",
+      "annex-archivist-3",
+      "annex-archivist-4",
+      "annex-archivist-5"
+    ],
+    "annex-courier": [
+      "annex-courier",
+      "annex-courier-2",
+      "annex-courier-3",
+      "annex-courier-4",
+      "annex-courier-5"
+    ],
+    "annex-waiter": [
+      "annex-waiter",
+      "annex-waiter-2",
+      "annex-waiter-3",
+      "annex-waiter-4",
+      "annex-waiter-5"
+    ]
   }
 }

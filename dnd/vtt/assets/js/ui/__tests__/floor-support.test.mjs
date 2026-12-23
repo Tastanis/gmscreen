@@ -1,6 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {floorSupported} from '../floor-support.js';
+import {floorSupported,withBrokenHoles} from '../floor-support.js';
+test('repeated floor edits refresh cached holes even when the same surface is reused',()=>{
+ const surface={broken:['1,1']};
+ const first=withBrokenHoles(surface);
+ assert.equal(withBrokenHoles(surface),first);
+ surface.broken=['1,1','2,1'];
+ assert.equal(withBrokenHoles(surface).holes.length,2);
+ surface.broken=['2,1'];
+ assert.deepEqual(withBrokenHoles(surface).holes[0][0],{x:2,y:1});
+ surface.broken=[];
+ assert.equal(withBrokenHoles(surface),surface);
+});
 const floor={kind:'floor',levelId:'upper',points:[{x:0,y:0},{x:6,y:0},{x:0,y:6}],holes:[[{x:1,y:1},{x:3,y:1},{x:3,y:3},{x:1,y:3}]]};
 test('polygon support distinguishes holes, partial footprint and touching edges',()=>{
  for(const [column,row,expected] of [[1,1,false],[4,4,false],[3,1,true],[5.5,0,true],[6,0,false]])assert.equal(floorSupported({column,row,levelId:'upper'},[floor]),expected);

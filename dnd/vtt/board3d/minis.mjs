@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {readGlb} from './glb-reader.mjs';
 import {createAnimatedMini} from './animated-mini.mjs';
 import {createParticles,HERO_FX} from './hero-fx.mjs';
+import {monsterMini} from './mini-variants.mjs';
 import {setMiniFaded} from './mini-fade.mjs';
 
 // Hero minis: 3D figures for the player characters, standing on their token's base (assets/minis). minis.json says
@@ -55,7 +56,9 @@ export function createMinis(scene){
   const heroByName=n=>{const text=String(n||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(),has=id=>Object.hasOwn(config.heroes||{},id);
    const word=text.split(' ').find(has);if(word)return word;const aliases=globalThis.vttConfig?.playerAliases||{};
    return Object.keys(aliases).find(id=>has(id)&&(aliases[id]||[]).some(a=>a&&` ${text} `.includes(` ${a} `)));};
-  if(config)for(const r of records){const who=profiles.get(r.id)||{},monster=who.mini||config.monsters?.[who.monster]||config.names?.[String(who.name||'').trim().toLowerCase()],name=monster?.model||config.heroes?.[who.hero]||config.heroes?.[heroByName(who.name)];if(!name)continue;if(monster?.noBase)noBase.add(r.id);const entry=model(name);if(!entry.template)continue;
+  if(config)for(const r of records){
+   const who=profiles.get(r.id)||{},monster=monsterMini(config,who,r.id);
+   const name=monster?.model||config.heroes?.[who.hero]||config.heroes?.[heroByName(who.name)];if(!name)continue;if(monster?.noBase)noBase.add(r.id);const entry=model(name);if(!entry.template)continue;
    let mini=standing.get(r.id);if(!mini||mini.userData.model!==name){animated.get(r.id)?.dispose();animated.delete(r.id);if(mini){setMiniFaded(mini,false);root.remove(mini);}if(entry.animations?.length){const instance=createAnimatedMini(entry.template,entry.animations);mini=instance.root;animated.set(r.id,instance);}else mini=entry.template.clone();mini.userData={model:name,extras:entry.extras};standing.set(r.id,mini);root.add(mini);changed=true;}
    const scale=monster?(monster.scale??1):(config.scale||1)*Math.max(r.width,r.height),x=r.x,z=r.y,y=r.z+(monster?.noBase?0:BASE_TOP),yaw=Math.atan2(camera.position.x-x,camera.position.z-z),show=visible(r)&&!r.gone;
    if(mini.position.x!==x||mini.position.y!==y||mini.position.z!==z||mini.scale.x!==scale||mini.visible!==show||Number.isFinite(r.grow))changed=true;

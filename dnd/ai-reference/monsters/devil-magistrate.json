@@ -1,0 +1,1394 @@
+{
+  "id": "devil-magistrate",
+  "name": "Devil Magistrate",
+  "level": 6,
+  "role": "Elite Harrier",
+  "types": "Devil, Infernal",
+  "ev": 32,
+  "size": "1M",
+  "speed": 7,
+  "movement": "",
+  "stamina": 160,
+  "stability": 0,
+  "free_strike": 7,
+  "immunities": [
+    {
+      "type": "fire",
+      "value": 5
+    }
+  ],
+  "weaknesses": [],
+  "attributes": {
+    "might": 1,
+    "agility": 3,
+    "reason": 0,
+    "intuition": 1,
+    "presence": 2
+  },
+  "traits": [],
+  "with_captain": "",
+  "abilities": {
+    "passive": [
+      {
+        "name": "Leading",
+        "effect": "Whenever the magistrate moves away from an enemy who is adjacent to one of the magistrate’s allies, they can shift instead. Use once per eligible square of movement and count each square against the original move. The Director checks adjacency and remaining distance.",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "branch",
+              "condition": {
+                "kind": "prompt",
+                "question": "Is this an eligible step away from an enemy next to your ally, with movement remaining?"
+              },
+              "then": [
+                {
+                  "type": "effect",
+                  "effects": [
+                    {
+                      "kind": "shift",
+                      "distance": 1
+                    }
+                  ],
+                  "target": "self"
+                }
+              ],
+              "else": []
+            }
+          ],
+          "keepsHidden": true
+        }
+      },
+      {
+        "name": "True Name",
+        "effect": "If a creature within 10 squares speaks the magistrate’s true name, the magistrate loses their damage immunities, any nondamaging effects of their signature ability, and their Devilish Charm ability. Use this card once when spoken to suppress signature riders. Remove the marker when the effect ends.",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "effect",
+              "effects": [
+                {
+                  "kind": "buff",
+                  "label": "True Name spoken",
+                  "duration": "endOfEncounter",
+                  "consume": "duration",
+                  "removeImmunity": "all",
+                  "noTriggeredActions": true
+                },
+                {
+                  "kind": "note",
+                  "text": "If a creature within 10 squares speaks the magistrate’s true name, the magistrate loses their damage immunities, any nondamaging effects of their signature ability, and their Devilish Charm ability. Use this card once when spoken to suppress signature riders. Remove the marker when the effect ends."
+                }
+              ],
+              "target": "self"
+            }
+          ],
+          "passives": [
+            {
+              "kind": "rollModifier",
+              "label": "Empowered Infernal Decree",
+              "modifier": "edge",
+              "side": "own",
+              "appliesTo": "strikes",
+              "when": {
+                "targetCondition": "Infernal Decree — cannot hide (empowered)"
+              }
+            }
+          ],
+          "keepsHidden": true
+        }
+      },
+      {
+        "name": "Underhanded Tactics • extra devil",
+        "effect": "Only while resolving Underhanded Tactics. Spend 2 additional Malice to teleport one more distinct devil.",
+        "action_type": "Resolution aid",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "target",
+              "mode": "token",
+              "name": "extra",
+              "predicate": "selfOrAlly",
+              "count": {
+                "mode": "exact",
+                "value": 1
+              },
+              "promptText": "Select a participating devil."
+            },
+            {
+              "type": "target",
+              "mode": "token",
+              "name": "extraAnchor",
+              "predicate": "creature",
+              "count": {
+                "mode": "exact",
+                "value": 1
+              },
+              "promptText": "Choose a creature that is not hidden. Land in an adjacent unoccupied square.",
+              "excludeGroups": [
+                "extra"
+              ]
+            },
+            {
+              "type": "effect",
+              "effects": [
+                {
+                  "kind": "teleport",
+                  "distance": 1,
+                  "rangeOrigin": "extraAnchor",
+                  "target": "extra"
+                }
+              ],
+              "target": "extra"
+            },
+            {
+              "type": "branch",
+              "condition": {
+                "kind": "prompt",
+                "question": "Did this devil teleport to a legal square and choose to make a melee free strike?"
+              },
+              "then": [
+                {
+                  "type": "effect",
+                  "effects": [
+                    {
+                      "kind": "freeStrike",
+                      "against": "creature",
+                      "text": "Choose the target for this creature’s free strike. For a ranged strike, skip this melee picker and resolve the strike separately."
+                    }
+                  ],
+                  "target": "extra"
+                }
+              ],
+              "else": []
+            }
+          ]
+        },
+        "resource_cost": "2 Malice"
+      },
+      {
+        "name": "Justice Turns Its Gaze • expiry",
+        "effect": "At the start of the magistrate’s turn, end the invisibility from this maneuver. Hidden ends separately.",
+        "action_type": "Resolution aid",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "trigger",
+              "match": {
+                "event": "turnStart",
+                "filter": {
+                  "whose": "self"
+                }
+              },
+              "resolve": "run",
+              "usesTriggeredAction": false
+            },
+            {
+              "type": "branch",
+              "condition": {
+                "kind": "target",
+                "target": "self",
+                "condition": "invisible",
+                "conditionFrom": "self"
+              },
+              "then": [
+                {
+                  "type": "effect",
+                  "effects": [
+                    {
+                      "kind": "endCondition",
+                      "condition": "invisible",
+                      "duration": "endOfEncounter",
+                      "count": 1
+                    }
+                  ],
+                  "target": "self"
+                }
+              ],
+              "else": []
+            }
+          ],
+          "keepsHidden": true
+        }
+      }
+    ],
+    "maneuver": [
+      {
+        "name": "Justice Turns Its Gaze",
+        "effect": "The magistrate turns invisible until the start of their next turn, and can attempt to hide as a Free maneuver before the end of the current turn. Confirm a successful Hide now or resolve it later this turn. Verify Invisible clears on the next turn.",
+        "range": "Self",
+        "targets": "Self",
+        "keywords": "—",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "effect",
+              "effects": [
+                {
+                  "kind": "condition",
+                  "name": "invisible",
+                  "duration": "endOfEncounter"
+                }
+              ],
+              "target": "self"
+            },
+            {
+              "type": "branch",
+              "condition": {
+                "kind": "prompt",
+                "question": "Did the magistrate successfully Hide now as a free maneuver?"
+              },
+              "then": [
+                {
+                  "type": "effect",
+                  "effects": [
+                    {
+                      "kind": "condition",
+                      "name": "hidden",
+                      "duration": "endOfEncounter"
+                    }
+                  ],
+                  "target": "self"
+                }
+              ],
+              "else": [
+                {
+                  "type": "effect",
+                  "effects": [
+                    {
+                      "kind": "note",
+                      "text": "The free Hide attempt remains available this turn if not yet used."
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "keepsHidden": true
+        }
+      }
+    ],
+    "action": [
+      {
+        "name": "Edge of the Law",
+        "effect": "",
+        "keywords": "Melee, Strike, Weapon",
+        "range": "Melee 1",
+        "targets": "Two creatures or objects",
+        "roll_bonus": 3,
+        "has_test": true,
+        "test": {
+          "tier1": {
+            "damage_amount": "10",
+            "damage_type": "",
+            "tier_effect": ""
+          },
+          "tier2": {
+            "damage_amount": "15",
+            "damage_type": "",
+            "tier_effect": ""
+          },
+          "tier3": {
+            "damage_amount": "18",
+            "damage_type": "fire",
+            "tier_effect": "",
+            "has_attribute_check": true,
+            "attribute": "reason",
+            "attribute_threshold": 3,
+            "attribute_effect": "dazed (save ends)"
+          }
+        },
+        "additional_effect": "The magistrate shifts up to 3 squares before or after using this ability, or between each strike.",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "branch",
+              "condition": {
+                "kind": "target",
+                "who": "self",
+                "condition": "True Name spoken"
+              },
+              "then": [
+                {
+                  "type": "target",
+                  "mode": "token",
+                  "name": "reducedTargets",
+                  "predicate": "creatureOrObject",
+                  "count": {
+                    "mode": "exact",
+                    "value": 2
+                  },
+                  "distance": {
+                    "form": "melee",
+                    "value": 1
+                  },
+                  "promptText": "Two creatures or objects."
+                },
+                {
+                  "type": "powerRoll",
+                  "target": "reducedTargets",
+                  "flatBonus": 3,
+                  "tiers": {
+                    "tier1": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 10
+                        }
+                      ]
+                    },
+                    "tier2": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 15
+                        }
+                      ]
+                    },
+                    "tier3": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 18,
+                          "damageType": "fire"
+                        }
+                      ]
+                    }
+                  },
+                  "targetTiers": true
+                }
+              ],
+              "else": [
+                {
+                  "type": "choice",
+                  "name": "timing",
+                  "prompt": "When does the magistrate shift?",
+                  "options": [
+                    {
+                      "id": "after",
+                      "label": "After the strikes",
+                      "cards": [
+                        {
+                          "type": "target",
+                          "mode": "token",
+                          "name": "victims",
+                          "predicate": "creatureOrObject",
+                          "count": {
+                            "mode": "exact",
+                            "value": 2
+                          },
+                          "distance": {
+                            "form": "melee",
+                            "value": 1
+                          },
+                          "promptText": "Two creatures or objects."
+                        },
+                        {
+                          "type": "powerRoll",
+                          "target": "victims",
+                          "flatBonus": 3,
+                          "tiers": {
+                            "tier1": {
+                              "effects": [
+                                {
+                                  "kind": "damage",
+                                  "amount": 10
+                                }
+                              ]
+                            },
+                            "tier2": {
+                              "effects": [
+                                {
+                                  "kind": "damage",
+                                  "amount": 15
+                                }
+                              ]
+                            },
+                            "tier3": {
+                              "effects": [
+                                {
+                                  "kind": "damage",
+                                  "amount": 18,
+                                  "damageType": "fire"
+                                },
+                                {
+                                  "kind": "potency",
+                                  "attribute": "R",
+                                  "threshold": 3,
+                                  "onFail": [
+                                    {
+                                      "kind": "condition",
+                                      "name": "dazed",
+                                      "duration": "saveEnds"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          },
+                          "targetTiers": true
+                        },
+                        {
+                          "type": "effect",
+                          "effects": [
+                            {
+                              "kind": "shift",
+                              "distance": 3
+                            }
+                          ],
+                          "target": "self"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "before",
+                      "label": "Before the strikes",
+                      "cards": [
+                        {
+                          "type": "effect",
+                          "effects": [
+                            {
+                              "kind": "shift",
+                              "distance": 3
+                            }
+                          ],
+                          "target": "self"
+                        },
+                        {
+                          "type": "target",
+                          "mode": "token",
+                          "name": "victims",
+                          "predicate": "creatureOrObject",
+                          "count": {
+                            "mode": "exact",
+                            "value": 2
+                          },
+                          "distance": {
+                            "form": "melee",
+                            "value": 1
+                          },
+                          "promptText": "Two creatures or objects."
+                        },
+                        {
+                          "type": "powerRoll",
+                          "target": "victims",
+                          "flatBonus": 3,
+                          "tiers": {
+                            "tier1": {
+                              "effects": [
+                                {
+                                  "kind": "damage",
+                                  "amount": 10
+                                }
+                              ]
+                            },
+                            "tier2": {
+                              "effects": [
+                                {
+                                  "kind": "damage",
+                                  "amount": 15
+                                }
+                              ]
+                            },
+                            "tier3": {
+                              "effects": [
+                                {
+                                  "kind": "damage",
+                                  "amount": 18,
+                                  "damageType": "fire"
+                                },
+                                {
+                                  "kind": "potency",
+                                  "attribute": "R",
+                                  "threshold": 3,
+                                  "onFail": [
+                                    {
+                                      "kind": "condition",
+                                      "name": "dazed",
+                                      "duration": "saveEnds"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          },
+                          "targetTiers": true
+                        }
+                      ]
+                    },
+                    {
+                      "id": "between",
+                      "label": "Between targets",
+                      "cards": [
+                        {
+                          "type": "target",
+                          "mode": "token",
+                          "name": "first",
+                          "predicate": "creatureOrObject",
+                          "count": {
+                            "mode": "exact",
+                            "value": 1
+                          },
+                          "distance": {
+                            "form": "melee",
+                            "value": 1
+                          },
+                          "promptText": "Select the first target within melee reach."
+                        },
+                        {
+                          "type": "effect",
+                          "effects": [
+                            {
+                              "kind": "shift",
+                              "distance": 3
+                            }
+                          ],
+                          "target": "self"
+                        },
+                        {
+                          "type": "target",
+                          "mode": "token",
+                          "name": "second",
+                          "predicate": "creatureOrObject",
+                          "count": {
+                            "mode": "exact",
+                            "value": 1
+                          },
+                          "distance": {
+                            "form": "melee",
+                            "value": 1
+                          },
+                          "promptText": "Select the second target within melee reach.",
+                          "excludeGroups": [
+                            "first"
+                          ],
+                          "optional": true
+                        },
+                        {
+                          "type": "powerRoll",
+                          "target": [
+                            "first",
+                            "second"
+                          ],
+                          "flatBonus": 3,
+                          "tiers": {
+                            "tier1": {
+                              "effects": [
+                                {
+                                  "kind": "damage",
+                                  "amount": 10
+                                }
+                              ]
+                            },
+                            "tier2": {
+                              "effects": [
+                                {
+                                  "kind": "damage",
+                                  "amount": 15
+                                }
+                              ]
+                            },
+                            "tier3": {
+                              "effects": [
+                                {
+                                  "kind": "damage",
+                                  "amount": 18,
+                                  "damageType": "fire"
+                                },
+                                {
+                                  "kind": "potency",
+                                  "attribute": "R",
+                                  "threshold": 3,
+                                  "onFail": [
+                                    {
+                                      "kind": "condition",
+                                      "name": "dazed",
+                                      "duration": "saveEnds"
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          },
+                          "targetTiers": true
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "action_type": "Main action • Signature Ability"
+      },
+      {
+        "name": "Verdict",
+        "effect": "",
+        "keywords": "Melee, Strike, Weapon",
+        "range": "Melee 1",
+        "targets": "One creature",
+        "roll_bonus": 3,
+        "has_test": true,
+        "test": {
+          "tier1": {
+            "damage_amount": "11",
+            "damage_type": "",
+            "tier_effect": ""
+          },
+          "tier2": {
+            "damage_amount": "17",
+            "damage_type": "",
+            "tier_effect": ""
+          },
+          "tier3": {
+            "damage_amount": "21",
+            "damage_type": "",
+            "tier_effect": ""
+          }
+        },
+        "additional_effect": "This ability has a double edge if the magistrate was hidden from the target, and deals an extra 5 damage if the target is dazed. If the Hidden marker does not apply against this specific target, untick its automatic edge in the roller.",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "target",
+              "mode": "token",
+              "name": "victims",
+              "predicate": "creature",
+              "count": {
+                "mode": "exact",
+                "value": 1
+              },
+              "distance": {
+                "form": "melee",
+                "value": 1
+              },
+              "promptText": "Select the target of Verdict. The board checks for dazed."
+            },
+            {
+              "type": "branch",
+              "condition": {
+                "kind": "prompt",
+                "question": "Was the magistrate hidden from this specific target?"
+              },
+              "then": [
+                {
+                  "type": "branch",
+                  "condition": {
+                    "kind": "target",
+                    "who": "self",
+                    "condition": "hidden"
+                  },
+                  "then": [
+                    {
+                      "type": "effect",
+                      "effects": [
+                        {
+                          "kind": "buff",
+                          "modifier": "edge",
+                          "label": "Verdict • hidden from this target",
+                          "appliesTo": "strikes",
+                          "consume": "nextRoll",
+                          "duration": "endOfTurn"
+                        }
+                      ],
+                      "target": "self"
+                    }
+                  ],
+                  "else": [
+                    {
+                      "type": "effect",
+                      "effects": [
+                        {
+                          "kind": "buff",
+                          "modifier": "doubleEdge",
+                          "label": "Verdict • hidden from this target",
+                          "appliesTo": "strikes",
+                          "consume": "nextRoll",
+                          "duration": "endOfTurn"
+                        }
+                      ],
+                      "target": "self"
+                    }
+                  ]
+                }
+              ],
+              "else": []
+            },
+            {
+              "type": "branch",
+              "condition": {
+                "kind": "target",
+                "target": "victims",
+                "condition": "dazed"
+              },
+              "then": [
+                {
+                  "type": "powerRoll",
+                  "target": "victims",
+                  "flatBonus": 3,
+                  "tiers": {
+                    "tier1": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 16
+                        }
+                      ]
+                    },
+                    "tier2": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 22
+                        }
+                      ]
+                    },
+                    "tier3": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 26
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "else": [
+                {
+                  "type": "powerRoll",
+                  "target": "victims",
+                  "flatBonus": 3,
+                  "tiers": {
+                    "tier1": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 11
+                        }
+                      ]
+                    },
+                    "tier2": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 17
+                        }
+                      ]
+                    },
+                    "tier3": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 21
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "triggered_action": [
+      {
+        "name": "Devilish Charm",
+        "resource_cost": "2 Malice",
+        "keywords": "Magic, Ranged",
+        "range": "Ranged 5",
+        "targets": "The triggering creature",
+        "trigger": "A creature targets the magistrate with a strike.",
+        "effect": "The target makes a Presence test.\n\nTier 1: The magistrate chooses a new target for the strike.\nTier 2: The magistrate halves the triggering damage.\nTier 3: The target takes a bane on the strike.",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "trigger",
+              "condition": "A creature targets the magistrate with a strike.",
+              "match": {
+                "event": "targeted",
+                "filter": {
+                  "whose": "self",
+                  "keywordsAny": [
+                    "Strike"
+                  ],
+                  "withinSquares": 5
+                }
+              },
+              "resolve": "popup",
+              "usesTriggeredAction": true
+            },
+            {
+              "type": "branch",
+              "condition": {
+                "kind": "distance",
+                "from": "self",
+                "to": "eventSource",
+                "max": 5
+              },
+              "then": [
+                {
+                  "type": "requestedTest",
+                  "target": "eventSource",
+                  "attribute": "Presence",
+                  "rollMode": "individual",
+                  "label": "Devilish Charm Presence test",
+                  "prompt": "Roll Presence against Devilish Charm.",
+                  "tiers": {
+                    "tier1": {
+                      "effects": [
+                        {
+                          "kind": "note",
+                          "text": "Choose a new target for the strike and redirect it manually."
+                        }
+                      ]
+                    },
+                    "tier2": {
+                      "effects": [
+                        {
+                          "kind": "note",
+                          "text": "Halve the triggering damage manually when the strike resolves."
+                        }
+                      ]
+                    },
+                    "tier3": {
+                      "effects": [
+                        {
+                          "kind": "note",
+                          "text": "TIER 3: The target takes a bane on the strike. Correct or reroll the triggering strike manually if it was already resolved."
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "else": [
+                {
+                  "type": "target",
+                  "mode": "token",
+                  "name": "striker",
+                  "predicate": "creature",
+                  "count": {
+                    "mode": "exact",
+                    "value": 1
+                  },
+                  "distance": {
+                    "form": "ranged",
+                    "value": 5
+                  },
+                  "promptText": "Pick the creature targeting this devil with a strike."
+                },
+                {
+                  "type": "requestedTest",
+                  "target": "striker",
+                  "attribute": "Presence",
+                  "rollMode": "individual",
+                  "label": "Devilish Charm Presence test",
+                  "prompt": "Roll Presence against Devilish Charm.",
+                  "tiers": {
+                    "tier1": {
+                      "effects": [
+                        {
+                          "kind": "note",
+                          "text": "Choose a new target for the strike and redirect it manually."
+                        }
+                      ]
+                    },
+                    "tier2": {
+                      "effects": [
+                        {
+                          "kind": "note",
+                          "text": "Halve the triggering damage manually when the strike resolves."
+                        }
+                      ]
+                    },
+                    "tier3": {
+                      "effects": [
+                        {
+                          "kind": "note",
+                          "text": "TIER 3: The target takes a bane on the strike. Correct or reroll the triggering strike manually if it was already resolved."
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "additional_effect": "Confirm the attacker is within 5 and True Name is inactive before accepting. Apply any redirection, damage reduction or bane to the triggering strike by hand."
+      }
+    ],
+    "villain_action": [],
+    "malice": [
+      {
+        "name": "Bureaucratic Tape",
+        "resource_cost": "3 Malice",
+        "effect": "At the start of any devil’s turn, choose at most one Devil Malice feature. One devil acting this turn uses a signature ability against an adjacent creature. On a tier 3 outcome, the target of the ability has a double bane on strikes (save ends). Launch on the acting devil. Pick one adjacent creature. The signature and tier 3 double bane resolve together.",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "branch",
+              "condition": {
+                "kind": "target",
+                "who": "self",
+                "condition": "True Name spoken"
+              },
+              "then": [
+                {
+                  "type": "target",
+                  "mode": "token",
+                  "name": "adjacent",
+                  "predicate": "creature",
+                  "count": {
+                    "mode": "exact",
+                    "value": 1
+                  },
+                  "distance": {
+                    "form": "melee",
+                    "value": 1
+                  },
+                  "promptText": "Pick one adjacent creature."
+                },
+                {
+                  "type": "powerRoll",
+                  "target": "adjacent",
+                  "flatBonus": 3,
+                  "tiers": {
+                    "tier1": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 10
+                        }
+                      ]
+                    },
+                    "tier2": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 15
+                        }
+                      ]
+                    },
+                    "tier3": {
+                      "effects": [
+                        {
+                          "kind": "damage",
+                          "amount": 18,
+                          "damageType": "fire"
+                        },
+                        {
+                          "kind": "buff",
+                          "modifier": "doubleBane",
+                          "label": "Bureaucratic Tape",
+                          "duration": "saveEnds",
+                          "appliesTo": "strikes",
+                          "consume": "duration"
+                        }
+                      ]
+                    }
+                  },
+                  "targetTiers": true
+                }
+              ],
+              "else": [
+                {
+                  "type": "choice",
+                  "name": "timing",
+                  "prompt": "Shift before or after the adjacent strike?",
+                  "options": [
+                    {
+                      "id": "after",
+                      "label": "Strike then shift",
+                      "cards": [
+                        {
+                          "type": "target",
+                          "mode": "token",
+                          "name": "adjacent",
+                          "predicate": "creature",
+                          "count": {
+                            "mode": "exact",
+                            "value": 1
+                          },
+                          "distance": {
+                            "form": "melee",
+                            "value": 1
+                          },
+                          "promptText": "Pick one adjacent creature."
+                        },
+                        {
+                          "type": "powerRoll",
+                          "target": "adjacent",
+                          "flatBonus": 3,
+                          "tiers": {
+                            "tier1": {
+                              "effects": [
+                                {
+                                  "kind": "damage",
+                                  "amount": 10
+                                }
+                              ]
+                            },
+                            "tier2": {
+                              "effects": [
+                                {
+                                  "kind": "damage",
+                                  "amount": 15
+                                }
+                              ]
+                            },
+                            "tier3": {
+                              "effects": [
+                                {
+                                  "kind": "damage",
+                                  "amount": 18,
+                                  "damageType": "fire"
+                                },
+                                {
+                                  "kind": "potency",
+                                  "attribute": "R",
+                                  "threshold": 3,
+                                  "onFail": [
+                                    {
+                                      "kind": "condition",
+                                      "name": "dazed",
+                                      "duration": "saveEnds"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "kind": "buff",
+                                  "modifier": "doubleBane",
+                                  "label": "Bureaucratic Tape",
+                                  "duration": "saveEnds",
+                                  "appliesTo": "strikes",
+                                  "consume": "duration"
+                                }
+                              ]
+                            }
+                          },
+                          "targetTiers": true
+                        },
+                        {
+                          "type": "effect",
+                          "effects": [
+                            {
+                              "kind": "shift",
+                              "distance": 3
+                            }
+                          ],
+                          "target": "self"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "before",
+                      "label": "Shift then strike",
+                      "cards": [
+                        {
+                          "type": "effect",
+                          "effects": [
+                            {
+                              "kind": "shift",
+                              "distance": 3
+                            }
+                          ],
+                          "target": "self"
+                        },
+                        {
+                          "type": "target",
+                          "mode": "token",
+                          "name": "adjacent",
+                          "predicate": "creature",
+                          "count": {
+                            "mode": "exact",
+                            "value": 1
+                          },
+                          "distance": {
+                            "form": "melee",
+                            "value": 1
+                          },
+                          "promptText": "Pick one adjacent creature."
+                        },
+                        {
+                          "type": "powerRoll",
+                          "target": "adjacent",
+                          "flatBonus": 3,
+                          "tiers": {
+                            "tier1": {
+                              "effects": [
+                                {
+                                  "kind": "damage",
+                                  "amount": 10
+                                }
+                              ]
+                            },
+                            "tier2": {
+                              "effects": [
+                                {
+                                  "kind": "damage",
+                                  "amount": 15
+                                }
+                              ]
+                            },
+                            "tier3": {
+                              "effects": [
+                                {
+                                  "kind": "damage",
+                                  "amount": 18,
+                                  "damageType": "fire"
+                                },
+                                {
+                                  "kind": "potency",
+                                  "attribute": "R",
+                                  "threshold": 3,
+                                  "onFail": [
+                                    {
+                                      "kind": "condition",
+                                      "name": "dazed",
+                                      "duration": "saveEnds"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "kind": "buff",
+                                  "modifier": "doubleBane",
+                                  "label": "Bureaucratic Tape",
+                                  "duration": "saveEnds",
+                                  "appliesTo": "strikes",
+                                  "consume": "duration"
+                                }
+                              ]
+                            }
+                          },
+                          "targetTiers": true
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "keywords": "Melee, Strike, Weapon",
+        "roll_bonus": 3,
+        "range": "Melee 1",
+        "targets": "One adjacent creature"
+      },
+      {
+        "name": "Underhanded Tactics",
+        "resource_cost": "5+ Malice",
+        "effect": "At the start of any devil’s turn, choose at most one Devil Malice feature. One or two devils can teleport to a space adjacent to one or more creatures who aren’t hidden and make a free strike. For each 2 additional Malice spent on this feature, one additional devil can teleport. For each devil beyond the first two use Underhanded Tactics • extra devil once. For a ranged free strike decline the melee picker and resolve separately.",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "target",
+              "mode": "token",
+              "name": "one",
+              "predicate": "selfOrAlly",
+              "count": {
+                "mode": "exact",
+                "value": 1
+              },
+              "promptText": "Select a participating devil."
+            },
+            {
+              "type": "target",
+              "mode": "token",
+              "name": "oneAnchor",
+              "predicate": "creature",
+              "count": {
+                "mode": "exact",
+                "value": 1
+              },
+              "promptText": "Choose a creature that is not hidden. Land in an adjacent unoccupied square.",
+              "excludeGroups": [
+                "one"
+              ]
+            },
+            {
+              "type": "effect",
+              "effects": [
+                {
+                  "kind": "teleport",
+                  "distance": 1,
+                  "rangeOrigin": "oneAnchor",
+                  "target": "one"
+                }
+              ],
+              "target": "one"
+            },
+            {
+              "type": "branch",
+              "condition": {
+                "kind": "prompt",
+                "question": "Did this devil teleport to a legal square and choose to make a melee free strike?"
+              },
+              "then": [
+                {
+                  "type": "effect",
+                  "effects": [
+                    {
+                      "kind": "freeStrike",
+                      "against": "creature",
+                      "text": "Choose the target for this creature’s free strike. For a ranged strike, skip this melee picker and resolve the strike separately."
+                    }
+                  ],
+                  "target": "one"
+                }
+              ],
+              "else": []
+            },
+            {
+              "type": "branch",
+              "condition": {
+                "kind": "prompt",
+                "question": "Teleport a second devil at no extra cost?"
+              },
+              "then": [
+                {
+                  "type": "target",
+                  "mode": "token",
+                  "name": "two",
+                  "predicate": "selfOrAlly",
+                  "count": {
+                    "mode": "exact",
+                    "value": 1
+                  },
+                  "promptText": "Select a participating devil.",
+                  "excludeGroups": [
+                    "one"
+                  ]
+                },
+                {
+                  "type": "target",
+                  "mode": "token",
+                  "name": "twoAnchor",
+                  "predicate": "creature",
+                  "count": {
+                    "mode": "exact",
+                    "value": 1
+                  },
+                  "promptText": "Choose a creature that is not hidden. Land in an adjacent unoccupied square.",
+                  "excludeGroups": [
+                    "two"
+                  ]
+                },
+                {
+                  "type": "effect",
+                  "effects": [
+                    {
+                      "kind": "teleport",
+                      "distance": 1,
+                      "rangeOrigin": "twoAnchor",
+                      "target": "two"
+                    }
+                  ],
+                  "target": "two"
+                },
+                {
+                  "type": "branch",
+                  "condition": {
+                    "kind": "prompt",
+                    "question": "Did this devil teleport to a legal square and choose to make a melee free strike?"
+                  },
+                  "then": [
+                    {
+                      "type": "effect",
+                      "effects": [
+                        {
+                          "kind": "freeStrike",
+                          "against": "creature",
+                          "text": "Choose the target for this creature’s free strike. For a ranged strike, skip this melee picker and resolve the strike separately."
+                        }
+                      ],
+                      "target": "two"
+                    }
+                  ],
+                  "else": []
+                }
+              ],
+              "else": []
+            }
+          ]
+        }
+      },
+      {
+        "name": "Read the Small Print",
+        "resource_cost": "7 Malice",
+        "effect": "At the start of any devil’s turn, choose at most one Devil Malice feature. Each enemy in the encounter is subject to a bad deal proposed by the devils. An enemy must choose between having damage weakness 5 or taking a bane on power rolls. The bad deal lasts until the end of the encounter.",
+        "automation": {
+          "schema": "ability-automation/v3",
+          "cards": [
+            {
+              "type": "target",
+              "mode": "token",
+              "name": "weak",
+              "predicate": "enemy",
+              "count": "all",
+              "promptText": "Pick enemies choosing weakness 5. Done if none.",
+              "optional": true
+            },
+            {
+              "type": "target",
+              "mode": "token",
+              "name": "baned",
+              "predicate": "enemy",
+              "count": "all",
+              "promptText": "Pick all remaining enemies for the bane. Done if none.",
+              "optional": true,
+              "excludeGroups": [
+                "weak"
+              ]
+            },
+            {
+              "type": "effect",
+              "effects": [
+                {
+                  "kind": "condition",
+                  "name": "damageWeakness",
+                  "duration": "endOfEncounter",
+                  "amount": 5
+                }
+              ],
+              "target": "weak"
+            },
+            {
+              "type": "effect",
+              "effects": [
+                {
+                  "kind": "condition",
+                  "name": "hiddenEffect",
+                  "duration": "endOfEncounter",
+                  "label": "Read the Small Print",
+                  "rider": {
+                    "type": "rollModifier",
+                    "modifier": "bane",
+                    "appliesTo": {
+                      "rollEvent": "powerRoll"
+                    },
+                    "consume": "manual"
+                  }
+                }
+              ],
+              "target": "baned"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
