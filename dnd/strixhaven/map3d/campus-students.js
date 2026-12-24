@@ -445,7 +445,7 @@ export function school({scene,camera,anim,time,heightAt}){
      }
    });
  }
- return {person,stroll,start};
+ return {person,stroll,start,skip(){for(let i=0;i<4;i++)rnd()}};
 }
 
 function tavern(scene,inn,person,time){
@@ -494,7 +494,7 @@ function tavern(scene,inn,person,time){
 }
 export function populate(ctx){
  const {scene,things,anim,time,heightAt,walks,scale,bridge}=ctx;
- const {person,stroll,start}=school(ctx),rnd=rng(53);
+ const {person,stroll,start,skip}=school(ctx),rnd=rng(53);
  const at=name=>things.find(t=>t.name===name)?.group;
  const cafe=at('Firejolt Cafe'),pub=at("Bow's End Tavern"),commons=at('Archway Commons');
  for(const t of things){
@@ -612,17 +612,9 @@ export function populate(ctx){
      stroll(place(579,lane),place(n-51,lane),0,3.01,{approach:walks[4].approach,role:TORCH,offset:[.024,.036,.054,.32,.34,.69,.7,.732][j],pace:1.19});
    }
  }
- // Fronts of the occupied seating blocks were sampled on the arena's
- // actual stepped tiers. Aisles and the six flag poles stay clear.
- const arena=at('Strixhaven Stadium');
- if(arena)for(const [x,,z] of [[25.03,19.71,44.98],[26.56,19.73,44.16],[28.06,19.67,43.3],[29.54,19.75,42.39],[30.98,19.77,41.43],[25.68,22.3,48.05],[27.32,23.1,47.21],[28.93,23.21,46.32],[30.51,23.22,45.38],[32.05,23.2,44.39],[33.56,23.16,43.35],[46,19.3,25.5],[46.85,20.86,24.03],[47.27,23.96,29.29],[48.25,23.86,27.77],[49.18,23.32,26.23],[51.64,23.24,21.43],[53,18.02,3.36],[53.09,18.03,1.68],[53.12,18.06,0],[53.09,18.02,-1.68],[53,17.9,-3.36],[52.86,17.87,-5.04],[56.25,21.46,-0.89],[56.19,21.44,-2.67],[56.07,21.46,-4.45],[48.4,17.17,-21.01],[47.65,17.41,-22.53],[-47.65,17.11,-22.53],[-48.4,17.18,-21.01],[-50.87,20.4,-23.06],[-51.64,20.42,-21.43],[-52.86,17.93,-5.04],[-53,17.96,-3.36],[-53.09,18.01,-1.68],[-53.12,17.94,0],[-53.09,18.06,1.68],[-53,18.03,3.36],[-56.19,21.47,-2.67],[-56.25,21.49,-0.89],[-56.25,21.55,0.89],[-55.89,22.72,6.22],[-44.15,21.34,28.35],[-48.25,23.85,27.77],[-47.27,23.87,29.29],[-46.24,23.56,30.77],[-45.16,23.22,32.22],[-30.98,19.73,41.43],[-29.54,19.75,42.39],[-28.06,19.78,43.3],[-26.56,19.76,44.16],[-25.03,19.74,44.98],[-25.68,22.35,48.05],[-24.02,22.38,48.84],[-22.33,22.99,49.57]]){
-   {
-   // the tiers of the stands (stadium-2.glb): twelve, two map units deep and 2.3 high, on rings a little narrower north to south
-   const a=Math.atan2(x,z/.95),tier=Math.max(0,Math.min(11,Math.round((Math.hypot(x,z/.95)*1.8-82.6)/2))),r=(82.6+2*tier)/1.8;
-   const X=Math.sin(a)*r,Z=Math.cos(a)*r*.95;
-   person(arena,X,(29+2.3*tier)/1.8,Z,Math.atan2(-X,-Z),CHEER,x>0?2:0,.93+rnd()*.19,{range:542});
-   }
- }
+ // The stadium's crowd has its own module now (stadium-crowd.js). Its old seats here still draw their
+ // five numbers each, so that every resident placed after them keeps their clothes and habits.
+ if(at('Strixhaven Stadium'))for(let i=0;i<55;i++){rnd();skip()}
  duet({...ctx,person,perform:DUET,watch:STAND});
  // Finish the inhabited courtyards after the ordinary walkers so existing
  // residents keep their clothes, routes and timing across map revisions.

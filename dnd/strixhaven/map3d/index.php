@@ -282,8 +282,9 @@ import { dressStone } from './stonework.js?v=1';
 import {illuminateKollema,sculptKollema} from './kollema.js?ridge=1';
 import {markEffigies,installEffigies,lineShaftBridge} from './effigy-row.js';
 import {spotlightLance,inkLights} from './silver-lights.js';
-import {mageTower} from './mage-tower.js?goals=2';
-import {populate} from './campus-students.js?v=stadium-2';
+import {mageTower} from './mage-tower.js?v=match-3';
+import {stadiumCrowd} from './stadium-crowd.js?v=match-3';
+import {populate} from './campus-students.js?v=match-3';
 import {archive,plotRecord} from './silver-archive.js';
 import {installOutskirts} from './silver-exterior.js?streets=2';
 import {raiseWard,paveApproaches} from './silver-ward.js?streets=2';
@@ -1449,7 +1450,7 @@ const HALLS = { 'Biblioplex': { file: 'biblioplex-2.glb?v=1', lo: 'biblioplex-2-
   // Conjurot is built in place, including its distance detail.
 
 
-  'Strixhaven Stadium': { file: 'stadium-2.glb?v=1', lo: 'stadium-2-lo.glb?v=1', unit: true, size: 250, fix: (m, first) => dressStone(m, { time: U.uTime, first, anim }) },
+  'Strixhaven Stadium': { file: 'stadium-2.glb?v=2', lo: 'stadium-2-lo.glb?v=2', unit: true, size: 250, fix: (m, first) => dressStone(m, { time: U.uTime, first, anim }) },
   'Widdershins Hall': { file: 'witherbloom-hall.glb?v=grove-1', unit: true, size: 420, fix: m => dressGrove(m, { hue: 'amber', time: U.uTime }) },
   'Kollema Hall': {
     file: 'kollema-citadel.glb?gate=3', lo: 'kollema-citadel-lo.glb?gate=3', size: 400,
@@ -7970,6 +7971,7 @@ setTimeout(async () => {
   const plaza=things.find(t=>t.name==='Spotlight Lance Plaza');
   spotlightLance({scene,plaza,scale:wardSites['Spotlight Lance Plaza'].scale,anim,time:U.uTime});
   brooms=mageTower({movers,stadium:things.find(t=>t.name==='Strixhaven Stadium'),camera,anim,time:U.uTime,loader:laterGL});
+  stadiumCrowd({stadium:things.find(t=>t.name==='Strixhaven Stadium'),camera,anim,time:U.uTime});
   for(let i=0;i<4;i++) WALKS[i].halfWidth=walkHalfWidth;
   WALKS[4].approach=effigyRoad;
   populate({scene,camera,things,anim,time:U.uTime,heightAt,walks:WALKS,scale:S,
@@ -8216,7 +8218,7 @@ setTimeout(async () => {
     if(location.hash==='#beastward-flight'){rideAlong(eagleWatch,true);return}
     if(location.hash==='#spectator-prime'){rideAlong(prime,true);return}
     if(location.hash==='#broom-chase'){rideAlong(brooms?.[0],true);return}
-    if(location.hash==='#tower-guard'){rideAlong(brooms?.[3],true);return}
+    if(location.hash==='#tower-guard'){rideAlong(brooms?.[1],true);return}
     if(workshopCutaway && ['#players-workshop','#stormforge-inn'].includes(location.hash)){
       const t=workshopCutaway.site;
       workshopCutaway.setOpen(location.hash==='#stormforge-inn',true);

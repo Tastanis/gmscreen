@@ -1,33 +1,20 @@
 import * as T from 'three';
-import {layer,nearby,workshop,lights,pools,point,tau,night} from './campus-craft.js';
+import {layer,nearby,lights,pools,point,night} from './campus-craft.js';
+import {playMatch,dressed,DECK,LOOP} from './mage-match.js?v=match-3';
+import {RIDE} from './mage-puppet.js?v=match-3';
+import {place,pose,outward} from './broom-duel.js?v=match-3';
+import {inkling,fractal4B} from './tower-mascots.js?v=match-3';
 
 // Surveyed in arena.glb's fitted parent frame, including its plinth.
 const grass=14.23,goalX=33.52;
-const colors=[0xff7241,0x57dcff],pam=[0xffedab,0xaffff6];
-const clip=x=>Math.max(0,Math.min(1,x));
-const ease=x=>(x=clip(x),x*x*(3-2*x));
+const colors=[0xb58cff,0x3df0b4];
 
-// Two pairs of players on different levels. Each curve is parameterised
-// continuously, so steering and bank work at any frame rate or replay time.
-export function flight(t,i,out){
- const a=(i%2)*Math.PI;
- if(i<2){
-   // Crest above the two tall pennants, then dip over the uncovered ends.
-   const p=t*.565+.18*Math.sin(t*.88)+a+.76;
-   return out.set(54*Math.sin(p),61.4-6.4*Math.cos(p*2+.19)+2.2*Math.sin(p*3+.2),40*Math.cos(p));
- }
- const p=1.67-t*.813-.09*Math.sin(t*1.46)+a;
- return out.set(16*Math.sin(p),34.4+6*Math.sin(p*3-.54)+3*Math.cos(2*p),30*Math.cos(p));
-}
-const v1=point(),v2=point(),v3=point(),ax=point();
+// One rider a side, dueling round the field above the players on foot. Their flights are written in broom-duel.js.
+const sit={};
 function steer(group,t,i){
- const p=flight(t,i,group.position),lo=flight(t-.095,i,v1),hi=flight(t+.095,i,v2);
- const vel=v3.subVectors(hi,lo).multiplyScalar(1/.19);
- const accel=ax.addVectors(lo,hi).addScaledVector(p,-2).multiplyScalar(1/(.095*.095));
- const speed=Math.hypot(vel.x,vel.z),cross=(vel.z*accel.x-vel.x*accel.z)/speed;
- const bank=-Math.atan2(cross,31);
- group.rotation.set(-Math.atan2(vel.y,speed)*.74,Math.atan2(vel.x,vel.z),bank,'YXZ');
- return bank;
+ place(t,i,group.position);pose(t,i,sit);
+ group.rotation.set(sit.nose,sit.yaw,sit.roll,'YXZ');
+ return sit.lean;
 }
 function uniform(m,player,i,time){
  // The original sculpt is quantized and its red vertex channel carries
@@ -40,7 +27,7 @@ function uniform(m,player,i,time){
    if(!g.attributes.capeW){g.setAttribute('capeW',weight);g.deleteAttribute('color')}
    const mt=o.material=o.material.clone();
    mt.vertexColors=false;mt.metalness=0;mt.roughness=.71;
-   const u={uClock:time,phase:{value:2.37*i},tilt:player.lean,broomK:{value:o.scale.x},broomO:{value:o.position.clone()}};
+   const u={uClock:time,uNight:night,phase:{value:2.37*i},tilt:player.lean,broomK:{value:o.scale.x},broomO:{value:o.position.clone()}};
    mt.onBeforeCompile=sh=>{
      Object.assign(sh.uniforms,u);
      sh.vertexShader=`attribute ${weight.itemSize===4?'vec4':'vec3'} capeW;
@@ -66,37 +53,70 @@ function uniform(m,player,i,time){
        p.z+=.025*w*sin(q+.35);
        p.x+=(.073*cos(q*.81+1.12)+tilt*.127+.033*sin(q*1.33))*w*w;
        transformed=(p-broomO)/broomK;`);
-     if(i%2)sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+     // The sculpt's scarlet is dyed: ivory over violet for Silverquill, teal for Quandrix.
+     sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
        vec3 cloth=diffuseColor.rgb;
-       float red=smoothstep(.18,.61,(cloth.r-cloth.g*2.65)/(.02+cloth.r));
-       diffuseColor.rgb=mix(cloth,vec3(cloth.b*.71,cloth.r*.62,cloth.r*1.68),red);`);
+       float red=smoothstep(.18,.61,(cloth.r-cloth.g*2.65)/(.02+cloth.r)),shade=smoothstep(.0,.42,cloth.r);
+       diffuseColor.rgb=mix(cloth,${i%2?'mix(vec3(.0,.05,.06),vec3(.03,.50,.40),shade)':'mix(vec3(.07,.045,.13),vec3(.80,.74,.62),shade)'},red);`).replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+       totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.86,.66)*mix(.08,.5,uNight);`);
+     sh.fragmentShader='uniform float uNight;\n'+sh.fragmentShader;
    };
    mt.customProgramCacheKey=()=>'mage-riding-'+(i%2)+'-'+weight.itemSize;
    mt.needsUpdate=true;
  });
 }
+// The Quandrix rider is somebody else entirely: Thessa Quendris, a sculpt with
+// bones like the players on foot, on a broom of her own.
+function broom(){
+ const parts=[],bark=new T.Color(0x5a3a1f),straw=[0xb98a3c,0x9c6f2c,0xd0a452].map(c=>new T.Color(c)),gold=new T.Color(0xe0b040);
+ const add=(g,c)=>{const n=g.attributes.position.count,a=new Float32Array(n*3);for(let i=0;i<n;i++)a.set([c.r,c.g,c.b],i*3);g.setAttribute('color',new T.BufferAttribute(a,3));g.deleteAttribute('uv');parts.push(g.index?g.toNonIndexed():g)};
+ const line=new T.CatmullRomCurve3([[0,-.13,-.60],[.006,-.10,-.30],[-.006,-.085,0],[.005,-.05,.32],[0,.057,.66]].map(p=>new T.Vector3(...p)));
+ add(new T.TubeGeometry(line,26,.021,7),bark);
+ add(new T.SphereGeometry(.027,8,6).translate(0,.057,.66),gold);
+ for(const z of [-.52,-.58,-.65])add(new T.TorusGeometry(.043+(-.52-z)*.16,.012,5,14).translate(0,-.128+(z+.52)*.05,z),gold);
+ const from=new T.Vector3(0,1,0),d=new T.Vector3(),q=new T.Quaternion();
+ for(let i=0;i<92;i++){const a=i*2.4,r=Math.sqrt((i+.5)/92),L=.40+.13*Math.sin(i*7.3),w=.15*r;
+  d.set(Math.cos(a)*w*1.25,Math.sin(a)*w-.03,-L);q.setFromUnitVectors(from,d.clone().normalize());
+  const g=new T.ConeGeometry(.011,d.length(),4);g.translate(0,d.length()/2,0);g.applyQuaternion(q);g.translate(Math.cos(a)*.034*r,-.128+Math.sin(a)*.034*r,-.53);add(g,straw[i%3])}
+ const all=k=>{let n=0;for(const g of parts)n+=g.attributes[k].array.length;const o=new Float32Array(n);n=0;for(const g of parts){o.set(g.attributes[k].array,n);n+=g.attributes[k].array.length}return new T.BufferAttribute(o,3)};
+ const g=new T.BufferGeometry();for(const k of ['position','normal','color'])g.setAttribute(k,all(k));
+ const m=new T.MeshStandardMaterial({vertexColors:true,roughness:.8});
+ m.onBeforeCompile=sh=>{sh.uniforms.uNight=night;sh.fragmentShader='uniform float uNight;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.86,.66)*mix(.08,.6,uNight);')};
+ m.customProgramCacheKey=()=>'thessa-broom';
+ const o=new T.Mesh(g,m);o.raycast=()=>{};return o;
+}
+function thessa(player,loader){
+ const seat=new T.Group(),pose=new Float32Array(RIDE),wind=new T.Vector3();seat.visible=false;player.mount.add(seat);seat.add(broom());
+ let puppet=null;
+ dressed(loader,'thessa',1,1.52,p=>{puppet=p;seat.add(p.group);player.lo=player.hi=seat},()=>{seat.visible=true});
+ player.ride=t=>{
+  if(!puppet)return;const k=player.lean.value;pose.set(RIDE);
+  pose[3]+=.22*k;pose[5]+=.05*Math.sin(t*2.1);pose[6]+=.12*k;pose[37]=.42*k+.10*Math.cos(t*1.3);   // chest and head go into the turn
+  pose[23]+=.05*Math.sin(t*2.7);pose[26]-=.10*Math.sin(t*2.9);pose[33]-=.10*Math.sin(t*2.6+1);          // legs swing a little
+  wind.set(k*3,-1.4-1.2*Math.sin(t*1.7),12.5);puppet.pose(pose,wind,t,1);
+  puppet.group.position.y=.015-puppet.middle;
+ };
+}
 function riders(root,loader,camera,time,movers){
  const group=layer(root,'Mage Tower • chase',[0,0,0]),players=[];
- for(let i=0;i<4;i++){
-   const mount=layer(group,(i%2?'Blue':'Red')+(i<2?' • chaser':' • guard'),[0,0,0]);
-   mount.scale.setScalar(i<2?6.51:5.64);
+ for(let i=0;i<2;i++){
+   const mount=layer(group,(i?'Quandrix':'Silverquill')+' • broom rider',[0,0,0]);
+   mount.scale.setScalar(6.1);
    const player={mount,lean:{value:0},range:1e5,lo:null,hi:null};
-   const aim=point(),offset=point(),line=point(),heading=point(),next=point(),prev=point();
+   player.range=1e5;const aim=point(),offset=point(),line=point(),heading=point();
    let following=false;
    const view={
-     object:mount, title:(i%2?'blue':'red')+(i<2?' chaser':' guard'), min:11,
+     object:mount, title:(i?'Quandrix':'Silverquill')+' rider', min:11,
      get following(){return following},start(){following=true},stop(){following=false},
      place(t){
        player.lean.value=steer(mount,t,i);
-       // Look across the track from the outside rail on the upper circuit.
-       // Stay on the infield side when following the defenders below it.
+       // Look across the track from the outside rail.
        const p=mount.position;
-       line.set(p.x,0,p.z).normalize();
-       heading.subVectors(flight(t+.11,i,next),flight(t-.11,i,prev));
-       heading.y=0;heading.normalize();
+       const rail=outward(t,i);line.set(Math.sin(rail),0,Math.cos(rail));
+       heading.set(Math.sin(sit.yaw),0,Math.cos(sit.yaw));
        aim.copy(p).addScaledVector(heading,.14);aim.y+=.33;
-       offset.copy(line).multiplyScalar(i<2?19.2:-15.64).addScaledVector(heading,-1.36);
-       offset.y=i<2?5.92:4.31;offset.add(aim);
+       offset.copy(line).multiplyScalar(19.2).addScaledVector(heading,-1.36);
+       offset.y=5.92;offset.add(aim);
        root.localToWorld(aim);root.localToWorld(offset);offset.sub(aim);
        offset.multiplyScalar(Math.max(1,.96/camera.aspect));
      },
@@ -111,12 +131,12 @@ function riders(root,loader,camera,time,movers){
    player.zone=zone;
    players.push(player);
  }
- // One fetch and one geometry per tier, with independently posed costumes.
+
  let hiPending=false,lowFailed=false,again=0;
  function load(lod){
    if(lod==='hi')hiPending=true;
    loader.load('models/flier'+(lod==='hi'?'':'-lo')+'.glb',gltf=>{
-     for(const [i,p] of players.entries()){
+     for(const [i,p] of [[0,players[0]]]){
        const model=gltf.scene.clone(true);uniform(model,p,i,time);
        p[lod]=model;model.visible=lod==='lo'||!p.lo;p.mount.add(model);
      }
@@ -126,123 +146,24 @@ function riders(root,loader,camera,time,movers){
  let started=false;
  const near=point();
  const update=(t,dt,range)=>{
-   if(!started){started=true;load('lo')}
+   if(!started){started=true;load('lo');thessa(players[1],loader)}
    let d=1e8;
    for(const [i,p] of players.entries()){
-     p.mount.visible=range<1380&&(i<2||range<860);if(!p.mount.visible)continue;
+     p.mount.visible=range<1380;if(!p.mount.visible)continue;
      p.lean.value=steer(p.mount,t,i);
      p.mount.getWorldPosition(near);p.range=near.distanceTo(camera.position);
      p.zone.center.copy(near);
      p.zone.radius=.59*p.mount.scale.x*root.matrixWorld.getMaxScaleOnAxis();
      d=Math.min(d,p.range);
+     if(p.ride){if(p.range<900)p.ride(t);continue}
      const sharp=p.hi&&(!p.lo||p.range<(p.hi.visible?223:185));
      if(p.hi)p.hi.visible=!!sharp;if(p.lo)p.lo.visible=!sharp;
    }
-   if((d<420||lowFailed)&&!players[0].hi&&!hiPending&&performance.now()>=again)load('hi');
+   if((players[0].range<420||lowFailed)&&!players[0].hi&&!hiPending&&performance.now()>=again)load('hi');
  };
  return {update,views:players.map(p=>p.view)};
 }
 
-// Reusable curved ribbons for spell paths. End-on trails are still capped by
-// an independently lit head. Control points and widths breathe with each cast.
-function streak(parent,hue){
- const n=26,geo=new T.BufferGeometry(),a=new Float32Array(n*6),colors=[],index=[];
- const c=new T.Color(hue);
- for(let j=0;j<n;j++){
-   const k=j*2,p=(j/(n-1))**1.61;
-   for(let h=0;h<2;h++)colors.push(c.r*p,c.g*p,c.b*p);
-   if(j>0)index.push(k-2,k-1,k+1,k-2,k+1,k);
- }
- const pos=new T.BufferAttribute(a,3);pos.setUsage(T.DynamicDrawUsage);
- geo.setAttribute('position',pos);geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.setIndex(index);
- const m=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true,toneMapped:false,side:T.DoubleSide,depthWrite:false,transparent:true,blending:T.AdditiveBlending}));
- m.frustumCulled=false;m.raycast=()=>{};parent.add(m);
- const eye=point(),tangent=point(),p=point(),h=point(),r=point(),s=point();
- return (camera,fn,width,alpha)=>{
-   m.visible=alpha>.01;if(!m.visible)return;
-   m.material.opacity=alpha;m.parent.worldToLocal(eye.copy(camera.position));
-   for(let j=0;j<n;j++){
-     const t=j/(n-1);fn(t,p);fn(t+.001,h);
-     tangent.subVectors(h,p);r.subVectors(eye,p);s.crossVectors(r,tangent).normalize().multiplyScalar(width*(.06+.94*t));
-     pos.setXYZ(j*2,p.x-s.x,p.y-s.y,p.z-s.z);pos.setXYZ(j*2+1,p.x+s.x,p.y+s.y,p.z+s.z);
-   }
-   pos.needsUpdate=true;
- };
-}
-function radiance(root,shape,col,opacity=1){
- const m=new T.Mesh(shape,new T.MeshBasicMaterial({color:col,transparent:true,opacity,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false}));
- m.raycast=()=>{};root.add(m);return m;
-}
-
-function cast(root,side,time,camera){
- const sign=side?1:-1,team=colors[side],paint=pam[side];
- const holder=layer(root,'Rising ward',[sign*30,grass,sign*14]);
- const deck=layer(holder,'Conjured battlement',[0,0,0]),pillar=workshop(deck),y=29;
- pillar.cyl(0x686079,0,13.5,0,2.53,2.19,26.99,8);
- for(let j=0;j<8;j++){
-   const a=(j+.5)*tau/8,c=Math.cos(a),s=Math.sin(a);
-   pillar.bar(0xdfd7bc,[2.41*c,0,2.41*s],[2.21*c,27,2.21*s],.3,.28,5);
-   pillar.bar(team,[2.47*c,0,2.47*s],[2.22*c,26,2.22*s],.14,.12,5,'lamp');
- }
- for(let k=0;k<5;k++)pillar.cyl(k%2?team:0xdeb877,0,5+k*4.9,0,2.65,2.7,.44,8,0,k%2?'lamp':'metal');
- pillar.cyl(0xc9b380,0,26.97,0,2.54,3.72,2.04);
- pillar.cyl(0xece3ca,0,28.47,0,3.77,3.77,1.02);
- pillar.band(team,0,29,0,3.63,.18,undefined,'lamp',8);
- pillar.cyl(0x2c2c50,0,y,0,3.48,3.48,.16);
- pillar.finish();
- const ring=radiance(holder,new T.TorusGeometry(1,.044,5,32),team);ring.rotation.x=Math.PI/2;ring.position.y=.09;
- const orb=radiance(holder,new T.OctahedronGeometry(),paint);
- const dart=radiance(root,new T.IcosahedronGeometry(1.05,1),paint);
- const ring2=radiance(root,new T.TorusGeometry(1,.042,6,42),team);
- const flash=radiance(root,new T.IcosahedronGeometry(1,1),paint);
- const wave=radiance(root,new T.TorusGeometry(1,.025,4,30),paint);
- const trail=streak(root,team),core=streak(root,paint);
- const src=point(),goal=point(),axis=point(0,0,1);
- const glitter=layer(root,'Ward • refraction',[0,0,0]);
- const shards=workshop(glitter);
- for(let i=0;i<16;i++){
-   const v=i*2.4,f=1+(i%4)*.16;
-   shards.bead(i%3?paint:team,f*Math.cos(v),f*Math.sin(v),Math.cos(i*17)*.55,.16,.038,.04,[0,0,v],'lamp');
- }
- shards.finish().traverse(o=>{o.castShadow=false});
- let step=0;
- const curve=(t,p)=>{
-   p.lerpVectors(src,goal,t);p.y+=4*t*(1-t)*15;p.z+=Math.sin(t*Math.PI)*6*sign;
- };
- const smear=(f,out)=>curve(Math.max(0,step-.36*(1-f)),out);
- return t=>{
-   // Alternate ends. A summoning circle, a rising column, a shot, then a
-   // ring dispersing over the defender's tower. No full-screen flashes.
-   const s=t+side*4.96+.82,ph=s%9.92,round=Math.floor(s/9.92);
-   const high=ease((ph-.32)/1.42)*(1-ease((ph-4.16)/1.6));
-   const z=(round%2?1:-1)*sign*14;holder.position.z=z;
-   holder.visible=ph<5.8;deck.visible=high>.002;
-   // Grow out of the painted circle without protruding under the field.
-   deck.scale.y=Math.max(.001,high);deck.rotation.y=1.58*(1-high);
-   ring.material.opacity=ease(ph/.46)*(1-ease((ph-5.32)/.46));
-   ring.scale.setScalar(5.1+Math.sin(ph*3.1)*.64);
-   const charge=ease((ph-1.32)/.86)*(1-ease((ph-2.16)/.25));
-   orb.visible=charge>.01;orb.position.y=high*y+2.45;
-   orb.scale.setScalar(1.98*charge);orb.rotation.set(ph*2,ph*3,0);
-   const travel=(ph-2.23)/1.54;
-   step=clip(travel);
-   src.set(30*sign,grass+y+2.45,z);
-   goal.set(-goalX*sign,60.2,0);
-   const stream=ease(travel*8)*(1-ease((travel-1)*4.6));
-   dart.visible=travel>0&&travel<1;
-   if(dart.visible){curve(step,dart.position);dart.scale.setScalar(1+Math.sin(step*Math.PI)*.33)}
-   trail(camera,smear,1.44,stream*.73);core(camera,smear,.45,stream);
-   const hit=(ph-3.72)/1.49,show=hit>0&&hit<1;
-   for(const m of [flash,ring2,wave,glitter])m.visible=show;
-   if(!show)return;
-   const r=1-(1-hit)**2,soft=(1-hit)**1.42;
-   ring2.position.copy(goal);ring2.quaternion.setFromUnitVectors(axis,v1.subVectors(src,goal).normalize());ring2.scale.setScalar(2+16*r);
-   wave.position.copy(goal);wave.rotation.set(Math.PI/2+.33*sign,0,hit);wave.scale.setScalar(1+15*r);
-   ring2.material.opacity=soft;wave.material.opacity=soft;
-   flash.position.copy(goal);flash.scale.setScalar(1+8*r);flash.material.opacity=ease(hit*13)*(1-ease(hit*2))*.68;
-   glitter.position.copy(goal);glitter.rotation.copy(ring2.rotation);glitter.scale.setScalar((2+10*r)*(1-ease((hit-.48)/.52)));
- };
-}
 export function mageTower({stadium,camera,anim,time,loader,movers}){
  if(!stadium)return;
  const root=layer(stadium.group,'Mage Tower • match',[0,0,0]);
@@ -250,11 +171,15 @@ export function mageTower({stadium,camera,anim,time,loader,movers}){
  stadium.nearView=42;
  stadium.view=456;stadium.vantage={offset:[0,63,0],angle:2.83,tilt:.56};
  const fly=riders(root,loader,camera,time,movers);
- const left=cast(root,0,time,camera),right=cast(root,1,time,camera);
+ const match=playMatch({root,camera,time,loader,flight:place});
+ const alive=layer(stadium.group,'Mage Tower • mascots',[0,0,0]);
+ alive.userData.keepHall=true;
+ const ink=inkling(alive,{time,camera,at:[-goalX,DECK,0],loop:LOOP}),fractal=fractal4B(alive,{time,camera,at:[goalX,DECK+6.3,0],loop:LOOP});
+ nearby(alive,camera,anim,145,2300,(t,dt)=>{ink(t,dt);fractal(t,dt)});
  const halos=[],under=[];
  for(const d of [-1,1]){
    const c=colors[d>0?1:0];
-   halos.push([d*goalX,59,0,31,c,3.1],[d*goalX,48,0,25,c,2.41]);
+   halos.push([d*goalX,59,0,31,c,1.1],[d*goalX,48,0,25,c,1.5]);
    under.push([d*goalX,grass+.12,0,44,44,c,.66]);
  }
  // Match action is local. Keep the goals and their wash on the pitch lit
@@ -265,7 +190,7 @@ export function mageTower({stadium,camera,anim,time,loader,movers}){
  pools(goals,under,.19);
  nearby(root,camera,anim,145,1430,(t,dt,d)=>{
    if(!stadium.hallModel?.children.length){root.visible=false;return}
-   fly.update(t,dt,d);left(t);right(t);
+   fly.update(t,dt,d);match(t,dt,d);
  });
  return fly.views;
 }
