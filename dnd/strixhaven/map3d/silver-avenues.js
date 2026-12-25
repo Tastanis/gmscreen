@@ -70,7 +70,7 @@ function paving(length,width,mid,dark,renderer){
     shadow.addColorStop(1,dark?'rgba(27,12,42,0)':'rgba(255,231,164,0)');
     ctx.fillStyle=shadow;ctx.fillRect(q-14,d*11-14,28,28);
  }
- const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
+ const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.userData.still=true;
  map.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
  const floor=new T.Mesh(new T.PlaneGeometry(length,width).rotateX(-Math.PI/2),
    new T.MeshStandardMaterial({map,roughness:.65}));

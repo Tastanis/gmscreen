@@ -190,7 +190,7 @@ require_once '../../version.php';
 <section id="pinnedScroll" aria-labelledby="pinnedSchool" hidden><header><h2 id="pinnedSchool"></h2><button class="scroll-close" type="button" aria-label="Close campus scroll">×</button></header><div class="scroll-entries"></div></section>
 <span id="scrollStatus" class="scroll-a11y" role="status"></span>
 <script type="module">
-import {installCampusTable,tableMargin} from './campus-scrolls.js?v=8';
+import {installCampusTable,tableMargin} from './campus-scrolls.js?v=9';
 import { pentaFalls } from './penta-falls.js';
 import { furygale, vortexOffsets, rainStorm, spireGallery, spireRelay, rainspouts } from './prismari-storm.js?v=2';
 import { conjurot } from './conjurot.js';
@@ -217,7 +217,7 @@ import { undercurrent, underways } from './underways.js';
 import { necropolis, wakes } from './undertide.js';
 import { springs, arcana } from './deep-prismari.js';
 import { survey } from './deep-survey.js';
-import { estatePortal } from './deep-house.js';
+import { estatePortal } from './deep-house.js?v=2';
 import { excavation } from './excavation.js';
 import { terraces, silverPools, breath } from './fen-water.js';
 import { boardwalk } from './fen-walks.js?v=grove-1';
@@ -262,14 +262,21 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { weldParts, useThornOutline, bakeStatic } from './static-mesh.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { configureArbitrationSteps, footprintHexes, markSilverquillLot, sites as wardSites, firstRoofs, registerSilverquillHexes, installSilverquill, installSilverquillHouses } from './silverquill.js?city=15';
+import { configureArbitrationSteps, footprintHexes, markSilverquillLot, sites as wardSites, firstRoofs, registerSilverquillHexes, installSilverquill, installSilverquillHouses } from './silverquill.js?city=16';
 import {tableSource} from './table-clock.js';
 import {installDaylight} from './campus-daylight.js?v=2';
 import {raisePrismari,bridgeStone} from './prismari-stone.js';
 import {sculptPrismari,ashFloor,lavaSurface} from './prismari-relief.js';
+import {canyons,sculptLorehold,rockMask,strata} from './lorehold-canyons.js?v=1';
+import {raiseMesas} from './lorehold-mesas.js?v=1';
+import {campusLand,sculptCampus,landMap,share,clear,grounds,swampWater} from './campus-land.js?v=1';
+import {plantWoods,woodsReady,shapeOf,leafMat} from './woods.js?v=1';
+import {growCover} from './cover.js?v=1';
+import {silverLand,sculptSilver,silverMap,scrubland,wild,dressSilver} from './silver-land.js?v=1';
+import {setStones} from './quandrix-stones.js?v=1';
 import {afterDark,bakeLamplight,lampHeader,lampFloor,shadeWater} from './campus-lamplight.js?plaza=2&row=1';
 import {underlight,lightLorehold} from './lorehold-light.js?row=3';
-import {enrichFen,fungusBanks,mangrove as fenMangrove} from './living-boughs.js?v=grove-1';
+import {enrichFen,fungusBanks} from './living-boughs.js?v=grove-1';
 import {courser} from './pegasus.js';
 import {wanderer,sugarmireHouse} from './big-walkers.js?v=walk-3';
 import {dressGrove} from './grove.js?v=grove-1';
@@ -280,20 +287,24 @@ import {nightMath} from './night-math.js';
 import {university,dawnDial} from './university.js?v=2';
 import { dressStone } from './stonework.js?v=1';
 import {illuminateKollema,sculptKollema} from './kollema.js?ridge=1';
-import {markEffigies,installEffigies,lineShaftBridge} from './effigy-row.js';
+import {markEffigies,installEffigies,lineShaftBridge} from './effigy-row.js?v=lean';
 import {spotlightLance,inkLights} from './silver-lights.js';
-import {mageTower} from './mage-tower.js?v=match-3';
-import {stadiumCrowd} from './stadium-crowd.js?v=match-3';
-import {populate} from './campus-students.js?v=match-3';
+import {mageTower} from './mage-tower.js?v=match-4';
+import {stadiumCrowd} from './stadium-crowd.js?v=match-4';
+import {populate} from './campus-students.js?v=match-4';
 import {archive,plotRecord} from './silver-archive.js';
-import {installOutskirts} from './silver-exterior.js?streets=2';
+import {installOutskirts} from './silver-exterior.js?streets=3';
 import {raiseWard,paveApproaches} from './silver-ward.js?streets=2';
 import {paving,walkHalfWidth,gradeWalks,glazeBridge} from './campus-paths.js';
 import {approach} from './effigy-approach.js';
 import {gradeApproaches} from './silver-roads.js';
 import {local as cityLocal,inset as wardInset,guardPost,plot,outskirts,inWard,nearRoad,outsideLot,joinApproach,gradeDistrict as gradeCity,walks as wardWalks,world as wardWorld} from './civic-plan.js';
-import { installVellumGuard } from './vellum-guard.js?motion=11';
-import { movingShadow } from './shadow-region.js';
+import { installVellumGuard } from './vellum-guard.js?motion=12';
+import { movingShadow } from './shadow-region.js?v=2';
+import { settle, thrifty, beats, gently, shadowKinds, lastTouches, oneBuffer, lightShadow, shapes, unhook } from './lean.js?v=1';
+import { quickShapes } from './quick-shapes.js?v=1';
+import { pictures } from './bc7.js?v=1';
+import { joiner } from './join.js?v=1';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';   // models are packed with meshoptimizer (gltfpack): far smaller to download, unpacked here
 
@@ -899,12 +910,14 @@ function sample(x, z) {
 // ------------------------------------------------------------------ renderer / scene
 const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+renderer.debug.checkShaderErrors = params.has('shaders');   // asking the card for each of some four hundred error reports held the opening up by seconds; ?shaders asks for them
 renderer.setPixelRatio(Math.min(devicePixelRatio, LOW ? 1 : 1.5));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 renderer.info.autoReset = false;
 canvas.addEventListener('webglcontextrestored', () => location.reload());   // the page lets go of its copies of the ground once the card has them, so a card that has lost everything is answered by loading again
+settle(); thrifty(); quickShapes();   // what has not moved is not worked out again (lean.js)
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 5, 90000);
 function tableOverviewPosition() {
@@ -939,8 +952,15 @@ sun.position.copy(SUN).multiplyScalar(6500); sun.castShadow = true;
 sun.shadow.mapSize.set(LOW ? 2048 : 4096, LOW ? 2048 : 4096);
 Object.assign(sun.shadow.camera, { left: -3300, right: 3300, top: 3300, bottom: -3300, near: 1200, far: 13000 });
 sun.shadow.bias = -0.0003; sun.shadow.normalBias = 4.5;
-scene.add(sun, sun.target);
+scene.add(sun, sun.target); lightShadow(sun, renderer);
 const guardShadow = movingShadow(renderer, sun);
+// the shapes a click or the cursor may be tested against keep their points on the page; everything else is on the graphics card alone once it is there
+const leanShapes = shapes({ renderer, keep() { const set = new Set(), hold = a => a && set.add(a.isInterleavedBufferAttribute ? a.data : a), solid = new Map(), hit = f => { if (!solid.has(f)) solid.set(f, !/\{\s*\}$/.test(f.toString())); return solid.get(f); };
+  for (const root of [...thingRoots, UNDER.grp]) root?.traverse(o => { if (!o.isMesh || !hit(o.raycast)) return; if (o.__join) return; hold(o.geometry.index); hold(o.geometry.attributes.position); if (o.isInstancedMesh) hold(o.instanceMatrix); }); return set; } });
+const pieces = params.has('apart') ? null : joiner({ renderer, scene, tell: params.has('pictures') });   // still pieces that share a surface are drawn in one stroke (join.js); ?apart draws each by itself
+const leanPictures = pictures({ renderer, scene, check: params.has('pictures') });
+const arrivals3d = renderer.compileAsync ? gently({ renderer, scene, camera, into: () => drawn, standIn: pieces?.standIn }) : { ready: () => true, step() {}, forget() {}, stats: {} };   // a detailed model gets ready beside the running map before it takes the simple one's place (lean.js)
+if (pieces && arrivals3d.soon) pieces.soon = arrivals3d.soon;
 
 // ------------------------------------------------------------------ terrain material (custom shader bits on a standard PBR material)
 const NOISE = (() => {
@@ -983,9 +1003,14 @@ function gradeDistrict(grid){
     flows:[...OUTLETS,...VOLC.map(v=>v.path).filter(Boolean)]
   });
   prismariDeck=gradeWalks(grid,WALK_SEGS,Wp(BR2.p));
+  sculptCampus(grid); U.uLand.value = landMap(THREE, LANDS);   // Central's hills and Witherbloom's channels
+  sculptSilver(grid); U.uSilv.value = silverMap(THREE, SILVERS);   // Silverquill's dry wash and blown sand
+  sculptLorehold(grid); U.uBare.value = rockMask(THREE, BARE);   // last: Lorehold's canyons, cut round everything above
 }
+const BARE = new THREE.DataTexture(new Uint8Array(1), 1, 1, THREE.RedFormat); BARE.magFilter = BARE.minFilter = THREE.LinearFilter; BARE.unpackAlignment = 1; BARE.needsUpdate = true; const LANDS = new THREE.DataTexture(new Uint8Array(4), 1, 1); LANDS.magFilter = LANDS.minFilter = THREE.LinearFilter; LANDS.needsUpdate = true; const SILVERS = new THREE.DataTexture(new Uint8Array(4), 1, 1); SILVERS.magFilter = SILVERS.minFilter = THREE.LinearFilter; SILVERS.needsUpdate = true;   // where Lorehold's bare rock shows
 const U = {
   ...afterDark,
+  uSilvTex: { value: SILVERS }, uSilv: { value: new THREE.Vector4(0, 0, 0, 0) }, uLandTex: { value: LANDS }, uLand: { value: new THREE.Vector4(0, 0, 0, 0) }, uBareTex: { value: BARE }, uBare: { value: new THREE.Vector4(0, 0, 0, 0) },
   uChutes:{value:[...VOLC.map(v=>v.path),...OUTLETS].map(({pts})=>
     new THREE.Vector4(pts[0],pts[1],pts[pts.length-2],pts[pts.length-1]).multiplyScalar(S))},
   uStrike: { value: new THREE.Vector3(0,0,20) },
@@ -1003,13 +1028,16 @@ const FRAG_HEAD = `
 ${lampHeader}
 uniform vec4 uChutes[6];
 uniform vec3 uStrike;
-uniform sampler2D uMinerals; uniform vec2 uExtent;
+uniform sampler2D uMinerals; uniform vec2 uExtent; uniform sampler2D uBareTex; uniform vec4 uBare;
 uniform float uTime, uR, uS, uGrid, uBump; uniform vec2 uOff, uTorus, uCen, uPoolR;
 uniform vec2 uHov[${NH}], uSelA[${NH}]; uniform int uHovN, uSelN;
 uniform vec4 uSeg[${WALK_SEGS.length}], uRoad[${ROAD_SEGS.length}], uRoadBox; uniform vec2 uPool[5]; uniform sampler2D uNoise; uniform float uNG; uniform sampler2D uTerr; uniform float uTerrOn;
 varying vec4 vMat; varying vec3 vWPos; varying vec3 vWN;
 float sxSeg(vec2 p, vec4 s){ vec2 d = s.zw - s.xy; float t = clamp(dot(p - s.xy, d) / dot(d, d), 0.0, 1.0); return length(p - s.xy - d * t); }
 float sxT(vec2 uv){ return texture2D(uNoise, uv).r; }
+${strata}
+${grounds}
+${scrubland}
 float sxHash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float sxNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
   return mix(mix(sxHash(i), sxHash(i+vec2(1,0)), f.x), mix(sxHash(i+vec2(0,1)), sxHash(i+vec2(1,1)), f.x), f.y); }
@@ -1027,7 +1055,7 @@ vec2 sxFractal(vec2 p){ float s = 1.0, tone = 0.0;
   return vec2(0.25 * abs(p.y) / s, tone / 6.0); }
 `;
 const FRAG_COLOR = `
-vec3 sxLava = vec3(0.0); float sxRough = vMat.z;
+vec3 sxLava = vec3(0.0); float sxRough = vMat.z, sxBare = 0.0, sxLedge = 0.0;
 {
   vec2 wp = vWPos.xz; float camD = length(vViewPosition);
   float dn = sxT(wp / 700.0) * 0.6 + sxT(wp / 90.0) * 0.4;
@@ -1057,6 +1085,11 @@ vec3 sxLava = vec3(0.0); float sxRough = vMat.z;
       sxRough=max(sxRough,salt*.9);
     }
   }
+  // Lorehold's bare rock: bedded sandstone on the cliffs, cracked slickrock and sand on the flats
+  { vec2 bu = (wp - uBare.xy) * uBare.zw; if (uBare.z > 0.0 && bu.x > -0.01 && bu.x < 1.0 && bu.y > 0.0 && bu.y < 1.0) { sxBare = texture2D(uBareTex, max(bu, vec2(0.002))).r;
+    if (sxBare > 0.004) { float px = length(fwidth(vWPos)) * .6; vec4 rk = lhRock(vWPos, normalize(vWN), px, sxLedge); float deep = clamp(dot(vColor.rgb, vec3(.33)) / .30, .28, 1.12);
+      diffuseColor.rgb = mix(diffuseColor.rgb, rk.rgb * deep, sxBare); sxRough = mix(sxRough, rk.w, sxBare); sxLedge *= sxBare; } } }
+  float sxWet = 0.0; diffuseColor.rgb = clGround(diffuseColor.rgb, vWPos, normalize(vWN), length(fwidth(vWPos)) * .6, sxWet); sxRough = mix(sxRough, .34, sxWet); diffuseColor.rgb = svGround(diffuseColor.rgb, vWPos, normalize(vWN), length(fwidth(vWPos)) * .6, sxRough);
   if (vMat.y > 1.5) {   // polished marble: one smooth floor, black or white, faintly veined
     float tone = clamp(vMat.y - 2.0, 0.0, 1.0); vec2 mp = wp / uS;
     float v1 = sxT(mp / 190.0 + 0.13), v2 = sxT(mp / 47.0 + 0.71);
@@ -1161,6 +1194,7 @@ const FRAG_BUMP = `
     amt*=1.-.42*texture2D(uMinerals,p/uExtent+.5).a;
     vec3 g = vec3(g2.x, 0.0, g2.y), nW = normalize(vWN);
     nW = normalize(nW - (g - dot(g, nW) * nW) * amt);
+    if (sxBare > 0.004) { nW = normalize(mix(nW, normalize(vWN), .5 * sxBare) + vec3(0.0, sxLedge * .55, 0.0)); }   // the beds step in and out of the cliff
     normal = normalize(mat3(viewMatrix) * nW);
   }
 }
@@ -1334,6 +1368,8 @@ function buildWater() {
       .replace('#include <color_fragment>', '#include <color_fragment>\n{ vec2 p = vSxW.xz / ' + scale.toFixed(1) + '; float c = texture2D(uNoise, p * 1.3 + uTime * 0.016).r * texture2D(uNoise, p * 0.9 - uTime * 0.012).r; diffuseColor.rgb *= 0.86 + 0.75 * c; }')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{ vec2 p = vSxW.xz / ' + scale.toFixed(1) + '; vec2 gr = (texture2D(uNoise, p + uTime * vec2(0.011, 0.007)).gb - 0.5) + (texture2D(uNoise, p * 2.7 - uTime * vec2(0.013, 0.019)).gb - 0.5) * 0.6; gr *= uNG * ' + amt.toFixed(4) + '; normal = normalize(mat3(viewMatrix) * normalize(vec3(-gr.x, 1.0, -gr.y))); }'); shadeWater(sh,U.uExtent); }; return m; };
   const wm = ripple(new THREE.MeshStandardMaterial({ map: tex, transparent: true, opacity: .9, roughness: .2, metalness: 0, envMapIntensity: 1.1 }), .006, 130);
+  { const was = wm.onBeforeCompile; wm.onBeforeCompile = sh => { was(sh); sh.uniforms.uLandTex = U.uLandTex; sh.uniforms.uLand = U.uLand;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + swampWater.head).replace('#include <roughnessmap_fragment>', swampWater.color + '\n#include <roughnessmap_fragment>' + swampWater.rough); }; wm.customProgramCacheKey = () => 'campus water'; }
   // Discard the painted holes in the swamp plane. Otherwise its clear
   // pixels still write depth and hide spray and lamps down in the shafts.
   wm.alphaTest=.018;
@@ -1492,12 +1528,16 @@ function hallsSetup() {
       else { let c, w, y0; if (h.box) { c = new THREE.Vector3(h.box[0], 0, h.box[2]); y0 = h.box[1]; w = h.box[3]; } else { const box = new THREE.Box3().setFromObject(m), sz = box.getSize(new THREE.Vector3()); c = box.getCenter(new THREE.Vector3()); y0 = box.min.y; w = Math.max(sz.x, sz.z); }
         m.position.set(-c.x, -y0, -c.z); piv.scale.setScalar(h.size / w / k); piv.rotation.y = h.turn || 0; piv.position.set((h.at ? h.at[0] : 0) / k, (h.lift || 0) / k, (h.at ? h.at[1] : 0) / k); } };
     const mount = (m, isLo) => { const piv = new THREE.Group(); piv.add(m); place(piv, m); const first = !st.lo && !st.hi, extra = h.fix ? h.fix(m, first) : null;
-      if (first) { for (const ch of [...g.children]) if (!ch.userData.keepHall) g.remove(ch); t.mats.length = 0; g.add(lod); t.hallModel = lod; }
+      const old = first ? g.children.filter(ch => !ch.userData.keepHall) : [];
+      if (first) { t.mats.length = 0; g.add(lod); t.hallModel = lod; }
       m.traverse(o => { if (!o.isMesh) return; const mt = o.material; mt.metalness = mt.userData.metal || 0; mt.envMapIntensity = .8; mt.userData.e0 = mt.emissive ? mt.emissive.clone() : null; t.mats.push(mt); o.castShadow = o.receiveShadow = true; });
       if (extra) { const fx = new THREE.Group(); fx.position.copy(piv.position); fx.quaternion.copy(piv.quaternion); fx.scale.copy(piv.scale); fx.add(extra); lod.add(fx); }   // the glows stay whichever copy is drawn
-      lod.add(piv); g.updateMatrixWorld(true); renderer.shadowMap.needsUpdate = true; console.log('hall model in place: ' + name + (isLo ? ' (light copy)' : '')); return piv; };
+      lod.add(piv); g.updateMatrixWorld(true); renderer.shadowMap.needsUpdate = true;
+      // the hand-built hall stays until the first model is ready to be drawn
+      if (first) { piv.visible = false; let done = false; anim.push(() => { if (done || !arrivals3d.ready(piv, true)) return; done = true; for (const ch of old) g.remove(ch); piv.visible = isLo ? !st.near : true; renderer.shadowMap.needsUpdate = true; }); }
+      console.log('hall model in place: ' + name + (isLo ? ' (light copy)' : '')); return piv; };
     const fail = () => console.warn('hall model not loaded, keeping what is there: ' + name);
-    const getHi = () => { st.asked = true; L.loadAsync('models/halls/' + h.file).then(gltf => { st.hi = mount(gltf.scene, false); if (st.lo) { st.hi.visible = st.near = true; st.lo.visible = false; } }).catch(fail); };
+    const getHi = () => { st.asked = true; L.loadAsync('models/halls/' + h.file).then(gltf => { st.hi = mount(gltf.scene, false); if (st.lo) st.hi.visible = st.near = false; else arrivals3d.ready(st.hi); }).catch(fail); };
     if (!h.lo) { getHi(); continue; }
     loPending++; const loDone = () => { if (--loPending === 0) laterGL.start(); };
     L.load('models/halls/' + h.lo, gltf => { st.lo = mount(gltf.scene, true); if (st.hi) st.lo.visible = false; loDone(); }, undefined, () => { fail(); loDone(); if (!st.asked) getHi(); });
@@ -1505,7 +1545,7 @@ function hallsSetup() {
     const R = h.size || 300, ctr = new THREE.Vector3();
     anim.push(() => { if (!st.lo && !st.hi) return; ctr.set(0, R * .3, 0).applyMatrix4(g.matrixWorld); const d = camera.position.distanceTo(ctr);
       if (!st.asked && d < R * 5) getHi();
-      if (st.hi && st.lo) { const near = d < R * (st.near ? 3.6 : 3.1); if (near !== st.near) { st.near = near; st.hi.visible = near; st.lo.visible = !near; renderer.shadowMap.needsUpdate = true; } } }); } }
+      if (st.hi && st.lo) { const near = d < R * (st.near ? 3.6 : 3.1) && arrivals3d.ready(st.hi, st.lo); if (near !== st.near) { st.near = near; st.hi.visible = near; st.lo.visible = !near; renderer.shadowMap.needsUpdate = true; } } }); } }
 // Silverquill's houses (Oct 2026): Brandon's four Meshy buildings - black Violetspire towers and Obsidian manors on the dark side, white Angelic towers and
 // cathedrals on the bright - in place of the plain boxes, which stay until the models arrive. Each file holds five detail levels (lod0-4) on one set of pictures,
 // and a picture of its glass lit. The houses of the city's blocks use lod1-4, unlit; those along Duskwalk and Ray Promenade stand a third larger, use the finest
@@ -1699,33 +1739,6 @@ const nearWalk = (x, z, r) => { for (const p of WALKS) if (polyDist(p, x / S, z 
 function buildProps(poolBeacons) {
   highlandSoil(terrainMat,Wp(BEAST),Wp(CHALK));
   const fenCtx={time:U.uTime,scale:FXSCALE,anim,camera,active:()=>!UNDER.on,heightAt};
-  // trees are tiny on screen and there are thousands, so they are low-poly with shared vertices
-  const treeMat = applyTex(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9 }), 'leaf');
-  const tree = parts => weldParts(parts);
-  const conifer = tree([
-    part(new THREE.CylinderGeometry(.35, .5, 2.4, 5, 1, true), 0x4a3524, { y: 1.2 }),
-    part(new THREE.ConeGeometry(2.5, 5, 7, 1, true), 0x2c5529, { y: 4.4 }), part(new THREE.ConeGeometry(1.9, 4.2, 7, 1, true), 0x356330, { y: 7 }), part(new THREE.ConeGeometry(1.2, 3.2, 7, 1, true), 0x3d6f36, { y: 9.3 })]);
-  const broad = tree([
-    part(new THREE.CylinderGeometry(.4, .6, 3.2, 5, 1, true), 0x4a3524, { y: 1.6 }),
-    part(new THREE.SphereGeometry(3.3, 8, 6), 0x466d33, { y: 5.3, sy: .8 }), part(new THREE.SphereGeometry(2.3, 7, 5), 0x577f3d, { x: 1.6, y: 6.4, z: .9 })]);
-  const mangParts = fenMangrove(part);
-  const mangrove = tree(mangParts);
-  // Detention Bog trees: black, clawed, with ragged violet and sickly green rags of foliage and hanging strands
-  const bogTree = tree((() => { const K = 0x17111c, out = [
-      part(new THREE.CylinderGeometry(.55, 1.0, 4.4, 5, 1, true), K, { y: 2.2, rz: .12 }),
-      part(new THREE.CylinderGeometry(.36, .55, 4.2, 5, 1, true), K, { x: -.9, y: 6, rz: .38 }),
-      part(new THREE.CylinderGeometry(.2, .36, 3.8, 5, 1, true), K, { x: -1.2, y: 9.6, rz: -.3 })];
-    for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283 + .4, y = 5.5 + i * .95, l = 5.2 - i * .35, ca = Math.cos(a), sa = Math.sin(a), bx = -1 + ca * l * .42, bz = sa * l * .42;
-      out.push(part(new THREE.CylinderGeometry(.05, .26, l, 4, 1, true), K, { x: bx, y: y + l * .2, z: bz, rz: -ca * 1.15, rx: sa * 1.15 }));                 // long limb
-      out.push(part(new THREE.CylinderGeometry(.02, .09, l * .5, 3, 1, true), K, { x: bx + ca * l * .5, y: y + l * .62, z: bz + sa * l * .5, rz: -ca * .25, rx: sa * .25 }));   // hooked tip
-      if (i % 2) out.push(part(new THREE.SphereGeometry(.95, 5, 4), i % 4 === 1 ? 0x4a2458 : 0x2c5a4e, { x: bx + ca * l * .46, y: y + l * .5, z: bz + sa * l * .46, sy: .4 }));
-      out.push(part(new THREE.CylinderGeometry(.03, .03, 2.6 + i * .3, 3, 1, true), 0x4a3058, { x: bx + ca * l * .3, y: y - .6, z: bz + sa * l * .3 })); }       // hanging strand
-    return out; })());
-  const dead = tree([
-    part(new THREE.CylinderGeometry(.14, .5, 8.5, 4, 1, true), 0x24201d, { y: 4.25 }),
-    part(new THREE.CylinderGeometry(.05, .2, 4, 3, 1, true), 0x24201d, { x: 1.3, y: 6, rz: -.9 }), part(new THREE.CylinderGeometry(.05, .18, 3.4, 3, 1, true), 0x24201d, { x: -1.1, y: 7, rz: .85 }),
-    part(new THREE.CylinderGeometry(.04, .15, 3, 3, 1, true), 0x24201d, { z: 1, y: 5, rx: .9 })]);
-
   const gable = (w, hgt, len) => { const sh = new THREE.Shape(); sh.moveTo(-w / 2, 0); sh.lineTo(w / 2, 0); sh.lineTo(0, hgt); sh.closePath();
     const ge = new THREE.ExtrudeGeometry(sh, { depth: len, bevelEnabled: false }); ge.translate(0, 0, -len / 2); return ge; };
   const stone = solid(0xd8d1c0, .7), teal = solid(0x2f6f73, .4), sand = solid(0xa9825a, .9), roofRed = solid(0x7a3b2c, .8);
@@ -1945,7 +1958,7 @@ function buildProps(poolBeacons) {
       for (const [x, z] of [[-10.5, -2], [10.5, -2], [-10.5, 22], [10.5, 22], [-10.5, 44], [10.5, 44], [-40, FZ - 8], [40, FZ - 8]]) { k.C(.4, .5, 11, 6, darkRoof, x, 6.5, z); NS(k.S(1.3, glowM(0xffd890, 3), x, 12.6, z)); lamps.push([x, 12.6, z]); }
       // the trees round the edge, clear of the walks
       const list = []; for (let i = 0; i < 30; i++) { const a = i * 2.39996, d = 60 + (i * 17) % 26, x = Math.cos(a) * d, z = Math.sin(a) * d; if (Math.abs(x) < 13 || Math.abs(z - FZ) < 10 || (Math.abs(Math.abs(x) - 34) < 22 && Math.abs(z - 30) < 22) || nearWalk(p[0] + x * CK, p[1] + z * CK, 12)) continue; list.push({ x, y: 1, z, s: 1.6 + (i % 4) * .25, ry: i, tint: [.95 + (i % 3) * .1, 1.05, .9] }); }
-      g.add(fillInstanced(new THREE.InstancedMesh(broad, treeMat, list.length), list));
+      g.add(fillInstanced(new THREE.InstancedMesh(shapeOf('oak'), leafMat(U.uTime), list.length), list));
     }, { y: gy, top: 100, view: 560 });
     for (const [x, y, z] of lamps) lanternPts.push([p[0] + x * CK, gy + y * CK, p[1] + z * CK, { size: 5, drift: .1, speed: .3 }]);
     for (let i = 0; i < 9; i++) { const t = -.3 + i / 8 * (Math.PI + .6); lanternPts.push([p[0] + 31 * CK * Math.cos(t), gy + (25 + 31 * Math.sin(t)) * CK, p[1] + (FZ - 5) * CK, { c: [2.2, 2.2, 2], size: 5, drift: 1.2, speed: .9 }]); } }
@@ -2216,10 +2229,10 @@ function buildProps(poolBeacons) {
   addThing('Esix Fractal Bloom','🌸',Wp(BLOOM),1,30,g=>esix(g,fenCtx),{top:70,view:400});
 
   // Rose Stage (Silverquill): 1 hex. A slowly turning circular stage before a curved wall of ink roses, with tiers of seats
-  addThing('Rose Stage', '🌹', Wp(ROSE), 1, 30, g => markSilverquillLot(g, 'Rose Stage'), { ry: -1.2, top: 48, view: 420 });
+  addThing('Rose Stage', '🌹', Wp(ROSE), 1, 30, g => markSilverquillLot(g, 'Rose Stage'), { ry: -1.2, top: 114, view: 420 });
 
   // Dramarium (Silverquill): 3 hexes. A domed training hall with two lesser domes, glass-walled studios and a colonnade
-  addThing('Dramatorium', '🎭', Wp(DRAMA), 2, 92, g => markSilverquillLot(g, 'Dramatorium'), { ry: 1.3, hexes: footprintHexes('Dramatorium', Wp(DRAMA), 1.3, HEX_R, hexAt, worldToHex), top: 29, view: 305 });
+  addThing('Dramatorium', '🎭', Wp(DRAMA), 2, 92, g => markSilverquillLot(g, 'Dramatorium'), { ry: 1.3, hexes: footprintHexes('Dramatorium', Wp(DRAMA), 1.3, HEX_R, hexAt, worldToHex), top: 52, view: 305 });
 
   // Wiltroot Hall (Witherbloom): 1 hex. The colossal trunk of a long-dead tree, hollowed into halls, with doors and windows cut into the bark
   { const WL=Wp(WILT),wy=heightAt(WL[0],WL[1]);
@@ -3594,7 +3607,7 @@ function buildProps(poolBeacons) {
       const guardHexes = [[27, 19], [26, 19], [27, 20]], post = guardPost;
       const guard = addThing('Vellum Gargoyle', '🦇', post, 1, 30, () => {},
         { y: heightAt(...post), hexes: guardHexes, top: 124, view: 450 });
-      installVellumGuard(guard, wardWorld(-74,348), heightAt, camera, renderer, anim, sun, guardShadow.request);
+      installVellumGuard(guard, wardWorld(-74,348), heightAt, camera, renderer, anim, sun, guardShadow.request, arrivals3d);
     }
 
     // Inkfall Streets (27,16): a knot of streets where black-purple ink dust gathers in every crevice and hangs between the roofs like cobweb
@@ -3617,7 +3630,7 @@ function buildProps(poolBeacons) {
 
     // Whispertube Tenements (29,15): a tenement block built round a court, and filling the court's back wall, floor to roof, the brass horns people speak their mail into
     { const c = hexW(29, 15);
-      addThing('Whispertube Tenements', '📯', c, 1, 30, g => markSilverquillLot(g, 'Whispertube Tenements'), { y: GY, hexes: [[29, 15]], top: 70, view: 420 }); }
+      addThing('Whispertube Tenements', '📯', c, 1, 30, g => markSilverquillLot(g, 'Whispertube Tenements'), { y: GY, hexes: [[29, 15]], top: 84, view: 420 }); }
 
     // Spotlight Lance Plaza (31,15): a round plaza with a spire at its middle throwing a lance of white light straight up, to be seen from anywhere on the map
     { const c = hexW(31, 15);
@@ -3643,7 +3656,7 @@ function buildProps(poolBeacons) {
 
     // Arbitration Steps (three hexes): outside the city, where devils do their business - ten tiers of black marble with a white stair up the front, horned figures down both sides of it, red fire burning on the tiers, and a canopied seat under a crescent at the top
     { const c = Wp(ARBIT), y0 = 16 * S, stairAngle = arbitration.angle, HX = footprintHexes('Arbitration Steps', c, stairAngle, HEX_R, hexAt, worldToHex);
-      addThing('Arbitration Steps', '⚖️', c, 1, 30, g => markSilverquillLot(g, 'Arbitration Steps'), { y: y0, ry: stairAngle, hexes: HX, top: 82, view: 405 }); }
+      addThing('Arbitration Steps', '⚖️', c, 1, 30, g => markSilverquillLot(g, 'Arbitration Steps'), { y: y0, ry: stairAngle, hexes: HX, top: 112, view: 405 }); }
 
     // Sealwright Foundry (30,19): a massive black works, four stacks smoking, red banners down its front and above the doors a red wax seal the height of three storeys
     { const c = Wp(SEALW), y0 = 16 * S;
@@ -3651,11 +3664,11 @@ function buildProps(poolBeacons) {
 
     // Meterworks Stage (34,16): an open-air stage outside the city - a glowing glass-tiled runway thrust out among the seats, a gilded arch behind it carrying a winged emblem, purple and gold lamps
     { const c = Wp(METER), y0 = 14 * S;
-      addThing('Meterworks Stage', '🎼', c, 1, 30, g => markSilverquillLot(g, 'Meterworks Stage'), { y: y0, hexes: [[34, 17]], top: 84, view: 440 }); }
+      addThing('Meterworks Stage', '🎼', c, 1, 30, g => markSilverquillLot(g, 'Meterworks Stage'), { y: y0, hexes: [[34, 17]], top: 110, view: 440 }); }
 
     // Ashgrave Mannor (three hexes): a devil's house - black, many-towered, every roof horned, sick green light in the windows, gargoyles down the drive, iron railings round the grounds and a storm that never leaves it
     { const HX = [[28, 21], [28, 22], [29, 21]], c = Wp(ASHG), y0 = 15 * S;
-      addThing('Ashgrave Mannor', '🏚️', c, 1, 30, g => markSilverquillLot(g, 'Ashgrave Mannor'), { y: y0, ry: Math.PI, hexes: HX, top: 140, view: 620 }); }
+      addThing('Ashgrave Mannor', '🏚️', c, 1, 30, g => markSilverquillLot(g, 'Ashgrave Mannor'), { y: y0, ry: Math.PI, hexes: HX, top: 200, view: 620 }); }
 
     // Clarentine's House (24,16): a small stone cottage with a steep slate roof, out on its own in a garden of flowers behind a white fence
     { const c = Wp(CLAR), y0 = 15 * S;
@@ -4278,16 +4291,18 @@ function buildProps(poolBeacons) {
 
   // Quandrix: trees planted in exact mathematical figures
   const TW = Wp(TORUS);
+  let qK = 'spruce';   // which kind of tree a figure is planted with
   const plant = (x, z, sz = 1.15) => { if (Math.abs(x) > MAP_W / 2 - 6 || Math.abs(z) > MAP_D / 2 - 6 || !free(x, z) || nearWalk(x, z, 14) || Math.hypot(x - TW[0], z - TW[1]) < (TB_R + 12) * S || heightAt(x, z) < 4) return;
-    L.conifer.push({ x, y: heightAt(x, z) - .2, z, s: sz, ry: 0, tint: [.9, 1.1, .95] }); };
+    L.conifer.push({ x, y: heightAt(x, z) - .2, z, s: sz, ry: x * .37 + z * .21, k: qK, tint: [.9 + .16 * Math.abs(Math.sin(x * 1.7 + z)), 1, .92 + .14 * Math.abs(Math.cos(z * 1.3))] }); };
   const flake = (cx, cz, rad, depth, out) => { if (!depth) { out.push([cx, cz]); return; } flake(cx, cz, rad / 3, depth - 1, out);
     for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + Math.PI / 6; flake(cx + Math.cos(a) * rad * 2 / 3, cz + Math.sin(a) * rad * 2 / 3, rad / 3, depth - 1, out); } };
   let qS = 1;
   [[.40, .155, 1.0], [.60, .155, 1.7], [.44, .225, .75], [.56, .225, 1.35]].forEach(([u, v, sz]) => { const pts = []; flake(X(u) * S, Z(v) * S, 112 * S, 3, pts); for (const [x, z] of pts) plant(x, z, sz); });   // hexaflakes
-  [[.225, .165, 2.0, 90], [.655, .085, .7, 300]].forEach(([u, v, sz, n]) => { for (let i = 1; i <= n; i++) { const r = (sz > 1 ? 11 : 8.6) * Math.sqrt(i), a = i * 2.399963; plant(X(u) * S + Math.cos(a) * r, Z(v) * S + Math.sin(a) * r, sz); } });   // golden-angle spirals
+  [[.225, .165, 2.0, 90], [.655, .085, .7, 300]].forEach(([u, v, sz, n]) => { qK = 'teal'; for (let i = 1; i <= n; i++) { const r = (sz > 1 ? 11 : 8.6) * Math.sqrt(i), a = i * 2.399963; plant(X(u) * S + Math.cos(a) * r, Z(v) * S + Math.sin(a) * r, sz); } });   // golden-angle spirals
   const sier = (ax, az, bx, bz, cx, cz, depth) => { if (!depth) { plant(ax, az, qS); plant(bx, bz, qS); plant(cx, cz, qS); return; }
     const abx = (ax + bx) / 2, abz = (az + bz) / 2, bcx = (bx + cx) / 2, bcz = (bz + cz) / 2, cax = (cx + ax) / 2, caz = (cz + az) / 2;
     sier(ax, az, abx, abz, cax, caz, depth - 1); sier(abx, abz, bx, bz, bcx, bcz, depth - 1); sier(cax, caz, bcx, bcz, cx, cz, depth - 1); };
+  qK = 'golden';
   [[.185, .040, 2.3, 126], [.625, .045, 1.2, 150]].forEach(([u, v, sz, R]) => { qS = sz; const cx = X(u) * S, cz = Z(v) * S; sier(cx, cz - R, cx - R * .866, cz + R * .5, cx + R * .866, cz + R * .5, sz > 2 ? 3 : 4); });   // Sierpinski triangles
   // central campus: scattered broadleaf clumps
   for (let n = 0; n < 5200; n++) { const [x, z] = rnd(); weightsW(x, z); if (WT[CENTRAL] < .7) continue;
@@ -4338,19 +4353,20 @@ function buildProps(poolBeacons) {
   fungusBanks({camera,scene,time:U.uTime,anim,banks:L.mangrove,heightAt});
   // Each grove has its own bounds. Three tests it against the view and the
   // sun independently, so an offscreen tree can still cast a visible shadow.
-  for (const [geo, placements] of [[conifer,L.conifer],[broad,L.broad],[mangrove,L.mangrove],[dead,L.dead],[bogTree,L.bog]]) {
-    const groves = new Map();
-    for (const it of placements) {
-      const cell = Math.floor(it.x / 480) + 32 * Math.floor(it.z / 480);
-      if (!groves.has(cell)) groves.set(cell, []);
-      groves.get(cell).push(it);
-    }
-    for (const group of groves.values()) instanced(geo, treeMat, group);
-  }
+  const kindOf = (l, k) => l.filter((t, i) => (typeof k === 'string' ? t.k === k : k(t, i))), plain = l => l.map(t => ({ ...t, tint: t.tint && t.k ? t.tint : t.tint && t.tint[0] < .5 ? null : t.tint }));
+  plantWoods({ scene, camera, anim, time: U.uTime, fill: fillInstanced, arrivals: arrivals3d, onChange: () => { renderer.shadowMap.needsUpdate = true; } }, wild([
+    ['spruce', kindOf(L.conifer, 'spruce')], ['teal', kindOf(L.conifer, 'teal')], ['golden', kindOf(L.conifer, 'golden')],
+    ['oak', kindOf(L.broad, (t, i) => i % 5 < 3)], ['elm', kindOf(L.broad, (t, i) => i % 5 > 2)],
+    ['inkdark', plain(kindOf(L.conifer, (t, i) => !t.k && i % 2))], ['inkpale', plain(kindOf(L.conifer, (t, i) => !t.k && !(i % 2)))], ['bare', L.dead], ['swamp', L.mangrove], ['bog', L.bog]]));
   const marble = new THREE.MeshStandardMaterial({ roughness: .22, metalness: 0, envMapIntensity: 1 });
   instanced(new THREE.BoxGeometry(1, 1, 1), marble, L.box); instanced(new THREE.ConeGeometry(1, 1, 4), marble, L.spire);
   const crags=raisePrismari(scene,{...prismariGround,heightAt,noise:U.uNoise,time:U.uTime,
     random:mulberry32,low:LOW});
+  raiseMesas(scene,{heightAt,noise:U.uNoise,random:mulberry32,low:LOW});   // Lorehold's arches, buttes, hoodoos, boulders and scrub
+  { const cut = applyTex(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82 }), 'plain2'), brass = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .34, metalness: .85, envMapIntensity: 1.5 });
+    const gardens = setStones({ scene, heightAt, clear, stoneMat: cut, brassMat: brass, fill: fillInstanced, trees: L.conifer });   // Quandrix's stone gardens
+    growCover({ scene, camera, anim, time: U.uTime, fill: fillInstanced, heightAt, noise: fbm, stoneMat: cut, low: LOW, taken: gardens.taken });
+    dressSilver({ scene, camera, anim, time: U.uTime, fill: fillInstanced, heightAt, noise: fbm, stoneMat: cut }); }   // grass, flowers, reeds, ferns, lily pads, fallen wood; and Silverquill's scrub
 
   // Conjurot Hall. All three towers share a single campus landmark.
   const conjurotPlace=addThing('Conjurot Hall','🎨',PH,1,95,g=>conjurot(g,prismari),
@@ -7568,7 +7584,7 @@ function sghBuild() { for (const e of SGH.list) { if (e.g) continue; const K = S
     for (const L of [K.near, K.far]) { const sg = new THREE.Group(), d = new THREE.Mesh(L.body, L.depth), c = new THREE.Mesh(L.body, L.color); d.renderOrder = 1; c.renderOrder = 2; sg.add(d, c); if (L.item) sg.add(new THREE.Mesh(L.item, L.itemMat)); sg.traverse(o => { o.raycast = () => {}; }); g0.add(sg); e.lv.push(sg); }
     g0.scale.setScalar(e.H / 3); scene.add(g0); e.g = g0; }
   if (!SGH.on) { SGH.on = true; const o = {}; anim.push(t => { for (const e of SGH.list) { if (!e.g) continue; e.path(t, o); e.g.position.set(o.x, o.y, o.z); e.g.rotation.y = Math.atan2(-o.fz, o.fx);
-      const near = camera.position.distanceTo(e.g.position) < e.farD; e.lv[0].visible = near; e.lv[1].visible = !near; } }); } }
+      const near = camera.position.distanceTo(e.g.position) < e.farD && arrivals3d.ready(e.lv[0], e.lv[1]); e.lv[0].visible = near; e.lv[1].visible = !near; } }); } }
 // rounds for them: a slow loop through some points, or there and back between two with a rest at each end; both hover a little off the ground and bob
 function sgLoop(pts, speed, hover, ph) { const cv = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(p[0], 0, p[1])), true, 'centripetal'), len = cv.getLength(), v = new THREE.Vector3(), tg = new THREE.Vector3();
   return (t, o) => { const u = ((t * speed / len + ph) % 1 + 1) % 1; cv.getPointAt(u, v); cv.getTangentAt(u, tg); o.x = v.x; o.z = v.z; o.y = heightAt(v.x, v.z) + hover + Math.sin(t * 1.4 + ph * 9) * hover * .25; o.fx = tg.x; o.fz = tg.z; }; }
@@ -7827,7 +7843,7 @@ anim.push(t => { if (!tp.init && things.length) { tp.init = true; let was = fals
 const mouse = { x: 0, y: 0, inside: false, buttons: 0 }; let downAt = null;
 // how often a frame is drawn. Never more than about sixty times a second; ten while this window is not the one in use; thirty once nobody has touched it for two minutes.
 // Coming back to the window, or a ping or a pull arriving, brings full speed back at once
-const pace = { last: 0, busy: 0, touch: performance.now(), full: true };
+const pace = { last: 0, busy: 0, touch: performance.now(), full: true, beat: beats() };   // beat: how long the screen shows one picture, so every picture is drawn on a 75 or 100 Hz screen too and every second one at 120 or 144 (lean.js)
 for (const ev of ['pointermove', 'pointerdown', 'wheel', 'keydown']) addEventListener(ev, () => { pace.touch = performance.now(); }, { capture: true, passive: true });
 canvas.addEventListener('pointermove', e => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.inside = true; mouse.buttons = e.buttons; tip.style.transform = `translate(${e.clientX + 14}px,${e.clientY + 18}px)`; });
 canvas.addEventListener('pointerleave', () => { mouse.inside = false; });
@@ -7884,13 +7900,14 @@ const fxaaSize = () => { const v = renderer.getDrawingBufferSize(new THREE.Vecto
 { const hp = bloom.materialHighPassFilter, S1 = 'vec4 texel = texture2D( tDiffuse, vUv );', S2 = 'gl_FragColor = texture2D( tDiffuse, vUv );';
   if (hp.fragmentShader.includes(S1)) { hp.fragmentShader = hp.fragmentShader.replace(S1, S1 + ' if (!(dot(texel, vec4(1.0)) < 1e6)) texel = vec4(0.0); texel = clamp(texel, 0.0, 16.0);'); hp.needsUpdate = true; } else console.warn('bloom guard not applied');
   if (outPass.material.fragmentShader.includes(S2)) { outPass.material.fragmentShader = outPass.material.fragmentShader.replace(S2, S2 + ' if (!(dot(gl_FragColor, vec4(1.0)) < 1e6)) gl_FragColor = dot(gl_FragColor, vec4(1.0)) > 0.0 ? vec4(32.0) : vec4(0.0, 0.0, 0.0, 1.0); gl_FragColor = clamp(gl_FragColor, 0.0, 32.0);'); outPass.material.needsUpdate = true; } else console.warn('output guard not applied'); }
+const drawn = oneBuffer({ renderer, composer, bloom, out: outPass, fxaa });   // the one buffer the map is drawn into (lean.js)
 // automatic quality, in three steps of drawing resolution (the browser scales the picture back up). It drops a step when the map runs slow, and climbs back the moment it runs freely again:
 // after a second of smooth frames it tries the step above. If that proves too much it comes straight back down and waits a little longer before the next try (never long), and a change of view clears the wait
 // Each step down gives up the cheaper thing first: 4x multisampling, then 2x, then none (the edge-smoothing pass takes over), and only then drawing resolution.
 // On this kind of map multisampling the half-float buffer is most of the cost of the finished picture, so a machine that is only a little short loses almost nothing it can see
 const BASE_PR = renderer.getPixelRatio(), TIERS = LOW ? [[1, 0], [.75, 0], [.55, 0]] : [[1, 4], [1, 2], [1, 0], [.75, 0], [.55, 0]], TNAME = LOW ? ['normal', 'medium', 'low'] : ['normal', 'normal', 'normal', 'medium', 'low']; let rscale = 1;
 function setScale([v, ms]) { rscale = v; renderer.setPixelRatio(BASE_PR * v); composer.setPixelRatio(BASE_PR * v);
-  for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t.samples !== ms) { t.samples = ms; t.dispose(); }
+  if (drawn.samples !== ms) { drawn.samples = ms; drawn.dispose(); }
   fxaa.enabled = ms === 0; fxaaSize(); }
 fxaaSize();
 const Q = { tier: 0, sum: 0, n: 0, skip: 0, wait: 1, upAt: -99, downAt: -99, refresh: 1 / 60, cam: new THREE.Vector3(),
@@ -7951,13 +7968,14 @@ setTimeout(async () => {
     catch { /* The procedural sculpt also works without packaged terrain. */ }
   }
   firstRoofs(location.hash);
+  await canyons; await campusLand; await silverLand; await woodsReady;
   const cache = local || packed; if (cache) loading.textContent = 'Raising the campus…';
   const t0 = performance.now();
   buildGrade();
   daylight=installDaylight({scene,sun,hemi,sky:skyMat,tex:GRADE,width:MAP_W,height:MAP_D,
     weights:(x,z)=>{weightsW(x,z);return WT},subscribe:tableSource($('sx-sundial').dataset.user)});
-  if(packed)terrainCache.fresh=packed; const kept=buildTerrain(cache); const t1 = performance.now();
-  buildWater(); buildFrame(); const t1b = performance.now(); const poolBeacons=[], stats = buildProps(poolBeacons); registerSilverquillHexes(things, hexOwner, hexAt, hexKey, worldToHex); hallsSetup(); installSilverquill(things, camera, renderer, anim, U.uTime);
+  if(packed)terrainCache.fresh=packed; const kept=buildTerrain(cache); unhook(terrainMesh); const t1 = performance.now();
+  buildWater(); buildFrame(); const t1b = performance.now(); const poolBeacons=[], stats = buildProps(poolBeacons); registerSilverquillHexes(things, hexOwner, hexAt, hexKey, worldToHex); hallsSetup(); installSilverquill(things, camera, renderer, anim, U.uTime, arrivals3d);
   const verge=installOutskirts({things,renderer,scene,camera,anim,time:U.uTime,heightAt,sites:wardSites});
   paveApproaches(scene,terrainMesh,verge);
   prime=spectralOrbit({scene,camera,anim,things,heightAt,time:U.uTime,torus:things.find(t=>t.name==='Torus Hall'),movers});
@@ -7970,7 +7988,7 @@ setTimeout(async () => {
   university({things,time:U.uTime,camera,anim});
   const plaza=things.find(t=>t.name==='Spotlight Lance Plaza');
   spotlightLance({scene,plaza,scale:wardSites['Spotlight Lance Plaza'].scale,anim,time:U.uTime});
-  brooms=mageTower({movers,stadium:things.find(t=>t.name==='Strixhaven Stadium'),camera,anim,time:U.uTime,loader:laterGL});
+  brooms=mageTower({movers,stadium:things.find(t=>t.name==='Strixhaven Stadium'),camera,anim,time:U.uTime,loader:laterGL,swap:arrivals3d});
   stadiumCrowd({stadium:things.find(t=>t.name==='Strixhaven Stadium'),camera,anim,time:U.uTime});
   for(let i=0;i<4;i++) WALKS[i].halfWidth=walkHalfWidth;
   WALKS[4].approach=effigyRoad;
@@ -7999,17 +8017,21 @@ setTimeout(async () => {
       // network, and let later arrivals use the usual on-demand path.
       const known = new Set();
       scene.traverse(object => { if (object.material) known.add(object.material); });
-      const warm = (root) => {
-        renderer.setRenderTarget(composer.readBuffer);
-        try { return renderer.compileAsync(root, camera, scene); }
+      const warm = (root, where = scene, into = drawn) => {
+        renderer.setRenderTarget(into);
+        try { return renderer.compileAsync(root, camera, where); }
         finally { renderer.setRenderTarget(previous); }
       };
-      await warm(scene);
+      pieces?.gather();
+      const jobs = [warm(pieces ? pieces.ready(scene) : scene)];
+      try { const cast = shadowKinds(scene), last = lastTouches({ renderer, bloom, out: outPass }); jobs.push(warm(cast.root, cast.scene), warm(last.buffer, last.bare), warm(last.screen, last.bare, null)); } catch (e) { console.warn('Shadow and finishing shaders left to the first draw', e); }
+      await Promise.all(jobs);
       const arrivals = new THREE.Group();
       scene.traverse(object => {
         if (object.material && !known.has(object.material)) arrivals.children.push(object);
       });
-      if (arrivals.children.length) await warm(arrivals);
+      if (arrivals.children.length) { pieces?.gather(); await warm(pieces ? pieces.ready(arrivals) : arrivals); }
+      const tq = performance.now(); for (const p of renderer.info.programs) if (p.isReady()) { p.getUniforms(); p.getAttributes(); } arrivals3d.send?.(scene); window.__times.shaders = Math.round(performance.now() - tq);   // what each shader wants to be told, asked while the card has nothing else to do
     } catch (e) { console.warn('Shader warm-up deferred to first draw', e); }
     finally { renderer.setRenderTarget(previous); }
   }
@@ -8258,7 +8280,7 @@ setTimeout(async () => {
   inspectLandmark();
   window.addEventListener('hashchange', inspectLandmark);
   loading.style.display = 'none';
-  window.__sx = { prime, brooms, daylight, THREE, camera, controls, flyTo, heightAt, renderer, scene, U, stats, things, movers, quality: Q, pick, targetAt, terrainMesh, pace, ray, hexOwner, select, setHover, composer, updateLabels, under: { go: p => goUnder(p), surface: () => goSurface(), U: UNDER }, hexAt, sqIn: inWard };
+  window.__sx = { lean: { shapes: leanShapes, pictures: leanPictures, pieces, guard: guardShadow, arrivals: arrivals3d }, prime, brooms, daylight, THREE, camera, controls, flyTo, heightAt, renderer, scene, U, stats, things, movers, quality: Q, pick, targetAt, terrainMesh, pace, ray, hexOwner, select, setHover, composer, updateLabels, under: { go: p => goUnder(p), surface: () => goSurface(), U: UNDER }, hexAt, sqIn: inWard };
   const clock = new THREE.Clock(); let acc = 0, frames = 0;
   const fwd = new THREE.Vector3(), right = new THREE.Vector3(), mv = new THREE.Vector3(), hvP = new THREE.Vector3(), hvQ = new THREE.Quaternion(); let hvX = -1, hvY = -1, hvAt = 0;
   // the solid, unlit parts of things, which may be left out of a frame when too small to see. Lights and glowing things stay in always (a glint shows however small it is), and so does anything that walks or flies
@@ -8295,7 +8317,7 @@ setTimeout(async () => {
   addEventListener('keydown', e => { if (e.key === 'Escape' && tour.on) endTour(); });
   if (params.has('tour')) setTimeout(() => startTour(params.get('tour') === 'record'), 4500);   // once the map has opened
   window.__tour = { tour, build: buildTour, at: tourAt, start: startTour, end: endTour };
-  const step = fixed => {
+  let leanTurn = 0; const step = fixed => {
     const raw = fixed ?? clock.getDelta(), dt = Math.min(raw, .1); U.uTime.value += dt; if (window.__times.frames.length < 60) window.__times.frames.push(Math.round(raw * 1000));
     if (fixed === undefined && !tour.on && !document.hidden && raw < .25 && U.uTime.value > 7 && pace.full) Q.feed(raw, performance.now() / 1000);   // only frames drawn at full speed say anything about how the map is running
     if(guide&&(tour.on||(fly&&!fly.watch)||UNDER.on))releaseObserver();
@@ -8355,13 +8377,16 @@ setTimeout(async () => {
         const sc = Math.max(e[0] * e[0] + e[1] * e[1] + e[2] * e[2], e[4] * e[4] + e[5] * e[5] + e[6] * e[6], e[8] * e[8] + e[9] * e[9] + e[10] * e[10]), m = casting || c.r2 * sc * k2 >= .5625 * (x * x + y * y + z * z) ? 1 : 2; if (c.o.layers.mask !== m) c.o.layers.mask = m; } }
     renderer.info.reset();
     try { composer.render(); } finally { guardShadow.restore(); }
+    if (pieces && !UNDER.busy) { pieces.later.into = drawn; pieces.later(camera); }
+    arrivals3d.step();
+    if (++leanTurn % 3 === 0) { if (!leanPictures.step()) leanShapes.sweep(); }
     acc += dt; frames++;
-    if (acc >= .5) { document.getElementById('fps').textContent = (frames / acc).toFixed(0) + ' fps' + (rscale < 1 ? ' @ ' + Math.round(rscale * 100) + '% res' : '') + (composer.renderTarget1.samples < 4 ? ' · ' + (composer.renderTarget1.samples ? composer.renderTarget1.samples + 'x AA' : 'FXAA') : ''); document.getElementById('tris').textContent = (renderer.info.render.triangles / 1e6).toFixed(2) + 'M'; document.getElementById('calls').textContent = renderer.info.render.calls; acc = 0; frames = 0; }
+    if (acc >= .5) { document.getElementById('fps').textContent = (frames / acc).toFixed(0) + ' fps' + (rscale < 1 ? ' @ ' + Math.round(rscale * 100) + '% res' : '') + (drawn.samples < 4 ? ' · ' + (drawn.samples ? drawn.samples + 'x AA' : 'FXAA') : ''); document.getElementById('tris').textContent = (renderer.info.render.triangles / 1e6).toFixed(2) + 'M'; document.getElementById('calls').textContent = renderer.info.render.calls; acc = 0; frames = 0; }
   };
   window.__step = step;   // __capture and __step let the map be advanced a frame at a time, for filming it
   (function loop(now = performance.now()) { requestAnimationFrame(loop); if (window.__capture) return;
-    const active = document.hasFocus() || now < pace.busy || !!fly || tour.on, gap = !active ? 100 : now - pace.touch > 120000 ? 1000 / 30 : 1000 / 60;
-    if (now - pace.last < gap - 3) return; const full = gap < 20; if (full && !pace.full) clock.getDelta(); pace.full = full; pace.last = now; step(); })();   // the first frame back at full speed is not held against the map's running
+    const active = document.hasFocus() || now < pace.busy || !!fly || tour.on, beat = pace.beat(now), gap = !active ? 100 : now - pace.touch > 120000 ? 1000 / 30 : beat.gap;
+    if (now - pace.last < gap - Math.min(3, beat.one / 2)) return; const full = gap < 20; if (full && !pace.full) clock.getDelta(); pace.full = full; pace.last = now; step(); })();   // the first frame back at full speed is not held against the map's running
 }, 60);
 </script>
 </body>

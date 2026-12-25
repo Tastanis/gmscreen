@@ -310,7 +310,7 @@ function finishVellum(model,mesh){
   };
 }
 
-export function installVellumGuard(thing,gate,ground,camera,renderer,anim,sun,requestShadow){
+export function installVellumGuard(thing,gate,ground,camera,renderer,anim,sun,requestShadow,swap={ready:()=>true}){
   const root=thing.group,home=root.position.clone(),yaw=Math.atan2(home.x-gate[0],home.z-gate[1]);
   const actor=new T.Group();actor.name='Vellum guard patrol';root.add(actor);thing.focusObject=actor;
   const route=guardRoute(yaw);
@@ -408,7 +408,7 @@ export function installVellumGuard(thing,gate,ground,camera,renderer,anim,sun,re
     }
     const d=camera.position.distanceTo(world.copy(home).add(actor.position));
     if(d<2450&&!tiers.close)load('close');
-    const choice=tiers.close&&(!tiers.far||d<(active===tiers.close?2300:1960))?tiers.close:tiers.far;
+    const choice=tiers.close&&(!tiers.far||d<(active===tiers.close?2300:1960))&&swap.ready(tiers.close.model,tiers.far?.model)?tiers.close:tiers.far;
     if(choice!==active){
       if(active)active.model.visible=false;
       active=choice;active.model.visible=true;renderer.shadowMap.needsUpdate=true;

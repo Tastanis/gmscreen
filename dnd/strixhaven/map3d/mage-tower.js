@@ -1,9 +1,9 @@
 import * as T from 'three';
 import {layer,nearby,lights,pools,point,night} from './campus-craft.js';
-import {playMatch,dressed,DECK,LOOP} from './mage-match.js?v=match-3';
-import {RIDE} from './mage-puppet.js?v=match-3';
-import {place,pose,outward} from './broom-duel.js?v=match-3';
-import {inkling,fractal4B} from './tower-mascots.js?v=match-3';
+import {playMatch,dressed,DECK,LOOP} from './mage-match.js?v=match-4';
+import {RIDE} from './mage-puppet.js?v=match-4';
+import {place,pose,outward} from './broom-duel.js?v=match-4';
+import {inkling,fractal4B} from './tower-mascots.js?v=match-4';
 
 // Surveyed in arena.glb's fitted parent frame, including its plinth.
 const grass=14.23,goalX=33.52;
@@ -97,7 +97,7 @@ function thessa(player,loader){
   puppet.group.position.y=.015-puppet.middle;
  };
 }
-function riders(root,loader,camera,time,movers){
+function riders(root,loader,camera,time,movers,swap){
  const group=layer(root,'Mage Tower • chase',[0,0,0]),players=[];
  for(let i=0;i<2;i++){
    const mount=layer(group,(i?'Quandrix':'Silverquill')+' • broom rider',[0,0,0]);
@@ -156,7 +156,7 @@ function riders(root,loader,camera,time,movers){
      p.zone.radius=.59*p.mount.scale.x*root.matrixWorld.getMaxScaleOnAxis();
      d=Math.min(d,p.range);
      if(p.ride){if(p.range<900)p.ride(t);continue}
-     const sharp=p.hi&&(!p.lo||p.range<(p.hi.visible?223:185));
+     const sharp=p.hi&&(!p.lo||p.range<(p.hi.visible?223:185))&&(!swap||swap.ready(p.hi,p.lo));
      if(p.hi)p.hi.visible=!!sharp;if(p.lo)p.lo.visible=!sharp;
    }
    if((players[0].range<420||lowFailed)&&!players[0].hi&&!hiPending&&performance.now()>=again)load('hi');
@@ -164,13 +164,13 @@ function riders(root,loader,camera,time,movers){
  return {update,views:players.map(p=>p.view)};
 }
 
-export function mageTower({stadium,camera,anim,time,loader,movers}){
+export function mageTower({stadium,camera,anim,time,loader,movers,swap}){
  if(!stadium)return;
  const root=layer(stadium.group,'Mage Tower • match',[0,0,0]);
  root.userData.keepHall=true;
  stadium.nearView=42;
  stadium.view=456;stadium.vantage={offset:[0,63,0],angle:2.83,tilt:.56};
- const fly=riders(root,loader,camera,time,movers);
+ const fly=riders(root,loader,camera,time,movers,swap);
  const match=playMatch({root,camera,time,loader,flight:place});
  const alive=layer(stadium.group,'Mage Tower • mascots',[0,0,0]);
  alive.userData.keepHall=true;

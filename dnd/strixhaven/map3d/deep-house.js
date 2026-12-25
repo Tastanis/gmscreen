@@ -22,7 +22,7 @@ export function estatePortal(w,ctx){
         for(const v of Object.values(m))if(v?.isTexture)all.add(v);
       }
     });
-    for(const item of all){if(item.isTexture)item.image?.close?.();item.dispose()}
+    for(const item of all){if(item.isTexture&&!item.packed)item.image?.close?.();item.dispose()}
     w.grp.clear();
   };
   w.load=()=>{

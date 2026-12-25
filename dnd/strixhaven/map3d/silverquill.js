@@ -1,5 +1,5 @@
 import {roseStage,roseInlay} from './silver-lights.js';
-import {scriptInk} from './silver-exterior.js?streets=2';
+import {scriptInk} from './silver-exterior.js?streets=3';
 import {illuminate} from './silver-ward.js?streets=2';
 import {coverage,parcels} from './civic-plan.js';
 import * as THREE from 'three';
@@ -124,7 +124,8 @@ export function registerSilverquillHexes(things,hexOwner,hexAt,hexKey,worldToHex
  for(const [k,{t}] of best)if(!hexOwner.has(k))hexOwner.set(k,t);
 }
 
-export function installSilverquill(things, camera, renderer, anim, time) {
+// swap: gets a detailed house ready, unseen, before it takes the simple one's place (gently, in lean.js)
+export function installSilverquill(things, camera, renderer, anim, time, swap={ready:()=>true,forget(){}}) {
   const view=new THREE.Frustum(), projection=new THREE.Matrix4();
   anim.push(()=>view.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)));
   for (const t of things) {
@@ -169,7 +170,7 @@ export function installSilverquill(things, camera, renderer, anim, time) {
         }
         root.name='Silverquill '+tier+' '+slug;
         const first=!state.far&&!state.close;
-        if(first){for(const o of fallback)base.remove(o);fallback.length=0;t.mats.length=0;}
+        if(first)t.mats.length=0;
         base.add(root);state[tier]=root;
         base.updateWorldMatrix(true,true);
         root.userData.pickBounds=new THREE.Box3().setFromObject(root).expandByScalar(18);
@@ -181,7 +182,13 @@ export function installSilverquill(things, camera, renderer, anim, time) {
       finally{state.loading.delete(tier);}
     }
     function switchTier(distance) {
-      const near=!!state.close && (!state.far || distance < range*(state.close.visible?1.14:1));
+      // the hand-built house stays until its first model is ready to be drawn
+      if(fallback.length&&(state.close||state.far)){
+        if(!swap.ready(state.close||state.far,true)){for(const m of [state.close,state.far])if(m)m.visible=false;return;}
+        for(const o of fallback)base.remove(o);
+        fallback.length=0;renderer.shadowMap.needsUpdate=true;
+      }
+      const near=!!state.close && (!state.far || distance < range*(state.close.visible?1.14:1)) && swap.ready(state.close,state.far);
       if(state.close&&state.close.visible!==near)renderer.shadowMap.needsUpdate=true;
       if(state.close)state.close.visible=near;
       if(state.far)state.far.visible=!near;
@@ -189,6 +196,7 @@ export function installSilverquill(things, camera, renderer, anim, time) {
     }
     function releaseClose() {
       const root=state.close;
+      swap.forget(root);
       base.remove(root);
       t.mats=t.mats.filter(m=>!state.closeMaterials.has(m));
       state.closeMaterials.clear();

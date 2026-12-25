@@ -2,7 +2,7 @@
 // how each side feels) and send a wave round the ring in the quiet moments. All of it is worked out on the graphics card; the page only picks how finely each person is drawn.
 import * as T from 'three';
 import { miniature } from './student-sculpt.js';
-import { mood, focus, LOOP } from './mage-match.js?v=match-3';
+import { mood, focus, LOOP } from './mage-match.js?v=match-4';
 import { night, layer, tau } from './campus-craft.js';
 const { sin, cos, min, max, floor, sqrt, PI } = Math;
 // the seats as they stand in stadium-2.glb: twelve tiers, twenty blocks, an aisle at each end of a block

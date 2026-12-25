@@ -60,6 +60,8 @@ export class Relief {
     mesh.userData.keepSep=true;
     mesh.userData.noShadow=!this.shadow;
     this.group.add(mesh);
+    // the working lists are many times the size of the finished shape, and whoever built it often lives on: they go as soon as the building is done
+    const n=this.positions.length;setTimeout(()=>{if(this.positions.length===n)for(const k of ['positions','normals','colors','uv','idx'])this[k]=[];});
     return mesh;
   }
 }

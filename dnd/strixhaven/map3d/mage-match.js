@@ -2,11 +2,11 @@
 // One round lasts LOOP seconds and holds three set pieces: the pillar that is shot from under its rider, the crystal stair cut in two, and the grab at 4B. Every spell goes from player to
 // player or at what a player has raised, never at a mascot. Players, spells and rubble are all worked out from the time alone.
 import * as T from 'three';
-import { Puppet, ease } from './mage-puppet.js?v=match-3';
-import { crystal } from './tower-mascots.js?v=match-3';
-import { Rope, STEP } from './whip-rope.js?v=match-3';
+import { Puppet, ease } from './mage-puppet.js?v=match-4';
+import { crystal } from './tower-mascots.js?v=match-4';
+import { Rope, STEP } from './whip-rope.js?v=match-4';
 import { night } from './campus-craft.js';
-import { DIVES, LOOSED, WARD, HEART, since, place, pose } from './broom-duel.js?v=match-3';
+import { DIVES, LOOSED, WARD, HEART, since, place, pose } from './broom-duel.js?v=match-4';
 export const LOOP = 72, GROUND = 14.23, TOWER = 33.52, DECK = 52.44;
 const { sin, cos, abs, min, max, PI, floor, exp, sqrt, hypot, atan2 } = Math, tau = PI * 2, V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), UP = V(0, 1, 0);
 const clamp = x => min(1, max(0, x)), rnd = i => { const s = sin(i * 91.7 + 3.1) * 43758.5453; return s - floor(s); }, lerp = (a, b, f) => a + (b - a) * f;
@@ -102,7 +102,7 @@ let kept = null; const courses = () => kept || (kept = PLAN.map(track)), EYES = 
 export function focus(clock, out) { const t = ((clock % LOOP) + LOOP) % LOOP; let i = 0; while (i + 1 < EYES.length && EYES[i + 1][0] <= t) i++; const at = (k, v) => { if (EYES[k][1] > 5) return place(clock, EYES[k][1] - 6, v); read(courses()[EYES[k][1]], t, eyeRow); return v.set(eyeRow[0], eyeRow[1] + 2, eyeRow[2]); }; at(i, out); const f = ease((t - EYES[i][0]) / 1.2); return f < 1 ? out.lerp(at((i || EYES.length) - 1, eyeWas), 1 - f) : out; }
 // a sculpt from the wardrobe, painted, and lit a little from within once it is dark
 const pics = new T.TextureLoader();
-export function dressed(loader, model, team, tall, ready, painted) { loader.load('models/mage-' + model + '.glb?v=match-3', gltf => { const map = pics.load('images/mage-' + model + '.webp?v=match-3', painted); map.colorSpace = T.SRGBColorSpace; map.flipY = false; map.anisotropy = 4; const m = new T.MeshStandardMaterial({ map, roughness: .72, metalness: .04, side: T.DoubleSide });
+export function dressed(loader, model, team, tall, ready, painted) { loader.load('models/mage-' + model + '.glb?v=match-4', gltf => { const map = pics.load('images/mage-' + model + '.webp?v=match-4', painted); map.colorSpace = T.SRGBColorSpace; map.flipY = false; map.anisotropy = 4; const m = new T.MeshStandardMaterial({ map, roughness: .72, metalness: .04, side: T.DoubleSide });
     m.onBeforeCompile = s => { s.uniforms.uNight = night; s.uniforms.uTeam = { value: HUE[team] }; s.fragmentShader = 'uniform float uNight; uniform vec3 uTeam;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nfloat rim = pow(clamp(1. - dot(normalize(normal), normalize(vViewPosition)), 0., 1.), 3.); totalEmissiveRadiance += diffuseColor.rgb * (vec3(1., .86, .66) * mix(.10, .78, uNight)) + uTeam * rim * mix(.05, .42, uNight);'); }; m.customProgramCacheKey = () => 'mage-player';
     ready(new Puppet(gltf.scene, m, tall)); }, undefined, () => console.warn('model not loaded: mage-' + model)); }
 export function playMatch({ root, camera, time, loader, flight }) {
@@ -152,7 +152,7 @@ export function playMatch({ root, camera, time, loader, flight }) {
   function k5(t) { return rnd(t * 13) > .5; }
   const lash = whip(root), pool = shadows(root);
   // the whip itself is a rope (whip-rope.js) that her hand pulls about. It is moved on in small steps from one picture to the next; after a jump in time the last moments are played through first
-  const rope = new Rope(), row = new Float32Array(9), prey = new Float32Array(9), held = V(), was = V(), grip = V(), gripWas = V(), mark = V(), seen = V(); let ropeAt = null;
+  const rope = new Rope(), row = new Float32Array(9), prey = new Float32Array(9), held = V(), was = V(), grip = V(), gripWas = V(), mark = V(), seen = V(); let ropeAt = null, behind = false, first = false;
   const blowAt = t => LASH.find(l => t > l.from && t < l.off + .7);
   function aim(l, t, out) { if (l.whom === null) { read(tracks[1], l.hit, prey); return out.set(prey[0] + sin(prey[3]) * 9, prey[1] + 5.2, prey[2] + cos(prey[3]) * 9); } const m = read(tracks[l.whom], t, prey); return out.set(m[0], m[1] + lerp(l.up, min(l.up, 1.0), ease((t - l.hit - .5) / .4)), m[2]); }
   // where her fist is at a moment, and which way the handle stands in it
@@ -180,8 +180,11 @@ stand(i, t, clock); });
     shadow.count = 6; shadow.instanceMatrix.needsUpdate = true; shadow.instanceColor.needsUpdate = true;
     // Sharon's whip, and the shadow she walks through
     { pool.begin(t); for (const [a, b, p, q] of under) { const r = 2.5 * ease((t - a + .75) / .4) * (1 - ease((t - a - .05) / .5)), r2 = 2.7 * ease((t - b + .4) / .3) * (1 - ease((t - b - .75) / .7)), f = (t - a) / (b - a); pool.add(p.x, p.z, r, r, clock * .4, r > .05 ? 1 : 0); pool.add(q.x, q.z, r2, r2, -clock * .4, r2 > .05 ? 1 : 0); if (f > -.05 && f < 1.1) { const turn = atan2(q.x - p.x, q.z - p.z); for (let j = 0; j < 4; j++) { const g = clamp(f - j * .07), e = g * g * (3 - 2 * g); pool.add(lerp(p.x, q.x, e), lerp(p.z, q.z, e), 1.25 - j * .22, 3.0 - j * .3, turn, .95 - j * .2); } } } pool.end();
-      const pl = players[1], on = close && pl.g.visible && !!pl.puppet; lash.m.visible = on; if (!on) ropeAt = null; else { const ago = ropeAt === null ? 9 : ((t - ropeAt) % LOOP + LOOP) % LOOP;
-        if (ago > .25 && ago < LOOP - .001) { let from = t - 2.4; for (const [a, b] of her.blink) if (b > from && b < t) from = b + .02; swing(from, clock - t, true); for (let q = from + 1 / 60; q < t; q += 1 / 60) swing(q, clock - t); } swing(t, clock - t);
+      const pl = players[1], on = close && pl.g.visible && !!pl.puppet; lash.m.visible = on; if (!on) { ropeAt = null; behind = false; } else { const ago = ropeAt === null ? 9 : ((t - ropeAt) % LOOP + LOOP) % LOOP;
+        if (ago < LOOP - .001 && ago > (behind ? 5 : .25)) { first = ropeAt === null || behind && first; let from = t - 2.4; for (const [a, b] of her.blink) if (b > from && b < t) from = b + .02; swing(from, clock - t, true); behind = true; }
+        // the moments played through first are far too many for one picture, so when she first comes into view, and from afar, they are spread over a few, and the whip is shown once it has caught up
+        if (behind) { const start = performance.now(), gap = ((t - ropeAt) % LOOP + LOOP) % LOOP; behind = false; for (let q = t - gap + 1 / 60; q < t; q += 1 / 60) { swing(q, clock - t); if ((first || range > 150) && performance.now() - start > 4) { behind = true; break; } } }
+        if (behind) { stand(1, t, clock); lash.m.visible = false; } else swing(t, clock - t);
         rope.trace(lash.P);
         const l = blowAt(t), s = l ? t - l.hit : -9, held = l ? 1 - ease((t - l.off) / .45) : 0, hot = l ? held * (ease((s + .22) / .2) * .55 + 1.2 * exp(-abs(s) * 6) + .2 * ease((t - l.from) / .3)) : 0; lash.draw(hot, clock);
         if (l) { aim(l, t, p2); const e = lash.P[lash.n - 1]; if (s > -.2 && s < 0) flash.add(e, .5, 0, 1.1); if (s > 0 && s < .5) { const f = s / .5; ring.add(p2, .6 + 3.2 * f, 0, 1.5 * (1 - f), 0, qa.setFromAxisAngle(p3.set(1, 0, 0), PI / 2)); flash.add(p2, .7 + .9 * f, 0, .75 * (1 - ease(f * 1.8))); } } } }

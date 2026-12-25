@@ -127,6 +127,48 @@ Brandon's list of sixteen. Where each one lives, for whoever touches it next:
 Tests: `assets/js/ui/__tests__/table-fixes-2026-11-25.test.mjs`, `api/v2/tests/table-fixes-2026-11-25.test.php`,
 `character_sheet/ability-automation/__tests__/universal-actions.test.mjs`.
 
+## Strixhaven 3D map: how it is kept light (December 2026)
+
+The picture must stay the same; these pieces only make it cheaper. All in `dnd/strixhaven/map3d/`.
+
+- `lean.js`: still things are not worked out again, lights that add nothing are skipped, one smoothed buffer, a depth-only shadow map,
+  shapes leave the page's memory once they are on the card (asking for `.array` again reads them back, slowly), the frame pace follows the screen.
+- `join.js`: pieces that share a surface are drawn together. `?apart` on the address turns it off, to compare.
+- `bc7.js`: pictures are packed on the card, each one measured first and left alone if the difference could be seen. `?pictures` lists the results.
+- `quick-shapes.js`: the engine's shape sums, bit for bit the same, on plain arrays.
+- `shadow-region.js`: a walking or flying creature recasts only its own shadow.
+- **A detailed model that replaces a simple one asks `arrivals3d.ready(detailed, simple)` first** (`gently` in `lean.js`) and changes over only when
+  that says yes. Without it the simple one goes before the detailed one can be drawn, and there is a hole.
+- A finished canvas picture that is never drawn on again: set `texture.userData.still = true`.
+- Compare speed only between openings of the same kind: a first visit builds the shaders and takes seconds longer than a second one.
+
+Tried and left out: simpler triangle lists for far models (saved under 1.5 ms, cost 30 MB and changed pixels).
+Tests: `map3d/tests/lean.test.mjs`.
+
+## Strixhaven 3D map: the land, the plants and Silverquill's buildings (December 2026)
+
+All in `dnd/strixhaven/map3d/`. How the files were made is in `tools/README.md`.
+
+- **The ready-made ground is never rebuilt for a change of shape.** `gradeDistrict` in `index.php` adds a *difference* to it: `lorehold-canyons.js`
+  (canyons, mesas and arches, with `lorehold-mesas.js`), `campus-land.js` (Central's hills, Witherbloom's channels) and `silver-land.js` (Silverquill's shallow wash and blown sand).
+  Do not edit the sculpting parts of `index.php` that the ground's fingerprint covers; every visitor would then have to build it.
+- **Every place, road, river and walking path is held still** in those files (their difference is nought). A new place on moved ground needs the file made again.
+  Inside Silverquill's wall use `inWard` from `civic-plan.js`, never a circle.
+- `share(college, x, z)` and `clear(x, z)` in `campus-land.js` say whose land a spot is and how far it is from anything that must stay clear.
+- `woods.js` draws every tree, `cover.js` the grass, reeds, cattails and lily pads, `quandrix-stones.js` the stone gardens.
+- **Silverquill's land is a flat dry scrubland** (`silver-land.js`; Brandon said yes on December 25, 2026).
+  Brandon turned down two versions before it: one split into a dark and a light side (that split belongs only inside the city wall) and a green one (meadow, ponds, birches).
+  What stays: a big, flat, open, dry tan scrubland, the city all paved, the dark wood, and the desert to the south. The scrubland only adds to that, as he picked: scrub
+  (sagebrush, thorn, dry grass, stones, cracked earth, tumbleweeds), a little sand blown into the south of the wood, and one shallow dry wash, kept faint. `wild` in `silver-land.js` takes out
+  the few trees that stood in the wash; `dressSilver` plants the scrub, thick or thin by the `scrub` layer in the land file.
+- `silver-crowns.js` sets the missing parts on six Silverquill buildings (Arbitration Steps, Ashgrave Mannor, Whispertube Tenements, Rose Stage,
+  Dramatorium, Meterworks Stage). Nothing there replaces a model, and a crown shows only once its building does.
+- The heads of `mage-sharon`, `mage-willow` and `mage-asti` were cut again with most of the picture given to the face. Bone names must not change.
+- `node --check file.js` misses errors in these modules. Use `node --input-type=module --check < file.js`.
+- One module, one `?v=` tag everywhere it is imported; two tags load it twice.
+
+Tests: `map3d/tests/campus-land.test.mjs` and `silver-land.test.mjs`.
+
 ## Version System
 
 ### Overview

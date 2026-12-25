@@ -92,7 +92,8 @@ export function installEffigies(row,loader,anim,camera,renderer,U){
       }));
       // A stable enclosing sphere remains valid as each batch is compacted.
       mesh.count=slots.length;
-      slots.forEach(({matrix},i)=>mesh.setMatrixAt(i,matrix));
+      // the tints are there from the start, or the first picture would need the shader made over again
+      slots.forEach(({site,matrix},i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,site.tint);});
       mesh.computeBoundingSphere();
       mesh.count=0;
       out[name]={mesh,slots};

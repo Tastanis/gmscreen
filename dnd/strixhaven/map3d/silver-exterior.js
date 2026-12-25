@@ -2,6 +2,7 @@ import {ornamental,avenueTrees} from './silver-arbor.js?streets=2';
 import {lamps as roadsideLamps,squares} from './silver-roads.js';
 import {recital,passageDoor,press} from './silver-venues.js';
 import {speakingCourt} from './tenement-passage.js';
+import {crown,crowned} from './silver-crowns.js?v=1';
 import * as T from 'three';
 import {rng,outer,local,inset,dist2,outsideLot} from './civic-plan.js';
 import {workshop,lights,nearby,tau} from './campus-craft.js';
@@ -330,6 +331,11 @@ export function installOutskirts(options){
    if(close.children.length)nearby(close,camera,anim,62,391);
    if(lamps.length)lights(g,lamps,time,.48,1210);
    nearby(g,camera,anim,108,1510);
+ }
+ // what the pictures of six of them show and their models left out
+ for(const t of things)if(t.campus==='Silverquill'&&crowned(t.name)){
+   const site=options.sites?.[t.name];
+   crown(t.name,{group:t.group,scale:t.group.scale.x,depth:site?.depthScale?site.depthScale/6.2:1,time,camera,anim,shown:()=>{renderer.shadowMap.needsUpdate=true}});
  }
  return allees(options);
 }

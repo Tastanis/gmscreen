@@ -3,7 +3,7 @@
 // creature sorts itself into a perfect fractal pyramid and falls back together. Both watch the match below (mage-match.js) and answer to it.
 import * as T from 'three';
 import { night, lights, layer, tau } from './campus-craft.js';
-import { alarm, place } from './broom-duel.js?v=match-3';
+import { alarm, place } from './broom-duel.js?v=match-4';
 const { sin, cos, abs, min, max, sqrt, floor, PI } = Math;
 const clamp = x => min(1, max(0, x)), ease = x => (x = clamp(x), x * x * (3 - 2 * x)), bump = (t, a, b, soft = .3) => ease((t - a) / soft) * (1 - ease((t - b) / soft));
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), rnd = i => { const s = sin(i * 127.1 + 11.7) * 43758.5453; return s - floor(s); };

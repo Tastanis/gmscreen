@@ -40,8 +40,8 @@ function scrollArt(college, entries, layout, renderer) {
   const {height, rows, columnWidth, line} = layout;
   const canvas = document.createElement('canvas');
   canvas.width = inkWidth;
-  canvas.height = height;
-  const c = canvas.getContext('2d'), wash = c.createLinearGradient(0,0,inkWidth,height);
+  canvas.height = (height + 3) & ~3;   // in whole fours, so the graphics card can keep it packed
+  const c = canvas.getContext('2d'); c.scale(1, canvas.height / height); const wash = c.createLinearGradient(0,0,inkWidth,height);
   for (const [stop,color] of [[0,'#c9a773'],[.12,'#e6cca0'],[.48,'#f5e5bf'],[.84,'#e5cda0'],[1,'#bd975f']]) wash.addColorStop(stop,color);
   c.fillStyle=wash;c.fillRect(0,0,inkWidth,height);
   let seed=117;const random=()=>((seed=seed*16807%2147483647)/2147483647);
@@ -57,7 +57,7 @@ function scrollArt(college, entries, layout, renderer) {
     c.fillText(label,inset+6+col*columnWidth,firstRow+(row+.76)*line,columnWidth-14);
   });
   const map=new THREE.CanvasTexture(canvas);
-  map.colorSpace=THREE.SRGBColorSpace;
+  map.colorSpace=THREE.SRGBColorSpace; map.userData.still=true;
   map.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
   return map;
 }
