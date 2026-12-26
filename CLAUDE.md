@@ -164,6 +164,7 @@ All in `dnd/strixhaven/map3d/`. How the files were made is in `tools/README.md`.
 - `silver-crowns.js` sets the missing parts on six Silverquill buildings (Arbitration Steps, Ashgrave Mannor, Whispertube Tenements, Rose Stage,
   Dramatorium, Meterworks Stage). Nothing there replaces a model, and a crown shows only once its building does.
 - The heads of `mage-sharon`, `mage-willow` and `mage-asti` were cut again with most of the picture given to the face. Bone names must not change.
+- Nobody is part of a hall's model. The few students at the Biblioplex's open doors are ordinary campus students (`library-steps.js` says where, `campus-students.js` places them).
 - `node --check file.js` misses errors in these modules. Use `node --input-type=module --check < file.js`.
 - One module, one `?v=` tag everywhere it is imported; two tags load it twice.
 

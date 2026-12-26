@@ -3,6 +3,7 @@ import {coffeeSeat} from './campus-houses.js?dial=2';
 import {duet} from './prismari-show.js';
 import {rng,world} from './civic-plan.js';
 import {lights,workshop,layer,tau,night,pools} from './campus-craft.js';
+import {climb,porch,reader,size,standing,walkers} from './library-steps.js';
 
 import {miniature} from './student-sculpt.js';
 
@@ -402,6 +403,7 @@ export function school({scene,camera,anim,time,heightAt}){
      let shade=0,k=0;
      for(const a of poses){
        const fire=a.role===TORCH;
+       if(a.when&&!a.when())continue;
        pos.copy(a.base);const angle=a.route?a.route(t,pos):a.bearing;
        const kScale=a.k,range=a.range??(fire?1340:Math.max(270,225*kScale));
        const d2=pos.distanceToSquared(camera.position);
@@ -658,6 +660,25 @@ export function populate(ctx){
         }
      });
    }
+ }
+ // The Biblioplex's doors stand open. These come last, so nobody already on the campus changes clothes.
+ const library=things.find(t=>t.name==='Biblioplex');
+ if(library){
+   const hall=library.group,k=hall.scale.x;
+   const spot=(x,y,z)=>hall.localToWorld(new T.Vector3(x,y,z).divideScalar(k));
+   const here={range:900,when:()=>!!library.hallModel};
+   for(const w of walkers){
+     const a=spot(w.from[0],0,w.from[1]),b=spot(w.to[0],0,w.to[1]),grass=heightAt(b.x,b.z)-a.y;
+     stroll([a.x,a.z],[b.x,b.z],w.college,size,{...here,pace:w.pace,offset:w.offset,
+       ground:(t,back)=>a.y+climb(w.from[1]+(w.to[1]-w.from[1])*(back?1-t:t),grass)});
+   }
+   const still=(p,y,role)=>{const q=spot(p.at[0],y,p.at[1]);person(null,q.x,q.y,q.z,p.bearing+hall.rotation.y,role,p.college,size,here)};
+   for(const p of standing)still(p,porch,STAND);
+   still(reader,reader.floor,READ);
+   const w=workshop(hall,'A reader’s books'),[x,z]=reader.at;
+   w.box(0x6d2f2a,x/k,(reader.seat+.075)/k,(z-.12)/k,1.5/k,.15/k,1.06/k,.31);
+   w.box(0x2c5364,x/k,(reader.seat+.21)/k,(z-.1)/k,1.36/k,.12/k,.98/k,.12);
+   w.finish().userData.keepHall=true;
  }
  start();
 }

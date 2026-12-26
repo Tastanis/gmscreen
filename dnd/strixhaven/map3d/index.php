@@ -291,7 +291,7 @@ import {markEffigies,installEffigies,lineShaftBridge} from './effigy-row.js?v=le
 import {spotlightLance,inkLights} from './silver-lights.js';
 import {mageTower} from './mage-tower.js?v=match-4';
 import {stadiumCrowd} from './stadium-crowd.js?v=match-4';
-import {populate} from './campus-students.js?v=match-4';
+import {populate} from './campus-students.js?v=library-1';
 import {archive,plotRecord} from './silver-archive.js';
 import {installOutskirts} from './silver-exterior.js?streets=3';
 import {raiseWard,paveApproaches} from './silver-ward.js?streets=2';
@@ -1482,7 +1482,7 @@ const things = [], thingRoots = [], hexOwner = new Map(), spin = [], lanternPts 
 // box: the model's own centre x, lowest point, centre z and widest side as first made, so trimming hidden parts off it never moves or resizes it.
 // lo: a light copy (about a sixth of the triangles, small textures) that loads first and is drawn from afar; the full model is fetched only once the view comes near the hall,
 // and the two change places at about three times the hall's size. Every file is packed with meshoptimizer and its pictures are WebP; parts never seen from anywhere are left out
-const HALLS = { 'Biblioplex': { file: 'biblioplex-2.glb?v=1', lo: 'biblioplex-2-lo.glb?v=1', unit: true, size: 295, fix: (m, first) => dressStone(m, { time: U.uTime, first }) },
+const HALLS = { 'Biblioplex': { file: 'biblioplex-2.glb?v=2', lo: 'biblioplex-2-lo.glb?v=1', unit: true, size: 295, fix: (m, first) => dressStone(m, { time: U.uTime, first }) },
   // Conjurot is built in place, including its distance detail.
 
 
