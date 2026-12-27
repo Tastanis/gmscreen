@@ -185,8 +185,9 @@ export function installDaylight({scene,sun,hemi,sky,tex,weights,width,height,sub
  });
  return {set, interior, dial, get phase(){return phase},get following(){return auto},
    step(dt,shade,under){
-     if(under)return;
+     // Below ground the hour goes on too: the sky up the Pillardrop shows it.
      if(progress<1){progress=Math.min(1,progress+Math.min(.12,Math.max(0,dt))/1.35);paint(smooth(progress))}
+     if(under)return;
      sun.intensity=current.key*(1-.45*shade);
      hemi.intensity=current.fill*(1-.45*shade);
    },dispose(){unsubscribe?.()}};

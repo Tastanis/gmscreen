@@ -51,6 +51,8 @@ function defaultOverlayData() {
         ],
         'drawLock' => null,
         'terrain' => [],
+        // What the GM has set going on the 3D map, the same for everybody. Not part of the route, so Undo and Clear leave it be.
+        'scene' => ['prism' => false],
         'history' => []
     ];
 }
@@ -123,6 +125,7 @@ function publicState($data) {
         'path' => $data['path'],
         'drawLock' => $data['drawLock'],
         'terrain' => $data['terrain'],
+        'scene' => ['prism' => !empty($data['scene']['prism'])],
         'canUndo' => count($data['history']) > 0,
         'serverTime' => nowMs()
     ];
@@ -469,6 +472,15 @@ $result = withOverlayLock(function (&$data) use ($action, $input, $user, $isGM, 
                 }
             }
 
+            return publicState($data);
+        }
+
+        case 'set_scene': {
+            if (!$isGM) {
+                throw new Exception('GM access required');
+            }
+
+            $data['scene'] = ['prism' => ($input['prism'] ?? false) === true];
             return publicState($data);
         }
 

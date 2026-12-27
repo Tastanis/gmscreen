@@ -134,6 +134,7 @@ export function underways(g,K,ctx){
   }
   // Paired copper pipes follow the trunk. Every support has two collars.
   const trunk=[];
+  anchors.push(...ctx.bounce||[]);
   for(const [id,what] of open){
     const i=Math.floor(id/1000),j=id%1000,[x,z]=at(i,j);
     if(what==='trunk'&&j===cj)trunk.push([x,z]);
@@ -157,10 +158,11 @@ export function underways(g,K,ctx){
   for(const [n,[x,z]] of trunk.entries()){
     const q=fittings.at(x,0,z);
     for(const e of two){
+      if(ctx.clear?.(x,e))continue;   // here the trunk opens out, or something stands on its bank
       q.rod(patina,[-u*.5,3.19,e*16.72],[u*.5,3.19,e*16.72],.81,8);
       for(const side of [-7.7,7.7])q.rod(brass,[side-.45,3.19,e*16.72],[side+.45,3.19,e*16.72],1.05,8);
     }
-    if(n%2===0){
+    if(n%2===0&&!ctx.openRoof?.(x)){
       const k=stone.at(x,0,z,pi/2);
       k.arch(grit,0,4,0,u*1.45,3.61,4.15,19,lime);
       for(const e of two)fittings.at(x,0,z,pi/2).wheel(brass,0,4,2.2*e,u*1.45,.51,28,pi);

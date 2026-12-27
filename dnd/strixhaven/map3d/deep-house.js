@@ -29,7 +29,7 @@ export function estatePortal(w,ctx){
     if(w.ready||w.pending||w.closed)return w.pending;
     w.failed=false;
     w.pending=Promise.all([
-      import('./medpilis.js'),
+      import('./medpilis.js?v=2'),
       fetch(new URL('./medpilis/estate.glb',import.meta.url),{signal:end.signal}).then(async res=>{
         if(!res.ok)throw Error('Estate '+res.status);
         const buffer=await res.arrayBuffer();if(w.closed)return;

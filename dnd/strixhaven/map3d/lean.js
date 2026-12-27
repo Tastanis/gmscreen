@@ -1,11 +1,12 @@
 // Keeps the map light without changing the picture (December 2026).
 //
+//  onlyBelow()    underground, the campus above is not walked through
 //  settle()       things that have not moved are not worked out again every frame
 //  oneBuffer()    one smoothed screen buffer instead of two, and the glow added while the picture is finished
 //  lightShadow()  the shadow map's depth in half the room
 //  shapes()       the page lets go of its copy of a shape once the graphics card has it, and reads it back if anything asks
 //  pictures()     pictures are packed four to one on the graphics card once they have arrived (see bc7.js)
-import { BufferAttribute, InterleavedBuffer, MeshDepthMaterial, Object3D, RGBADepthPacking, Scene, Triangle, WebGLRenderTarget, DepthTexture, UnsignedShortType, NearestFilter, ShaderChunk } from 'three';
+import { BufferAttribute, InterleavedBuffer, MeshBasicMaterial, MeshDepthMaterial, Object3D, PerspectiveCamera, RGBADepthPacking, Scene, Triangle, WebGLRenderTarget, DepthTexture, UnsignedShortType, NearestFilter, ShaderChunk } from 'three';
 
 // ---- transforms. The engine composes every object's matrix and multiplies it through on every frame, whether or not it moved. This does the same work only where a position,
 // turn or size differs from the last time, or the parent did. An object that looks after its own matrix (matrixAutoUpdate off) is always worked out, as before
@@ -29,6 +30,17 @@ export function settle() {
   P.updateMatrixWorld.settled = true;
   // worked out on its own (updateWorldMatrix), an object's children still have to hear of it on the next frame
   const alone = P.updateWorldMatrix; P.updateWorldMatrix = function (up, down) { alone.call(this, up, down); if (this.__at) this.__at[0] = NaN; };
+}
+
+// ---- below ground nothing of the campus is drawn, yet the engine would still walk through all of it, twice a frame. While `away` is set it is handed only what stands below:
+// the objects with something on the two underground layers (3 and 4). The list is made again when something is added, and every two seconds
+export function onlyBelow({ renderer, scene }) {
+  const it = { away: false }, DEEP = 24, deep = o => (o.layers.mask & DEEP) !== 0 || o.children.some(deep); let list = [], count = -1, at = 0;
+  for (const what of ['render', 'compile']) { const whole = renderer[what]; if (!whole) continue;
+    renderer[what] = function (root, ...more) { if ((root !== scene && more[1] !== scene) || !it.away) return whole.call(this, root, ...more);
+      const all = scene.children, now = performance.now(); if (count !== all.length || now - at > 2000) { list = all.filter(deep); count = all.length; at = now; }
+      scene.children = list; try { return whole.call(this, root, ...more); } finally { scene.children = all; } }; }
+  return it;
 }
 
 // ---- the finished picture. The composer keeps two buffers and swaps them; both were smoothed four times over (about 100 MB each at 1920 x 1080), though only one is ever drawn into.
@@ -114,6 +126,13 @@ export function shapes({ renderer, keep = () => false }) {
   return { sweep, stats, seen };
 }
 
+// ---- waiting for shaders. The engine's own wait asks every surface whether its shader is ready, and stops for good, without an answer, if one of them has been thrown away in the meantime (a simple model
+// that has just been replaced). Whoever was waiting then waited for ever: a place below never opened. Here a surface that is gone is simply no longer waited for
+export function patientCompile(renderer) {
+  if (!renderer.compileAsync) return;
+  renderer.compileAsync = (root, camera, target = null) => { const left = renderer.compile(root, camera, target); return new Promise(done => { (function look() { for (const m of left) { const p = renderer.properties.get(m).currentProgram; if (!p || p.isReady()) left.delete(m); } if (left.size) setTimeout(look, 10); else done(root); })(); }); };
+}
+
 // ---- a detailed model that takes the place of a simple one. Its first drawing used to stop the map while the card worked out how to draw it. It now gets ready beside the running map, unseen, while the
 // simple one stays in view, and the two change places once nothing is left to wait for. `ready(root, simple)` starts that and says when it is done; with nothing in its place yet, it is shown at once
 export function gently({ renderer, scene, camera, into, standIn }) {
@@ -143,14 +162,41 @@ export function gently({ renderer, scene, camera, into, standIn }) {
   }
   // everything the first picture is going to show, sent while the card has nothing else to do
   function send(root) { root.traverseVisible(o => { for (const m of o.material ? [].concat(o.material) : []) { for (const k in m) if (!up(m[k])) renderer.initTexture(m[k]); const u = renderer.properties.get(m).uniforms; for (const k in u) if (!up(u[k]?.value)) renderer.initTexture(u[k].value); } }); }
+  // a whole place (a cavern below, the world behind a door) got ready before anyone sees it, so that it is all there at the first sight of it. Its pictures go to the card first, then its shaders, then its
+  // shapes, a few thousandths of a second of each frame, or most of the frame while the screen is dark (`hurry`). `look` runs what it is given with the camera, the fog and the lamps as they will be in there (or hands it another scene to stand in)
+  const places = new Map(), plain = new Scene(), dot = new WebGLRenderTarget(1, 1), eye = new PerspectiveCamera(); plain.matrixWorldAutoUpdate = false; plain.overrideMaterial = new MeshBasicMaterial(); eye.layers.enableAll();
+  let hurry = false;
+  function whole(root, look = f => f(), key = root) {   // key: the same place got ready a second time, for another light
+    let e = places.get(key); if (e) return e.done;
+    e = { look, done: false, at: performance.now(), pictures: new Set(), ask: [], programs: [], shapes: [], all: [], out: 0 }; places.set(key, e); const met = new Set();
+    root.traverse(o => { if (!o.material || !(o.isMesh || o.isPoints || o.isLine || o.isSprite)) return; e.all.push(o); if (o.geometry && !met.has(o.geometry)) { met.add(o.geometry); e.shapes.push(o); }
+      for (const m of [].concat(o.material)) { for (const k in m) if (!up(m[k])) e.pictures.add(m[k]); for (const k in m.uniforms) if (!up(m.uniforms[k]?.value)) e.pictures.add(m.uniforms[k].value);
+        const s = standIn && !Array.isArray(o.material) ? standIn(o, o.geometry, m) : m; if (met.has(s)) continue; met.add(s); for (const q of s.twoSides || [s]) e.ask.push([o, q]); } });
+    return false;
+  }
+  const weight = g => { let n = g.index ? g.index.count * 4 : 0; for (const k in g.attributes) n += g.attributes[k].count * g.attributes[k].itemSize * 4; return n; };   // never the arrays themselves: once let go, asking for one reads it back from the card
+  function open(e, t) {
+    const most = hurry ? 26 : 4, over = () => performance.now() - t > most, was = renderer.getRenderTarget();
+    for (const p of e.pictures) { e.pictures.delete(p); if (!up(p)) renderer.initTexture(p); if (over()) return; }
+    while (e.ask.length) { if (e.out && !hurry) return;   // while the map is being looked at, two at a time: the card draws nothing else while it is busy with a heap of them
+      const some = e.ask.splice(0, hurry ? 3 : 2); e.out++; const end = () => { e.out--; for (const [, q] of some) e.programs.push(q); }; renderer.setRenderTarget(into());
+      e.look((within = scene) => { try { renderer.compileAsync({ traverse(f) { for (const [o, q] of some) f(Object.create(o, { material: { value: q } })); }, traverseVisible() {} }, camera, within).then(end, end); } catch { end(); } }); renderer.setRenderTarget(was); if (over()) return; }
+    // each shape is drawn once, onto a single dot nobody sees, which is what sends it
+    if (e.shapes.length) { const some = []; let n = 0; while (e.shapes.length && n < (hurry ? 24e6 : 2.5e6)) { const o = e.shapes.pop(); n += weight(o.geometry); if (!o.isSprite && !o.isSkinnedMesh) some.push(Object.create(o, { frustumCulled: { value: false }, visible: { value: true }, children: { value: [] }, material: { value: plain.overrideMaterial }, onBeforeRender: { value() {} }, onAfterRender: { value() {} } })); }
+      if (some.length) { const shadows = renderer.shadowMap.autoUpdate, due = renderer.shadowMap.needsUpdate; renderer.shadowMap.autoUpdate = renderer.shadowMap.needsUpdate = false; plain.children = some; renderer.setRenderTarget(dot); try { renderer.render(plain, eye); } catch { /* it is sent when it is first seen */ } finally { renderer.setRenderTarget(was); plain.children = []; renderer.shadowMap.autoUpdate = shadows; renderer.shadowMap.needsUpdate = due; } }
+      if (over()) return; }
+    if (e.shapes.length || e.out) return;
+    while (e.programs.length) { const g = renderer.properties.get(e.programs.pop()), p = g.currentProgram; if (p) { p.getUniforms(); p.getAttributes(); } for (const k in g.uniforms) { const v = g.uniforms[k]?.value; if (!up(v)) e.pictures.add(v); } if (over()) return; }
+    if (e.pictures.size) return; e.done = true; for (const o of e.all) shown.add(o); e.all = []; stats.places = (stats.places || 0) + 1; stats.longest = Math.max(stats.longest || 0, Math.round(performance.now() - e.at));
+  }
   function finish(e) { e.done = true; e.programs = e.pictures = []; stats.eased++; stats.slowest = Math.max(stats.slowest, Math.round(performance.now() - e.at)); }
   // a few thousandths of a second of each frame: pictures (those cut from one image together), then the shaders' settings
   function step() {
-    const t = performance.now(); arrive(t); for (const e of list.values()) { if (e.done) continue; if (e.pictures.length) { e.pictures.sort((a, b) => a.source === b.source ? 0 : a.source.uuid < b.source.uuid ? -1 : 1); let last = null; while (e.pictures.length) { const p = e.pictures[e.pictures.length - 1]; if (p.source !== last && last && performance.now() - t > 4) return; e.pictures.pop(); if (up(p)) continue; renderer.initTexture(p); last = p.source; } } if (!e.warm) continue;
+    const t = performance.now(); arrive(t); for (const e of places.values()) if (!e.done) { open(e, t); if (performance.now() - t > 4) return; break; } for (const e of list.values()) { if (e.done) continue; if (e.pictures.length) { e.pictures.sort((a, b) => a.source === b.source ? 0 : a.source.uuid < b.source.uuid ? -1 : 1); let last = null; while (e.pictures.length) { const p = e.pictures[e.pictures.length - 1]; if (p.source !== last && last && performance.now() - t > 4) return; e.pictures.pop(); if (up(p)) continue; renderer.initTexture(p); last = p.source; } } if (!e.warm) continue;
       while (e.programs.length && performance.now() - t < 3) { const g = renderer.properties.get(e.programs.pop()), p = g.currentProgram; if (p) { p.getUniforms(); p.getAttributes(); } for (const k in g.uniforms) { const v = g.uniforms[k]?.value; if (!up(v)) e.pictures.push(v); } }
       if (e.pictures.length) return; if (!e.programs.length) finish(e); if (performance.now() - t > 3) return; }
   }
-  return { ready, soon, send, step, forget: root => list.delete(root), stats, get waiting() { let n = coming.size; for (const e of list.values()) if (!e.done) n++; return n; } };
+  return { ready, whole, soon, send, step, set hurry(v) { hurry = v; }, forget: root => { list.delete(root); places.delete(root); }, stats, get waiting() { let n = coming.size; for (const e of list.values()) if (!e.done) n++; return n; } };
 }
 
 // ---- the shadow pass draws everything with plain depth surfaces the engine makes for itself, one kind for each way a thing can be built. They were only made up while the first picture was being drawn,

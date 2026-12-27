@@ -362,7 +362,7 @@ export function install(w,asset,ctx){
   for(const node of ground.children)if(node.material?.name==='castle'&&node.material.map){source=node;break;}
   for(const o of land.children)if(o.material?.name==='rock')o.visible=false;
   gatehouse(upper,source,ctx.scale);
-  landscape(land);
+  landscape(land);verge(asset,ground,land,levels[0]);
   const above=group(asset,'At the surface'),below=group(asset,'Roots of the house');
   interiors(below,above,ctx.scale,source);
   const updates=[
@@ -530,6 +530,64 @@ function landscape(land){
     land.add(new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})));
   }
   d.mount();
+}
+
+// The house stands on a square of ground and the hills begin a step beyond it. This strip closes that step: it leaves
+// the square at its own height and colour and runs out over the first of the hills, taking on theirs.
+function verge(asset,ground,land,crypt){
+  const inv=asset.matrixWorld.clone().invert(),W=63,D=60,v=new T.Vector3(),m=new T.Matrix4();
+  const spots=(from,names,want)=>{const out=[];from.traverse(o=>{
+    if(!o.isMesh||!names.includes(o.material.name))return;
+    m.multiplyMatrices(inv,o.matrixWorld);const a=o.geometry.attributes.position;
+    for(let i=0;i<a.count;i++){v.fromBufferAttribute(a,i).applyMatrix4(m);if(want(v.x,v.y,v.z))out.push([v.x,v.y,v.z])}
+  });return out};
+  const out=(x,z)=>Math.hypot(Math.max(-x,x-W,0),Math.max(-z,z-D,0));
+  const rim=(x,y,z)=>y>-2&&out(x,z)<.3&&Math.min(x,W-x,z,D-z)<1.6;
+  const near=[...spots(crypt,['ground','grass'],rim),...spots(ground,['slabs','dirt'],rim)],
+        hills=spots(land,['land'],(x,y,z)=>out(x,z)<24&&y>-3.4-out(x,z)*.36);
+  let soil,earth;
+  land.traverse(o=>{if(o.isMesh&&o.material.name==='land')earth=o});
+  crypt.traverse(o=>{if(o.isMesh&&o.material.name==='ground')soil=o});
+  if(!near.length||!hills.length||!earth||!soil)return;
+  const level=(list,x,z,n)=>{const best=[];
+    for(const p of list){const d=(p[0]-x)**2+(p[2]-z)**2;
+      if(best.length<n||d<best[best.length-1][0]){best.push([d,p[1]]);best.sort((a,b)=>a[0]-b[0]);if(best.length>n)best.pop()}}
+    let s=0,w=0;for(const [d,y] of best){const k=1/(d+.15);s+=y*k;w+=k}return s/w};
+  const roll=seed(5519),pos=[],col=[],uv=[],index=[],rows=[-.7,.4,3,6.5,11,16],
+        inner=soil.material.color,outer=earth.material.color;
+  const path=[];const go=(x0,z0,x1,z1,a0,a1,n)=>{for(let i=0;i<n;i++){const t=i/n;path.push([x0+(x1-x0)*t,z0+(z1-z0)*t,a0+(a1-a0)*t])}};
+  go(0,0,W,0,-Math.PI/2,-Math.PI/2,42);go(W,0,W,0,-Math.PI/2,0,7);go(W,0,W,D,0,0,40);go(W,D,W,D,0,Math.PI/2,7);
+  go(W,D,0,D,Math.PI/2,Math.PI/2,42);go(0,D,0,D,Math.PI/2,Math.PI,7);go(0,D,0,0,Math.PI,Math.PI,40);go(0,0,0,0,Math.PI,Math.PI*1.5,7);
+  const R=rows.length,n=path.length;
+  path.forEach(([x,z,a],i)=>{const wob=roll(),wob2=roll(),h0=level(near,x,z,3);
+    rows.forEach((r,k)=>{const reach=k<2?r:r+(k-1)*(wob-.5)*1.3,px=x+cos(a)*reach,pz=z+sin(a)*reach,
+        h1=level(hills,px,pz,3),t=k<2?0:Math.min(1,(k-1)/2);
+      pos.push(px,(h0*(1-t)+h1*t)+(k===0?-.12:k===R-1?-.05:.16),pz);
+      const s=k<2?1:Math.max(0,1-(k-1+(wob2-.5)*.9)/(R-2));
+      col.push(s,s,s);uv.push(px/2.9,pz/2.9);
+      if(k){const p=i*R+k,q=((i+1)%n)*R+k;index.push(p-1,q-1,p,p,q-1,q)}});
+  });
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('color',new T.Float32BufferAttribute(col,3));
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(index);geo.computeVertexNormals();
+  const mat=earth.material.clone();mat.name='verge';mat.vertexColors=true;mat.side=T.DoubleSide;
+  if(mat.map){mat.map=mat.map.clone();mat.map.repeat.set(1,1);mat.map.offset.set(0,0);mat.map.wrapS=mat.map.wrapT=T.RepeatWrapping}
+  // s in the vertices says how much of the house's own soil is left; it goes in patches, the lighter grains first
+  const home={value:soil.material.map||mat.map};
+  mat.onBeforeCompile=sh=>{
+    sh.uniforms.uSoil=home;sh.uniforms.uSoilTint={value:new T.Vector3(inner.r/outer.r,inner.g/outer.g,inner.b/outer.b)};
+    sh.fragmentShader='uniform sampler2D uSoil;uniform vec3 uSoilTint;\n'+sh.fragmentShader.replace('#include <map_fragment>',`
+      vec4 far=texture2D(map,vMapUv);vec3 near=texture2D(uSoil,vMapUv).rgb*uSoilTint;
+      float grain=(far.r+far.g+far.b)*.9-.45,left_=smoothstep(.22,.78,vColor.r+(vColor.r*(1.-vColor.r))*grain*2.2);
+      diffuseColor.rgb*=mix(far.rgb,near,left_);`).replace('#include <color_fragment>','');
+  };
+  mat.customProgramCacheKey=()=>'verge';
+  for(const k of ['normalMap','roughnessMap','aoMap','metalnessMap'])mat[k]=null;
+  const strip=new T.Mesh(geo,mat);strip.name='Verge';
+  // the soil lay in a shadow of its own from edge to edge, which the hills (they take none) did not share
+  soil.receiveShadow=false;
+  // drawn in the measure of the house itself, so it is hung from the asset and not from the hills
+  asset.add(strip);
 }
 
 // Ribs from the actual column positions carry the four candle rings. The

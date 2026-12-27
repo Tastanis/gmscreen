@@ -58,7 +58,7 @@ function portal(fetch, decode, three = {}) {
   let installs = 0;
   const source = read('deep-house.js').slice(read('deep-house.js').indexOf('export function estatePortal'))
     .replace('export function', 'function')
-    .replace("import('./medpilis.js')", 'moduleStub')
+    .replace("import('./medpilis.js?v=2')", 'moduleStub')
     .replace('import.meta.url', "'https://example.invalid/map3d/deep-house.js'");
   const make = vm.runInNewContext(source + '\nestatePortal', {
     T: { Fog: class {}, ...three }, moduleStub: { install() { installs++; } }, fetch, URL, AbortController,

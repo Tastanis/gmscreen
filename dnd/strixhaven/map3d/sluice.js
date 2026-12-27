@@ -166,7 +166,7 @@ export function sluiceSpray(uniforms, fall) {
 }
 
 // Sculpt the dam relief as a single surface so the recesses have actual depth.
-export function wellspringSkull() {
+export function* wellspringSkull() {
   const oval=(x,y,z,a,b,c)=>(Math.hypot(x/a,y/b,z/c)-1)*Math.min(a,b,c);
   const join=(a,b,k)=>Math.min(a,b)-Math.max(k-Math.abs(a-b),0)**2/(4*k);
   function field(x,y,z){
@@ -188,7 +188,7 @@ export function wellspringSkull() {
   }
   const pos=[], normals=[], stride=.72, nx=43, ny=64, nz=36;
   const dots=[];
-  for(let k=0;k<nz;k++)for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+  for(let k=0;k<nz;k++,yield)for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
     const x=-15.2+i*stride,y=3+j*stride,z=-11.2+k*stride;
     dots.push([x,y,z,field(x,y,z)]);
   }
@@ -203,7 +203,7 @@ export function wellspringSkull() {
     const normal=gradient(a);if(b.clone().sub(a).cross(c.clone().sub(a)).dot(normal)<0)[b,c]=[c,b];
     for(const v of [a,b,c]){pos.push(v.x,v.y,v.z);const n=v===a?normal:gradient(v);normals.push(n.x,n.y,n.z);}
   }
-  for(let k=0;k<nz-1;k++)for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++){
+  for(let k=0;k<nz-1;k++,yield)for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++){
     const base=k*plane+j*nx+i,c=offsets.map(o=>dots[base+o]);
     if(c.every(p=>p[3]>=0)||c.every(p=>p[3]<0))continue;
     for(const t of tetra){

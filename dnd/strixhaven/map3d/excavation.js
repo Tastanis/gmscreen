@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {Carving,group,halos,lamps,TAU,pi,sin,cos,seed} from './deep-relief.js';
-import {mergeUnder} from './deep-scene.js';
+import {mergeUnder} from './deep-scene.js?v=2';
 
 // Old Lorehold machinery reclaimed for the work at the bottom. The piston and
 // ore buckets still belong to the original simulation. Bake the static sleepers,

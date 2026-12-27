@@ -170,6 +170,43 @@ All in `dnd/strixhaven/map3d/`. How the files were made is in `tools/README.md`.
 
 Tests: `map3d/tests/campus-land.test.mjs` and `silver-land.test.mjs`.
 
+## Strixhaven 3D map: underground (December 2026)
+
+All in `dnd/strixhaven/map3d/`. Going below must stay quick (the place gone to opens in one or two seconds) and nothing may pop in.
+
+- **A place is made in slices and shown whole.** Every builder below is a generator: put a `yield` after each piece of work longer than a few milliseconds.
+  `finishUnderArea` in `index.php` runs the slices, bakes the soft dark at the foot of the walls (`foot-shade.js`), and shows the place only when `arrivals3d.whole`
+  (`lean.js`) says its pictures, shaders and shapes are on the card. The worlds behind the Pillardrop's doors go the same way (`buildWorld`, `worldOf`, `wakeWorld`).
+- **Order:** the place gone to, then the rock between the places (`under-rock.js`), then the other places, nearest first. The rock comes up out of the black in under three
+  seconds; a pit is filled with dark (`hood` in `deep-scene.js`) until its place is ready.
+- `onlyBelow` keeps the campus above out of every drawing while underground. `patientCompile` replaces the engine's wait for shaders, which never ended if a surface was thrown away meanwhile.
+- `dead-city.js` holds the throne, the arena, the people and the ghost-lights of the city under the Sanguine Sluice.
+- `underloft-trade.js` holds the floating market and the ratfolk toll gate on the Underloft's trunk sewer; `tradePlan` picks the spots, and `underways.js` keeps its pipes and arches off them.
+- `verge` in `medpilis.js` joins the house's square of ground to the hills around it.
+- The sky up the Pillardrop (`openSky` in `deep-scene.js`) and the light, beams and haze it sends down (`skyShine`) follow `night` and `twilight` from `campus-craft.js`, also when the hour changes while you are below.
+- `UNDER_FLOOR` in `index.php` must name a place's floor height for it to get the soft dark; the Archive has no flat floor and is left out.
+
+- **The labyrinth** (`labyrinth.js`, under the Hedgemaze) is one still mesh and one moving mesh whose parts are placed from a small table, with its light baked into 3D textures.
+  Every movement is worked out from `t % 60` alone, so a new event must end where it began. `levelAt` and `ROOMS` hold the plan. It has no single floor and is left out of `UNDER_FLOOR`.
+- The page draws a bare wall along every pit's outline: anything built at the rim stands a little inside it, or the two flicker.
+- **The Archive** is `archive-descent.js` (the way down, the ground, bridges and pools), `archive-chambers.js`, `lich-chambers.js`, `prism-doors.js`, `golems.js`, `spell-circle.js` and `archive-kit.js`.
+  Move the way only in `WAY`, then run its test: it must never climb, and must leave room under each crossing.
+- **The dragon yard, stitch works and blood baths** in the city under the Sanguine Sluice are `city-works.js`, drawn from one ready-made file (`models/city-works-1.bin.gz`). To change them, edit
+  `tools/city-works/` and run its `node make.mjs <file>`. `LOTS` says where they stand; `hush` in the city's builder keeps tombs off them without changing the rest of the city.
+- Do not use a `flat varying` in a shader: through Direct3D it cost about 3 ms a frame here. And a glow that also covers what is behind it must cover no more than it shines, or it has a dark box round it.
+- **The people and creatures** of the Archive, the labyrinth, the ghoul city and the Underloft are light models cut from full sculpts, drawn by `figures.js` (`Cast`: one kind of figure, any number of
+  times, one drawing near and one far). One file holds all of a place's figures (`models/figures-<place>-1.bin`); `UNDER_FOLK` in `index.php` names it, and `goUnder` asks for it at the click. A builder that
+  waits for its file says `yield 'wait'`, so the page does not spin. Call `cast.split()` once a frame: it chooses near or far and lets one fade into the other; `split(true)` changes the whole kind together.
+  `city-folk.js` holds how the dead move and `city-crew.js` who does what in the works. The Pillardrop's own people are the old ones on purpose (Brandon: "this isnt needed for the pillardrop").
+  The scripts are in `tools/figures/`; the full sculpts are only on Brandon's PC (`D:/strixhaven-figure-masters`, 18 GB; do not delete it).
+- **Never add a light to a place below that can come into view later.** One lamp more or less in the scene and every lit surface is built anew, which stood the map still for one to six seconds (the dig's
+  blast did this). Lamps go into `UNDER_SPOTS` and borrow one of the pool's twelve; `first: true` is for a flash that must have one.
+- **The prism is woken only by the GM's button** (`#prismToggle`, below ground). It posts `set_scene` to `player-path-api.php`, which refuses anyone else, and every page hears of it
+  through the route's own feed (`scene.prism`, `setPrism` in `index.php`, `UNDER.prism(on, now)`). Asleep it shows no colour, and nothing may mark one of the seven doors out from the others:
+  only the GM knows which is right, so do not write the answer anywhere a player's page can read it.
+
+Tests: `map3d/tests/underground.test.mjs`, `figures.test.mjs`, `labyrinth.test.mjs`, `archive-descent.test.mjs`, `city-works.test.mjs` and `prism-switch.test.mjs`.
+
 ## Version System
 
 ### Overview

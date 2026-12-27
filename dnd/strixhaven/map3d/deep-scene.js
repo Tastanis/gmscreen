@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {night,twilight} from './campus-craft.js';
 
 // Only the mouth of the shaft can be seen from the main map below campus.
 // Cull against its opening, not the two-mile bounding sphere behind the rock.
@@ -24,7 +25,7 @@ export function visibleDepths(under,camera){
       if(v.y<=0||horizontal>span*(.65+v.y/29))visible=false;
     }
     if(area.marker)area.marker.visible=visible;
-    if(!area.build)area.root.visible=visible;
+    if(area.open)area.root.visible=visible;
   }
   if(under.shaftCrew)under.shaftCrew.visible=inside;
   // A digging camp is visible through the shaft's lower galleries only.
@@ -37,7 +38,9 @@ export function present(camera,x,y,z){
 
 // Keep indexed masonry indexed. The old path expanded every cylinder, carved
 // skull and paving block into separate triangles before merging the copies.
-export function mergeUnder(group,mat,list){
+export function mergeUnder(group,mat,list){for(const _ of mergeSteps(group,mat,list));}
+// The same, stopping now and then so a long list never holds up a frame.
+export function* mergeSteps(group,mat,list){
   // Long galleries can extend far behind a close camera. Avoid a single
   // campus-sized draw for their most expensive opaque materials.
   if(!mat.transparent && list.length>=120){
@@ -54,13 +57,13 @@ export function mergeUnder(group,mat,list){
         const pos=geo.attributes.position;
         if(pos.count)cells[Math.min(cells.length-1,Math.floor(cells.length*(pos.getX(0)-lo)/(hi-lo)))].push(geo);
       }
-      for(const cell of cells)if(cell.length)mergeRun(group,mat,cell);
+      for(const cell of cells)if(cell.length)yield* mergeRun(group,mat,cell);
       return;
     }
   }
-  mergeRun(group,mat,list);
+  yield* mergeRun(group,mat,list);
 }
-function mergeRun(group,mat,list){
+function* mergeRun(group,mat,list){
   const fields=['position','normal','uv'];
   for(let start=0;start<list.length;start+=4000){
     const end=Math.min(start+4000,list.length);
@@ -75,6 +78,7 @@ function mergeRun(group,mat,list){
       const dim=field==='uv'?2:3,buffer=new Float32Array(vertices*dim);
       let at=0;
       for(let i=start;i<end;i++){
+        if(i%600===599)yield;
         const src=list[i],attr=src.attributes[field];
         if(attr){
           if(attr.itemSize===dim && attr.array instanceof Float32Array && !attr.isInterleavedBufferAttribute)
@@ -87,6 +91,7 @@ function mergeRun(group,mat,list){
         at+=src.attributes.position.count*dim;
       }
       out.setAttribute(field,new T.BufferAttribute(buffer,dim));
+      yield;
     }
     const ix=vertices<65535?new Uint16Array(count):new Uint32Array(count);
     let n=0,base=0;
@@ -98,6 +103,7 @@ function mergeRun(group,mat,list){
     }
     out.setIndex(new T.BufferAttribute(ix,1));
     const m=new T.Mesh(out,mat);m.raycast=()=>{};group.add(m);
+    yield;
   }
 }
 
@@ -163,4 +169,55 @@ export function skullCarvings(root,source){
     batches.clear();
   }
   return {add,finish};
+}
+
+// The sky seen up the shaft, at the same hour as the campus above: blue at midday, rose and violet at morning and evening, stars and a moon at night, with clouds that drift.
+// It is looked up by direction, so it stays far away however the shaft's mouth moves across it.
+export function openSky(time){
+  return new T.ShaderMaterial({side:T.DoubleSide,depthWrite:false,fog:false,uniforms:{uTime:time,uDark:night,uWarm:twilight},
+    vertexShader:'varying vec3 vAt; void main(){ vec4 w=modelMatrix*vec4(position,1.0); vAt=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
+    fragmentShader:`varying vec3 vAt; uniform float uTime,uDark,uWarm;
+      float h(vec2 p){ vec3 q=fract(p.xyx*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+      float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*f*(f*(f*6.0-15.0)+10.0); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
+      float puff(vec2 p){ float s=0.0,a=.5; for(int i=0;i<5;i++){ s+=a*n(p); p=mat2(1.6,1.2,-1.2,1.6)*p+7.3; a*=.5; } return s; }
+      void main(){
+        vec3 d=normalize(vAt-cameraPosition); vec2 p=d.xz/max(d.y,.12)*1.7+vec2(uTime*.006,uTime*.0025);
+        float cover=puff(p*1.35+puff(p*.8)*.7), cloud=smoothstep(.47,.74,cover), thick=smoothstep(.55,.95,cover);
+        float low=max(uWarm,smoothstep(.2,.6,uDark)),dark=smoothstep(.62,1.0,uDark),up=smoothstep(.25,1.0,d.y);
+        vec3 sun=normalize(mix(vec3(.34,.86,.38),vec3(.88,.30,.12),low*(1.0-dark))); float s=max(dot(d,sun),0.0);
+        vec3 c=mix(mix(vec3(.66,.80,.95),vec3(.17,.39,.76),up),mix(vec3(1.0,.60,.42),vec3(.33,.27,.55),up),low);
+        c=mix(c,mix(vec3(.050,.082,.170),vec3(.012,.022,.066),up),dark);
+        vec3 shine=mix(mix(vec3(1.0,.86,.62),vec3(1.0,.52,.26),low),vec3(.30,.42,.72),dark);
+        c+=shine*(pow(s,12.0)*mix(.34,.20,dark)+pow(s,220.0)*mix(1.3,.55,dark));
+        vec2 cell=d.xz/max(d.y,.12)*34.0,spot=floor(cell); float pick=h(spot+3.7),near=length(fract(cell)-.5-.3*(vec2(h(spot+9.1),h(spot+17.3))-.5));
+        c+=dark*step(.80,pick)*(1.0-smoothstep(.02,.05+.09*h(spot+5.3),near))*(.7+.3*sin(uTime*(.8+pick)+pick*90.0))*vec3(.86,.92,1.0);
+        c=mix(c,vec3(.93,.96,1.0)*(.80+.20*n(d.xz*60.0)),dark*smoothstep(.9988,.9991,s));
+        vec3 white=mix(vec3(1.04,1.02,.98),vec3(.62,.68,.78),thick*.75);
+        white=mix(white,mix(vec3(1.05,.66,.50),vec3(.42,.32,.48),thick*.85),low);
+        white=mix(white,mix(vec3(.105,.135,.220),vec3(.040,.054,.100),thick*.8),dark);
+        white+=shine*pow(s,8.0)*(1.0-thick)*mix(.5,.62,dark);
+        gl_FragColor=vec4(mix(c,white,cloud*mix(.93,.86,dark)),1.0);
+      }`});
+}
+
+// What the sky sends down the shaft at this hour, against midday: warm and weaker at evening, faint and blue at night.
+const shine=new T.Color(),noon=new T.Color(1,1,1),dusk=new T.Color(.80,.55,.56),moon=new T.Color(.10,.145,.27);
+export function skyShine(){
+  const step=(a,b,x)=>{x=Math.min(1,Math.max(0,(x-a)/(b-a)));return x*x*(3-2*x)};
+  return shine.copy(noon).lerp(dusk,Math.max(twilight.value,step(.2,.6,night.value))).lerp(moon,step(.62,1,night.value));
+}
+
+// The dark that fills a pit until the place in it is ready. Once it is, the dark thins and is gone in a second or two, so a place that finishes
+// while its pit is being looked at comes up out of the black instead of appearing. spots: [x, y, z, how wide]
+export function hood(spots){
+  const geo=new T.InstancedBufferGeometry(),flat=new T.PlaneGeometry(2,2);
+  geo.index=flat.index;geo.setAttribute('position',flat.attributes.position);
+  geo.setAttribute('aAt',new T.InstancedBufferAttribute(new Float32Array(spots.flat()),4));geo.instanceCount=spots.length;
+  const k={value:1},m=new T.Mesh(geo,new T.ShaderMaterial({transparent:true,depthWrite:false,fog:false,uniforms:{k},
+    vertexShader:'attribute vec4 aAt; varying vec2 vP; void main(){ vP=position.xy; vec4 mv=viewMatrix*vec4(aAt.xyz,1.0); mv.xy+=position.xy*aAt.w; gl_Position=projectionMatrix*mv; }',
+    fragmentShader:'varying vec2 vP; uniform float k; void main(){ float d=length(vP); if(d>1.0)discard; gl_FragColor=vec4(.004,.003,.004,k*(1.0-smoothstep(.45,1.0,d))); }'}));
+  m.name='Pit dark';m.frustumCulled=false;m.renderOrder=4;m.raycast=()=>{};m.layers.set(3);
+  // off(dt): thins it; true when nothing is left
+  m.userData.off=dt=>{k.value=Math.max(0,k.value-dt/1.6);if(k.value>0)return false;m.removeFromParent();geo.dispose();m.material.dispose();return true};
+  return m;
 }
