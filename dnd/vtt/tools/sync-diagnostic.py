@@ -126,7 +126,7 @@ def build_app(root: Path, data: Path, export: dict) -> Path:
 if (!in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1','::1'], true)) { http_response_code(403); exit; }
 session_start(); $user = $_GET['user'] ?? 'GM';
 if (!in_array($user, ['GM','cal','sharon','indigo','zepha'], true)) { http_response_code(400); exit; }
-$_SESSION['logged_in']=true; $_SESSION['user']=$user; header('Location: /dnd/vtt/');
+$_SESSION['logged_in']=true; $_SESSION['user']=$user; header('Location: /dnd/table/');
 """
     (app / 'test-login.php').write_text(login)
     (app / 'dnd/index.php').write_text("<?php header('Location: /test-login.php');\n")
