@@ -112,15 +112,17 @@ function emit(target,model,base,c,x,y,z,w,h,d,rx,ry,rz){
  const a=model.attributes,tri=model.index?.array,col=swatch(c),lit=target.material.isMeshBasicMaterial;
  const verts=a.position.array,ns=a.normal.array;
  if(!lit)normalFrame.getNormalMatrix(frame);
+ // The same sums as Vector3.applyMatrix4 and applyNormalMatrix, on plain numbers.
+ const e=frame.elements,m=normalFrame.elements,{positions,normals,colors}=target;
  for(let k=0;k<verts.length;k+=3){
-   vtx.fromArray(verts,k).applyMatrix4(frame);
-   target.positions.push(vtx.x,vtx.y,vtx.z);
-   if(lit)target.normals.push(0,0,0);
+   const px=verts[k],py=verts[k+1],pz=verts[k+2],s=1/(e[3]*px+e[7]*py+e[11]*pz+e[15]);
+   positions.push((e[0]*px+e[4]*py+e[8]*pz+e[12])*s,(e[1]*px+e[5]*py+e[9]*pz+e[13])*s,(e[2]*px+e[6]*py+e[10]*pz+e[14])*s);
+   if(lit)normals.push(0,0,0);
    else{
-      vtx.fromArray(ns,k).applyNormalMatrix(normalFrame);
-      target.normals.push(vtx.x,vtx.y,vtx.z);
+      const nx=ns[k],ny=ns[k+1],nz=ns[k+2],tx=m[0]*nx+m[3]*ny+m[6]*nz,ty=m[1]*nx+m[4]*ny+m[7]*nz,tz=m[2]*nx+m[5]*ny+m[8]*nz,q=1/(Math.sqrt(tx*tx+ty*ty+tz*tz)||1);
+      normals.push(tx*q,ty*q,tz*q);
    }
-   target.colors.push(col);
+   colors.push(col);
  }
  if(tri)for(let i=0;i<tri.length;i++)target.idx.push(base+tri[i]);
  else for(let i=0;i<a.position.count;i++)target.idx.push(base+i);

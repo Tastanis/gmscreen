@@ -19824,8 +19824,6 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates ) {
 
 	const customDefines = generateDefines( defines );
 
-	const program = gl.createProgram();
-
 	let prefixVertex, prefixFragment;
 	let versionString = parameters.glslVersion ? '#version ' + parameters.glslVersion + '\n' : '';
 
@@ -20247,28 +20245,31 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates ) {
 	// console.log( '*VERTEX*', vertexGlsl );
 	// console.log( '*FRAGMENT*', fragmentGlsl );
 
-	const glVertexShader = WebGLShader( gl, gl.VERTEX_SHADER, vertexGlsl );
-	const glFragmentShader = WebGLShader( gl, gl.FRAGMENT_SHADER, fragmentGlsl );
+	// Strixhaven map: a program with exactly this text may already be on the card (ready-shaders.js)
 
-	gl.attachShader( program, glVertexShader );
-	gl.attachShader( program, glFragmentShader );
+	const attributeZero = parameters.index0AttributeName !== undefined ? parameters.index0AttributeName : parameters.morphTargets === true ? 'position' : '';
+	const early = renderer.early ? renderer.early( vertexGlsl, fragmentGlsl, attributeZero ) : null;
+	const program = early || gl.createProgram();
+	const glVertexShader = early ? null : WebGLShader( gl, gl.VERTEX_SHADER, vertexGlsl );
+	const glFragmentShader = early ? null : WebGLShader( gl, gl.FRAGMENT_SHADER, fragmentGlsl );
 
-	// Force a particular attribute to index 0.
+	if ( ! early ) {
 
-	if ( parameters.index0AttributeName !== undefined ) {
+		gl.attachShader( program, glVertexShader );
+		gl.attachShader( program, glFragmentShader );
 
-		gl.bindAttribLocation( program, 0, parameters.index0AttributeName );
-
-	} else if ( parameters.morphTargets === true ) {
-
+		// Force a particular attribute to index 0.
 		// programs with morphTargets displace position out of attribute 0
-		gl.bindAttribLocation( program, 0, 'position' );
+
+		if ( attributeZero !== '' ) gl.bindAttribLocation( program, 0, attributeZero );
+
+		gl.linkProgram( program );
 
 	}
 
-	gl.linkProgram( program );
-
 	function onFirstUse( self ) {
+
+		if ( renderer.early ) renderer.early.now( program );   // strixhaven: wanted at once, so it no longer waits its turn
 
 		// check for link errors
 		if ( renderer.debug.checkShaderErrors ) {
@@ -20400,6 +20401,8 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates ) {
 
 		if ( programReady === false ) {
 
+			// strixhaven: one that ready-shaders.js still holds back has not been handed to the card yet
+			if ( renderer.early && renderer.early.held( program ) ) return false;
 			programReady = gl.getProgramParameter( program, COMPLETION_STATUS_KHR );
 
 		}
@@ -30921,6 +30924,17 @@ class WebGLRenderer {
 			}
 
 			state.unbindTexture();
+
+		};
+
+		// Strixhaven map: a thing's points and corners go to the card without anything being drawn (lean.js)
+		this.initShape = function ( object ) {
+
+			const index = object.geometry.index;
+
+			bindingStates.reset();
+			objects.update( object );
+			if ( index !== null ) attributes.update( index, _gl.ELEMENT_ARRAY_BUFFER );
 
 		};
 

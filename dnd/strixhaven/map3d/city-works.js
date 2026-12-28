@@ -22,8 +22,8 @@ export function lots(at2) {
 
 // ---- the file: fetched as soon as the city is begun, unpacked a slice at a time
 let coming = null, book = null;
-export function fetchWorks() { return coming ||= (async () => { try { if (typeof DecompressionStream === 'undefined') return book = false; const r = await fetch(new URL(FILE, import.meta.url)); if (!r.ok) return book = false;
-  const b = await r.blob(), m = new Uint8Array(await b.slice(0, 2).arrayBuffer()); return book = m[0] === 31 && m[1] === 139 ? await new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : await b.arrayBuffer(); } catch { return book = false; } })(); }
+export function fetchWorks() { return coming ||= (async () => { try { if (typeof DecompressionStream === 'undefined') return book = false; const r = await fetch(globalThis.fresh?.(new URL(FILE, import.meta.url).href) ?? new URL(FILE, import.meta.url)); if (!r.ok) return book = false;
+  const b = new Blob([await r.arrayBuffer()]), m = new Uint8Array(await b.slice(0, 2).arrayBuffer()); return book = m[0] === 31 && m[1] === 139 ? await new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : await b.arrayBuffer(); } catch { return book = false; } })(); }
 export function contents(buffer) { const v = new DataView(buffer); if (v.getUint32(0) !== 0x43495459) return null; const n = v.getUint32(4, true); return { places: JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 8, n))), at: 8 + n }; }
 // one place's points, unpacked: a little, then a pause
 export function* unpack(buffer, at, h) {

@@ -47,9 +47,13 @@ function warTopPictures(renderer, T) {
   return { map: t, roughnessMap: rt };
 }
 
+// the wood is asked for while the page still waits for the ground: painting it is quick, but the card needs a fifth of a second to lay all that grain down
+let wood = null;
+export function paintDesk(renderer) { return wood ||= warTopPictures(renderer,{wood:['#593521','#6e4228','#603820','#72472e','#593420','#69402a'],planks:9,rub:1.15}); }
+
 export function buildDesk(root,renderer,W,depth,top,margin) {
   const T={}, tW=W+2*margin.x, tD=depth+2*margin.z, th=100, tx=0, tz=0;
-  const pics=warTopPictures(renderer,{wood:['#593521','#6e4228','#603820','#72472e','#593420','#69402a'],planks:9,rub:1.15});
+  const pics=paintDesk(renderer); wood=null;
   const mk=(map,options)=>new THREE.MeshStandardMaterial({map,...options});
   function put(geometry,material){const mesh=new THREE.Mesh(geometry,material);// The campus shadow camera ends inside this much larger tabletop.
     // Keep its projected edge off the cabinet. The wood still responds to the scene lights.

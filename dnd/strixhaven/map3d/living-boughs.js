@@ -131,7 +131,7 @@ function toadstools(parent,sites,time){
  mist(parent,dust,time,{height:6.3,spread:2.31,drift:1.08,size:1.39,speed:.19,lit:1,opacity:.09,nightGain:.9,wide:1040});
 }
 
-export function fungusBanks({camera,scene,time,anim,banks,heightAt}){
+export function fungusBanks({camera,scene,time,anim,banks,heightAt,settle}){
  const r=rng(9138),col=[0x55ffd5,0xa6f67c,0x7bd8ff,0xffad62],sites=[];
  // The groves already respect water, paths, structures and the tree-free
  // islands. Use their actual planted coordinates with a fresh random seed.
@@ -148,6 +148,7 @@ export function fungusBanks({camera,scene,time,anim,banks,heightAt}){
  }
  const clusters=new Map();
  for(const p of sites){
+   const up=settle?settle(p[0],p[2],4):0;if(up===null)continue;p[1]+=up;
    const key=Math.floor(p[0]/625)+16*Math.floor(p[2]/625);
    if(!clusters.has(key))clusters.set(key,[]);clusters.get(key).push(p);
  }

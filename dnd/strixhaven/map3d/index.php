@@ -17,6 +17,33 @@ require_once '../../version.php';
 // The 3D Strixhaven map. Everything it shows about a hex (image, GM information, players' notes),
 // the pings and the travel path come from the flat map's own endpoints under ../map/, which decide
 // what each user may see. This page holds no GM material itself.
+
+// The big script at the foot of this file is not written into the page: it is asked for on its own (?code=<fingerprint>), so a browser keeps it, ready
+// read, until the day it changes. The same goes for every other file of the map (keep.php).
+require __DIR__ . '/keep.php';
+$map_code = map_code((string) file_get_contents(__FILE__));
+$map_print = substr(md5($map_code), 0, 8);
+if (isset($_GET['code'])) {
+    session_write_close();
+    header_remove('Pragma');
+    header_remove('Expires');
+    header('Content-Type: text/javascript; charset=utf-8');
+    header('Cache-Control: ' . ($_GET['code'] === $map_print ? 'private, max-age=31536000, immutable' : 'no-store'));
+    echo $map_code;
+    exit;
+}
+$map_files = map_files(__DIR__);
+$map_scripts = map_scripts($map_files, $map_code);
+$map_kept = [];
+foreach ($map_files as $name => $file) {
+    if (preg_match('~^(?:models|images|terrain|medpilis)/~', $name)) {
+        $map_kept[$name] = $file[2];
+    }
+}
+$map_at = static function (string $name) use ($map_files): string {
+    return htmlspecialchars($name . (isset($map_files[$name]) ? '?x=' . $map_files[$name][2] : ''), ENT_QUOTES, 'UTF-8');
+};
+$map_ground = ($_GET['q'] ?? '') === 'low' ? 'terrain/ground-480-1.bin.gz' : 'terrain/ground-880-1.bin.gz';
 ?>
 <!doctype html>
 <html lang="en">
@@ -107,21 +134,44 @@ require_once '../../version.php';
   #labels.near .lbl .ico { display: none; }
   #labels.near .lbl { font-size: 11px; font-weight: 500; }
   #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #0d0f13; font-size: 16px; z-index: 10; text-align: center; padding: 20px; }
+  /* a picture of the opening view stands in for the map until the map itself is running, and then melts into it. It is as tall as the view and as wide as any screen: the sides are cut off to fit. On a screen
+     narrower than the table the map stands further back, and so does the picture */
+  #opening { display: none; position: fixed; left: 50%; top: 50%; width: 100vw; height: 100vh; transform: translate(-50%, -50%); object-fit: cover; z-index: 9; pointer-events: none; transition: opacity .7s ease-in-out; }
+  @media (max-aspect-ratio: 1099/1000) { #opening { height: 91vw; } }
+  body.opening #opening { display: block; }
+  body.opening #loading { background: none; align-items: flex-end; padding-bottom: 26px; box-sizing: border-box; cursor: progress; font: 600 13px/1.4 'Cinzel', 'Palatino Linotype', serif; letter-spacing: .14em; color: #e8d6a0; text-shadow: 0 0 8px #000, 0 1px 3px #000, 0 0 18px #000; }
 </style>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&display=swap">
-<script type="importmap">
-{ "imports": {
-  "three": "./lib/three/build/three.module.js",
-  "three/addons/": "./lib/three/examples/jsm/",
-<?php $sxu = dirname($_SERVER['SCRIPT_NAME']) . '/lib/three/examples/jsm/controls/OrbitControls.js'; echo '  ' . json_encode($sxu, JSON_UNESCAPED_SLASHES) . ': ' . json_encode($sxu . '?v=' . @filemtime(__DIR__ . '/lib/three/examples/jsm/controls/OrbitControls.js'), JSON_UNESCAPED_SLASHES) . "
-"; ?>
-} }
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&display=swap" media="print" onload="this.media='all'">
+<script>
+// the address a file of the map is kept under (keep.php)
+window.fresh = (kept => { const here = new URL('.', document.baseURI).pathname; return address => { const at = new URL(address, document.baseURI), name = at.origin === location.origin && at.pathname.startsWith(here) ? decodeURIComponent(at.pathname.slice(here.length)) : ''; return kept[name] ? at.pathname + '?x=' + kept[name] : address; }; })(<?= json_encode($map_kept ?: new stdClass(), JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) ?>);
 </script>
-<link rel="stylesheet" href="campus-scrolls.css?v=4">
-<link rel="stylesheet" href="campus-daylight.css">
+<script type="importmap"><?= json_encode(['imports' => $map_scripts['imports'] ?: new stdClass()], JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) ?></script>
+<?php foreach ($map_scripts['first'] as $address): ?><link rel="modulepreload" href="<?= htmlspecialchars($address, ENT_QUOTES, 'UTF-8') ?>">
+<?php endforeach; ?>
+<link rel="modulepreload" href="index.php?code=<?= $map_print ?>">
+<link rel="preload" as="fetch" crossorigin href="<?= $map_at($map_ground) ?>">
+<link rel="preload" as="fetch" crossorigin href="<?= $map_at('models/shaders-1.bin.gz') ?>">
+<link rel="preload" as="fetch" crossorigin href="<?= $map_at('terrain/campus-land-1.bin.gz') ?>">
+<link rel="preload" as="fetch" crossorigin href="<?= $map_at('terrain/lorehold-canyons-1.bin.gz') ?>">
+<link rel="preload" as="fetch" crossorigin href="<?= $map_at('terrain/silverquill-land-1.bin.gz') ?>">
+<link rel="preload" as="fetch" crossorigin href="<?= $map_at('models/sluice-ruins-1.bin.gz') ?>">
+<link rel="preload" as="image" crossorigin href="<?= $map_at('images/woods-1.webp') ?>">
+<link rel="stylesheet" href="<?= $map_at('campus-scrolls.css') ?>">
+<link rel="stylesheet" href="<?= $map_at('campus-daylight.css') ?>">
+<?php foreach (file(__DIR__ . '/opening-files.txt', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $name): if ($name[0] === '#' || !isset($map_files[$name])) continue; ?><link rel="preload" as="<?= preg_match('/\.(webp|png)$/', $name) ? 'image' : 'fetch' ?>" crossorigin fetchpriority="low" href="<?= $map_at($name) ?>">
+<?php endforeach; ?>
 </head>
 <body>
 <canvas id="c"></canvas>
+<img id="opening" alt="" fetchpriority="high">
+<script>
+  // the picture is of the overview, at one of the four hours: the one asked for, or the one this browser last saw. An address that goes straight to a place has no picture
+  { const light = new URLSearchParams(location.search).get('light'), hours = <?= json_encode(array_map(static fn($hour) => html_entity_decode($map_at('images/opening-' . $hour . '-1.webp'), ENT_QUOTES), ['morning' => 'morning', 'midday' => 'midday', 'evening' => 'evening', 'night' => 'night']), JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) ?>;
+    let last = null; try { last = localStorage.getItem('map3d-hour'); } catch { /* no storage */ }
+    const picture = document.getElementById('opening'); picture.fetchPriority = 'high'; picture.onerror = () => document.body.classList.remove('opening');
+    if (!location.hash && !new URLSearchParams(location.search).has('tour')) { document.body.classList.add('opening'); picture.src = hours[light] || hours[last] || hours.midday; } }
+</script>
 <div id="labels"></div>
 <div id="sx-sundial" data-user="<?= htmlspecialchars((string)($_SESSION['user'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"></div>
 <div id="qBtns" title="Picture quality"><button data-q="auto" title="Adjusts itself to keep the map smooth">Auto</button><button data-q="high" title="Everything on">High</button><button data-q="medium" title="Lighter edge smoothing">Med</button><button data-q="low" title="Lighter edge smoothing, drawn at three-quarters size">Low</button></div>
@@ -182,6 +232,7 @@ require_once '../../version.php';
 <script>
   window.addEventListener('error', e => {
     const l = document.getElementById('loading');
+    document.body.classList.remove('opening');
     l.style.display = 'flex';
     l.textContent = 'Error: ' + (e.message || 'failed to load a script (needs internet for the 3D library)');
   });
@@ -189,8 +240,11 @@ require_once '../../version.php';
 <span id="scrollKeys" class="scroll-a11y">Use left and right arrows to read a campus scroll, up and down to choose a location, and Enter to travel.</span>
 <section id="pinnedScroll" aria-labelledby="pinnedSchool" hidden><header><h2 id="pinnedSchool"></h2><button class="scroll-close" type="button" aria-label="Close campus scroll">×</button></header><div class="scroll-entries"></div></section>
 <span id="scrollStatus" class="scroll-a11y" role="status"></span>
+<script type="module" src="index.php?code=<?= $map_print ?>"></script>
+<?php if (false): /* what follows is handed out above, on its own */ ?>
 <script type="module">
-import {installCampusTable,tableMargin} from './campus-scrolls.js?v=9';
+import {installCampusTable,tableMargin} from './campus-scrolls.js?v=10';
+import {paintDesk} from './campus-desk.js?v=3';
 import { pentaFalls } from './penta-falls.js';
 import { furygale, vortexOffsets, rainStorm, spireGallery, spireRelay, rainspouts } from './prismari-storm.js?v=2';
 import { conjurot } from './conjurot.js';
@@ -213,11 +267,11 @@ import { schoolGhosts } from './school-ghosts.js';
 import { memorials } from './mausoleum.js';
 import { suspendedTemple } from './hanging-pyramid.js';
 import { galleryStone, carvings, doorRelief, directory, landingRails, depthOfShaft, cableMaterial } from './shaft-stone.js?depth=3';
-import { undercurrent, underways } from './underways.js?v=2';
-import { tradePlan, trade } from './underloft-trade.js?v=1';
+import { underloft } from './underloft.js?v=1';
+import { loftShape } from './underloft-shore.js?v=1';
 import { labyrinth } from './labyrinth.js?v=1';
 import { necropolis, wakes } from './undertide.js';
-import { archiveDescent } from './archive-descent.js?v=1';
+import { archiveDescent } from './archive-descent.js?v=2';
 import { estatePortal } from './deep-house.js?v=3';
 import { excavation } from './excavation.js?v=2';
 import { terraces, silverPools, breath } from './fen-water.js';
@@ -253,12 +307,12 @@ import { menagerie } from './menagerie.js';
 import { cofferdam } from './cofferdam.js';
 import { scriptorium, stasisVault } from './lorehold-workshops.js';
 import { throne, arena, crowd, wisps } from './dead-city.js?v=1';
+import { droxen } from './droxen.js?v=1';
 import { lots, works, fetchWorks } from './city-works.js?v=1';
 import { fetchFigures } from './figures.js?v=1';
 import { footShade } from './foot-shade.js?v=1';
 import { underRock } from './under-rock.js?v=1';
-import { cutChannel, cutHex, sluiceMaterial, dressSluice, sluiceArch, sluiceSpray, wellspringSkull } from './sluice.js?v=3';
-import { underworldRoom, cascadeGeometry } from './dungeon-workshops.js';
+import { cutChannel, cutHex, sluiceMaterial, sluiceArch, sluiceSpray, wellspringSkull } from './sluice.js?v=3';
 import { archiveFinishes, volumes, giantMushroom, paperCranes, ripplingPool } from './prismari-details.js';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -269,6 +323,9 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { weldParts, useThornOutline, bakeStatic } from './static-mesh.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { configureArbitrationSteps, footprintHexes, markSilverquillLot, sites as wardSites, firstRoofs, registerSilverquillHexes, installSilverquill, installSilverquillHouses } from './silverquill.js?city=16';
+import {loadPackedTerrain} from './terrain-pack.js?v=4';
+import {loadRiverMap} from './river-pack.js';
+import {fetchShaders,readyShaders} from './ready-shaders.js?v=1';
 import {tableSource} from './table-clock.js';
 import {installDaylight} from './campus-daylight.js?v=3';
 import {raisePrismari,bridgeStone} from './prismari-stone.js';
@@ -278,6 +335,7 @@ import {raiseMesas} from './lorehold-mesas.js?v=1';
 import {campusLand,sculptCampus,landMap,share,clear,grounds,swampWater} from './campus-land.js?v=1';
 import {plantWoods,woodsReady,shapeOf,leafMat} from './woods.js?v=1';
 import {growCover} from './cover.js?v=1';
+import {ruins,sculptRuins,letWaterIn,raiseRuins,plantRuins,ruinTrees,ruinSquares,offYard,swapRuins,settle as ruinLift,settleTrees} from './sluice-ruins.js?v=1';
 import {silverLand,sculptSilver,silverMap,scrubland,wild,dressSilver} from './silver-land.js?v=1';
 import {setStones} from './quandrix-stones.js?v=1';
 import {afterDark,bakeLamplight,lampHeader,lampFloor,shadeWater} from './campus-lamplight.js?plaza=2&row=1';
@@ -310,7 +368,7 @@ import { movingShadow } from './shadow-region.js?v=2';
 import { patientCompile, settle, onlyBelow, thrifty, beats, gently, shadowKinds, lastTouches, oneBuffer, lightShadow, shapes, unhook } from './lean.js?v=2';
 import { quickShapes } from './quick-shapes.js?v=1';
 import { pictures } from './bc7.js?v=1';
-import { joiner } from './join.js?v=1';
+import { joiner } from './join.js?v=2';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';   // models are packed with meshoptimizer (gltfpack): far smaller to download, unpacked here
 
@@ -914,6 +972,10 @@ function sample(x, z) {
 }
 
 // ------------------------------------------------------------------ renderer / scene
+let comingIn = 0; { const m = THREE.DefaultLoadingManager, { itemStart, itemEnd } = m; m.itemStart = at => { comingIn++; itemStart(at); }; m.itemEnd = at => { comingIn = Math.max(0, comingIn - 1); itemEnd(at); }; }   // models and pictures on their way
+THREE.DefaultLoadingManager.setURLModifier(at => window.fresh(at));   // models and pictures are asked for under the address they are kept at
+// the ready-made ground and the colours of its rivers are on their way while the rest of this is still being read
+const groundPack = loadPackedTerrain(NX, NZ, DX, DZ), riverPack = loadRiverMap('w842810943-185677-' + NX, paintRiverMap).catch(() => null);
 const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.debug.checkShaderErrors = params.has('shaders');   // asking the card for each of some four hundred error reports held the opening up by seconds; ?shaders asks for them
@@ -922,6 +984,7 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 renderer.info.autoReset = false;
+canvas.addEventListener('webglcontextlost', () => { try { if (UNDER.laid) tightCard(); } catch {} });   // the card was full, or gave up: what comes next takes less of it (roomy)
 canvas.addEventListener('webglcontextrestored', () => location.reload());   // the page lets go of its copies of the ground once the card has them, so a card that has lost everything is answered by loading again
 settle(); thrifty(); quickShapes();   // what has not moved is not worked out again (lean.js)
 const scene = new THREE.Scene();
@@ -950,6 +1013,9 @@ const skyMat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: fals
   envScene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), em));
   const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(envScene, 0, 1, 200).texture; pm.dispose();
 }
+// from here on the card works out the map's drawing programs, while the page builds the campus (?noready: it hears of them one by one, as they are first wanted)
+let shadersLeft = null;   // a promise, while shaders the opening view can do without are still being made
+const early = params.has('noready') ? null : readyShaders(renderer); if (early) fetchShaders('./models/shaders-1.bin.gz').then(list => early.send(list, { keep: 25000 }));
 const sky = new THREE.Mesh(new THREE.SphereGeometry(40000, 32, 16), skyMat); sky.renderOrder = -10; scene.add(sky);
 scene.fog = new THREE.Fog(0xb9c7d6, 2000, 12000);
 const hemi = new THREE.HemisphereLight(0xcfe0ff, 0x6b5a48, 0.35); scene.add(hemi);
@@ -963,7 +1029,7 @@ const guardShadow = movingShadow(renderer, sun);
 // the shapes a click or the cursor may be tested against keep their points on the page; everything else is on the graphics card alone once it is there
 const leanShapes = shapes({ renderer, keep() { const set = new Set(), hold = a => a && set.add(a.isInterleavedBufferAttribute ? a.data : a), solid = new Map(), hit = f => { if (!solid.has(f)) solid.set(f, !/\{\s*\}$/.test(f.toString())); return solid.get(f); };
   for (const root of [...thingRoots, UNDER.grp]) root?.traverse(o => { if (!o.isMesh || !hit(o.raycast)) return; if (o.__join) return; hold(o.geometry.index); hold(o.geometry.attributes.position); if (o.isInstancedMesh) hold(o.instanceMatrix); }); return set; } });
-const pieces = params.has('apart') ? null : joiner({ renderer, scene, tell: params.has('pictures') });   // still pieces that share a surface are drawn in one stroke (join.js); ?apart draws each by itself
+const pieces = params.has('apart') ? null : joiner({ renderer, scene, skip: o => { for (let p = o; p; p = p.parent) if (p === UNDER.grp) return true; return false; }, tell: params.has('pictures') });   // still pieces that share a surface are drawn in one stroke (join.js); ?apart draws each by itself. Nothing below ground is ever joined: joined while its place was half built, it stayed behind on the layer of the campus and was never drawn
 const leanPictures = pictures({ renderer, scene, check: params.has('pictures') });
 patientCompile(renderer);   // a shader nobody needs any more must not keep the others waiting
 const campusAbove = onlyBelow({ renderer, scene });   // underground (away: true) the campus above is not walked through
@@ -1012,6 +1078,7 @@ function gradeDistrict(grid){
   });
   prismariDeck=gradeWalks(grid,WALK_SEGS,Wp(BR2.p));
   sculptCampus(grid); U.uLand.value = landMap(THREE, LANDS);   // Central's hills and Witherbloom's channels
+  sculptRuins(grid);   // the swamp under the ruins of the Sanguine Sluice
   sculptSilver(grid); U.uSilv.value = silverMap(THREE, SILVERS);   // Silverquill's dry wash and blown sand
   sculptLorehold(grid); U.uBare.value = rockMask(THREE, BARE);   // last: Lorehold's canyons, cut round everything above
 }
@@ -1025,13 +1092,21 @@ const U = {
   uMinerals: { value: GRADE }, uExtent: { value: new THREE.Vector2(MAP_W,MAP_D) },
   uTime: { value: 0 }, uR: { value: HEX_R }, uS: { value: S }, uGrid: { value: 0.4 }, uBump: { value: 0.9 },
   uOff: { value: new THREE.Vector2(OFFX, OFFZ) },
-  uHov: { value: farList() }, uHovN: { value: 0 }, uSelA: { value: farList() }, uSelN: { value: 0 },
+  uHov: { value: farList() }, uHovN: { value: 0 }, uSelA: { value: farList() }, uSelN: { value: 0 }, uHovW: { value: 0 }, uSelW: { value: 0 },   // the last two: 1 while the lit squares are to be seen on the swamp's water too (the Sanguine Sluice, whose squares are half under it)
+ 
   uTorus: { value: new THREE.Vector2(TORUS[0] * S, TORUS[1] * S) },
   uRoad: { value: ROAD_SEGS }, uRoadBox: { value: ROAD_BOX }, uSeg: { value: WALK_SEGS }, uCen: { value: new THREE.Vector2(CEN[0] * S, CEN[1] * S) },
   uPool: { value: POOLS.map(p => new THREE.Vector2(p.mid, p.half)) }, uPoolR: { value: new THREE.Vector2(POOL_IN * S, POOL_OUT * S) },
   uNoise: { value: NOISE.tex }, uNG: { value: NOISE.gscale },
   uTerr: { value: null }, uTerrOn: { value: 0 },   // travel difficulty per hex (see the path tools), shown only while the path panel is open
 };
+// which square a spot is in: its middle, in the squares' own measure
+const TERR_HEX = `vec2 sxHexCenter(vec2 p){
+  float q = (2.0/3.0 * p.x) / uR, r = (-1.0/3.0 * p.x + 0.57735027 * p.y) / uR, s = -q - r;
+  float rq = floor(q + 0.5), rr = floor(r + 0.5), rs = floor(s + 0.5);
+  float dq = abs(rq - q), dr = abs(rr - r), ds = abs(rs - s);
+  if (dq > dr && dq > ds) rq = -rr - rs; else if (dr > ds) rr = -rq - rs;
+  return vec2(uR * 1.5 * rq, uR * 1.7320508 * (rq * 0.5 + rr)); }`;
 const FRAG_HEAD = `
 ${lampHeader}
 uniform vec4 uChutes[6];
@@ -1051,12 +1126,7 @@ float sxNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
   return mix(mix(sxHash(i), sxHash(i+vec2(1,0)), f.x), mix(sxHash(i+vec2(0,1)), sxHash(i+vec2(1,1)), f.x), f.y); }
 float sxFbm(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 3; i++){ s += a * sxNoise(p); p = p * 2.03 + 17.1; a *= 0.5; } return s / 0.875; }
 float sxLavaN(vec2 p){ float a = sxFbm(p * 1.3 + uTime * 0.013); return sxFbm(p * 2.6 + a * 1.7); }
-vec2 sxHexCenter(vec2 p){
-  float q = (2.0/3.0 * p.x) / uR, r = (-1.0/3.0 * p.x + 0.57735027 * p.y) / uR, s = -q - r;
-  float rq = floor(q + 0.5), rr = floor(r + 0.5), rs = floor(s + 0.5);
-  float dq = abs(rq - q), dr = abs(rr - r), ds = abs(rs - s);
-  if (dq > dr && dq > ds) rq = -rr - rs; else if (dr > ds) rr = -rq - rs;
-  return vec2(uR * 1.5 * rq, uR * 1.7320508 * (rq * 0.5 + rr)); }
+${TERR_HEX}
 // nested-circle (Apollonian) fractal: returns distance-ish to the pattern lines and an iteration tone
 vec2 sxFractal(vec2 p){ float s = 1.0, tone = 0.0;
   for (int i = 0; i < 6; i++){ p = -1.0 + 2.0 * fract(0.5 * p + 0.5); float r2 = max(dot(p, p), 1e-4); float k = 1.22 / r2; p *= k; s *= k; tone += r2; }
@@ -1221,11 +1291,6 @@ terrainMat.onBeforeCompile = sh => {
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += sxLava;');
 };
 
-// Only the traversal of the same height, colour, material and normal grids
-// changed. Reuse the shipped packs and existing local cache for this exact
-// revision. Any subsequent sculpt edit still makes a new fingerprint.
-const terrainDataKey = key => key.replace(/^w1039432941-186634-(?=480$|880$)/, 'w842810943-185677-');
-
 // ------------------------------------------------------------------ build terrain (world units = design units x S)
 let H, HMAX = 0, terrainMesh;   // height grid, and the ground itself
 const SKIRT = -40 * S;
@@ -1236,23 +1301,25 @@ function heightAt(x, z) {
   return lerp(lerp(H[k], H[k + 1], tx), lerp(H[k + NX], H[k + NX + 1], tx), tz);
 }
 const weightsW = (x, z) => weights(x / S, z / S);
+// a ground this browser had to sculpt for itself (no ready-made one could be had, or the sculpting has changed since it was made) is kept here, under a fingerprint of the code it was made by
 const terrainCache = { key: null, db: null, fresh: null,
   open() { return new Promise(res => { try { const rq = indexedDB.open('strixhaven3d', 1); rq.onupgradeneeded = () => rq.result.createObjectStore('terrain'); rq.onsuccess = () => res(rq.result); rq.onerror = rq.onblocked = () => res(null); } catch (e) { res(null); } }); },
-  async get() { try { const all = [...document.scripts].map(sc => sc.textContent).join(''), sec = (a, b) => { const i = all.search(a), j = all.search(b); return i >= 0 && j > i ? all.slice(i, j) : all; };
-      // the key is a fingerprint of the parts of the code the ground is made from (the sculpting, the hex arithmetic it leans on, and the building of it here), so a change to anything else leaves the kept ground good
-      const src = sec(/\/\/ -{20,} constants/, /\/\/ -{20,} renderer \/ scene/) + sec(/\/\/ -{20,} build terrain/, /\/\/ -{20,} water/) + sec(/\/\/ -{20,} hex helpers/, /\/\/ -{20,} things:/);
-      let h = 2166136261; for (let i = 0; i < src.length; i++) { h ^= src.charCodeAt(i); h = Math.imul(h, 16777619); } this.key = terrainDataKey('w' + (h >>> 0) + '-' + src.length + '-' + NX);
+  async get() { try { const src = await (await fetch(document.querySelector('script[type=module][src]').src)).text();
+      let h = 2166136261; for (let i = 0; i < src.length; i++) { h ^= src.charCodeAt(i); h = Math.imul(h, 16777619); } this.key = 'w' + (h >>> 0) + '-' + src.length + '-' + NX;
       this.db = await this.open(); if (!this.db) return null; const hit = await new Promise(res => { const rq = this.db.transaction('terrain').objectStore('terrain').get(this.key); rq.onsuccess = () => res(rq.result || null); rq.onerror = () => res(null); }); return hit && hit.H && hit.H.length === NX * NZ ? hit : null; } catch (e) { return null; } },
   put() { try { const fresh = this.fresh; this.fresh = null; if (!this.db || !fresh) return;
     const st = this.db.transaction('terrain', 'readwrite').objectStore('terrain'), key = this.key;
     st.getAllKeys().onsuccess = e => { for (const old of e.target.result) if (old !== key && String(old).endsWith('-' + NX)) st.delete(old); };
     st.put(fresh, key); } catch (e) {} } };
+// a ready-made ground is tried against the sculpting at a scatter of points before it is trusted: if anything has moved, it is made again
+function groundKept(cache) {
+  for (let j = 5; j < NZ; j += 32) for (let i = 5; i < NX; i += 32) { const x = -MAP_W / 2 + i * DX, z = -MAP_D / 2 + j * DZ; sample(x / S, z / S); if (Math.abs(O.h * S + 1.2 * O.ka * fbm(x / 22, z / 22, 2) - cache.H[j * NX + i]) > .01) return false; }
+  return true;
+}
 // how closely the thinned ground keeps to the full grid: height in world units, and how much a step in colour, shading or material counts against it
 const TERR_ERR = +(params.get('terr') || .8), TERR_KC = 2.5, TERR_KN = 3, TERR_KM = 1.5; let terrainTris = 0;
 function buildTerrain(cache) {
   const N = NX * NZ;
-  // a kept ground is tried against the sculpting at a scatter of points before it is trusted: if anything has moved, it is made again
-  if (cache) check: for (let j = 5; j < NZ; j += 16) for (let i = 5; i < NX; i += 16) { const x = -MAP_W / 2 + i * DX, z = -MAP_D / 2 + j * DZ; sample(x / S, z / S); if (Math.abs(O.h * S + 1.2 * O.ka * fbm(x / 22, z / 22, 2) - cache.H[j * NX + i]) > .002) { cache = null; break check; } }
   H = cache ? cache.H : new Float32Array(N);
   const pos = new Float32Array(N * 3), col = cache ? cache.col : new Float32Array(N * 3), rock = new Float32Array(cache ? 4 : N * 4), mat = cache ? cache.mat : new Float32Array(N * 4), nor = cache ? cache.nor : new Float32Array(N * 3);
   if (cache) { HMAX = cache.hmax; for (let j = 0, k = 0; j < NZ; j++) for (let i = 0; i < NX; i++, k++) { pos[k * 3] = -MAP_W / 2 + i * DX; pos[k * 3 + 1] = H[k]; pos[k * 3 + 2] = -MAP_D / 2 + j * DZ; } } else {
@@ -1276,7 +1343,7 @@ function buildTerrain(cache) {
   terrainCache.fresh = { H, col, mat, nor, hmax: HMAX }; }
   // Post-pack district: cache the unmodified arrays before shaping the city.
   terrainCache.put();
-  gradeDistrict({H,pos,nor,mat,nx:NX,nz:NZ,dx:DX,dz:DZ});
+  gradeDistrict({H,pos,nor,col,mat,nx:NX,nz:NZ,dx:DX,dz:DZ});
   // The ground is one sheet of points, but not every point is drawn: a right-triangle mesh over the grid (RTIN) keeps a point wherever leaving it out would move the surface,
   // its colour, its material or its shading by more than a hair (TERR_ERR), so flat fields and still water come out in big triangles while ridges, rock and every painted edge keep the full grid.
   // The same mesh at every distance: nothing pops as the view moves. It is cut into square tiles so the tiles out of sight are not drawn. ?terrain=full draws every point as before.
@@ -1365,10 +1432,18 @@ function paintRiverMap(N) {
   }
   return data;
 }
-let riverMap=null,riverPending=true;
+let riverMap=null;
+// a place's lit squares, drawn on the water as they are on the ground (FRAG_COLOR). Nothing is worked out while there are none to draw
+const wetSquares = { head: `
+uniform float uR, uHovW, uSelW; uniform vec2 uOff, uHov[${NH}], uSelA[${NH}]; uniform int uHovN, uSelN; vec3 sxGold = vec3(0.);
+` + TERR_HEX, color: `
+{ float s = uSelN > 0 ? uSelW : 0., h = uHovN > 0 ? uHovW : 0.; if (s + h > .5) { vec2 hp = vSxW.xz + uOff, hc = sxHexCenter(hp), hl = abs(hp - hc); float ed = uR * .8660254 - max(hl.y, hl.x * .8660254 + hl.y * .5), aa = fwidth(vSxW.x) + fwidth(vSxW.z), sel = 0., hov = 0.;
+  if (s > .5) for (int i = 0; i < ${NH}; i++) { if (i >= uSelN) break; if (distance(hc, uSelA[i]) < 1.) sel = 1.; } if (h > .5) for (int i = 0; i < ${NH}; i++) { if (i >= uHovN) break; if (distance(hc, uHov[i]) < 1.) hov = 1.; }
+  float thick = 1. - smoothstep(max(aa * 1.5, uR * .035), max(aa * 3., uR * .06) + .4, ed);
+  if (sel > .5) { diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1., .70, .12), .22 + .78 * thick); sxGold = vec3(1., .55, .08) * (.05 + .75 * thick); } else if (hov > .5) { diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1., .96, .75), .20 + .75 * thick); sxGold = vec3(1., .92, .6) * (.04 + .45 * thick); } } }` };
 function buildWater() {
-  const N=512, data=riverMap||paintRiverMap(N);
-  riverMap=null;riverPending=false;
+  const N=512, data=letWaterIn(riverMap||paintRiverMap(N), N, MAP_W, MAP_D);
+  riverMap=null;
   const tex = new THREE.DataTexture(data, N, N, THREE.RGBAFormat); tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
   // moving ripples: two drifting layers of the noise texture bend the surface normal and break up the colour
   const ripple = (m, amt, scale) => { m.onBeforeCompile = sh => { sh.uniforms.uNoise = U.uNoise; sh.uniforms.uTime = U.uTime; sh.uniforms.uNG = U.uNG;
@@ -1377,7 +1452,7 @@ function buildWater() {
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{ vec2 p = vSxW.xz / ' + scale.toFixed(1) + '; vec2 gr = (texture2D(uNoise, p + uTime * vec2(0.011, 0.007)).gb - 0.5) + (texture2D(uNoise, p * 2.7 - uTime * vec2(0.013, 0.019)).gb - 0.5) * 0.6; gr *= uNG * ' + amt.toFixed(4) + '; normal = normalize(mat3(viewMatrix) * normalize(vec3(-gr.x, 1.0, -gr.y))); }'); shadeWater(sh,U.uExtent); }; return m; };
   const wm = ripple(new THREE.MeshStandardMaterial({ map: tex, transparent: true, opacity: .9, roughness: .2, metalness: 0, envMapIntensity: 1.1 }), .006, 130);
   { const was = wm.onBeforeCompile; wm.onBeforeCompile = sh => { was(sh); sh.uniforms.uLandTex = U.uLandTex; sh.uniforms.uLand = U.uLand;
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + swampWater.head).replace('#include <roughnessmap_fragment>', swampWater.color + '\n#include <roughnessmap_fragment>' + swampWater.rough); }; wm.customProgramCacheKey = () => 'campus water'; }
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + swampWater.head + wetSquares.head).replace('#include <roughnessmap_fragment>', swampWater.color + wetSquares.color + '\n#include <roughnessmap_fragment>' + swampWater.rough).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += sxGold;'); for (const k of ['uR', 'uOff', 'uHov', 'uSelA', 'uHovN', 'uSelN', 'uHovW', 'uSelW']) sh.uniforms[k] = U[k]; }; wm.customProgramCacheKey = () => 'campus water'; }
   // Discard the painted holes in the swamp plane. Otherwise its clear
   // pixels still write depth and hide spray and lamps down in the shafts.
   wm.alphaTest=.018;
@@ -1526,7 +1601,7 @@ const HALL_LP = {};   // the lantern lights each hand-built hall hung, [first, e
 let effigyModels;
 function hallsSetup() {
   for (const r of Object.values(HALL_LP).sort((a, b) => b[0] - a[0])) lanternPts.splice(r[0], r[1] - r[0]);
-  const L = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); let loPending = 0; setTimeout(() => laterGL.start(), 6000);
+  const L = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); let loPending = 0; if (document.body.classList.contains('opening')) laterGL.start(); else setTimeout(() => laterGL.start(), 6000);   // behind the opening picture everything may come at once
   effigyModels=installEffigies(things.find(t=>t.name==='Effigy Row'),L,anim,camera,renderer,U);
   for (const [name, h] of Object.entries(HALLS)) { const t = things.find(x => x.name === name); if (!t) continue;
     const g = t.group, lod = new THREE.Group(), k = g.scale.x, st = { lo: null, hi: null, asked: false, near: false };
@@ -1592,13 +1667,13 @@ function addThing(name, icon, at, k, foot, build, o = {}) {
   g.traverse(m => { if (m.isMesh) { if (!m.userData.localFinish) m.material = texAuto(m.material.clone()); m.material.userData.e0 = m.material.emissive ? m.material.emissive.clone() : null; t.mats.push(m.material); m.castShadow = !m.userData.noShadow; m.receiveShadow = true; } });
   // every hex whose centre falls inside the footprint is linked to this thing
   if (o.hexes) { for (const [q, r] of o.hexes) { const key = hexKey(q, r); if (!hexOwner.has(key) && t.hexes.length < NH) { hexOwner.set(key, t); t.hexes.push(hexAt(q, r)); } }
-    g.userData.thing = t; scene.add(g); things.push(t); thingRoots.push(g); return t; }
+    g.userData.thing = t; scene.add(g); things.push(t); thingRoots.push(g); arrivals3d.ahead?.(g); early?.more(); return t; }
   const c = worldToHex(at[0], at[1]);
   const dist = o.seg ? (x, z) => { const [ax, az, bx, bz] = o.seg, dx = bx - ax, dz = bz - az, u = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1); return Math.hypot(ax + dx * u - x, az + dz * u - z); }
                      : (x, z) => Math.hypot(x - at[0], z - at[1]);
   for (let dq = -4; dq <= 4; dq++) for (let dr = -4; dr <= 4; dr++) { const h = hexAt(c.q + dq, c.r + dr);
     if ((!o.seg && !dq && !dr) || dist(h.x, h.z) <= foot + .5) { const key = hexKey(h.q, h.r); if (!hexOwner.has(key) && t.hexes.length < NH) { hexOwner.set(key, t); t.hexes.push(h); } } }
-  g.userData.thing = t; scene.add(g); things.push(t); thingRoots.push(g); return t;
+  g.userData.thing = t; scene.add(g); things.push(t); thingRoots.push(g); arrivals3d.ahead?.(g); early?.more(); return t;
 }
 
 function part(g, hex, o = {}) {
@@ -2572,7 +2647,7 @@ function buildProps(poolBeacons) {
   // working airship galleries and the giants' promenades.
   { const c = hexW(1, 50), cy = heightAt(c[0], c[1]);
     const zephyr = addThing('Zephyr Columns', '🌬️', c, 1, 30,
-      g => zephyrTown(g,anim,mist,camera,renderer),
+      g => zephyrTown(g,anim,mist,camera,renderer,{noise:U.uNoise,time:U.uTime}),
       { y: cy, hexes: [[1, 50]], top: 350, view: 258 });
     zephyr.aerial = { height: 260, azimuth: -1.375, tilt: .446 };
   }
@@ -4037,126 +4112,10 @@ function buildProps(poolBeacons) {
         const gl = mist({ n: 46, seed: 2837, r0: 3, r1: 20, y0: 6, y1: 104, spin: .08, rise: .05, size: 2.95, alpha: .41, col: [.95, 1.52, .67], add: true }); gl.position.set(c[0], yb, c[1] + TZ); scene.add(gl);
         const fg = mist({ n: 40, seed: 2836, r0: 8, r1: 54, y0: 1, y1: 9, spin: .03, rise: 0, size: 20, alpha: .03, col: [.7, .8, .75] }); fg.position.set(c[0] - 40, 2, c[1] + 120); scene.add(fg); } }
 
-    // Sanguine Sluice (twelve hexes down the south-east edge): a whole works of channels cut down into a stone-paved flat and running with blood that moves like the rivers do - long cuts and the cross-cuts between them, basins where they meet with stone heads
-    // spouting into them, slab bridges, sluice-gates, iron grates, raised settling tanks, valve towers with their wheels, steps down to the flow, red lamps along the main cut, and at the bottom end a drain the whole of it turns round
-    { const HX = [[33, 34], [32, 35], [33, 35], [32, 36], [31, 37], [30, 38], [29, 39], [28, 40], [27, 41], [26, 41], [26, 42], [25, 42]], c = Wp(SLUICE.A[4]), y0 = 2.6 * S, yb = -6.6;
-      const blood = sluiceMaterial('liquid', 0x85151b, U), stoneM = sluiceMaterial('stone', 0xada28b, U);
-      const stoneL = sluiceMaterial('stone', 0xbeb59d, U), stoneD = sluiceMaterial('stone', 0x817964, U);
-      const bfall = sluiceSpray(U, true), spray = sluiceSpray(U, false);
-      const ironM = solid(0x383129, .62, { metalness: .55 }), redL = glowM(0xffa557, 1.35), kerbs = [], flags = [], sr2 = mulberry32(606), lamps = [];
-      const st = addThing('Sanguine Sluice', '🩸', c, 1, 30, g => { const k = kit(g), B2 = (w, hh, d, m, x, y, z, ry) => M(g, new THREE.BoxGeometry(w, hh, d), m, x, y, z, { ry });
-        const cut = cutChannel((x,z) => SLUICE.dist((x+c[0])/S,(z+c[1])/S)*S - 11.2, yb, .15);
-        const paved = cutChannel((x,z) => {
-          const d=SLUICE.dist((x+c[0])/S,(z+c[1])/S)*S;
-          return Math.max(11.15-d, d-23-5*fbm(x/25,z/25,2));
-        }, .1, .1);
-        const points = SLUICE.lines.flat().map(Wp), cell = 3.5;
-        const xs = points.map(p=>p[0]-c[0]), zs = points.map(p=>p[1]-c[1]);
-        const left = Math.min(...xs)-32, right = Math.max(...xs)+32, back = Math.min(...zs)-32, front = Math.max(...zs)+32;
-        for (let x=left;x<right;x+=cell) for (let z=back;z<front;z+=cell) {
-          const a=cut.sample(x,z), b=cut.sample(x+cell,z), d=cut.sample(x,z+cell), e=cut.sample(x+cell,z+cell);
-          cut.triangle(a,d,b); cut.triangle(b,d,e);
-          if (Math.min(a[2],b[2],d[2],e[2])>22) continue;
-          const pa=paved.sample(x,z), pb=paved.sample(x+cell,z), pd=paved.sample(x,z+cell), pe=paved.sample(x+cell,z+cell);
-          paved.triangle(pa,pd,pb); paved.triangle(pb,pd,pe);
-        }
-        const apron=paved.finish().water, av=apron.attributes.position;
-        for(let i=0;i<av.count;i++){
-          const x=av.getX(i)+c[0], z=av.getZ(i)+c[1], distance=SLUICE.dist(x/S,z/S)*S;
-          const edge=sstep(12,21,distance), land=heightAt(x,z)-y0;
-          av.setY(i,lerp(.20,Math.max(.12,land+.24),edge)+.09*fbm(x*.18,z*.18,2));
-        }
-        apron.computeVertexNormals(); M(g,apron,stoneM,0,0,0);
-        const bed=cut.finish();
-        NS(M(g, bed.water, blood, 0, 0, 0)); M(g, bed.walls, stoneD, 0, 0, 0);
-        const vineMat=solid(0x657139,.96), recessMat=solid(0x17170f,1);
-        const blocks = (geo,mat) => M(g,geo,mat,0,0,0);
-        SLUICE.lines.forEach((L0, li) => { const L = L0.map(Wp), hw = 10.5; L.forEach((p, i) => {
-            if (i) { const A = L[i - 1], sl = Math.hypot(p[0] - A[0], p[1] - A[1]), ux = (p[0] - A[0]) / sl, uz = (p[1] - A[1]) / sl, ry = -Math.atan2(uz, ux); for (let e = 14; e < sl - 14;) { const bl = 5 + 4.5 * sr2(); for (const sd of [-1, 1]) { const q = sr2(); if (q < .07 || SLUICE.dist((A[0]+ux*(e+bl/2)-uz*sd*(hw+3))/S,(A[1]+uz*(e+bl/2)+ux*sd*(hw+3))/S)*S < 11.7) continue;      // kerbstones: no two the same length, a few gone, a few standing proud as bollards, the damp ones green
-                  kerbs.push({ x: A[0] + ux * (e + bl / 2) - uz * sd * (hw + 3), y: y0 + .4 + (q > .92 ? 1.3 : 0), z: A[1] + uz * (e + bl / 2) + ux * sd * (hw + 3), sx: bl - .5, sy: 2.4 + sr2() * 1.2 + (q > .92 ? 2.6 : 0), sz: 3 + sr2(), ry: ry + (sr2() - .5) * .1, rx: (sr2() - .5) * .09, rz: (sr2() - .5) * .09, tint: q < .3 ? [.5 + .2 * sr2(), .72 + .14 * sr2(), .45 + .14 * sr2()] : q < .42 ? [.62, .52, .5] : [.72 + .38 * sr2(), .72 + .33 * sr2(), .7 + .28 * sr2()] });
-                  if (sr2() < .7) { const of = hw + 8 + sr2() * 15, fx = A[0] + ux * (e + sr2() * bl) - uz * sd * of, fz = A[1] + uz * (e + sr2() * bl) + ux * sd * of, gy = heightAt(fx, fz), out = gy < y0 - 1.3, mo = sr2() < .35;     // (out: past the paving's edge, where a flag has slid into the mud)
-                    if (SLUICE.dist(fx/S,fz/S)*S < 17) continue;
-                    flags.push({ x: fx, y: Math.max(gy, -.5) + (out ? -.1 : .12), z: fz, sx: 5 + 4 * sr2(), sy: .55, sz: 4 + 3 * sr2(), ry: ry + (sr2() - .5) * .5, rx: (sr2() - .5) * (out ? .5 : .07), rz: (sr2() - .5) * (out ? .5 : .07), tint: mo || out ? [.5 + .2 * sr2(), .68 + .16 * sr2(), .42 + .14 * sr2()] : [.66 + .4 * sr2(), .66 + .35 * sr2(), .64 + .32 * sr2()] }); } } e += bl; } } });
-        });
-        SLUICE.basins.forEach((b, bi) => {
-          const p = Wp(b), x = p[0]-c[0], z = p[1]-c[1];
-          let portalAngle=0, best=-1;
-          for (let i=0;i<30;i++) {
-            const a=i*Math.PI/15, dx=Math.cos(a), dz=Math.sin(a);
-            const dry=SLUICE.dist((p[0]+dx*33)/S,(p[1]+dz*33)/S);
-            if (dry>best) { best=dry; portalAngle=a; }
-            if (dry*S<16) continue;  // openings for the channels entering this well
-            B2(5.8,2.2+sr2(),4.2,stoneL,x+dx*27,.8+sr2()*.35,z+dz*27,-a+Math.PI/2);
-          }
-          const nx=Math.cos(portalAngle), nz=Math.sin(portalAngle), yaw=Math.atan2(nx,nz);
-          const px=x+nx*27, pz=z+nz*27, radius=bi%3===0?8:5;
-          sluiceArch(blocks,px,.3,pz,yaw,radius,5,stoneM);
-          for (let bar=-2;bar<=2;bar++) {
-            const u=bar*radius*.34, h=radius*.65+Math.sqrt(radius*radius-u*u);
-            B2(.52,h,.7,ironM,px+nz*u,h/2+.3,pz-nx*u,yaw);
-          }
-          // Stepped wing walls tie the culvert into the bank. Stones project at
-          // the waterline and moss hangs from the chipped upper course.
-          for (const sd of [-1,1]) for(let bay=0;bay<3;bay++){
-            const u=sd*(radius*1.34+3.2+bay*5.8), v=1.2+bay*1.5, h=radius*(1.48-.28*bay);
-            B2(6.2,h+2,5.8,stoneD,px+nz*u+nx*v,h/2-1,pz-nx*u+nz*v,yaw);
-            B2(6.7,1.1,6.45,stoneL,px+nz*u+nx*v,h+.22,pz-nx*u+nz*v,yaw+.025*sd);
-            for(let strand=0;strand<3;strand++){
-              const stem=u+(sr2()-.5)*5, drop=2+sr2()*4;
-              const path=new THREE.CatmullRomCurve3([[stem,h+1,v],[stem+.6,h+.8,v-3.1],[stem-.3,h-.3,v-3.7],[stem+.4,h-drop,v-3.4]].map(([u,y,v])=>new THREE.Vector3(px+nz*u+nx*v,y,pz-nx*u+nz*v)));
-              M(g,new THREE.TubeGeometry(path,5,.17+sr2()*.18,4,false),vineMat,0,0,0);
-            }
-          }
-          // A dark recess behind the bars and a chipped sill spilling into the well.
-          const recess=new THREE.Shape(); recess.moveTo(-radius,0);recess.lineTo(radius,0);
-          recess.lineTo(radius,radius*.69);recess.absarc(0,radius*.69,radius,0,Math.PI,false);recess.closePath();
-          M(g,new THREE.ShapeGeometry(recess),recessMat,px+nx*2.1,.3,pz+nz*2.1,{ry:yaw+Math.PI});
-          B2(radius*1.62,1.2,8,stoneD,px-nx*3,.5,pz-nz*3,yaw);
-          NS(M(g,new THREE.PlaneGeometry(radius*1.18,1.1-yb),bfall,px-nx*7,(1.1+yb)/2,pz-nz*7,{ry:yaw}));
-          NS(M(g,new THREE.PlaneGeometry(15,15),spray,px-nx*9,yb+.18,pz-nz*9,{rx:-Math.PI/2}));
-          // Roots cross the keystone, follow the mortar and hang over the edge.
-          for (let r=0;r<6;r++){
-            const side=r%2?1:-1, offset=radius*(.8+sr2()*.48)*side;
-            const path=[[offset*.25,radius*1.98,2],[offset*.76,radius*1.72,0],[offset,radius*1.10,-2.8],
-              [offset+side*.65,radius*.46,-3],[offset+side*1.5,-1-sr2()*3,-4]];
-            const root=new THREE.CatmullRomCurve3(path.map(([u,h,v])=>new THREE.Vector3(px+nz*u+nx*v,h,pz-nx*u+nz*v)));
-            const base=.22+sr2()*.33;
-            for(let j=0;j<6;j++) rod(g,plankD,root.getPoint(j/6).toArray(),root.getPoint((j+1)/6).toArray(),base*(1-j/6),base*(1-(j+.88)/6),5);
-          }
-          if (bi===6) for (let i=-3;i<=3;i++) B2(.7,.6,9,ironM,x+i*1.3,yb+.25,z,0);
-        });
-        const A = SLUICE.A.map(Wp), Bq = SLUICE.B.map(Wp), Dq = SLUICE.D.map(Wp);
-        A.forEach((p, i) => { if (!i || i === A.length - 1) return; const q = A[i + 1], ux = q[0] - p[0], uz = q[1] - p[1], l = Math.hypot(ux, uz), ry = -Math.atan2(uz, ux), x = p[0] + ux * .28 - c[0], z = p[1] + uz * .28 - c[1], gx = p[0] + ux * .72 - c[0], gz = p[1] + uz * .72 - c[1];
-          B2(11, 2, 34, stoneM, x, 2, z, ry); sluiceArch(blocks,x,-15,z,ry+Math.PI/2,9,10,stoneD); for (const sd of [-1, 1]) for (const e of [-1, 1]) B2(1.4, 3, 1.4, stoneL, x + (ux / l) * e * 4.6 - (uz / l) * sd * 15, 4.4, z + (uz / l) * e * 4.6 + (ux / l) * sd * 15, ry);                               // a slab bridge on an arch, with parapet stubs
-          if (i % 2) { for (const sd of [-1, 1]) B2(3, 17, 3, stoneM, gx - uz / l * sd * 13, 6.5, gz + ux / l * sd * 13, ry); B2(3.4, 2.6, 32, stoneD, gx, 15.6, gz, ry); B2(1.2, 9.6, 22, plankD, gx, 6.4, gz, ry); M(g, new THREE.TorusGeometry(2.6, .4, 5, 12), ironM, gx, 19.6, gz, { ry: ry + Math.PI / 2 }); rod(g, ironM, [gx, 17, gz], [gx, 12, gz], .3, .3, 5); }   // a sluice-gate, half raised, with its wheel
-          for (const sd of [-1, 1]) { const lx = p[0] - uz / l * sd * 18, lz = p[1] + ux / l * sd * 18; rod(g, ironM, [lx - c[0], 0, lz - c[1]], [lx - c[0], 12, lz - c[1]], .45, .3, 5); M(g, new THREE.BoxGeometry(2, 2.6, 2), ironM, lx - c[0], 13, lz - c[1]); NS(k.S(1, redL, lx - c[0], 13, lz - c[1])); if (sd > 0) lamps.push([lx, lz]); } });
-        Bq.forEach((p, i) => { if (i + 1 >= Bq.length) return; const q = Bq[i + 1], ux = q[0] - p[0], uz = q[1] - p[1], l = Math.hypot(ux, uz), ry = -Math.atan2(uz, ux), x = p[0] + ux * .3 - c[0], z = p[1] + uz * .3 - c[1];
-          if (i % 2 === 0) { for (let e = -2; e <= 2; e++) B2(.9, .8, 25, ironM, x + ux / l * e * 2.2, .9, z + uz / l * e * 2.2, ry); for (const sd of [-1, 1]) B2(11, .9, .9, ironM, x - uz / l * sd * 11, 1, z + ux / l * sd * 11, ry); }                                                                                                      // an iron grate over the cut
-          if (i === 2 || i === 6) { const tx = p[0] + ux / l * 26 + uz / l * 26 - c[0], tz = p[1] + uz / l * 26 - ux / l * 26 - c[1]; B2(11, 26, 11, stoneL, tx, 13, tz, ry); B2(12.6, 1.6, 12.6, stoneD, tx, 26.4, tz, ry); M(g, new THREE.ConeGeometry(9, 9, 4), stoneD, tx, 31.6, tz, { ry: ry + Math.PI / 4 }); for (const e of [-1, 1]) NS(B2(1.4, 6, .5, redL, tx + ux / l * e * 2.6 - uz / l * 5.7, 17, tz + uz / l * e * 2.6 + ux / l * 5.7, ry));
-            const wx = tx - uz / l * 6.2, wz = tz + ux / l * 6.2; M(g, new THREE.TorusGeometry(4.4, .5, 5, 16), ironM, wx, 8, wz, { ry }); for (let e = 0; e < 3; e++) M(g, new THREE.BoxGeometry(8.6, .5, .5), ironM, wx, 8, wz, { ry, rz: e * 1.047 }); rod(g, ironM, [tx, 3, tz], [x + ux / l * 6, 0, z + uz / l * 6], 1.1, 1.1, 7); } });                                           // a valve tower, wheel on its wall and a pipe to the cut
-        Dq.forEach((p, i) => { if (i % 2 || i + 1 >= Dq.length) return; const q = Dq[i + 1], ux = q[0] - p[0], uz = q[1] - p[1], l = Math.hypot(ux, uz), ry = -Math.atan2(uz, ux); let nx = -uz / l, nz = ux / l; if (nx + nz > 0) { nx = -nx; nz = -nz; } const tx = p[0] + ux * .5 + nx * 34 - c[0], tz = p[1] + uz * .5 + nz * 34 - c[1];
-          B2(34, 5, 22, stoneD, tx, 2.5, tz, ry); NS(B2(30.2, .25, 18.2, blood, tx, 5.2, tz, ry));
-          for(const side of [-1,1]){
-            B2(34,2.4,2.2,stoneL,tx+nx*side*10,5.7,tz+nz*side*10,ry);
-            B2(2.2,2.4,18,stoneL,tx+ux/l*side*16,5.7,tz+uz/l*side*16,ry);
-          } for (let e = 0; e < 3; e++) B2(8, 2 * (3 - e), 2.4, stoneL, tx - nx * (12.2 + e * 2.4) + ux / l * 9, 3 - e, tz - nz * (12.2 + e * 2.4) + uz / l * 9, ry + Math.PI / 2 * 0);
-          B2(3, 2.4, 9, stoneL, tx - nx * 15, 5, tz - nz * 15, ry + Math.PI / 2); NS(M(g, new THREE.PlaneGeometry(1.8, 6.4 - yb), bfall, tx - nx * 20.6, (5.6 + yb) / 2, tz - nz * 20.6, { ry: Math.atan2(-nx, -nz) })); });                                                                           // a raised settling tank, brim-full, overflowing by a lip back into the cut
-      }, { y: y0, hexes: HX, top: 40, view: 900 });
-      st.group.traverse(m => { if (!m.isMesh) return;
-        if (m.material.name === 'sluice-spray') { m.material.uniforms.t=U.uTime; m.material.uniforms.mistNoise=U.uNoise; }
-        else if (m.material.name.startsWith('sluice-')) dressSluice(m.material,U); });
-      for (const list of [kerbs, flags]) { const km = instanced(new THREE.BoxGeometry(1, 1, 1), stoneM, list); if (km) km.raycast = () => {}; }
-      { const piles = [], reedL = [], rocks = [], er = mulberry32(7741);
-        for (const L0 of SLUICE.lines) { const L = L0.map(Wp); for (let i = 1; i < L.length; i++) { const A = L[i - 1], B = L[i], sl = Math.hypot(B[0] - A[0], B[1] - A[1]), ux = (B[0] - A[0]) / sl, uz = (B[1] - A[1]) / sl;
-            for (let e = 3 + er() * 6; e < sl; e += 5 + er() * 7) for (const sd of [-1, 1]) { let of = 0, gy = 9, px = 0, pz = 0;                                    // out from the cut until the ground drops to the water: that is the works' edge (between two cuts it never does)
-                for (of = 15; of < 52; of += 2.5) { px = A[0] + ux * e - uz * sd * of; pz = A[1] + uz * e + ux * sd * of; gy = heightAt(px, pz); if (gy < .9) break; }
-                if (gy >= .9 || SLUICE.dist(px / S, pz / S) < 15) continue; const open = heightAt(px - uz * sd * 14, pz + ux * sd * 14) < .9 && SLUICE.dist((px - uz * sd * 14) / S, (pz + ux * sd * 14) / S) > 22, kind = open ? er() : .6,   // (open: the swamp goes on beyond; a wet hollow inside the works only gets reeds)
-                  bx = px + uz * sd * 3.5, bz = pz - ux * sd * 3.5, by = Math.max(heightAt(bx, bz), 0);   // (bx, bz: a step back up the bank)
-                if (kind < .4) { const n = 1 + (er() * 3 | 0); for (let j = 0; j < n; j++) { const jx = bx + ux * (j - (n - 1) / 2) * 2.6, jz = bz + uz * (j - (n - 1) / 2) * 2.6, hh = 5.5 + 3.5 * er(); piles.push({ x: jx, y: by - 1.5 + hh / 2, z: jz, sx: 1.6 + .8 * er(), sy: hh, sz: 1.6 + .8 * er(), rx: (er() - .5) * .22, rz: (er() - .5) * .22, ry: er() * 3, tint: [.75 + .4 * er(), .75 + .35 * er(), .7 + .3 * er()] }); } }
-                else if (kind < .8) { const n = 3 + (er() * 5 | 0); for (let j = 0; j < n; j++) { const a = er() * 6.283, d = 3 * Math.sqrt(er()), hh = 4 + 5 * er(); reedL.push({ x: px + Math.cos(a) * d, y: Math.max(gy, -.6) + hh / 2 - .3, z: pz + Math.sin(a) * d, sx: .6, sy: hh, sz: .6, rx: (er() - .5) * .3, rz: (er() - .5) * .3, tint: [.7 + .5 * er(), .8 + .4 * er(), .6 + .3 * er()] }); } }
-                else { const r = 1.6 + 2 * er(); rocks.push({ x: bx, y: by + r * .15, z: bz, sx: r * (.8 + .5 * er()), sy: r * (.45 + .3 * er()), sz: r, ry: er() * 3, rx: (er() - .5) * .4, tint: er() < .5 ? [.55, .75, .5] : [.8 + .25 * er(), .8 + .2 * er(), .78] }); } } } }
-        for (const [geo, mat, list] of [[new THREE.CylinderGeometry(.42, .5, 1, 6), solid(0x3a2c20, .95), piles], [new THREE.ConeGeometry(.5, 1, 4), solid(0x3c5a2c, 1, { flatShading: true }), reedL], [new THREE.IcosahedronGeometry(1, 0), stoneM, rocks]]) { const im = instanced(geo, mat, list); if (im) im.raycast = () => {}; } }
-      lamps.forEach((p, i) => { if (i % 2 === 0) lanternPts.push([p[0], y0 + 13, p[1], { c: [.98, .72, .28], size: 3.4, drift: .2, speed: .5 }]); }); SLUICE.basins.forEach(b => { const p = Wp(b); lanternPts.push([p[0], y0 + 8, p[1], { c: [.88, .67, .24], size: 2.7, drift: .2, speed: .5 }]); }); }
+    // Sanguine Sluice (twelve hexes down the south-east edge): drowned ruins, with the sluices still running from house to house, each for a reason: the rendering house gives the blood, the salt house stirs brine into it,
+    // the gatehouse shares it out, the feeding hall, bone mill, great cistern and waking house use it, and what is left goes down the shaft to the city or over the dead in the body pit. Put up beforehand (tools/sluice); sluice-ruins.js lays it out
+    { const HX = [[33, 34], [32, 35], [33, 35], [32, 36], [31, 37], [30, 38], [29, 39], [28, 40], [27, 41], [26, 41], [26, 42], [25, 42]], c = Wp(SLUICE.A[4]), y0 = 2.6 * S;
+      addThing('Sanguine Sluice', '🩸', c, 1, 30, g => raiseRuins(g, [c[0], y0, c[1]], U, { spots: lanternPts, anim, smoke: chimneys }), { y: y0, hexes: HX, top: 40, view: 900 }); }
 
     // The Sinkhole (26,39; not on the live map): where the swamp's water goes. Several collapses run into one ragged hole, sheer on most sides and slumped to a slope on the east. The swamp stands in water right up to it;
     // a broken lip of rock keeps the water back in places, and wherever the lip is missing the water simply goes over - thin where the gap is narrow, a broad curtain where it is wide - and is mist long before it lands.
@@ -4298,6 +4257,7 @@ function buildProps(poolBeacons) {
   const free = (x, z) => { const h = worldToHex(x, z); return !hexOwner.has(hexKey(h.q, h.r)) && !inWard(x,z,18) && !nearRoad(x,z,8) && !outsideLot(x,z,10) && !inkQ(x / S, z / S) && SLUICE.dist(x / S, z / S) > 24; };
 
   // Quandrix: trees planted in exact mathematical figures
+  swapRuins();   // the campus is planted on the ground as it was before the ruins, so that every tree elsewhere stands where it always did
   const TW = Wp(TORUS);
   let qK = 'spruce';   // which kind of tree a figure is planted with
   const plant = (x, z, sz = 1.15) => { if (Math.abs(x) > MAP_W / 2 - 6 || Math.abs(z) > MAP_D / 2 - 6 || !free(x, z) || nearWalk(x, z, 14) || Math.hypot(x - TW[0], z - TW[1]) < (TB_R + 12) * S || heightAt(x, z) < 4) return;
@@ -4358,14 +4318,17 @@ function buildProps(poolBeacons) {
   { const way = [[-222,-204],[-304,-150],[-324,-90],[-322,-30],[-300,20],[-258,44],[-205,44],[-150,66],[-100,98],[-55,100],[0,95],[20,150]], fork = [[-272,38],[-236,97]], [wx, wz] = Wp(WIDD);
     const off = (x, z, q) => { let m = 1e9; for (let i = 0; i + 1 < q.length; i++) { const [ax, az] = q[i], ux = q[i + 1][0] - ax, uz = q[i + 1][1] - az, k = clamp(((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz), 0, 1); m = Math.min(m, Math.hypot(x - ax - ux * k, z - az - uz * k)); } return m; };
     L.mangrove = L.mangrove.filter(t => Math.min(off(t.x - wx, t.z - wz, way), off(t.x - wx, t.z - wz, fork)) > 14 + 7 * t.s); }
-  fungusBanks({camera,scene,time:U.uTime,anim,banks:L.mangrove,heightAt});
+  fungusBanks({camera,scene,time:U.uTime,anim,banks:L.mangrove,heightAt,settle:ruinLift});
+  swapRuins(); L.mangrove = settleTrees(L.mangrove); L.bog = settleTrees(L.bog);
+  // and now that all is planted the Sluice takes the squares its ruins have grown into. The city below keeps to the old ones (`deep`), and a note somebody has on one of the new squares still opens there (`later`)
+  { const st = things.find(t => t.name === 'Sanguine Sluice'); if (st) { st.deep = st.hexes.slice(); st.later = []; st.hexes.onWater = ruinSquares().length > 0; for (const [q, r] of ruinSquares()) { const key = hexKey(q, r); if (hexOwner.has(key) || st.hexes.length >= NH) continue; const h = hexAt(q, r); hexOwner.set(key, st); st.hexes.push(h); st.later.push(h); } } }
   // Each grove has its own bounds. Three tests it against the view and the
   // sun independently, so an offscreen tree can still cast a visible shadow.
   const kindOf = (l, k) => l.filter((t, i) => (typeof k === 'string' ? t.k === k : k(t, i))), plain = l => l.map(t => ({ ...t, tint: t.tint && t.k ? t.tint : t.tint && t.tint[0] < .5 ? null : t.tint }));
   plantWoods({ scene, camera, anim, time: U.uTime, fill: fillInstanced, arrivals: arrivals3d, onChange: () => { renderer.shadowMap.needsUpdate = true; } }, wild([
     ['spruce', kindOf(L.conifer, 'spruce')], ['teal', kindOf(L.conifer, 'teal')], ['golden', kindOf(L.conifer, 'golden')],
     ['oak', kindOf(L.broad, (t, i) => i % 5 < 3)], ['elm', kindOf(L.broad, (t, i) => i % 5 > 2)],
-    ['inkdark', plain(kindOf(L.conifer, (t, i) => !t.k && i % 2))], ['inkpale', plain(kindOf(L.conifer, (t, i) => !t.k && !(i % 2)))], ['bare', L.dead], ['swamp', L.mangrove], ['bog', L.bog]]));
+    ['inkdark', plain(kindOf(L.conifer, (t, i) => !t.k && i % 2))], ['inkpale', plain(kindOf(L.conifer, (t, i) => !t.k && !(i % 2)))], ['bare', L.dead], ['swamp', [...L.mangrove, ...ruinTrees('swamp')]], ['bog', [...L.bog, ...ruinTrees('bog')]]]));
   const marble = new THREE.MeshStandardMaterial({ roughness: .22, metalness: 0, envMapIntensity: 1 });
   instanced(new THREE.BoxGeometry(1, 1, 1), marble, L.box); instanced(new THREE.ConeGeometry(1, 1, 4), marble, L.spire);
   const crags=raisePrismari(scene,{...prismariGround,heightAt,noise:U.uNoise,time:U.uTime,
@@ -4373,7 +4336,8 @@ function buildProps(poolBeacons) {
   raiseMesas(scene,{heightAt,noise:U.uNoise,random:mulberry32,low:LOW});   // Lorehold's arches, buttes, hoodoos, boulders and scrub
   { const cut = applyTex(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82 }), 'plain2'), brass = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .34, metalness: .85, envMapIntensity: 1.5 });
     const gardens = setStones({ scene, heightAt, clear, stoneMat: cut, brassMat: brass, fill: fillInstanced, trees: L.conifer });   // Quandrix's stone gardens
-    growCover({ scene, camera, anim, time: U.uTime, fill: fillInstanced, heightAt, noise: fbm, stoneMat: cut, low: LOW, taken: gardens.taken });
+    swapRuins(); growCover({ scene, camera, anim, time: U.uTime, fill: fillInstanced, heightAt, noise: fbm, stoneMat: cut, low: LOW, taken: gardens.taken, settle: ruinLift }); swapRuins();
+    plantRuins({ scene, camera, anim, time: U.uTime, low: LOW });   // what grows over the Sanguine Sluice
     dressSilver({ scene, camera, anim, time: U.uTime, fill: fillInstanced, heightAt, noise: fbm, stoneMat: cut }); }   // grass, flowers, reeds, ferns, lily pads, fallen wood; and Silverquill's scrub
 
   // Conjurot Hall. All three towers share a single campus landmark.
@@ -4543,7 +4507,7 @@ function buildFx() {
   for (let n = 0, c = 0; n < 60000 && c < 950; n++) { const [x, z] = spot(); weightsW(x, z); if (WT[WITH] < .55) continue;                 // fireflies over the Witherbloom swamp
     const k = rng(), dr = k < .3 ? 16 + rng() * 24 : k < .62 ? .5 + rng() * 2 : 5 + rng() * 7, blink = rng() < .4;                                                    // a negative drift marks one that blinks
     add(x, Math.max(heightAt(x, z), 0) + 2 + rng() * 13, z, [1.9, 2.2, .7], 2.6 + rng() * 2.4, blink ? -dr : dr, k < .3 ? .2 + rng() * .35 : .4 + rng()); c++; }
-  for (let n = 0, c = 0; n < 60000 && c < 115; n++) { const [x, z] = spot(); weightsW(x, z); if (WT[BOG] < .6) continue;                    // cold wisps over the Detention Bog: few, and no two alike - some wander far and fast, some hang still, some gutter out and come back
+  for (let n = 0, c = 0; n < 60000 && c < 115; n++) { let [x, z] = spot(); weightsW(x, z); if (WT[BOG] < .6) continue; [x, z] = offYard(x, z);                    // cold wisps over the Detention Bog: few, and no two alike - some wander far and fast, some hang still, some gutter out and come back
     const k = rng(), dr = k < .3 ? 20 + rng() * 26 : k < .6 ? 1 + rng() * 2.5 : 8 + rng() * 8, blink = rng() < .45;
     add(x, Math.max(heightAt(x, z), 0) + 5 + rng() * 16, z, rng() < .6 ? [.5, 2.2, 1.6] : [1.5, .7, 2.4], 4 + rng() * 10, blink ? -dr : dr, k < .3 ? .5 + rng() * .5 : .08 + rng() * .3); c++; }
   for (let n = 0, c = 0; n < 60000 && c < 85; n++) { const [x, z] = spot(); weightsW(x, z); if (WT[BOG] < .6) continue;                     // and eyes: pairs of lights that open in the dark, hold a moment, blink, and are gone. A negative size marks them
@@ -4572,10 +4536,10 @@ function buildSmoke() {
   const gr = cx.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.5, 'rgba(255,255,255,.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
   cx.fillStyle = gr; cx.fillRect(0, 0, 64, 64); const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
   const P = [], Q = [], C = [];   // where each puff starts; its phase, rise, size and strength; its colour and its own wobble
-  const add = (x, y, z, n, color, rise, size, alpha) => { const c = new THREE.Color(color); for (let i = 0; i < n; i++) { P.push(x, y, z); Q.push(i / n, rise, size, alpha); C.push(c.r, c.g, c.b, rng() * 6.3); } };
+  const add = (x, y, z, n, color, rise, size, alpha, own) => { const c = new THREE.Color(color); for (let i = 0; i < n; i++) { P.push(x, y, z); Q.push(i / n, rise, size, alpha); C.push(c.r, c.g, c.b, own === undefined ? rng() * 6.3 : own + i * 2.4); } };   // own: a wobble given with it, so that a new chimney moves nothing that is left to chance after this
   for (const v of VOLC) add(v.x * S, (v.lavaLvl + 6) * S, v.z * S, 9, 0x4a4542, 190 * S, v.rc * 2.2 * S, v.flow ? .5 : .32);
   for (const p of OUTLETS) { const n = p.pts.length; for (const [i, q, sz, al] of [[1, 8, 25, .3], [2, 7, 22, .28], [3, 5, 16, .22]]) add(p.pts[n - 2 * i] * S + (i - 2) * 9, 4, p.pts[n - 2 * i + 1] * S, q, 0xe4ebee, 105, sz, al); }   // thick steam where the lava runs into the river
-  for (const c of chimneys) add(c[0], c[1], c[2], 5, c[3] || 0xa39c92, c[4] ?? 70, c[5] ?? 9, c[6] ?? (c[3] ? .42 : .3));
+  for (const c of chimneys) add(c[0], c[1], c[2], c[8] ?? 5, c[3] || 0xa39c92, c[4] ?? 70, c[5] ?? 9, c[6] ?? (c[3] ? .42 : .3), c[7]);
   if (!P.length) return;
   const ge = new THREE.InstancedBufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0], 3)); ge.setIndex([0, 1, 2, 0, 2, 3]);
   ge.setAttribute('aP', new THREE.InstancedBufferAttribute(new Float32Array(P), 3)); ge.setAttribute('aQ', new THREE.InstancedBufferAttribute(new Float32Array(Q), 4)); ge.setAttribute('aC', new THREE.InstancedBufferAttribute(new Float32Array(C), 4)); ge.instanceCount = P.length / 3;
@@ -4655,14 +4619,15 @@ function targetAt(cx, cy) {
   return own ? pickedThing(own, hx) : { hex: hx };
 }
 function pickedThing(thing, hex) {
+  const late = thing.later?.find(h => h.q === hex.q && h.r === hex.r); if (late) return { thing, late };
   if (!thing.recordHexes) return {thing};
   const mapHex = thing.hexes.find(h => h.q === hex.q && h.r === hex.r) || thing.hexes[0];
   return {thing, mapHex};
 }
 const moverV = new THREE.Vector3();
-const keyOf = t => !t ? '' : t.watch ? 'ride:'+t.watch.title : t.scroll ? 'scroll:'+t.scroll.book.college.name+':'+(t.scroll.item?.thing.id??'') : t.thing ? 't' + t.thing.id + (t.mapHex ? '/' + hexKey(t.mapHex.q, t.mapHex.r) : '') : 'h' + hexKey(t.hex.q, t.hex.r);
+const keyOf = t => !t ? '' : t.watch ? 'ride:'+t.watch.title : t.scroll ? 'scroll:'+t.scroll.book.college.name+':'+(t.scroll.item?.thing.id??'') : t.thing ? 't' + t.thing.id + (t.mapHex ? '/' + hexKey(t.mapHex.q, t.mapHex.r) : '') + (t.spot ? '/' + t.spot.name : '') : 'h' + hexKey(t.hex.q, t.hex.r);
 const hexesOf = t => t.thing ? t.thing.hexes : [t.hex];
-const setList = (arr, n, list) => { const c = Math.min(list.length, NH); for (let i = 0; i < c; i++) arr.value[i].set(list[i].sx, list[i].sy); n.value = c; };
+const setList = (arr, n, list) => { const c = Math.min(list.length, NH); for (let i = 0; i < c; i++) arr.value[i].set(list[i].sx, list[i].sy); n.value = c; (n === U.uSelN ? U.uSelW : U.uHovW).value = list.onWater ? 1 : 0; };
 const HL = new THREE.Color(0x3a2a0a);
 const glow = (th, on) => th.mats.forEach(m => { if (!m.userData.e0) return; m.emissive.copy(m.userData.e0); if (on) m.emissive.add(HL); });
 const tip = document.getElementById('tip');
@@ -4679,7 +4644,7 @@ function setHover(t) {
   if(house&&selected?.thing===t.thing)U.uHovN.value=0;
   else {setList(U.uHov,U.uHovN,hexesOf(t));if(t.thing)glow(t.thing,true);}
   const hoverHex = t.mapHex || t.thing?.hexes[0];
-  tip.textContent = t.thing ? (role.gm ? t.thing.displayName||t.thing.name : `Hex ${hoverHex.q},${hoverHex.r}`) : t.label && (role.gm || t.hex.q > 50) ? (role.gm ? t.label : '') : `Hex ${t.hex.q},${t.hex.r}`; tip.style.visibility = tip.textContent ? '' : 'hidden';
+  tip.textContent = t.thing ? (role.gm ? t.spot?.name||t.thing.displayName||t.thing.name : `Hex ${hoverHex.q},${hoverHex.r}`) : t.label && (role.gm || t.hex.q > 50) ? (role.gm ? t.label : '') : `Hex ${t.hex.q},${t.hex.r}`; tip.style.visibility = tip.textContent ? '' : 'hidden';
   tip.style.display = 'block'; canvas.style.cursor = 'pointer';
 }
 let fly=null, aerialFocus=null, prime, brooms, guide, pegasus, eagleWatch;
@@ -4765,7 +4730,7 @@ function frameLandmark(t) {
   flyTo(t.x+offset[0],t.z+offset[2],t.view*Math.max(1,1.15/camera.aspect),
     90-THREE.MathUtils.radToDeg(tilt),t.group.position.y+offset[1],t);
 }
-const flyTarget = t => t.thing?.vantage ? frameLandmark(t.thing) : t.thing?.aerial
+const flyTarget = t => t.spot ? flyTo(t.spot.x, t.spot.z, t.spot.view, t.spot.polar) : t.thing?.vantage ? frameLandmark(t.thing) : t.thing?.aerial
   ? flyTo(t.thing.x, t.thing.z, t.thing.view * Math.max(1, .99/camera.aspect),
     90 - THREE.MathUtils.radToDeg(t.thing.aerial.tilt), t.thing.group.position.y + t.thing.aerial.height, t.thing)
   : t.thing?.focusObject ? (t.thing.focusObject.getWorldPosition(moverV), flyTo(moverV.x, moverV.z, t.thing.view, 62, moverV.y + 50)) : t.thing ? flyTo(t.thing.x, t.thing.z, t.thing.view, 62) : t.mover ? (t.mover.getWorldPosition(moverV), flyTo(moverV.x, moverV.z, 420, 62)) : flyTo(t.hex.x, t.hex.z);   // a walker is flown to where it is now, not to its notes' hex
@@ -4787,7 +4752,7 @@ const candidates = t => {
     return [!t.label&&!hexOwner.has(hexKey(q,r))?plotRecord(q,r):[q,r]];
   }
   const records = t.thing.recordHexes || t.thing.hexes;
-  const list = [...(DATA_HEX[t.thing.name] || [])];
+  const list = [...(t.late ? [[t.late.q, t.late.r]] : []), ...(DATA_HEX[t.thing.name] || [])];
   for (const h of records) {
     const alias = DATA_AT[hexKey(h.q, h.r)];
     if (alias) list.push(alias);
@@ -4870,7 +4835,7 @@ $('pMountain').onclick=()=>{
 $('pDetails').onclick=()=>workshopPanel(!panel.classList.contains('section-view'));
 async function select(t) {
   $('pEagle').hidden=UNDER.on||t.thing?.name!=='Terraced Beastward';
-  if(!t.directory)endDirectoryView(); $('pBelow').style.display = t.thing && UNDER_AT[t.thing.name] ? '' : 'none'; release(cur); selected = t; setList(U.uSelA, U.uSelN, hexesOf(t)); workshopPanel(true); const list = candidates(t), mine = cur = { t, q: list[0][0], r: list[0][1], data: null, dirty: false, i: null }; $('pStatus').textContent = ''; render(); panel.style.display = 'block';
+  if(!t.directory)endDirectoryView(); $('pBelow').style.display = t.thing && UNDER_AT[t.thing.name] ? '' : 'none'; readyBelow(t.thing && UNDER_AT[t.thing.name] ? t.thing : undefined); release(cur); selected = t; setList(U.uSelA, U.uSelN, hexesOf(t)); workshopPanel(true); const list = candidates(t), mine = cur = { t, q: list[0][0], r: list[0][1], data: null, dirty: false, i: null }; $('pStatus').textContent = ''; render(); panel.style.display = 'block';
   try { const res = await Promise.all(list.slice(0, 16).map(([q, r]) => hexApi('load', { q, r }).catch(() => null))); if (cur !== mine) return; const k = chooseRecord(t,list,res); if (res[k] && res[k].success) { cur.q = list[k][0]; cur.r = list[k][1]; cur.data = res[k].data; if (!HALL_IMG[t.thing?.name]) cur.i = null; role.ok = true; } render(); } catch (e) {} }
 const reload = async (mine = cur) => { if (!mine || cur !== mine) return; const request = mine.reloadRequest = (mine.reloadRequest || 0) + 1; const d = await hexApi('load', { q: mine.q, r: mine.r }); if (cur !== mine || mine.reloadRequest !== request) return; if (d.success) mine.data = d.data; render(); };
 for (const id of FIELDS) { $(id).addEventListener('focus', claim); $(id).addEventListener('input', () => { if (cur && !cur.blocked) { cur.editRevision = (cur.editRevision || 0) + 1; cur.dirty = true; $('pStatus').textContent = 'Not saved yet'; claim(); } }); }
@@ -5104,6 +5069,9 @@ $('tpToggle').onclick = () => setCircles(!tp.on);
 // across its hexes, lit in its own colour, with the way down from the surface showing as a column of light. While underground the campus above is not drawn at all.
 // The Pillardrop is a shaft, not a cavern: going down it the view stays inside the shaft and turns to see every side, and the wheel, a right-drag or W and S take you up and down it.
 // To go down: select the place and keep zooming in on it, or press Go below in its panel; the Under button goes down wherever you are, and the same button (Surface) comes back up
+// where the first look at a place goes and how far off it stands, where that is not simply its middle: the same numbers its builder sets. They are here too because the rock between the places takes its tints from them,
+// and must come out the same whether it is made before the places or after
+const UNDER_FIRST = { 'Grandloft Hall': [1330, -905, 1400], 'Archive of Unfinished Spells': [-1215, 640, 1480] };
 const UNDER_AT = {
   'Grandloft Hall': { name: 'The Underloft', ring: 3, col: 0x4a5a86, glow: 0x9ab8ff },
   'Archive of Unfinished Spells': { name: 'Archive of Unfinished Spells: the depths', ring: 2, reach: [[2, -1], [4, -2], [6, -3], [8, -4], [1, 1], [3, 0], [5, -1], [7, -2], [1, -2], [3, -3], [5, -4], [7, -5]], col: 0x55406e, glow: 0xb070ff },   // reach: more centres east of the door, and a row either side (Oct 24: widened into a broad cave of pockets)
@@ -5111,15 +5079,19 @@ const UNDER_AT = {
   'Crystal Pavilion Hedgemaze': { name: 'The Hedgemaze labyrinth', ring: 2, col: 0x1f5258, glow: 0x60f0ff, maze: true },
   'The Pillardrop': { name: 'The Pillardrop', shaft: true, col: 0x5a4a3a, glow: 0xffb060 } };
 // the file with a place's people and creatures (figures.js): asked for the moment somebody goes there, while the screen is still going dark
-const UNDER_FOLK = { 'Grandloft Hall': 'underloft', 'Sanguine Sluice': 'city', 'Archive of Unfinished Spells': 'archive', 'Crystal Pavilion Hedgemaze': 'labyrinth' };
-const UNDER_FLOOR = { 'Grandloft Hall': 1, 'Sanguine Sluice': 1.55 };   // where the floor lies in the places whose floor is flat
-const UNDER_SINK = { 'Grandloft Hall': 30, 'Sanguine Sluice': 50, 'Archive of Unfinished Spells': 100, 'Crystal Pavilion Hedgemaze': 120 };   // how deep each place below sits in its pit; the rest 20
-const underY = (x, z) => { const h = worldToHex(x, z), a = UNDER.byHex.get(hexKey(h.q, h.r)); return a && a.sink ? -a.sink : 0; };
+const UNDER_FOLK = { 'Grandloft Hall': ['underloft', 'underloft-deep'], 'Sanguine Sluice': ['city', 'droxen'], 'Archive of Unfinished Spells': 'archive', 'Crystal Pavilion Hedgemaze': 'labyrinth' };
+const UNDER_SHADERS = { 'Grandloft Hall': 'underloft', 'Sanguine Sluice': 'city', 'Archive of Unfinished Spells': 'archive', 'Crystal Pavilion Hedgemaze': 'labyrinth', 'The Pillardrop': 'pillardrop', 'the rock': 'rock' };   // and its drawing programs (ready-shaders.js)
+const forBelow = place => { for (const n of [UNDER_FOLK[place?.name] || []].flat()) fetchFigures(`./models/figures-${n}-1.bin`); const n = UNDER_SHADERS[place?.name]; if (!early || !n || forBelow[n]) return; forBelow[n] = 1; fetchShaders(`./models/shaders-${n}-1.bin.gz`).then(list => { early.send(list, { atOnce: 3, keep: 60000 }); if (UNDER.dark) early.haste(); }); };
+const UNDER_FLOOR = { 'Sanguine Sluice': 1.55 };   // where the floor lies in the places whose floor is flat
+const UNDER_SINK = { 'Grandloft Hall': 90, 'Sanguine Sluice': 50, 'Archive of Unfinished Spells': 100, 'Crystal Pavilion Hedgemaze': 120 };   // how deep each place below sits in its pit; the rest 20
+const UNDER_SHAPE = { 'Grandloft Hall': loftShape };   // a place that is not cut out hex by hex: a line of its own says where it ends (underloft-shore.js)
+const underAt = (x, z) => { for (const a of UNDER.areas) if (a.shape?.inside(x, z)) return a; const h = worldToHex(x, z), a = UNDER.byHex.get(hexKey(h.q, h.r)); return a?.shape ? undefined : a; };
+const underY = (x, z) => { const a = underAt(x, z); return a && a.sink ? (a.ground ? a.ground(x, z) : 0) - a.sink : 0; };   // a.ground: how high the floor lies there, in the places that go up and down
 const UNDER = { on: false, shaft: null, grp: null, areas: [], byHex: new Map(), saved: null, push: 0, pushAt: 0, busy: false, hl: null, sky: null, tab: null, tabHover: -1, doors: [], portal: null }, SHAFT_D = 2800;
 const ufade = document.createElement('div'); ufade.style.cssText = 'position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .35s;z-index:50'; document.body.appendChild(ufade);
 const uhint = document.createElement('div'); uhint.style.cssText = 'position:fixed;left:50%;top:18px;transform:translateX(-50%);padding:6px 14px;border-radius:8px;background:rgba(10,8,14,.85);color:#e8dcc4;font:13px system-ui,sans-serif;pointer-events:none;opacity:0;transition:opacity .3s;z-index:51;white-space:nowrap'; document.body.appendChild(uhint);
 let uhintT = 0; const showHint = (txt, ms) => { uhint.textContent = txt; uhint.style.opacity = 1; clearTimeout(uhintT); uhintT = setTimeout(() => { uhint.style.opacity = 0; }, ms); };
-const fadeTo = (v, cb) => { ufade.style.opacity = v; setTimeout(() => { if (cb) cb(); }, 380); };
+const fadeTo = (v, cb, ms = 380) => { ufade.style.transitionDuration = ms - 30 + 'ms'; ufade.style.opacity = v; setTimeout(() => { if (cb) cb(); }, ms); };
 function ctex(w, h, draw, rx = 1, ry = 1) { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; draw(cv.getContext('2d'), w, h); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = 4; return t; }
 const hexDist = (a, b) => { const dq = a.q - b.q, dr = a.r - b.r; return (Math.abs(dq) + Math.abs(dr) + Math.abs(dq + dr)) / 2; };
 // @@UNDER_BUILDERS_BEGIN
@@ -5130,7 +5102,7 @@ const UNDER_BUILD = {};
 function underKit(g, area, R) {
   let seed = 7; for (const ch of area.name) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0; const rnd = mulberry32(seed);
   const set = new Set(area.hexes.map(h => hexKey(h.q, h.r)));
-  const inHex = (x, z) => { const h = worldToHex(x, z); return set.has(hexKey(h.q, h.r)); };
+  const inHex = area.shape?.inside || ((x, z) => { const h = worldToHex(x, z); return set.has(hexKey(h.q, h.r)); });
   const inA = (x, z, m = 0) => { if (!inHex(x, z)) return false; if (!m) return true; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; if (!inHex(x + Math.cos(a) * m, z + Math.sin(a) * m)) return false; } return true; };
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const h of area.hexes) { x0 = Math.min(x0, h.x - R); x1 = Math.max(x1, h.x + R); z0 = Math.min(z0, h.z - R); z1 = Math.max(z1, h.z + R); }
   const batches = new Map(), add = (geo, mat) => { if (!batches.has(mat)) batches.set(mat, []); batches.get(mat).push(geo); return geo; };
@@ -5152,7 +5124,7 @@ function underKit(g, area, R) {
   const floor = (mat, y = 1, uvs = 60) => { const fv = [], fu = []; for (const h of area.hexes) for (let i = 0; i < 6; i++) { const a0 = i * Math.PI / 3, a1 = a0 + Math.PI / 3;
       for (const [px, pz] of [[h.x, h.z], [h.x + Math.cos(a1) * R, h.z + Math.sin(a1) * R], [h.x + Math.cos(a0) * R, h.z + Math.sin(a0) * R]]) { fv.push(px, y, pz); fu.push(px / uvs, pz / uvs); } }
     const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(fv, 3)); fg.setAttribute('uv', new THREE.Float32BufferAttribute(fu, 2)); fg.computeVertexNormals(); add(fg, mat); };
-  const edges = []; for (const h of area.hexes) for (let i = 0; i < 6; i++) { const th = i * Math.PI / 3 + Math.PI / 6, nb = worldToHex(h.x + Math.cos(th) * R * SQ3, h.z + Math.sin(th) * R * SQ3);
+  const edges = area.shape ? area.shape.edges : []; if (!area.shape) for (const h of area.hexes) for (let i = 0; i < 6; i++) { const th = i * Math.PI / 3 + Math.PI / 6, nb = worldToHex(h.x + Math.cos(th) * R * SQ3, h.z + Math.sin(th) * R * SQ3);
     if (!set.has(hexKey(nb.q, nb.r))) edges.push({ x: h.x + Math.cos(th) * R * .87, z: h.z + Math.sin(th) * R * .87, th, nx: Math.cos(th), nz: Math.sin(th) }); }   // th points out of the area
   const rim = (mat, hgt = 50, jag = 20) => { if (area.sink) { hgt = area.sink + 1; jag = 4; } for (const e of edges) { const h = hgt + rnd() * jag; for (let k = -1; k <= 1; k++) { const hh = area.sink ? h - rnd() * 3 : h * (.8 + rnd() * .4), ox = -Math.sin(e.th) * k * R * .36, oz = Math.cos(e.th) * k * R * .36;
       B(R * .44, hh, 14 + rnd() * 10, mat, e.x + ox + e.nx * 4, hh / 2, e.z + oz + e.nz * 4, -e.th - Math.PI / 2 + (rnd() - .5) * .25); } } };
@@ -5162,7 +5134,7 @@ function underKit(g, area, R) {
   const tex = (w, h, draw, rep = 1) => ctex(w, h, draw, rep, rep);
   const mark = (name, x, y, z) => { (UNDER.marks = UNDER.marks || {})[area.src.name + ':' + name] = [x, y + UNDER_OFF, z]; };   // key spots, for finding them again
   const skull = (r, mat, x, y, z, ry = rnd() * 6.283) => { if (!UNDER_SKULL.geo) return S(r, mat, x, y, z, 1, 1.05, 1.15, 6); carvingsBatch.add(r*2.3, mat, x, y-r*.95, z, ry); };   // a skull of radius r, sitting where a round one would
-  return { carvingsBatch, mark, rnd, set, inA, inHex, x0, x1, z0, z1, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, B, C, S, T, K, P, add, tr, flush, floor, rim, edges, light, glow, tex, R, skull };
+  return { carvingsBatch, mark, rnd, set, inA, inHex, lake: area.shape?.lake, x0, x1, z0, z1, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, B, C, S, T, K, P, add, tr, flush, floor, rim, edges, light, glow, tex, R, skull };
 }
 // The under-areas' lights: many spots, but only a fixed pool of real lights, which each frame take the spots nearest the middle of the view. The number of lights never
 // changes, so no material has to be rebuilt as you move about; everything else that glows does so by its own material
@@ -5235,159 +5207,13 @@ function ufunnel(o) { const n = o.n || 160, r = mulberry32(o.seed || 7), aP = ne
 const UNDER_SKULL = { geo: null };
 readProp(laterGL, 'models/skull.glb', gltf => { let geo = null; gltf.scene.updateMatrixWorld(true); gltf.scene.traverse(o => { if (o.isMesh && !geo) { geo = o.geometry.clone(); for (const k of Object.keys(geo.attributes)) { const a = geo.attributes[k]; if (k !== 'position' && k !== 'normal') { geo.deleteAttribute(k); continue; } const f = new Float32Array(a.count * a.itemSize); for (let i = 0; i < a.count; i++) { f[i * a.itemSize] = a.getX(i); f[i * a.itemSize + 1] = a.getY(i); f[i * a.itemSize + 2] = a.getZ(i); } geo.setAttribute(k, new THREE.BufferAttribute(f, a.itemSize)); } geo.applyMatrix4(o.matrixWorld); } });
   if (!geo) return; geo.rotateY(Math.PI / 2); geo.computeBoundingBox(); const bb = geo.boundingBox, s = 1 / (bb.max.y - bb.min.y); geo.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2).scale(s, s, s); UNDER_SKULL.geo = geo.index ? geo.toNonIndexed() : geo; });
-// The Underloft, under Grandloft Hall: the city's old sewers, cut through the rock as a net of brick tunnels, each with a channel of dark water between two walkways,
-// arched over here and there and fed by outfall pipes. They meet at a great round cistern where the crypt stair comes down from the hall, and at the far ends of the net they
-// open into the older work beneath: a cell block, a guard room, and broad stairs going down into the dark where the deeper dungeons begin
+// The Underloft, under Grandloft Hall (underloft.js): a smugglers' town in the deep rock. Only two sewers run through it, the old trunk with the ratfolk's toll gate, the cistern and the floating market on
+// it, and one black with ink; both fall into a lake in the deep. Round them, each on its own shelf of the rock: the Stacks, the spider's gorge, the old crypts, the vault, the fighting pit, the tavern, the
+// ratfolk's den, the stills and the smugglers' dock. Pointing at one of them says what it is (spotAt)
 UNDER_BUILD['Grandloft Hall'] = function* (g, area, R) {
-  const K = underKit(g, area, R), { rnd, inA, B, C, S, T, P, add, tr } = K, u = 22, H = 15;
-  const brick = new THREE.MeshStandardMaterial({ map: brickTex('#8a7562', '#3a3029'), roughness: .9, color: 0xe0d0bc }), brickD = new THREE.MeshStandardMaterial({ map: brickTex('#6a5a4c', '#2a221c'), roughness: .95, color: 0xd0c2b0 });
-  const capM = new THREE.MeshStandardMaterial({ map: noiseTex('rockcap2', '#1e1b18', ['rgba(0,0,0,A)', 'rgba(70,62,54,A)']), roughness: 1, color: 0x8a8278 }), flag = new THREE.MeshStandardMaterial({ map: flagTex('#7a6e60', '#2a241e'), roughness: .85, color: 0xd8ccbc });
-  const curb = new THREE.MeshStandardMaterial({ color: 0x6e665a, roughness: .8 }), stone = new THREE.MeshStandardMaterial({ map: flagTex('#857a6c', '#3a332c', 3), roughness: .9, color: 0xc8beb0 }), shaftM = new THREE.MeshBasicMaterial({ color: 0xbfd0ff, map: utex('shaftfade', () => ctex(8, 128, (c, w, h) => { const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(.75, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,1)'); c.fillStyle = gr; c.fillRect(0, 0, w, h); })), transparent: true, opacity: .32, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }), iron = new THREE.MeshStandardMaterial({ color: 0x2a2a2e, roughness: .55, metalness: .7 }), wood = new THREE.MeshStandardMaterial({ color: 0x4a3524, roughness: .9 });
-  const water = undercurrent(U);
-  const slime = new THREE.MeshStandardMaterial({ color: 0x3e5a2a, roughness: .7, emissive: 0x1a3a10, emissiveIntensity: .6 }), flame = K.glow(0xff9a3a, 4), voidM = new THREE.MeshBasicMaterial({ color: 0x000000 }), rune = K.glow(0x6a9cff, 2.6);
-
-  const topM = new THREE.MeshStandardMaterial({ map: noiseTex('looftop2', '#6a6052', ['rgba(0,0,0,A)', 'rgba(140,128,110,A)', 'rgba(60,80,40,A)'], .3), roughness: 1, color: 0xc8beb0, flatShading: true }), moss = new THREE.MeshStandardMaterial({ color: 0x4a6a2a, roughness: 1 });
-  const fung = [K.glow(0x5affd0, 2.6), K.glow(0x9aff5a, 2.4), K.glow(0x7ab0ff, 2.4)], stemM = new THREE.MeshStandardMaterial({ color: 0xd8d0b8, roughness: .8 }), bone = new THREE.MeshStandardMaterial({ color: 0xd0c6a8, roughness: .8 }), darkM = new THREE.MeshStandardMaterial({ color: 0x0c0a08, roughness: 1 });
-  K.floor(flag, 1, 44); K.rim(capM, 46, 18);
-  // the grid: node cells (odd, odd) are junctions, cells between two nodes are tunnels when the two are joined, every other cell is rock
-  const NI = Math.ceil((K.x1 - K.x0) / u), NJ = Math.ceil((K.z1 - K.z0) / u), at = (i, j) => [K.x0 + (i + .5) * u, K.z0 + (j + .5) * u], key = (i, j) => i * 1000 + j;
-  const inside = (i, j) => { const [x, z] = at(i, j); return inA(x, z, u * .75); }, open = new Map();   // open: key -> 'sewer' | room name
-  const nodes = []; for (let i = 1; i < NI; i += 2) for (let j = 1; j < NJ; j += 2) if (inside(i, j)) nodes.push([i, j]);
-  // rooms first: the cistern at the middle, and at the far ends of the net the old dungeon rooms
-  const ci = Math.round((area.x - K.x0) / u - .5) | 1, cj = Math.round((area.z - K.z0) / u - .5) | 1, rooms = [];
-  const carve = (i0, j0, i1, j1, name) => { for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) if (inside(i, j)) open.set(key(i, j), name); rooms.push({ i0, j0, i1, j1, name }); };
-  for (let i = ci - 3; i <= ci + 3; i++) for (let j = cj - 3; j <= cj + 3; j++) if ((i - ci) ** 2 + (j - cj) ** 2 <= 10.5 && inside(i, j)) open.set(key(i, j), 'cistern');
-  const far = nodes.slice().sort((a, b) => Math.hypot(b[0] - ci, b[1] - cj) - Math.hypot(a[0] - ci, a[1] - cj)), kinds = ['sealed', 'wharf', 'deep', 'cells', 'market', 'deep2', 'exchange', 'guard'];
-  for (const nd of far) { if (rooms.length >= kinds.length) break; if (Math.hypot(nd[0] - ci, nd[1] - cj) < 6) continue;
-    for (const [oi, oj] of [[-2, -2], [0, -2], [-2, 0], [0, 0]]) { const i0 = nd[0] + oi, j0 = nd[1] + oj; let ok = true;
-      for (let i = i0; i <= i0 + 2 && ok; i++) for (let j = j0; j <= j0 + 2; j++) if (!inside(i, j)) { ok = false; break; }
-      if (!ok || rooms.some(r => Math.abs(r.i0 - i0) < 6 && Math.abs(r.j0 - j0) < 6)) continue; carve(i0, j0, i0 + 2, j0 + 2, kinds[rooms.length]); break; } }
-  for (let i = 0; i < NI; i++) for (let j = cj - 1; j <= cj + 1; j++) if (inside(i, j) && !open.has(key(i, j))) open.set(key(i, j), 'trunk');   // the great trunk sewer, straight through the middle
-  // the sewer net: a random tree through every junction, with a few loops added, as old sewers have
-  const seen = new Set(), st = [[ci, cj]]; seen.add(key(ci, cj)); open.set(key(ci, cj), open.get(key(ci, cj)) || 'sewer'); const links = [];
-  while (st.length) { const [i, j] = st[st.length - 1], nb = [[2, 0], [-2, 0], [0, 2], [0, -2]].map(([a, b]) => [i + a, j + b]).filter(([a, b]) => inside(a, b) && !seen.has(key(a, b)));
-    if (!nb.length) { st.pop(); continue; } const [a, b] = nb[(rnd() * nb.length) | 0]; seen.add(key(a, b)); links.push([i, j, a, b]); st.push([a, b]); }
-  for (const [i, j] of nodes) for (const [a, b] of [[i + 2, j], [i, j + 2]]) if (inside(a, b) && rnd() < .14) links.push([i, j, a, b]);
-  for (const [i, j, a, b] of links) for (const [p, q] of [[i, j], [(i + a) / 2, (j + b) / 2], [a, b]]) if (!open.has(key(p, q))) open.set(key(p, q), 'sewer');
-  const isOpen = (i, j) => open.has(key(i, j)), kind = (i, j) => { const k = open.get(key(i, j)); return k === 'trunk' ? 'sewer' : k; };
-  // rock: every inside cell that is not open is solid, brick-faced, capped with rough rock
-  for (let i = 0; i < NI; i++, yield) for (let j = 0; j < NJ; j++) { const [x, z] = at(i, j); if (!inA(x, z, u * .3) || isOpen(i, j)) continue; const h = H + rnd() * 8;
-    const old = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].some(([a, b]) => { const k = open.get(key(i + a, j + b)); return k && k !== 'sewer' && k !== 'cistern'; });
-    B(u, h, u, old ? stone : (i + j) % 3 ? brick : brickD, x, h / 2, z); B(u + 1.5, 2.5, u + 1.5, topM, x, h + 1.2, z);
-    for (let q = 0, nq = 1 + (rnd() * 3 | 0); q < nq; q++) add(new THREE.DodecahedronGeometry(3 + rnd() * 4, 0).scale(1, .45 + rnd() * .3, 1).rotateY(rnd() * 6).translate(x + (rnd() - .5) * u * .6, h + 2.4, z + (rnd() - .5) * u * .6), topM); rnd();
-    if (!old && rnd() < .3) { const fc = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([a, b]) => kind(i + a, j + b) === 'sewer'); if (fc) { const [a, b] = fc; C(.9, .9, u, 8, iron, x + a * (u / 2 + .9), 9 + rnd() * 3, z + b * (u / 2 + .9), 0, b ? Math.PI / 2 : 0, a ? 0 : Math.PI / 2); if (rnd() < .4) for (let q = 0; q < 3; q++) C(.25, .25, 5 + q, 4, iron, x + a * (u / 2 + .5) + (b ? (q - 1) * 4 : 0), h - 3 - q / 2, z + b * (u / 2 + .5) + (a ? (q - 1) * 4 : 0)); } } }   // pipes along the tunnel walls, and hanging chains
-  // the water: a channel down every tunnel, with stone kerbs, and where a tunnel runs straight now and then a brick arch over it, an outfall pipe, a grating, rubbish
-  const lamps = [], dealing = tradePlan({ u, at, ci, cj, open });   // where the floating market and the toll gate go (underloft-trade.js)
-  // the trunk: a broad channel the length of it, walkways each side, and every other cell a great brick vault on piers
-  { const tr2 = [...open].filter(([k2, kd]) => kd === 'trunk' && k2 % 1000 === cj).map(([k2]) => Math.floor(k2 / 1000)).sort((a, b) => a - b);
-    tr2.forEach((i, n) => { const [x, z] = at(i, cj); B(u + .5, .6, u * 1.25, water, x, 1.2, z); for (const s of [-1, 1]) if (!dealing.clear(x, s)) B(u + .5, 1.6, 1.4, curb, x, 1.8, z + s * u * .66);
-      if (n % 2 === 0 && !dealing.open(x)) { T(u * 1.45, 2.2, brickD, x, 4, z, Math.PI / 2, 0, Math.PI, 18); for (const s of [-1, 1]) B(3.2, 8, 3.2, brickD, x, 4, z + s * u * 1.45); }
-      if (n % 5 === 2) K.light(x, 14, z + u, 0xff9a4a, 2.2, 150); if (n % 4 === 1) { C(.6, .9, 3, 6, iron, x, 10, z + u * 1.45); K.K(1.1, 3.2, 6, flame, x, 13, z + u * 1.45); } }); }
-  let turn = 0; for (const [k2, kd] of open) { if (kd !== 'sewer') continue; if (++turn % 12 === 0) yield; const i = Math.floor(k2 / 1000), j = k2 % 1000, [x, z] = at(i, j), dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => isOpen(i + a, j + b) && kind(i + a, j + b) === 'sewer' || isOpen(i + a, j + b) && kind(i + a, j + b) !== 'sewer' && (i % 2 && j % 2));
-    if (dirs.length) { B(10, .6, 10, water, x, 1.3, z); for (const [a, b] of dirs) { const cx = x + a * (u / 4 + 2.5), cz = z + b * (u / 4 + 2.5), ry = a ? 0 : Math.PI / 2; B(u / 2 - 5 + .4, .6, 10, water, cx, 1.3, cz, ry);   // the water: the middle square and a strip out to each tunnel that meets here
-        for (const s of [-1, 1]) B(u / 2 - 5, 1.4, 1.2, curb, x + a * (u / 4 + 2.5) + (b ? s * 5.6 : 0), 1.7, z + b * (u / 4 + 2.5) + (a ? s * 5.6 : 0), ry); }   // its kerbs, stopping where the tunnels meet
-      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!dirs.some(([p, q]) => p === a && q === b)) B(a ? 1.2 : 12.4, 1.4, a ? 12.4 : 1.2, curb, x + a * 5.6, 1.7, z + b * 5.6); }   // and a kerb across each side no tunnel leaves by
-    if (!dirs.length) continue;
-    const straight = dirs.length === 2 && dirs[0][0] === -dirs[1][0] && dirs[0][1] === -dirs[1][1], ax = dirs[0][0] !== 0;
-    if (straight && rnd() < .3) { const ry2 = ax ? Math.PI / 2 : 0; T(u / 2 - 1.2, 1.5, brickD, x, H - 2, z, ry2, 0, Math.PI, 12); for (const s of [-1, 1]) B(2.4, H - 2, 2.4, brickD, x + (ax ? 0 : s * (u / 2 - 1.2)), (H - 2) / 2, z + (ax ? s * (u / 2 - 1.2) : 0)); }   // a brick arch over the tunnel, on its two piers
-    if (straight && rnd() < .22) { const s = rnd() < .5 ? -1 : 1, px = x + (ax ? 0 : s * u / 2), pz = z + (ax ? s * u / 2 : 0); C(1.8, 1.8, 6, 10, iron, px - (ax ? 0 : s * 2), 8, pz - (ax ? s * 2 : 0), 0, ax ? Math.PI / 2 : 0, ax ? 0 : Math.PI / 2);
-      B(ax ? 2.6 : 1, 6, ax ? 1 : 2.6, slime, px - (ax ? 0 : s * 5), 4.5, pz - (ax ? s * 5 : 0)); }                                                                 // an outfall pipe, green with what runs out of it
-    if (straight && rnd() < .15) for (let q = 0; q < 5; q++) B(ax ? 1 : 5, .5, ax ? 5 : 1, iron, x + (ax ? (q - 2) * 1.4 : (rnd() - .5) * 2 + 7), 1.3, z + (ax ? 7 : (q - 2) * 1.4));
-    if (dirs.length === 1) { for (let q = 0; q < 4; q++) S(2 + rnd() * 2.4, capM, x + (rnd() - .5) * 10, 1.5, z + (rnd() - .5) * 10, 1, .6, 1, 6); C(2.2, 2.2, 4.4, 10, wood, x + 6, 3.2, z - 5); }   // a dead end: rubble and a barrel
-    if (i % 2 && j % 2 && dirs.length >= 3) lamps.push([x, z]); }
-  { const sp = [...open].filter(([k2, kd]) => kd === 'sewer').map(([k2]) => k2); for (let q = 0; q < 7 && sp.length; q++) { const k2 = sp[(rnd() * sp.length) | 0], i = Math.floor(k2 / 1000), j = k2 % 1000, [x, z] = at(i, j);   // light falling through street drains far above, onto a grating
-    add(tr(new THREE.CylinderGeometry(3.5, 6.5, 70, 14, 1, true), x, 35, z), shaftM); for (let b2 = 0; b2 < 5; b2++) B(1, .5, 9, iron, x - 4 + b2 * 2, 1.9, z); K.light(x, 8, z, 0xbfd0ff, 1.4, 70, .02); } }
-  // torches on the walls at the junctions where three or four tunnels meet: a sconce, a flame, and at a few of them a real flickering light
-  lamps.forEach(([x, z], n) => { const [a, b] = [[1, 1], [-1, 1], [1, -1], [-1, -1]][n % 4], tx = x + a * (u / 2 - 1.5), tz = z + b * (u / 2 - 1.5); C(.5, .8, 3, 6, iron, tx, 10, tz); K.K(1.1, 3.2, 6, flame, tx, 13, tz); if (n % 2 === 0) K.light(tx, 16, tz, 0xff9a4a, 2.4, 150); });
-  // clusters of glowing fungus on the walkways and up the walls, in three colours, so the tunnels are never one long brown
-  { const sp = [...open].filter(([k2, kd]) => kd === 'sewer').map(([k2]) => k2); for (let q = 0; q < 34 && sp.length; q++) { const k2 = sp[(rnd() * sp.length) | 0], i = Math.floor(k2 / 1000), j = k2 % 1000, [x, z] = at(i, j), m = fung[q % 3], cx = x + (rnd() < .5 ? -1 : 1) * 7.5, cz = z + (rnd() - .5) * 8;
-      for (let f = 0; f < 6; f++) { const fx = cx + (rnd() - .5) * 4, fz = cz + (rnd() - .5) * 4, hh = .8 + rnd() * 2.2, r = .6 + rnd() * 1.1; C(.18, .26, hh, 5, stemM, fx, 1.5 + hh / 2, fz); S(r, m, fx, 1.5 + hh, fz, 1, .45, 1, 7); }
-      if (q % 4 === 0) K.light(cx, 5, cz, [0x5affd0, 0x9aff5a, 0x7ab0ff][q % 3], .9, 60, .05); } }
-  // the cistern: a round pool fed from all sides, the crypt stair spiralling down round a column from the hall above, a gallery of brick piers
-  { const [x, z] = at(ci, cj), rr = u * 3.1; C(rr * .62, rr * .62, 1, 40, water, x, 1.4, z); T(rr * .62, 1.6, curb, x, 2, z, 0, Math.PI / 2, Math.PI * 2, 48);
-    for (let q = 0; q < 8; q++) { const a = q * Math.PI / 4 + .2; B(5, H + 10, 5, brickD, x + Math.cos(a) * rr * .86, (H + 10) / 2, z + Math.sin(a) * rr * .86); }
-    { const hx = x + rr * .32, hz = z - rr * .18, stat = new THREE.MeshStandardMaterial({ map: noiseTex('sunk', '#6a7258', ['rgba(0,0,0,A)', 'rgba(90,130,60,A)'], .3), roughness: .9, color: 0xd0d8c0 });   // a drowned statue: a great head half sunk in the pool, tilted, and a hand rising from the water nearby
-      add(new THREE.SphereGeometry(7, 14, 10).scale(1, 1.2, 1.05).rotateZ(.35).translate(hx, 2, hz), stat); add(new THREE.BoxGeometry(5.5, 3.2, 3).rotateZ(.35).translate(hx + 1.4, 3.8, hz + 6.6), stat); add(new THREE.ConeGeometry(1.4, 3.4, 4).rotateX(Math.PI / 2).rotateZ(.35).translate(hx + .6, 2.8, hz + 7.6), stat);
-      for (const sd of [-1, 1]) add(new THREE.BoxGeometry(1.6, .6, .4).translate(hx + sd * 2.6 + 1.3, 5.6 + sd * .9, hz + 6.9), darkM);
-      const hdx = x - rr * .3, hdz = z + rr * .28; add(new THREE.BoxGeometry(3, 9, 2.2).rotateZ(-.2).translate(hdx, 4.5, hdz), stat); for (let f = 0; f < 4; f++) add(new THREE.BoxGeometry(.6, 4 + (f % 3), .6).rotateZ(-.2 + (f - 1.5) * .12).translate(hdx - 1.2 + f * .8, 10.4, hdz), stat); add(new THREE.BoxGeometry(.7, 3, .7).rotateZ(.9).translate(hdx + 2.2, 7.8, hdz), stat);
-      K.light(x, 4, z, 0x7aff90, 1.2, 90, .05); }
-    C(5, 5, 70, 16, brick, x, 35, z); for (let s = 0; s < 34; s++) { const a = s * .42, y = 2 + s * 2; B(11, 1.4, 4.5, flag, x + Math.cos(a) * 9.5, y, z + Math.sin(a) * 9.5, -a); }   // the stair down from the hall
-    for (let q = 0; q < 4; q++) { const a = q * Math.PI / 2 + .2; K.light(x + Math.cos(a) * rr * .7, 20, z + Math.sin(a) * rr * .7, 0xffa860, 3, 190); K.K(1.2, 3.4, 6, flame, x + Math.cos(a) * rr * .86, 27, z + Math.sin(a) * rr * .86); } }
-  // the old dungeon rooms at the ends of the net
-  { const [x, z] = at(ci, cj); K.mark('cistern', x, 10, z); K.mark('trunk', at(Math.max(1, ci - 6), cj)[0], 8, z); }
-  for (const rm of rooms) { yield; const [ax0, az0] = at(rm.i0, rm.j0), [ax1, az1] = at(rm.i1, rm.j1), mx = (ax0 + ax1) / 2, mz = (az0 + az1) / 2, w = ax1 - ax0 + u, d = az1 - az0 + u; K.mark(rm.name, mx, 6, mz);
-    P(w - 2, d - 2, flag, mx, 1.15, mz);
-    if (['sealed','wharf','market','exchange'].includes(rm.name)) {
-      // Face the back of the chamber toward solid rock and keep the nearest approach clear.
-      const sides = [[0,1],[1,0],[0,-1],[-1,0]];
-      const backed = sides.filter(([a,b]) => !isOpen(rm.i0+1+2*a,rm.j0+1+2*b));
-      const openFront = sides.filter(([a,b]) => isOpen(rm.i0+1-2*a,rm.j0+1-2*b));
-      const candidates = rm.name==='wharf' && openFront.length ? openFront : backed.length ? backed : sides;
-      const [a,b] = candidates.sort(([a,b],[c,d])=>(c-a)*(mx-area.x)+(d-b)*(mz-area.z))[0];
-      rm.facing=Math.atan2(a,b);
-      underworldRoom(K,rm.name,mx,mz,rm.facing,{wood,iron,stone,brick:brickD,flame,water});
-    }
-    if (rm.name === 'cells') { for (let q = 0; q < 5; q++) { const x = ax0 - u / 2 + 4 + q * (w - 8) / 4.5, z = az0 - u / 2 + 6; for (let b2 = 0; b2 < 6; b2++) C(.35, .35, 16, 5, iron, x - 4 + b2 * 1.6, 9, z + 5);
-        B(.8, 16, 10, brickD, x - 5, 9, z); S(2.2, new THREE.MeshStandardMaterial({ color: 0x8a7a4a, roughness: 1 }), x, 1.6, z - 1, 1.6, .3, 1, 6); C(.3, .3, 6, 4, iron, x + 2, 5, z - 4, 0, 0, .5); S(.9, curb, x + 2, 1.8, z - 3, 1.4, .5, 1, 5); }   // straw, a chain, a bucket                                                                         // a row of cells with bars
-      B(10, 4, 5, wood, mx, 3, mz + 6); K.light(mx, 20, mz, 0xff9a4a, 3.4, 170); K.K(1.1, 3, 6, flame, mx + w / 2 - 3, 13, mz);
-      { const sx = ax0 - u / 2 + 4 + 2 * (w - 8) / 4.5, sz = az0 - u / 2 + 2.4; S(1, bone, sx, 7.4, sz, 1, 1.1, 1, 7); C(.9, .7, 3.2, 6, bone, sx, 4.8, sz + .2); for (const sd of [-1, 1]) { C(.25, .25, 4, 4, bone, sx + sd * 1.8, 7.2, sz, 0, 0, sd * 1.1); C(.3, .3, 4.4, 4, bone, sx + sd * .7, 2.4, sz + 1.6, 0, Math.PI / 2.4); C(.12, .12, 3, 4, iron, sx + sd * 3.2, 9.2, sz); } }   // what is left of a prisoner, still chained to the wall
-      C(3, 3, .3, 16, darkM, mx - 6, 1.3, mz - 2); for (let q = -2; q <= 2; q++) B(5, .4, .3, iron, mx - 6, 1.5, mz - 2 + q); P(9, 6, new THREE.MeshStandardMaterial({ color: 0x3a0806, roughness: .6, transparent: true, opacity: .7 }), mx - 4, 1.2, mz - 1); }
-    if (rm.name === 'guard') { for (let q = 0; q < 3; q++) C(.5, .5, 1.6, 6, K.glow(0xffd090, 3), mx - 5 + q * 5, 5.6, mz); B(6, .8, 4, K.glow(0x2a2010, .1), mx + 3, 5, mz + 1); for (let q = 0; q < 4; q++) B(3, 7, 3, wood, ax0 - u / 2 + 3, 4.5, az0 - u / 2 + 6 + q * 7);   // candles and a map on the table, a stack of crates
-      for (let q = 0; q < 6; q++) S(.9, iron, ax1 + u / 2 - 3, 9 + (q % 2) * 2, mz - 5 + q * 2, 1, 1, 1, 5); B(16, 3.4, 7, wood, mx, 3, mz); for (const s of [-1, 1]) B(14, 2, 2.5, wood, mx, 2, mz + s * 6); for (let q = 0; q < 6; q++) C(2.2, 2.2, 4.4, 10, wood, ax0 - u / 2 + 4 + q * 4.6, 3.2, az1 + u / 2 - 4);
-      B(12, 10, 2, wood, ax1 + u / 2 - 2, 6, mz, Math.PI / 2); for (let q = 0; q < 5; q++) C(.3, .3, 9, 4, iron, ax1 + u / 2 - 3, 6, mz - 4 + q * 2, 0, 0, .3); K.light(mx, 20, mz, 0xffa04a, 3.4, 170);
-      for (let q = 0; q < 3; q++) { const bz = az0 - u / 2 + 10 + q * 13, bx = ax1 + u / 2 - 10; for (const lvl of [0, 7]) { B(6, 1, 11, wood, bx, 3 + lvl, bz); B(5, .8, 10, new THREE.MeshStandardMaterial({ color: [0x7a4a3a, 0x5a6a4a, 0x6a5a3a][q], roughness: 1 }), bx, 3.9 + lvl, bz); } for (const [ox, oz] of [[-2.8, -5.3], [2.8, -5.3], [-2.8, 5.3], [2.8, 5.3]]) B(.8, 12, .8, wood, bx + ox, 7, bz + oz); }   // bunks for the watch
-      C(2.6, 1.6, 3, 10, iron, mx - 8, 3.6, mz + 10); K.K(2, 4, 8, flame, mx - 8, 6.6, mz + 10); K.light(mx - 8, 9, mz + 10, 0xff8a3a, 1.8, 90, .35); }   // a table and benches, barrels, a weapon rack, bunks and a brazier
-    if (rm.name === 'deep' || rm.name === 'deep2') { const n = 9, dx = mx - area.x, dz = mz - area.z, l = Math.hypot(dx, dz), ux = dx / l, uz = dz / l, ry = Math.atan2(ux, uz);   // broad stairs going down, away from the cistern, into the dark
-      for (let s = 0; s < n; s++) { const k = Math.pow(1 - s / n, 1.6); add(tr(new THREE.BoxGeometry(w * .8, 1, 4.2), mx + ux * (s * 4.2 - 18), 1.2 + .02 * s, mz + uz * (s * 4.2 - 18), ry), new THREE.MeshStandardMaterial({ color: new THREE.Color(.5 * k, .46 * k, .42 * k), roughness: .9 })); add(tr(new THREE.BoxGeometry(w * .8, .4, .7), mx + ux * (s * 4.2 - 18 + 2.1), 1.75, mz + uz * (s * 4.2 - 18 + 2.1), ry), darkM); }   // the stair fades into black as it goes down, a dark edge at every step
-      add(tr(new THREE.PlaneGeometry(w * .8, 22), mx + ux * 27, 1.3, mz + uz * 27, ry, -Math.PI / 2), voidM);
-      for (const s of [-1, 1]) for (let q = 0; q < 5; q++) B(1.6, 1.6, .5, rune, mx + uz * s * w * .42 + ux * (q * 8 - 14), 6, mz - ux * s * w * .42 + uz * (q * 8 - 14), ry);   // runes cut down both walls of the stair, glowing blue
-      for (const s of [-1, 1]) { const px = mx + uz * s * w * .36, pz = mz - ux * s * w * .36; B(4, 24, 4, brickD, px, 12, pz); K.K(1.1, 3, 6, flame, px, 25.5, pz); }
-      T(w * .36, 2, brickD, mx, 26, mz, ry, 0, Math.PI, 16); for (let q = 0; q < 7; q++) { const a = Math.PI * (q + .5) / 7; B(1.4, 1.4, .4, rune, mx + uz * Math.cos(a) * w * .36, 26 + Math.sin(a) * w * .36 - 1, mz - ux * Math.cos(a) * w * .36, ry); }
-      K.light(mx + ux * 6, 16, mz + uz * 6, 0x6a8cff, rm.name === 'deep2' ? .9 : 2.4, 140, .05); K.light(mx - ux * 8, 18, mz - uz * 8, 0xff9a4a, rm.name === 'deep2' ? .8 : 2, 120); } }
-  // ---- the dungeon's life (Oct 24 pass): a sickly green haze hanging over the water, the torches' smoke and embers, webs and a great spider in the far tunnels,
-  // something with tentacles living in the cistern, cages hung over the trunk, and down the second stair a cult's circle burning red
-  const sewers = [...open].filter(([k2, kd]) => kd === 'sewer' || kd === 'trunk').map(([k2]) => k2);
-  for (let q = 0; q < 26 && sewers.length; q++) { const k2 = sewers[(q * 97 + 13) % sewers.length], [x, z] = at(Math.floor(k2 / 1000), k2 % 1000); umist(g, x, z, { n: 22, seed: 300 + q, r0: 0, r1: 9, y0: 1.6, y1: 7, rise: .04, spin: .15, size: 30, alpha: .07, col: [.35, .9, .25] }); }
-  lamps.forEach(([x, z], n) => { const [a, b] = [[1, 1], [-1, 1], [1, -1], [-1, -1]][n % 4], tx = x + a * (u / 2 - 1.5), tz = z + b * (u / 2 - 1.5);   // each torch's glow, and its embers rising
-    umist(g, tx, tz, { n: 10, seed: 500 + n, r0: 0, r1: 1.2, y0: 13, y1: 15, rise: .3, size: 14, alpha: .13, col: [1.4, .58, .18] }); umist(g, tx, tz, { n: 8, seed: 600 + n, r0: 0, r1: 1.5, y0: 13, y1: 24, rise: .35, spin: 1.2, size: 3, alpha: .9, col: [2.4, 1.1, .3] }); });
-  { const [x, z] = at(ci, cj), rr = u * 3.1 * .62; umist(g, x, z, { n: 60, seed: 77, r0: 0, r1: rr, y0: 1.6, y1: 9, rise: .03, spin: .08, size: 40, alpha: .07, col: [.4, 1, .35] });
-    // the thing in the cistern: tentacles rising from the black water, each swaying on its own, and a pair of eyes glowing under the surface
-    const flesh = new THREE.MeshStandardMaterial({ color: 0x4a2c46, roughness: .3, metalness: .1, emissive: 0x0c1a0a, emissiveIntensity: .9 }), sucker = new THREE.MeshStandardMaterial({ color: 0xd8b8a8, roughness: .5 });
-    for (let q = 0; q < 8; q++) { const a = q / 8 * 6.283 + .4, d = rr * (.42 + (q % 2) * .3), gp = new THREE.Group(); gp.position.set(x + Math.cos(a) * d, 1, z + Math.sin(a) * d); const hh = 20 + rnd() * 14, pts = [];
-      for (let k = 0; k <= 14; k++) { const t = k / 14, cu = Math.max(0, (t - .55) / .45);   // up, leaning out over the water, then curling over at the tip
-        pts.push(new THREE.Vector3(Math.sin(t * 2.6 + q) * 2.5 * t + Math.cos(cu * 5) * 5 * cu, t * hh - cu * cu * 6, t * t * 7 + Math.sin(cu * 5) * 5 * cu)); }
-      const cv = new THREE.CatmullRomCurve3(pts), ge = new THREE.TubeGeometry(cv, 44, 1, 10, false), pa = ge.attributes.position, c = new THREE.Vector3(), v = new THREE.Vector3();
-      for (let i = 0; i <= 44; i++) { const t = i / 44; cv.getPointAt(t, c); for (let j = 0; j <= 10; j++) { const kk = i * 11 + j; v.fromBufferAttribute(pa, kk).sub(c).multiplyScalar(3.4 * Math.pow(1 - t, 1.3) + .2).add(c); pa.setXYZ(kk, v.x, v.y, v.z); } } ge.computeVertexNormals();
-      const m = new THREE.Mesh(ge, flesh); m.raycast = () => {}; gp.add(m); for (let k = 2; k < 12; k++) { const t = k / 14, p = cv.getPointAt(t), tg = cv.getTangentAt(t), sd = new THREE.Vector3(0, 1, 0).cross(tg).normalize(); const sm = new THREE.Mesh(new THREE.SphereGeometry(.7 * (1.15 - t), 7, 5), sucker); sm.scale.set(1, .55, 1); sm.position.copy(p).addScaledVector(sd, (3.4 * Math.pow(1 - t, 1.3) + .2) * .9); gp.add(sm); }
-      batchLocation(gp);
-      g.add(gp); const ph = rnd() * 6; anim.push(t => { if (!UNDER.on) return; gp.rotation.z = Math.sin(t * .7 + ph) * .22; gp.rotation.x = Math.cos(t * .5 + ph) * .18; gp.rotation.y = a + Math.sin(t * .3 + ph) * .5; }); }
-    { const a = 2.2, hx = x + Math.cos(a) * rr * .6, hz = z + Math.sin(a) * rr * .6, ex = -Math.cos(a), ez = -Math.sin(a), px = -ez, pz = ex;   // its head just breaking the surface, eyes on the stair
-      S(7, new THREE.MeshStandardMaterial({ color: 0x2e1a2c, roughness: .35 }), hx, 0, hz, 1.2, .5, 1.2, 14); for (const sd of [-1, 1]) { const qx = hx + ex * 5.6 + px * sd * 2.6, qz = hz + ez * 5.6 + pz * sd * 2.6; S(1.6, K.glow(0xffd040, 5), qx, 2.4, qz, 1, .7, 1, 10); S(.5, new THREE.MeshBasicMaterial({ color: 0x050302 }), qx + ex * .9, 2.4, qz + ez * .9, .4, 1.3, .4, 6); }
-      K.light(hx + ex * 9, 5, hz + ez * 9, 0xffc040, .35, 40, .05); } }
-  { const tr2 = [...open].filter(([k2, kd]) => kd === 'trunk').map(([k2]) => k2); for (let q = 0; q < 5 && tr2.length; q++) { const k2 = tr2[Math.floor((q + .5) / 5 * tr2.length)], cy = H - 4 - rnd() * 3; let [x, z] = at(Math.floor(k2 / 1000), k2 % 1000); while (dealing.busy(x)) x += u;   // cages hung over the trunk, clear of the market and the gate
-      for (let b2 = 0; b2 < 10; b2++) { const a = b2 / 10 * 6.283; C(.12, .12, 6, 3, iron, x + Math.cos(a) * 2, cy, z + Math.sin(a) * 2); } C(2.2, 2.2, .3, 10, iron, x, cy - 3, z); K.K(2.4, 1.6, 10, iron, x, cy + 3.8, z); C(.1, .1, 30, 3, iron, x, cy + 19, z);
-      if (q % 2 === 0) { K.skull(.8, bone, x, cy - 1.6, z); C(.5, .4, 1.8, 5, bone, x, cy - 2.6, z); } } }
-  { const webT = utex('web', () => ctex(256, 256, (c, w, h) => { c.clearRect(0, 0, w, h); c.strokeStyle = 'rgba(235,235,225,.85)'; c.lineWidth = 1.4; const cx = w / 2, cy = h / 2;
-      for (let k = 0; k < 14; k++) { const a = k / 14 * 6.283; c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + Math.cos(a) * w * .7, cy + Math.sin(a) * h * .7); c.stroke(); }
-      for (let r2 = 10; r2 < w * .6; r2 += 11) { c.beginPath(); for (let k = 0; k <= 14; k++) { const a = k / 14 * 6.283, rr2 = r2 * (1 + .08 * Math.sin(k * 3 + r2)); c.lineTo(cx + Math.cos(a) * rr2, cy + Math.sin(a) * rr2); } c.stroke(); } }));
-    const webM = new THREE.MeshBasicMaterial({ map: webT, transparent: true, depthWrite: false, side: THREE.DoubleSide, alphaTest: .05 }), egg = new THREE.MeshStandardMaterial({ color: 0xe8e2d0, roughness: .9, emissive: 0x2a2a20, emissiveIntensity: .5 });
-    const far = sewers.slice().sort((a, b) => { const [ax, az] = at(Math.floor(a / 1000), a % 1000), [bx, bz] = at(Math.floor(b / 1000), b % 1000); return Math.hypot(bx - area.x, bz - area.z) - Math.hypot(ax - area.x, az - area.z); });
-    for (let q = 0; q < 7 && q * 3 < far.length; q++) { const k2 = far[q * 3], [x, z] = at(Math.floor(k2 / 1000), k2 % 1000); for (let w2 = 0; w2 < 2; w2++) add(tr(new THREE.PlaneGeometry(u * .9, H * .9), x + (w2 - .5) * 6, H * .5, z, w2 * 1.2 + q, 0, (rnd() - .5) * .4), webM);
-      for (let e = 0; e < 4; e++) S(1 + rnd() * .6, egg, x + (rnd() - .5) * 8, 2 + rnd() * 2, z + (rnd() - .5) * 8, 1, 1.3, 1, 7); }
-    if (far.length) { const k2 = far[1] || far[0], [x, z] = at(Math.floor(k2 / 1000), k2 % 1000), blk = new THREE.MeshStandardMaterial({ color: 0x1a1214, roughness: .4 }), red = K.glow(0xff2a1a, 3);   // the spider herself, on the wall of her tunnel
-      K.mark('spider', x, 6, z); S(3.4, blk, x, H * .55, z + 3, 1.2, .9, 1.5, 10); S(2.2, blk, x, H * .55, z - 1.6, 1, .9, 1, 10); for (let e = 0; e < 4; e++) S(.35, red, x - .9 + e * .6, H * .55 + .6, z - 3.6, 1, 1, 1, 6);
-      for (const sd of [-1, 1]) for (let l = 0; l < 4; l++) { const ang = (l - 1.5) * .45; add(new THREE.CylinderGeometry(.25, .18, 9, 5).translate(0, 4.5, 0).rotateZ(sd * (1.1 + l * .1)).rotateY(ang).translate(x + sd * 1.5, H * .55, z + (l - 1.5) * 1.6), blk); } } }
-  { const rm = rooms.find(r => r.name === 'deep2'); if (rm) { const [ax0, az0] = at(rm.i0, rm.j0), [ax1, az1] = at(rm.i1, rm.j1), mx = (ax0 + ax1) / 2, mz = (az0 + az1) / 2, dx = mx - area.x, dz = mz - area.z, l = Math.hypot(dx, dz), ux = dx / l, uz = dz / l;
-      const ry = Math.atan2(ux, uz), red = K.glow(0xff3020, 2.6), robe = new THREE.MeshStandardMaterial({ color: 0x2a0e12, roughness: .9 }), cand = K.glow(0xffc070, 3.2);   // a cult walking down the stair, candles in hand, toward a circle burning red in the dark below
-      for (let s = 1; s < 9; s += 1) { const sd = s % 2 ? 1 : -1, f = s * 4.2 - 18 + 2.1, fx = mx + ux * f + uz * sd * 6, fz = mz + uz * f - ux * sd * 6, y = 1.7 + .02 * s;
-        C(1.1, 2.1, 6, 8, robe, fx, y + 3, fz); K.K(1.4, 3, 8, robe, fx, y + 7.4, fz); S(.9, robe, fx + ux * .3, y + 6.6, fz + uz * .3, 1, 1.1, 1, 7); C(.25, .25, 1.2, 5, cand, fx - uz * sd * 1.2 - ux * 1, y + 4.6, fz + ux * sd * 1.2 - uz * 1);
-        umist(g, fx - uz * sd * 1.2 - ux * 1, fz + ux * sd * 1.2 - uz * 1, { n: 5, seed: 950 + s, r0: 0, r1: .5, y0: y + 5.2, y1: y + 6.4, rise: .4, size: 10, alpha: .2, col: [1.6, .8, .3] }); }
-      const cx = mx + ux * 27, cz = mz + uz * 27; T(9, .4, red, cx, 1.5, cz, 0, Math.PI / 2, Math.PI * 2, 40); T(6.2, .28, red, cx, 1.5, cz, 0, Math.PI / 2, Math.PI * 2, 32);
-      for (let q = 0; q < 5; q++) { const a = q / 5 * 6.283 + ry; B(.45, .1, 11.8, red, cx + Math.cos(a) * 1.92, 1.5, cz + Math.sin(a) * 1.92, -a); }
-      umist(g, cx, cz, { n: 44, seed: 900, r0: 0, r1: 9, y0: -2, y1: 22, rise: .07, spin: .35, size: 24, alpha: .1, col: [1.6, .2, .12] }); K.light(cx, 2, cz, 0xff3020, 1, 80, .3); } }
-  yield;underways(g,K,{u,at,ci,cj,open,rooms,water,clear:dealing.clear,openRoof:dealing.open,bounce:dealing.bounce,materials:[brick,brickD,flag,stone,curb,topM],U,fx:FXSCALE,animate:anim,running:()=>UNDER.on});
-  yield;yield* trade(g,K,{plan:dealing,u,water,materials:[brickD,stone,curb],U,fx:FXSCALE,animate:anim,running:()=>UNDER.on&&g.visible,mist:(x,z,o)=>umist(g,x,z,o)});
-  yield;yield* K.flush();
+  const K = underKit(g, area, R), brick = new THREE.MeshStandardMaterial({ map: brickTex('#6a5a4c', '#2a221c'), roughness: .95, color: 0xd0c2b0 }), curb = new THREE.MeshStandardMaterial({ color: 0x6e665a, roughness: .8 }), stone = new THREE.MeshStandardMaterial({ map: flagTex('#857a6c', '#3a332c', 3), roughness: .9, color: 0xc8beb0 });
+  yield* underloft(g, area, { K, kit: root => underKit(root, area, R), U, fx: FXSCALE, animate: anim, running: () => UNDER.on && g.visible, mist: umist, brick, stone, curb });
+  yield* K.flush();
 };
 // The Empire of the Undead, under the Sanguine Sluice: a necropolis the length of the works above. Down its spine runs the great sluice - a channel of slow blood between
 // stone banks, crossed by sluice gates - lined with hooded statues; on both sides stand rows of mausoleums facing it, with sarcophagi, obelisks and bone heaps between;
@@ -5401,7 +5227,7 @@ UNDER_BUILD['Sanguine Sluice'] = function* (g, area, R) {
   const ghost = K.glow(0x7de7ad, 2.33), ember = K.glow(0x5bfaaa, 2.9), redGlow = K.glow(0xff3030, 3);
   K.rim(capM, 70, 30);
   // the spine: the hexes of the Sluice above in order down the chain, smoothed
-  const src = area.src.hexes.map(h => [h.x, h.z]), mx0 = src.reduce((a, p) => a + p[0], 0) / src.length, mz0 = src.reduce((a, p) => a + p[1], 0) / src.length;
+  const src = (area.src.deep || area.src.hexes).map(h => [h.x, h.z]), mx0 = src.reduce((a, p) => a + p[0], 0) / src.length, mz0 = src.reduce((a, p) => a + p[1], 0) / src.length;
   let sxx = 0, sxz = 0, szz = 0; for (const [x, z] of src) { sxx += (x - mx0) ** 2; sxz += (x - mx0) * (z - mz0); szz += (z - mz0) ** 2; } const ang = .5 * Math.atan2(2 * sxz, sxx - szz), ax = [Math.cos(ang), Math.sin(ang)];
   const proj = p => (p[0] - mx0) * ax[0] + (p[1] - mz0) * ax[1]; src.sort((a, b) => proj(a) - proj(b));
   let spine = src.map((p, i) => { const q = src.slice(Math.max(0, i - 1), i + 2); return [q.reduce((a, v) => a + v[0], 0) / q.length, q.reduce((a, v) => a + v[1], 0) / q.length]; });
@@ -5779,7 +5605,10 @@ UNDER_BUILD['Sanguine Sluice'] = function* (g, area, R) {
   yield* works(g, K, { plan: plots, floor: 1.86, clock: U.uTime, grain: U.uNoise, scale: FXSCALE, animate: anim, running: () => UNDER.on && g.visible, mist: (x, z, o) => umist(g, x, z, o) });
   for (const [q, y, col, k, d] of [[0, 46, 0x58ff98, 2.4, 190], [1, 24, 0xffbe80, 1.7, 120], [2, 24, 0xff9a78, 1.7, 120]]) K.light(plots.all[q].x, y, plots.all[q].z, col, k, d, .1);
   yield* K.flush();
-  yield* crowd(g, folk, UNDER_SPOTS.filter(s => s.x > K.x0 && s.x < K.x1 && s.z > K.z0 && s.z < K.z1).map(s => [s.x, s.y - UNDER_OFF, s.z, s.col, s.k / 60, s.dist]), { clock: U.uTime, animate: anim, running: () => UNDER.on && g.visible });
+  const glow = UNDER_SPOTS.filter(s => s.x > K.x0 && s.x < K.x1 && s.z > K.z0 && s.z < K.z1).map(s => [s.x, s.y - UNDER_OFF, s.z, s.col, s.k / 60, s.dist]);
+  yield* crowd(g, folk, glow, { clock: U.uTime, animate: anim, running: () => UNDER.on && g.visible });
+  // Lord Droxen on his throne (droxen.js), whose city this is
+  if (thr.b) { const tp = at2(thr.a, thr.b), cp = at2(thr.a, 0); yield* droxen(g, { place: new THREE.Matrix4().makeRotationY(Math.atan2(cp.x - tp.x, cp.z - tp.z)).setPosition(tp.x, 0, tp.z), light: glow, clock: U.uTime, animate: anim, running: () => UNDER.on && g.visible }); }
 };
 // The Archive of Unfinished Spells, its depths (archive-descent.js): one way that winds down through seven chambers, air, earth, rot, fire, green, water and void, to a lich asleep on its throne. In each
 // chamber floats a piece of the circle that lies broken on the lich's floor. The bright hall of the finished golems by the door leads nowhere; the broken golem with the lantern walks the true way. Behind the
@@ -5800,31 +5629,33 @@ UNDER_BUILD['Crystal Pavilion Hedgemaze'] = function* (g, area, R) {
 };
 // @@UNDER_BUILDERS_END
 function* rockBetween(root, all, R) {
-  const hole = (x, z) => { const h = worldToHex(x, z), ar = UNDER.byHex.get(hexKey(h.q, h.r)); return !!(ar && ar.sink) || inChasm(x, z, 5); }, seed = mulberry32(6120), mouths = [], tints = [];
+  const hole = (x, z) => !!underAt(x, z)?.sink || inChasm(x, z, 5), lined = UNDER.areas.filter(a => a.shape), seed = mulberry32(6120), mouths = [], tints = [];
   for (const ar of UNDER.areas) { const col = UNDER_AT[ar.src.name].glow; tints.push([ar.x, ar.z, ar.view * .75, col]); if (!ar.outline) continue; const loop = ar.outline.reduce((m, l) => l.length > m.length ? l : m, []);
     for (let q = 0; q < 7; q++) { const i = Math.floor((q + seed() * .7) / 7 * loop.length), p = loop[i], n = loop[(i + 1) % loop.length], ex = n[0] - p[0], ez = n[1] - p[1], l = Math.hypot(ex, ez) || 1, x = (p[0] + n[0]) / 2, z = (p[1] + n[1]) / 2; let ox = ez / l, oz = -ex / l; if (hole(x + ox * 12, z + oz * 12)) { ox = -ox; oz = -oz; } mouths.push([x + ox * 3, z + oz * 3, ox, oz, col]); } }
   const land = yield* underRock(root, { hole, mouths, tints, width: MAP_W + R * 6, depth: MAP_D + R * 6, seed }), lv = [];
-  for (const h of all) { const ar = UNDER.byHex.get(hexKey(h.q, h.r)); if (ar && ar.sink) continue;
+  for (const h of all) { const ar = UNDER.byHex.get(hexKey(h.q, h.r)); if (ar && ar.sink && !ar.shape) continue; const by = lined.find(a => a.shape.off(h.x, h.z) < 90); if (by && by.shape.off(h.x, h.z) < -80) continue;
     for (let i = 0; i < 6; i++) { const a0 = i * Math.PI / 3, a1 = a0 + Math.PI / 3, mx = h.x + Math.cos(a0 + Math.PI / 6) * R * .87, mz = h.z + Math.sin(a0 + Math.PI / 6) * R * .87; if (inChasm(mx, mz, 6)) continue;
-      const P = u => { const x = h.x + (Math.cos(a0) * (1 - u) + Math.cos(a1) * u) * R, z = h.z + (Math.sin(a0) * (1 - u) + Math.sin(a1) * u) * R; return [x, Math.max(.6, land.height(x, z) + 1.6), z]; }; for (let k = 0; k < 4; k++) lv.push(...P(k / 4), ...P((k + 1) / 4)); } if (lv.length % 1296 === 0) yield; }
+      const P = u => { const x = h.x + (Math.cos(a0) * (1 - u) + Math.cos(a1) * u) * R, z = h.z + (Math.sin(a0) * (1 - u) + Math.sin(a1) * u) * R; return [x, Math.max(.6, land.height(x, z) + 1.6), z]; }; for (let k = 0; k < 4; k++) { const A = P(k / 4), B = P((k + 1) / 4); if (!by || by.shape.off(A[0], A[2]) > 0 && by.shape.off(B[0], B[2]) > 0) lv.push(...A, ...B); } } if (lv.length % 1296 === 0) yield; }
   const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(lv, 3)); root.add(new THREE.LineSegments(ge, new THREE.LineBasicMaterial({ color: 0x8a7a66, transparent: true, opacity: .2 })));
 }
-function buildUnder() {
+// laid out a slice at a time, so it can be done while the campus is still in view (readyBelow); without a limit, all of it at once
+function buildUnder(ms = Infinity) { const until = performance.now() + ms; UNDER.laying ||= layUnder(); do if (UNDER.laying.next().done) return UNDER.laid = true; while (performance.now() < until); return false; }
+function* layUnder() {
   const g = UNDER.grp = new THREE.Group(); g.visible = false; scene.add(g); const rnd = mulberry32(404), R = HEX_R;
   const rockT = ctex(512, 512, (c, w, h) => { c.fillStyle = '#2a2622'; c.fillRect(0, 0, w, h); for (let i = 0; i < 2600; i++) { const x = rnd() * w, y = rnd() * h, sz = 2 + rnd() * 18, rot = rnd() * 3.14, k = .4 + rnd() * .6; c.fillStyle = rnd() < .5 ? 'rgba(0,0,0,' + (.08 + rnd() * .2) + ')' : 'rgba(120,108,96,' + (.04 + rnd() * .1) + ')';
     for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) { if (x + ox < -30 || x + ox > w + 30 || y + oy < -30 || y + oy > h + 30) continue; c.beginPath(); c.ellipse(x + ox, y + oy, sz, sz * k, rot, 0, 6.2832); c.fill(); } } }, 1 / 260, 1 / 260);
-  const all = [], pdc = things.find(t => t.name === 'The Pillardrop');
+  yield; const all = [], pdc = things.find(t => t.name === 'The Pillardrop');
   for (let q = -2; q < 40; q++) for (let rr = -6; rr < 64; rr++) { const h = hexAt(q, rr); if (Math.abs(h.x) > MAP_W / 2 - R * .4 || Math.abs(h.z) > MAP_D / 2 - R * .4) continue; all.push(h); }
   { const hv = []; for (let i = 0; i <= 6; i++) { const a = i * Math.PI / 3; hv.push(Math.cos(a) * R * .96, 0, Math.sin(a) * R * .96); } const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(hv, 3)); UNDER.hl = new THREE.Line(ge, new THREE.LineBasicMaterial({ color: 0xffd890, depthTest: false, transparent: true })); UNDER.hl.visible = false; g.add(UNDER.hl); }
   // a labyrinth drawn for the Hedgemaze: a maze of glowing passages
   const mazeT = ctex(1024, 1024, (c, w, h) => { const N = 28, cs = w / N, mr = mulberry32(77), vis = new Uint8Array(N * N), st = [0]; c.fillStyle = '#0a1c1e'; c.fillRect(0, 0, w, h); c.strokeStyle = '#7ff6ff'; c.lineWidth = cs * .34; c.lineCap = 'square'; vis[0] = 1;
     while (st.length) { const cur = st[st.length - 1], cx = cur % N, cy = (cur / N) | 0, nb = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [cx + dx, cy + dy]).filter(([x, y]) => x >= 0 && y >= 0 && x < N && y < N && !vis[y * N + x]);
       if (!nb.length) { st.pop(); continue; } const [nx, ny] = nb[(mr() * nb.length) | 0]; vis[ny * N + nx] = 1; c.beginPath(); c.moveTo((cx + .5) * cs, (cy + .5) * cs); c.lineTo((nx + .5) * cs, (ny + .5) * cs); c.stroke(); st.push(ny * N + nx); } });
-  const rock1 = rockT.clone(); rock1.repeat.set(1, 1); rock1.needsUpdate = true; const wallM = new THREE.MeshStandardMaterial({ color: 0x3a342e, roughness: 1 });
-  for (const t of things) { const cfg = UNDER_AT[t.name]; if (!cfg) continue;
-    const ctrs = cfg.reach ? t.hexes.flatMap(b => [b, ...cfg.reach.map(([dq, dr]) => ({ q: b.q + dq, r: b.r + dr }))]) : t.hexes, hexes = cfg.shaft ? t.hexes.map(h => hexAt(h.q, h.r)) : all.filter(h => ctrs.some(b => hexDist(h, b) <= cfg.ring)), area = { name: cfg.name, src: t, hexes, x: t.x, z: t.z, view: 600, mats: [], id: 'u' + t.id, shaft: !!cfg.shaft, under: true };
-    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const h of hexes) { x0 = Math.min(x0, h.x); x1 = Math.max(x1, h.x); z0 = Math.min(z0, h.z); z1 = Math.max(z1, h.z); UNDER.byHex.set(hexKey(h.q, h.r), area); }
-    area.view = clamp(Math.max(x1 - x0, z1 - z0) * 1.3 + 320, 480, 1900); UNDER.areas.push(area);
+  yield; const rock1 = rockT.clone(); rock1.repeat.set(1, 1); rock1.needsUpdate = true; const wallM = new THREE.MeshStandardMaterial({ color: 0x3a342e, roughness: 1 });
+  for (const t of things) { const cfg = UNDER_AT[t.name]; if (!cfg) continue; yield;
+    const own = t.deep || t.hexes, ctrs = cfg.reach ? own.flatMap(b => [b, ...cfg.reach.map(([dq, dr]) => ({ q: b.q + dq, r: b.r + dr }))]) : own, hexes = cfg.shaft ? own.map(h => hexAt(h.q, h.r)) : all.filter(h => ctrs.some(b => hexDist(h, b) <= cfg.ring)), shape = UNDER_SHAPE[t.name]?.(hexes, R, [MAP_W / 2 + R * 3, MAP_D / 2 + R * 3]), area = { name: cfg.name, src: t, shape, hexes: shape ? all.filter(h => shape.inside(h.x, h.z)) : hexes, x: t.x, z: t.z, view: 600, mats: [], id: 'u' + t.id, shaft: !!cfg.shaft, under: true };
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const h of hexes) { x0 = Math.min(x0, h.x); x1 = Math.max(x1, h.x); z0 = Math.min(z0, h.z); z1 = Math.max(z1, h.z); } for (const h of area.hexes) UNDER.byHex.set(hexKey(h.q, h.r), area);
+    area.view = clamp(Math.max(x1 - x0, z1 - z0) * 1.3 + 320, 480, 1900); if (UNDER_FIRST[t.name]) [area.x, area.z, area.view] = UNDER_FIRST[t.name]; UNDER.areas.push(area);
     if (cfg.shaft) {
       const shaftRoot=area.root=new THREE.Group();g.add(shaftRoot);
       areaBounds(area,pdGeo().outline,9,-12,12);
@@ -5834,12 +5665,13 @@ function buildUnder() {
     }
     // sunk into the floor: the place sits down in a pit of its own outline, the floor round it standing as its edge, so it needs little wall of its own
     area.sink = UNDER_SINK[t.name] ?? 20; const ag = area.root = new THREE.Group(); ag.position.y = -area.sink; g.add(ag);
-    areaBounds(area,hexes.map(h=>[h.x,h.z]),R+52,-area.sink-100,340);
+    areaBounds(area,shape?shape.loops[0]:hexes.map(h=>[h.x,h.z]),R+52,-area.sink-100,340);
     { const set = new Set(hexes.map(h => hexKey(h.q, h.r))), nxt = new Map(), key = (x, z) => Math.round(x * 10) + ',' + Math.round(z * 10), pv = [];
-      for (const h of hexes) for (let i = 0; i < 6; i++) { const th = i * Math.PI / 3 + Math.PI / 6, nb = worldToHex(h.x + Math.cos(th) * R * SQ3, h.z + Math.sin(th) * R * SQ3); if (set.has(hexKey(nb.q, nb.r))) continue;
+      if (shape) for (const l of shape.loops) l.forEach((p0, i) => { const p1 = l[(i + 1) % l.length]; if (shape.onRock(p0) && shape.onRock(p1)) pv.push(p0[0], 0, p0[1], p1[0], 0, p1[1], p1[0], -area.sink, p1[1], p0[0], 0, p0[1], p1[0], -area.sink, p1[1], p0[0], -area.sink, p0[1]); });
+      else for (const h of hexes) for (let i = 0; i < 6; i++) { const th = i * Math.PI / 3 + Math.PI / 6, nb = worldToHex(h.x + Math.cos(th) * R * SQ3, h.z + Math.sin(th) * R * SQ3); if (set.has(hexKey(nb.q, nb.r))) continue;
         const a0 = i * Math.PI / 3, a1 = a0 + Math.PI / 3, p0 = [h.x + Math.cos(a0) * R, h.z + Math.sin(a0) * R], p1 = [h.x + Math.cos(a1) * R, h.z + Math.sin(a1) * R]; nxt.set(key(...p0), p1);
         pv.push(p0[0], 0, p0[1], p1[0], 0, p1[1], p1[0], -area.sink, p1[1], p0[0], 0, p0[1], p1[0], -area.sink, p1[1], p0[0], -area.sink, p0[1]); }
-      area.outline = []; const seen = new Set(); for (const [k0, p1] of nxt) { if (seen.has(k0)) continue; const loop = []; let k = k0, p = null; while (!seen.has(k) && nxt.has(k)) { seen.add(k); p = nxt.get(k); loop.push(p); k = key(...p); } if (loop.length > 2) area.outline.push(loop); }
+      area.outline = shape ? shape.loops : []; const seen = new Set(); for (const [k0, p1] of nxt) { if (seen.has(k0)) continue; const loop = []; let k = k0, p = null; while (!seen.has(k) && nxt.has(k)) { seen.add(k); p = nxt.get(k); loop.push(p); k = key(...p); } if (loop.length > 2) area.outline.push(loop); }
       const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(pv, 3)); pg.computeVertexNormals(); const uvs = []; for (let i = 0; i < pv.length; i += 3) uvs.push((pv[i] + pv[i + 2]) / 60, pv[i + 1] / 60); pg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
       g.add(new THREE.Mesh(pg, new THREE.MeshStandardMaterial({ map: rock1, color: 0x8a8078, roughness: 1, side: THREE.DoubleSide }))); }
     if (UNDER_BUILD[t.name]) {
@@ -5875,13 +5707,15 @@ function buildUnder() {
     const lamps = hexes.filter(() => rnd() < .4), li = new THREE.InstancedMesh(new THREE.SphereGeometry(2.2, 8, 6), new THREE.MeshBasicMaterial({ color: cfg.glow }), Math.max(lamps.length, 1)), m4 = new THREE.Matrix4();
     lamps.forEach((h, i) => li.setMatrixAt(i, m4.makeTranslation(h.x + (rnd() - .5) * R, 6 + rnd() * 8, h.z + (rnd() - .5) * R))); li.count = lamps.length; li.computeBoundingSphere(); ag.add(li); }
   // the dark over every pit until its place is ready
-  for (const ar of UNDER.areas) { const spots = ar.shaft ? Array.from({ length: 15 }, (_, i) => { const c = chasmAt(i / 14); return [c.x, -6, c.z, c.hw * 1.9 + 14]; }) : ar.hexes.flatMap(h => [-ar.sink + 12, 8, 34].map(y => [h.x, y, h.z, R * 1.95])); ar.hood = hood(spots); g.add(ar.hood); if (ar.marker) ar.marker.renderOrder = 5; }
+  for (const ar of UNDER.areas) { yield; const spots = ar.shaft ? Array.from({ length: 15 }, (_, i) => { const c = chasmAt(i / 14); return [c.x, -6, c.z, c.hw * 1.9 + 14]; }) : ar.hexes.flatMap(h => [-ar.sink + 12, 8, 34].map(y => [h.x, y, h.z, R * 1.95])); ar.hood = hood(spots); g.add(ar.hood); if (ar.marker) ar.marker.renderOrder = 5; }
   anim.push((t, dt) => { if (UNDER.on) for (const ar of UNDER.areas) if (ar.hood && ar.open && ar.hood.userData.off(UNDER.busy || ar.shaft && UNDER.shaft ? 9 : Math.min(dt || .016, .05))) ar.hood = null; });
+  yield;
   // the floor, with a round hole where the Pillardrop goes down and a pit for every other place below, sunk into it
-  const pd = things.find(t => t.name === 'The Pillardrop'), FW = MAP_W / 2 + R * 3, FD = MAP_D / 2 + R * 3, sh = new THREE.Shape(); sh.moveTo(-FW, -FD); sh.lineTo(FW, -FD); sh.lineTo(FW, FD); sh.lineTo(-FW, FD); sh.closePath();   // wide enough that no pit reaches its edge
-  for (const ar of UNDER.areas) if (ar.sink) for (const loop of ar.outline) { const hole = new THREE.Path(); hole.moveTo(loop[0][0], -loop[0][1]); for (let i = 1; i < loop.length; i++) hole.lineTo(loop[i][0], -loop[i][1]); hole.closePath(); sh.holes.push(hole); }   // each sunk area: a pit in the floor in its own outline
+  const pd = things.find(t => t.name === 'The Pillardrop'), FW = MAP_W / 2 + R * 3, FD = MAP_D / 2 + R * 3, open = UNDER.areas.find(a => a.shape), sh = new THREE.Shape(); (open ? open.shape.floor : [[-FW, -FD], [FW, -FD], [FW, FD], [-FW, FD]]).forEach(([x, z], i) => i ? sh.lineTo(x, -z) : sh.moveTo(x, -z)); sh.closePath();   // wide enough that no pit reaches its edge, but for the one that is meant to
+  for (const ar of UNDER.areas) if (ar.sink && ar !== open) for (const loop of ar.outline) { const hole = new THREE.Path(); hole.moveTo(loop[0][0], -loop[0][1]); for (let i = 1; i < loop.length; i++) hole.lineTo(loop[i][0], -loop[i][1]); hole.closePath(); sh.holes.push(hole); }   // each sunk area: a pit in the floor in its own outline
   if (pd) { const o = pdGeo().outline, hole = new THREE.Path(); hole.moveTo(o[0][0], -o[0][1]); for (let i = 1; i < o.length; i++) hole.lineTo(o[i][0], -o[i][1]); hole.closePath(); sh.holes.push(hole); }
-  const sheet = new THREE.Mesh(new THREE.ShapeGeometry(sh, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: rockT, color: new THREE.Color(3.4, 2.9, 2.5), roughness: 1, envMapIntensity: .25 })); g.add(sheet);
+  const sheet = new THREE.Mesh(new THREE.ShapeGeometry(sh, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: rockT, color: new THREE.Color(3.4, 2.9, 2.5), roughness: 1, envMapIntensity: .25 })); g.add(sheet); UNDER.sheet = sheet;
+  yield;
   // the rock between the places, and the hex grid laid faintly over it, exactly under the one above. Made in slices once the place gone to stands; it comes up out of the black in two or three seconds, first its shape and then its light, so nothing appears
   { const root = new THREE.Group(); root.visible = false; g.add(root); let steps, k = 0; const rock = UNDER.rock = { name: 'the rock', hexes: [], root, build() { steps = steps || rockBetween(root, all, R); if (!steps.next().done) return false; root.traverse(o => o.layers.set(3)); return true; } };
     const lit = new Map(), dim = v => { root.scale.y = .02 + .98 * sstep(0, .45, v); for (const [m, c] of lit) m.color.copy(c).multiplyScalar(m === sheet.material ? .2 + .8 * sstep(.3, 1, v) : sstep(.3, 1, v)); }; lit.set(sheet.material, sheet.material.color.clone()); dim(0);
@@ -6122,9 +5956,9 @@ function* buildShaft(g, t) { const D = SHAFT_D, rnd = mulberry32(492), G = pdGeo
     for (let sg = 0; sg < SEG; sg++) { yield; const L = RL[sg]; for (const kind in L) { const list = L[kind], geo = GEO[kind], im = new THREE.InstancedMesh(geo, MAT[kind], list.length);
         im.name='Gallery '+kind;
         list.forEach(([mm, col], i) => { im.setMatrixAt(i, mm); if (col) im.setColorAt(i, col); else if (kind === 'glowQ' || kind === 'cloth' || kind === 'halo') im.setColorAt(i, white); });
-        if (im.instanceColor) im.instanceColor.needsUpdate = true; im.computeBoundingSphere(); im.raycast = () => {}; real.add(im); }
-      for (const key in RS[sg]) real.add(stripMesh(RS[sg][key], key)); }
-    yield; for (const key in LS) low.add(stripMesh(LS[key], key));
+        if (im.instanceColor) im.instanceColor.needsUpdate = true; im.computeBoundingSphere(); im.raycast = () => {}; real.add(im); delete L[kind]; }   // the lists are used up: let go of them, or 40 MB of them stay for as long as the page does
+      for (const key in RS[sg]) { real.add(stripMesh(RS[sg][key], key)); delete RS[sg][key]; } }
+    yield; for (const key in LS) { low.add(stripMesh(LS[key], key)); delete LS[key]; }
     yield;
     
     carvings(real,{along,rs,top,levels:LB,step:PD_LV,length:G.len,scale:FXSCALE,
@@ -6140,7 +5974,7 @@ function* buildShaft(g, t) { const D = SHAFT_D, rnd = mulberry32(492), G = pdGeo
   UNDER.lay.brOf = L => VER[vOf(Math.floor(L / LB))].BR[L % LB] || [];   // the bridges leaving level L, in its band's own coordinates (the same as the world's but for height)
   UNDER.band = { top: levelY(0), h: BANDH, n: NB, vOf: Array.from({ length: NB }, (_, bi) => vOf(bi)), pool: VER.map((v, i) => i === 0 ? [v.real] : [v.real, v.real.clone()]), far: [] };
   for (const P of UNDER.band.pool) for (const r of P) { r.visible = false; g.add(r); }
-  for (let bi = 0; bi < NB; bi++) { const V = VER[UNDER.band.vOf[bi]], c = V.low.clone(), f = Math.pow(.8, bi), fl2 = Math.pow(.9, bi), rr = mulberry32(5000 + bi * 131), P2 = [], C2 = []; c.position.y = levelY(0) - bi * BANDH; c.visible = false;
+  for (let bi = 0; bi < NB; bi++) { yield; const V = VER[UNDER.band.vOf[bi]], c = V.low.clone(), f = Math.pow(.8, bi), fl2 = Math.pow(.9, bi), rr = mulberry32(5000 + bi * 131), P2 = [], C2 = []; c.position.y = levelY(0) - bi * BANDH; c.visible = false;
     c.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.userData.base = o.material.color.clone(); } });
     for (let i = 0; i < V.LP.length / 3; i++) { if (rr() > .55) continue; const wy = c.position.y + V.LP[3 * i + 1], fb = clamp((wy + D - 60) / 700, 0, 1), fd = fb * fb * (3 - 2 * fb); if (fd <= .01) continue; P2.push(V.LP[3 * i], V.LP[3 * i + 1], V.LP[3 * i + 2]); C2.push(V.LC[3 * i] * fd, V.LC[3 * i + 1] * fd, V.LC[3 * i + 2] * fd); }
     const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(P2, 3)); pg.setAttribute('color', new THREE.Float32BufferAttribute(C2, 3)); pg.computeBoundingSphere(); const pts = new THREE.Points(pg, dimFar(new THREE.PointsMaterial({ size: 1.45, vertexColors: true, transparent:true,depthWrite:false,blending:THREE.AdditiveBlending, fog: false }))); pts.raycast = () => {}; c.add(pts);
@@ -6165,6 +5999,7 @@ function* buildShaft(g, t) { const D = SHAFT_D, rnd = mulberry32(492), G = pdGeo
       for (let i = 0; i < 4000; i++) { c.fillStyle = r() < .5 ? 'rgba(0,0,0,.1)' : 'rgba(240,220,180,.08)'; c.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2); } }), canvasM = new THREE.MeshStandardMaterial({ map: canvasT, color: 0x9c8a70, roughness: .95, side: THREE.DoubleSide });
     const lampM = dimFar(new THREE.MeshBasicMaterial({ color: 0xffc070, fog: false })), add = (geo, m, x, y, z, ry = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.y = ry; pit.add(o); return o; };
     const at = (t, u) => { const c = chasmAt(t); return [c.x + c.nx * c.hw * u, c.z + c.nz * c.hw * u, Math.atan2(c.tz, c.tx)]; };
+    yield;
     // spoil heaps and loose boulders, kept off the middle where the rails run
     for (let i = 0; i < 70; i++) { const t = .06 + pr() * .88, u = (pr() < .5 ? -1 : 1) * (.35 + pr() * .55), [x, z] = at(t, u), r = 3 + pr() * 9, m = add(new THREE.DodecahedronGeometry(r, 0), pr() < .6 ? spoilM : rockM, x, FY + r * .35, z, pr() * 6); m.scale.set(1 + pr(), .45 + pr() * .4, 1 + pr()); }
     for (let i = 0; i < 160; i++) { const t = .05 + pr() * .9, u = (pr() * 2 - 1) * .9, [x, z] = at(t, u), r = .5 + pr() * 1.6; add(new THREE.DodecahedronGeometry(r, 0), rockM, x, FY + r * .5, z, pr() * 6); }
@@ -6173,6 +6008,7 @@ function* buildShaft(g, t) { const D = SHAFT_D, rnd = mulberry32(492), G = pdGeo
       for (const off of [-1.1, 1.1]) { const rp = cur.getSpacedPoints(160).map((p, i, a) => { const q = a[Math.min(i + 1, a.length - 1)], pp = a[Math.max(i - 1, 0)], dx = q.x - pp.x, dz = q.z - pp.z, l = Math.hypot(dx, dz) || 1; return new THREE.Vector3(p.x - dz / l * off, p.y, p.z + dx / l * off); }); pit.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rp), 300, .12, 4), ironM)); }
       for (let i = 0; i <= 140; i++) { const p = cur.getPointAt(i / 140), tg = cur.getTangentAt(i / 140); add(new THREE.BoxGeometry(.5, .2, 3.2), timM, p.x, FY + .1, p.z, -Math.atan2(tg.z, tg.x)); }
       UNDER.carts = []; for (let i = 0; i < 4; i++) { const cg = new THREE.Group(); cg.add(new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.6, 2.2), timM)); cg.children[0].position.y = 1.3; const ore = new THREE.Mesh(new THREE.DodecahedronGeometry(1.1, 0), rockM); ore.position.y = 2.2; ore.scale.set(1.3, .5, .9); cg.add(ore); for (const [wx, wz] of [[-1, -1.1], [1, -1.1], [-1, 1.1], [1, 1.1]]) { const wh = new THREE.Mesh(new THREE.CylinderGeometry(.4, .4, .2, 10), ironM); wh.rotation.x = Math.PI / 2; wh.position.set(wx, .45, wz); cg.add(wh); } pit.add(cg); UNDER.carts.push({ g: cg, t: i / 4, v: (i % 2 ? 1 : -1) * .006, cur }); } }
+    yield;
     // timber derricks lifting buckets, a steam drill with its boiler, tents, and lamps on poles lighting the work
     const strut = (a, b, r, m) => { const d = new THREE.Vector3().subVectors(b, a), o = add(new THREE.CylinderGeometry(r, r * 1.2, d.length(), 6), m, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); return o; };
     const derrick = (x, z, ry) => { const h = 22, top = new THREE.Vector3(x, FY + h, z), cx = Math.cos(ry), cz = Math.sin(ry); for (let i = 0; i < 3; i++) { const a = i * 2.094 + ry; strut(new THREE.Vector3(x + Math.cos(a) * 5, FY, z + Math.sin(a) * 5), top, .28, timM); }
@@ -6193,9 +6029,10 @@ function* buildShaft(g, t) { const D = SHAFT_D, rnd = mulberry32(492), G = pdGeo
       const ridge = new THREE.Mesh(new THREE.CylinderGeometry(.1, .1, tl + 1.4, 5), timM); ridge.rotation.z = Math.PI / 2; ridge.position.y = TH2 + .45; tg.add(ridge);
       for (let q = 0; q < 2; q++) { const cr = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.2, 1.4), timM); cr.position.set(tl / 2 + 2 + q * 1.6, .6, (q ? -1 : 1) * 2.2); cr.rotation.y = q * .5; tg.add(cr); } }
     for (let i = 0; i < 16; i++) { const t = .1 + i * .052, u = (i % 2 ? 1 : -1) * .25, [x, z] = at(t, u); add(new THREE.CylinderGeometry(.18, .22, 9, 6), timM, x, FY + 4.5, z); add(new THREE.SphereGeometry(.65, 8, 6), lampM, x, FY + 9.3, z); }
+    yield;
     const wind=excavation(pit,{at,floor:FY,engine:UNDER.drill,carts:UNDER.carts,points:UNDER_SPOTS,scale:FXSCALE});
 
-    pit.traverse(o => { o.raycast = () => {}; }); g.add(pit); UNDER.pitCamp=pit;
+    yield; pit.traverse(o => { o.raycast = () => {}; }); g.add(pit); UNDER.pitCamp=pit;
     // the blasts: a flash and a ball of fire, rock thrown out and falling back, and a cloud of dust that drifts up and thins
     const NB2 = 160, bp = new Float32Array(NB2 * 3), bv = new Float32Array(NB2 * 3), bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(bp, 3));
     const debris = new THREE.Points(bg, new THREE.PointsMaterial({ color: 0xffa050, size: 1.6, transparent: true, depthWrite: false })), fire = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })),
@@ -6221,6 +6058,7 @@ function* buildShaft(g, t) { const D = SHAFT_D, rnd = mulberry32(492), G = pdGeo
   // Effigy Row seen from below: a massive sandstone bridge spanning the chasm at the very top, its deck level with the rim. One great elliptical arch of jointed voussoirs carries it,
   // the spandrels above pierced by a row of smaller arches, a cornice under the parapets, robed effigies on the parapet piers between iron lamps, red banners hanging down its faces,
   // lanterns on chains under the arch, and a gate tower pair at each end standing up against the sky
+  yield;
   { const bw = Wp(BR_P), bc = chasmNear(bw[0], bw[1]), B = G.C[bc.i], N0 = G.N[bc.i], hw = G.HW[bc.i], ry = -Math.atan2(N0[1], N0[0]), br = new THREE.Group(); br.position.set(B[0], 0, B[1]); br.rotation.y = ry; top.add(br);
     const stT = wallT.clone(); stT.wrapS = stT.wrapT = THREE.RepeatWrapping; stT.repeat.set(1 / 60, 1 / 60); stT.needsUpdate = true;
     const stoneM = new THREE.MeshStandardMaterial({ map: stT, color: 0xe0c098, roughness: .92 }), stoneD = new THREE.MeshStandardMaterial({ map: stT, color: 0xb09070, roughness: .95 }), paleM = new THREE.MeshStandardMaterial({ map: stT, color: 0xf4e8d2, roughness: .85 });
@@ -6236,6 +6074,7 @@ function* buildShaft(g, t) { const D = SHAFT_D, rnd = mulberry32(492), G = pdGeo
       const ext = x => intr(Math.min(Math.abs(x), hw)) + T + 3, nWin = 4; for (const sd of [-1, 1]) for (let k = 0; k < nWin; k++) { const xc = sd * hw * (.3 + k * .19), ww = hw * .1, x0 = xc - ww / 2, x1 = xc + ww / 2, yb = ext(Math.abs(xc) - ww / 2) + 2, yt = 50, r = ww / 2; if (yt - yb < ww * 1.2) continue;
         const hp = new THREE.Path(); hp.moveTo(x0, yb); hp.lineTo(x1, yb); hp.lineTo(x1, yt - r); hp.absarc(xc, yt - r, r, 0, Math.PI, false); hp.lineTo(x0, yb); sh.holes.push(hp); }
       const ge = new THREE.ExtrudeGeometry(sh, { depth: W - 4, bevelEnabled: false, curveSegments: 10 }); ge.translate(0, 0, -(W - 4) / 2); mesh(ge, stoneM, 0, 0, 0); }
+    yield;
     // the arch ring: big jointed voussoirs standing proud of the spandrels, a keystone at the crown
     for (let i = 0, nV = 33; i < nV; i++) { const a0 = i / nV * Math.PI + .004, a1 = (i + 1) / nV * Math.PI - .004, key = i === (nV - 1) / 2, To = T + (key ? 5 : 0), sh = new THREE.Shape();
       sh.moveTo(hw * Math.cos(a0), yS + R * Math.sin(a0)); sh.lineTo((hw + To) * Math.cos(a0), yS + (R + To) * Math.sin(a0)); sh.lineTo((hw + To) * Math.cos(a1), yS + (R + To) * Math.sin(a1)); sh.lineTo(hw * Math.cos(a1), yS + R * Math.sin(a1)); sh.closePath();
@@ -6711,7 +6550,7 @@ function surfaceShown(on) {
     camera.layers.set(3); UNDER.grp.visible = true; sun.intensity = .5; hemi.intensity = .7; scene.fog.color.set(0x0e0a08); scene.background = new THREE.Color(0x050407); }
   else if (UNDER.saved) { camera.layers.mask = UNDER.saved.mask; UNDER.grp.visible = false; sun.intensity = UNDER.saved.sun; hemi.intensity = UNDER.saved.hemi; scene.fog.color.setHex(UNDER.saved.fog); scene.background = UNDER.saved.bg; UNDER.saved = null; renderer.shadowMap.needsUpdate = true; }
   daylight.interior(!on);
-  UNDER.on = campusAbove.away = !on; $('underToggle').textContent = on ? 'Under' : 'Surface'; $('underToggle').classList.toggle('on', !on); $('prismToggle').hidden = on; document.body.classList.toggle('under', !on); if (UNDER.hl) UNDER.hl.visible = false;
+  UNDER.on = campusAbove.away = !on; restBelow(on && !preparing()); $('underToggle').textContent = on ? 'Under' : 'Surface'; $('underToggle').classList.toggle('on', !on); $('prismToggle').hidden = on; document.body.classList.toggle('under', !on); if (UNDER.hl) UNDER.hl.visible = false;
 }
 const shaftMove = d => { const y = clamp(controls.target.y + d, -SHAFT_D + 40, 30), dd = y - controls.target.y; controls.target.y += dd; camera.position.y += dd; if (dd && UNDER.shaft) UNDER.shaft.atTab = false; };
 const shaftAlong = d => { const k = chasmNear(controls.target.x, controls.target.z), T = pdGeo().T[k.i]; controls.target.x += T[0] * d; controls.target.z += T[1] * d; camera.position.x += T[0] * d; camera.position.z += T[1] * d; if (d && UNDER.shaft) UNDER.shaft.atTab = false; };
@@ -6771,67 +6610,106 @@ function exitShaft() { if (!UNDER.shaft) return;
   }
   if (UNDER.portal) { for (const door of UNDER.doors) { const u = door.open.material.uniforms; u.on.value = 0; u.map.value = null; } UNDER.portal.dispose(); UNDER.portal = null; } camera.near = 5; camera.far = 90000; camera.updateProjectionMatrix(); if (UNDER.world) { scene.fog = UNDER.world.fog; scene.background = UNDER.world.bg; camera.layers.set(3); UNDER.world = null; } UNDER.shaft = null; Object.assign(controls, { enableZoom: true, minDistance: 90, maxDistance: HOME_POS.length()*1.08, minPolarAngle: 0, maxPolarAngle: 1.42 }); if (UNDER.sky) UNDER.sky.visible = false; }
 const placeView = (tx, ty, tz, d) => { const off = camera.position.clone().sub(controls.target), az = Math.atan2(off.x, off.z), pol = .95; controls.target.set(tx, ty, tz); camera.position.set(tx + Math.sin(az) * Math.sin(pol) * d, ty + Math.cos(pol) * d, tz + Math.cos(az) * Math.sin(pol) * d); camera.lookAt(controls.target); controls.update(); };
+// what the card is asked while the campus is still in view (which lamps burn, what the eye can see) is asked as it will be below, and of a scene of its own: the engine counts the lamps scene by scene,
+// and would otherwise look every surface of the campus over again in the next frame
+const below = new THREE.Scene(), asBelow = ask => { if (UNDER.on) return ask(); const mask = camera.layers.mask, was = UNDER.grp.visible; camera.layers.set(3); UNDER.grp.visible = true;
+  below.children = [UNDER.grp]; below.fog = scene.fog; below.environment = scene.environment; below.environmentIntensity = scene.environmentIntensity; try { ask(below); } finally { camera.layers.mask = mask; UNDER.grp.visible = was; } };
+// the shaft is lit two ways: with the sky overhead for whoever stands in it (`inside`), and without for whoever sees it from the caverns. Each is got ready on its own, the one about to be seen first
+const shaftLit=(area,inside)=>arrivals3d.whole(area.root,ask=>asBelow(where=>{const sky=UNDER.sky,was=sky.visible,seen=area.root.visible;sky.visible=inside;area.root.visible=true;try{ask(where)}finally{sky.visible=was;area.root.visible=seen}}),inside?UNDER.tab:area.root);
 // a place below is built a little at a time (each builder stops at every `yield`), then got ready for the graphics card, and only then shown, whole. True once it can be shown
-function finishUnderArea(area, ms=8) {
-  if (!area||area.open) return true;
-  const end=performance.now()+ms;
+function finishUnderArea(area, ms=8, inside=false) {
+  if (!area||area.open) return !(area?.shaft&&UNDER.sky)||shaftLit(area,inside);
+  const end=performance.now()+ms, floor=arrivals3d.whole(UNDER.sheet,asBelow);   // the black floor round the pits is got ready with the first place: without it the backs of the lake's cliffs would show
   while (area.build) { if (area.build()) delete area.build; if (area.waits||performance.now()>=end) break; }
   if (area.build) return false;
   if (!area.footed) { area.footed = true; const lies = UNDER_FLOOR[area.src?.name]; if (lies !== undefined) { const xs = area.hexes.map(h => h.x), zs = area.hexes.map(h => h.z);   // the soft dark at the foot of the walls (foot-shade.js)
     area.foot = footShade(renderer, area.root, lies - area.sink, [Math.min(...xs) - HEX_R, Math.min(...zs) - HEX_R, Math.max(...xs) + HEX_R, Math.max(...zs) + HEX_R], { still: o => { for (let p = o; p; p = p.parent) if (/skiff|moves/i.test(p.name)) return false; return true; } }); return false; } }
-  if (!arrivals3d.whole(area.root)) return false;
-  if (area.shaft&&UNDER.sky&&!arrivals3d.whole(area.root,ask=>{UNDER.sky.visible=area.root.visible=true;try{ask()}finally{UNDER.sky.visible=!!UNDER.shaft;area.root.visible=false}},UNDER.tab)) return false;
+  if (!(area.shaft&&UNDER.sky?shaftLit(area,inside):arrivals3d.whole(area.root,asBelow))||!floor) return false;
   area.open=true;area.root.visible=true;
-  renderer.shadowMap.needsUpdate=true;
+  if(UNDER.on)renderer.shadowMap.needsUpdate=true;
+  return true;
+}
+// everything below that is still to be made: `first`, then the rock, then the places, nearest first (the shaft counts as five times as far: it is the most work, and from the caverns only a chasm). While the graphics card is busy with one of them the next is already being built, so neither waits for the
+// other. Takes about `ms`; true once there is nothing left to do
+function makeBelow(ms, first=[], inside=false) {
+  const end=performance.now()+ms, near=a=>((a.x-controls.target.x)**2+(a.z-controls.target.z)**2)*(a.shaft&&!UNDER.shaft?25:1), line=new Set([...first,UNDER.rock,...UNDER.areas.filter(a=>!a.open).sort((a,b)=>near(a)-near(b))]);
+  arrivals3d.first=first.length?[UNDER.sheet,...first.map(a=>a.shaft&&inside?UNDER.tab:a.root)]:[]; let left=0;
+  for(const area of line){ if(area.open&&!first.includes(area))continue; if(left&&performance.now()>=end)return false; forBelow(area.src||area);
+    if(finishUnderArea(area,end-performance.now(),inside&&first.includes(area)))continue; left++; if(area.build&&!area.waits)return false; }
+  if(left)return false; for(const area of UNDER.areas)if(area.shaft&&UNDER.sky&&!(shaftLit(area,!!UNDER.shaft)&&shaftLit(area,!UNDER.shaft)))return false;
   return true;
 }
 // the screen is dark: get this place finished, then go on. What is being waited for is named if it takes a moment
-function whenOpen(area, then) {
-  const from=performance.now();let told=false;arrivals3d.hurry=true;pace.busy=from+15000;
+function whenOpen(area, then, inside=false) {
+  const from=performance.now();let told=false;arrivals3d.hurry=UNDER.dark=true;early?.haste();pace.busy=from+15000;   // dark: nothing is drawn meanwhile, so all the time goes into the place
   (function wait(){
-    if(finishUnderArea(area,34)||performance.now()-from>20000){if(area&&!area.open&&!area.build)area.open=area.root.visible=true;arrivals3d.hurry=false;if(told)uhint.style.opacity=0;pace.busy=performance.now()+3000;then();return;}
+    if(finishUnderArea(area,34,inside)&&(inside||UNDER.areas.every(o=>!o.shaft||!o.open||finishUnderArea(o,34)))||performance.now()-from>20000){   // whoever comes into the caverns sees the shaft from outside, if it is there already
+      if(area&&!area.open&&!area.build)area.open=area.root.visible=true;arrivals3d.hurry=UNDER.dark=false;if(told)uhint.style.opacity=0;pace.busy=performance.now()+3000;then();return;}
+    if(!area.build&&area.footed!==undefined)makeBelow(10,[area],inside);   // it is with the graphics card now: begin on what comes after it
     if(!told&&performance.now()-from>700){told=true;showHint('Going down to '+area.name+'…',15000);}
     setTimeout(wait,0);
   })();
 }
-function nearestPendingArea() {
-  let best=null, distance=Infinity;
-  for (const area of UNDER.areas) if (!area.open) {
-    const dx=area.x-controls.target.x,dz=area.z-controls.target.z,d=dx*dx+dz*dz;
-    if(d<distance){distance=d;best=area;}
-  }
-  return best;
-}
+// is the view standing still? A long slice of work is only ever seen as a jolt while it moves
+const eyeWas = { p: new THREE.Vector3(), q: new THREE.Quaternion(), at: 0 }, eyeStill = ms => { const n = performance.now(); if (fly || mouse.buttons || !eyeWas.p.equals(camera.position) || !eyeWas.q.equals(camera.quaternion)) { eyeWas.p.copy(camera.position); eyeWas.q.copy(camera.quaternion); eyeWas.at = n; } return n - eyeWas.at > ms; };
 let underFramePending=false;
 function streamUnderAreas() {
-  if(underFramePending||!UNDER.on||!(!UNDER.rock.open||nearestPendingArea()||sleepingWorld()))return;
+  if(underFramePending||!UNDER.on)return;
   underFramePending=true;
   // Give the destination a painted frame before each remaining district is built.
   requestAnimationFrame(()=>setTimeout(()=>{
     underFramePending=false;
     if(!UNDER.on)return;
-    if(!UNDER.busy){const o=sleepingWorld();if(o)wakeWorld(o);else finishUnderArea(UNDER.rock.open?nearestPendingArea():UNDER.rock);}   // the rock as soon as the place gone to stands, then the other places
-    streamUnderAreas();
+    const still=arrivals3d.calm=eyeStill(300); let done=false;
+    if(!UNDER.busy){const o=sleepingWorld();if(o)wakeWorld(o,still?14:8);else done=makeBelow(still?14:8);}   // the rock as soon as the place gone to stands, then the other places
+    if(!done)streamUnderAreas(); else arrivals3d.calm=false;
   },0));
 }
-function goUnder(place) { if (UNDER.busy) return; if (UNDER_FOLK[place?.name]) fetchFigures(`./models/figures-${UNDER_FOLK[place.name]}-1.bin`); setAerialFocus(null); UNDER.busy = true; fly = null; controls.enabled = true; pace.busy = performance.now() + 3000;
-  fadeTo(1, () => { if (!UNDER.grp) buildUnder(); if (!UNDER.on) surfaceShown(false); if (panel.style.display === 'block') $('pClose').click();
+// The depths are got ready behind the campus, a few thousandths of a second of each frame, so that nobody going down waits for them. The place whose card is open comes first, or whose button the hand is on,
+// and that goes on whatever else happens; the rest is made only while the view stands still, and only on a computer with room for it: all of it is about 700 MB on the graphics card beside the campus's 1,400.
+// How much a card holds cannot be asked. One that shares the computer's memory is taken to have no room, and one that ran full is remembered for a month (tightCard); both make only the place asked for
+const ROOMY = !LOW && (navigator.deviceMemory ?? 8) >= 8 && (navigator.hardwareConcurrency ?? 8) >= 8 && !matchMedia('(pointer: coarse)').matches;
+const SHARED = /UHD|HD Graphics|Iris|Arc\(TM\) (?:Graphics|\d)|Intel\(R\) Graphics|Radeon(?!.*\b(RX|PRO|R9|VII)\b)|Vega \d{1,2} Graphics|Apple|Adreno|Mali|SwiftShader|llvmpipe|Basic Render/i;
+let readying = null, pumping = false, pumpedAt = 0, belowDone = false, room = null, stood = 0;
+function roomy() { if (!ROOMY) return false; if (room === null) { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); let full = 0; try { full = +localStorage.getItem('sx-tight-card') || 0; } catch {}
+  room = !SHARED.test(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '') && Date.now() - full > 2592e6; } return room; }
+function tightCard() { room = false; try { localStorage.setItem('sx-tight-card', Date.now()); } catch {} }
+// while the campus is in view and nothing more is being made below, the engine does not go through what stands there: some two thousand things, 3 ms of every frame
+const preparing = () => !belowDone && !!(readying || roomy()), restBelow = still => { if (UNDER.grp) UNDER.grp.matrixWorldAutoUpdate = !still; };
+function readyBelow(place) { readying = place === undefined ? null : { place }; if (readying) forBelow(place || { name: 'the rock' }); pumpBelow(); }
+function pumpBelow() {
+  if (pumping) return; if (!preparing()) { restBelow(!UNDER.on); return; } restBelow(false); pumping = true;
+  requestAnimationFrame(at => setTimeout(() => { pumping = false; if (UNDER.on || UNDER.busy) return; const still = eyeStill(700), slow = at - pumpedAt > 27; pumpedAt = at;   // a frame that took long already is not made longer
+    if (!fly && !shadersLeft && !document.hidden && !document.body.classList.contains('opening') && (still || readying)) {
+      if (!UNDER.laid) buildUnder(5); else { const area = readying && (UNDER.areas.find(a => a.src === readying.place) || UNDER.rock);
+        if (!roomy()) finishUnderArea(area, 5, true); else if (makeBelow(slow ? 3 : still ? 8 : 5, area ? [area] : [], true)) belowDone = true;
+        const up = UNDER.areas.filter(a => a.open).length; if (up !== stood) { stood = up; const gl = renderer.getContext(); if (gl.getError() === gl.OUT_OF_MEMORY) tightCard(); }   // asked once a place: a full card is given no more
+        if (area?.open && finishUnderArea(area, 0, true)) readying = null; } }
+    pumpBelow(); }, 0));
+}
+setTimeout(pumpBelow, 1500);
+// those who work in the Sanguine Sluice: asked for only when the map has opened and stands, and never while a place below is being opened
+let crewAsked = false; const crewMayCome = () => !fly && !shadersLeft && !UNDER.on && !UNDER.busy && !readying && !document.hidden && !document.body.classList.contains('opening') && !arrivals3d.waiting;
+anim.push(() => { if (crewAsked || !crewMayCome()) return; crewAsked = true; import('./sluice-crew.js?v=1').then(m => m.install({ scene, camera, anim, clock: U.uTime, arrivals: arrivals3d, low: LOW || !ROOMY, idle: crewMayCome })).catch(e => console.warn('the Sluice stays empty:', e)); });
+const drawnOnce = then => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(then)));   // the first look at a place is drawn while the screen is still dark
+function goUnder(place) { if (UNDER.busy) return; forBelow(place || { name: 'the rock' }); setAerialFocus(null); UNDER.busy = true; fly = null; controls.enabled = true; pace.busy = performance.now() + 3000;
+  fadeTo(1, () => { if (!UNDER.laid) buildUnder(); if (!UNDER.on) { surfaceShown(false); renderer.shadowMap.needsUpdate = true; } if (panel.style.display === 'block') $('pClose').click();
     const a = place ? UNDER.areas.find(x => x.src === place) : null;
     if(UNDER.shaft && !a?.shaft)exitShaft();
-    whenOpen(a || nearestPendingArea(), () => {
-    if (a && a.shaft) enterShaft(a); else if (a) placeView(a.x, -(a.sink || 0), a.z, a.view); else placeView(controls.target.x, 0, controls.target.z, clamp(camera.position.distanceTo(controls.target), 700, 4200));
-    fadeTo(0, () => { UNDER.busy = false; streamUnderAreas(); }); }); }); }
+    whenOpen(a || UNDER.rock, () => {
+    if (a && a.shaft) enterShaft(a); else if (a) placeView(a.x, underY(a.x, a.z), a.z, a.view); else placeView(controls.target.x, 0, controls.target.z, clamp(camera.position.distanceTo(controls.target), 700, 4200));
+    drawnOnce(() => fadeTo(0, () => { UNDER.busy = false; streamUnderAreas(); }, 280)); }, !!a?.shaft); }, 180); }
 function goSurface() { if (UNDER.busy || !UNDER.on) return; UNDER.busy = true; fly = null; controls.enabled = true; pace.busy = performance.now() + 3000;
-  fadeTo(1, () => { exitShaft(); surfaceShown(true); const tx = controls.target.x, tz = controls.target.z; placeView(tx, Math.max(heightAt(tx, tz), 0), tz, clamp(camera.position.distanceTo(controls.target), 450, 4200)); fadeTo(0, () => { UNDER.busy = false; }); }); }
+  fadeTo(1, () => { exitShaft(); surfaceShown(true); const tx = controls.target.x, tz = controls.target.z; placeView(tx, Math.max(heightAt(tx, tz), 0), tz, clamp(camera.position.distanceTo(controls.target), 450, 4200)); drawnOnce(() => fadeTo(0, () => { UNDER.busy = false; pumpBelow(); }, 280)); }, 180); }
 function underPick(cx, cy) { if (UNDER.shaft) return null; ray.setFromCamera({ x: cx / innerWidth * 2 - 1, y: -(cy / innerHeight) * 2 + 1 }, camera); const o = ray.ray.origin, d = ray.ray.direction; if (d.y >= -1e-4) return null;
-  let t = -o.y / d.y, x = o.x + d.x * t, z = o.z + d.z * t; for (let k = 0; k < 2; k++) { const y0 = underY(x, z); if (!y0) break; t = (y0 - o.y) / d.y; x = o.x + d.x * t; z = o.z + d.z * t; } return Math.abs(x) <= MAP_W / 2 && Math.abs(z) <= MAP_D / 2 ? { x, z, dist: t } : null; }
+  let t = -o.y / d.y, x = o.x + d.x * t, z = o.z + d.z * t; for (let k = 0; k < 6; k++) { const y0 = underY(x, z); if (!y0) break; t += ((y0 - o.y) / d.y - t) * (k < 2 ? 1 : .6); x = o.x + d.x * t; z = o.z + d.z * t; } return Math.abs(x) <= MAP_W / 2 && Math.abs(z) <= MAP_D / 2 ? { x, z, dist: t } : null; }
 function shaftTarget(cx, cy) { const T = UNDER.tab; let row = -1; if (T) { ray.setFromCamera({ x: cx / innerWidth * 2 - 1, y: -(cy / innerHeight) * 2 + 1 }, camera); ray.layers.set(3); const h = ray.intersectObject(T.slab, false)[0]; ray.layers.set(0);
     if (h && h.face && h.face.materialIndex === 4 && h.uv) { const py = (1 - h.uv.y) * T.cv.height; const px = h.uv.x * T.cv.width; row = T.rows.findIndex(([a, b, l, r2]) => py >= a && py <= b && px >= l && px <= r2); } }
   if (row !== UNDER.tabHover) { UNDER.tabHover = row; drawTablet(row); } const pd = things.find(t => t.name === 'The Pillardrop');
   if (row < 0) { ray.layers.set(3); let best = null; UNDER.doors.forEach((o, i) => { const h = ray.intersectObject(o.grp, true)[0]; if (h && (!best || h.distance < best.d)) best = { d: h.distance, i }; }); ray.layers.set(0); if (!best) return null; row = best.i; } return { hex: hexAt(pd.hexes[0].q, pd.hexes[0].r), label: PD_DOORS[row]?.name || 'Excavation', under: true, door: row }; }
-function underTarget(cx, cy) { if (UNDER.world) return null; if (UNDER.shaft) return shaftTarget(cx, cy); const p = underPick(cx, cy); if (!p) { if (UNDER.hl) UNDER.hl.visible = false; return null; } const sa = inChasm(p.x, p.z, 10) ? UNDER.areas.find(a => a.shaft) : null; if (sa) { if (UNDER.hl) UNDER.hl.visible = false; return { thing: sa, under: true }; } const hx = worldToHex(p.x, p.z), a = UNDER.byHex.get(hexKey(hx.q, hx.r)), h = hexAt(hx.q, hx.r);
-  if (UNDER.hl) { UNDER.hl.position.set(h.x, underY(h.x, h.z) + 1.6, h.z); UNDER.hl.visible = true; } return a ? { thing: a, under: true } : { hex: h, under: true }; }
-function underClick(t, dbl) { if (t.door != null) { toDoor(t.door); return; } if (t.thing && t.thing.shaft) { if (UNDER.busy) return; UNDER.busy = true; fadeTo(1, () => whenOpen(t.thing, () => { enterShaft(t.thing); controls.update(); fadeTo(0, () => { UNDER.busy = false; streamUnderAreas(); }); })); } else if (t.thing || dbl) flyTarget(t); }
+function underTarget(cx, cy) { if (UNDER.world) return null; if (UNDER.shaft) return shaftTarget(cx, cy); const p = underPick(cx, cy); if (!p) { if (UNDER.hl) UNDER.hl.visible = false; return null; } const sa = inChasm(p.x, p.z, 10) ? UNDER.areas.find(a => a.shaft) : null; if (sa) { if (UNDER.hl) UNDER.hl.visible = false; return { thing: sa, under: true }; } const hx = worldToHex(p.x, p.z), a = underAt(p.x, p.z), h = hexAt(hx.q, hx.r);
+  if (UNDER.hl) { UNDER.hl.position.set(h.x, underY(h.x, h.z) + 1.6, h.z); UNDER.hl.visible = !a?.spotAt; } const spot = a?.spotAt?.(p.x, p.z); return a ? { thing: a, under: true, spot } : { hex: h, under: true }; }   // spot: which part of a large place is pointed at (underloft-plan.js)
+function underClick(t, dbl) { if (t.door != null) { toDoor(t.door); return; } if (t.thing && t.thing.shaft) { if (UNDER.busy) return; UNDER.busy = true; fadeTo(1, () => whenOpen(t.thing, () => { enterShaft(t.thing); controls.update(); fadeTo(0, () => { UNDER.busy = false; streamUnderAreas(); }); }, true)); } else if (t.thing || dbl) flyTarget(t); }
 
 // ---- the crew of the Pillardrop: living workers, skeletons, mummies and ghosts, small, and known by how they move more than how they look.
 // People and skeletons walk briskly with arms swinging, some carrying loads; mummies shuffle slowly with arms held out before them, a loose bandage trailing; ghosts are the same
@@ -7152,6 +7030,7 @@ UNDER.tick = (dt, cd) => { if (UNDER.world) return;
     renderPortals(); }
   else { scene.background.set(0x050407);scene.fog.color.set(0x0e0a08);scene.fog.near = cd * .7 + 500; scene.fog.far = scene.fog.near + 6000; } };
 $('underToggle').onclick = () => { if (UNDER.on) goSurface(); else goUnder(null); };
+$('underToggle').addEventListener('pointerenter', () => { if (!UNDER.on && !readying) readyBelow(null); });
 $('pBelow').onclick = () => { if (selected && selected.thing) goUnder(selected.thing); };
 // zooming in on a selected place that has depths takes you down, but only after a few more turns of the wheel at the closest zoom, so it never happens by accident
 canvas.addEventListener('wheel', e => {
@@ -7288,50 +7167,42 @@ document.getElementById('bConj').onclick = () => glide(new THREE.Vector3((PRISHA
 const loading = document.getElementById('loading');
 loading.textContent = 'Sculpting terrain…';
 setTimeout(async () => {
-  const lookup=terrainCache.get();
-  import('./river-pack.js').then(({loadRiverMap})=>loadRiverMap(terrainCache.key,paintRiverMap))
-    .then(map=>{if(riverPending)riverMap=map}).catch(()=>{ /* buildWater uses the procedural recipe */ });
-  const local = await lookup;
-  let packed = null;
-  if (!local) {
-    try { const {loadPackedTerrain} = await import('./terrain-pack.js?v=3'); packed = await loadPackedTerrain(terrainCache.key,NX,NZ,DX,DZ); }
-    catch { /* The procedural sculpt also works without packaged terrain. */ }
-  }
-  firstRoofs(location.hash);
-  await canyons; await campusLand; await silverLand; await woodsReady;
-  const cache = local || packed; if (cache) loading.textContent = 'Raising the campus…';
-  const t0 = performance.now();
-  buildGrade();
+  firstRoofs(location.hash); { const wood = paintDesk(renderer); arrivals3d.ahead?.(new THREE.Group(), wood.map, wood.roughnessMap); }
+  let cache = await groundPack; await canyons; await campusLand; await silverLand; await ruins; await woodsReady; const t0 = performance.now(); buildGrade(); const packed = !!cache && groundKept(cache);
+  if (packed) { riverMap = await riverPack; loading.textContent = 'Raising the campus…'; setTimeout(() => { try { indexedDB.deleteDatabase('strixhaven3d'); } catch { /* none was kept */ } }, 60000); }   // earlier visits kept twenty-eight megabytes there
+  else { cache = await terrainCache.get(); if (cache && !groundKept(cache)) cache = null; }
   daylight=installDaylight({scene,sun,hemi,sky:skyMat,tex:GRADE,width:MAP_W,height:MAP_D,
     weights:(x,z)=>{weightsW(x,z);return WT},subscribe:tableSource($('sx-sundial').dataset.user)});
-  if(packed)terrainCache.fresh=packed; const kept=buildTerrain(cache); unhook(terrainMesh); const t1 = performance.now();
-  buildWater(); buildFrame(); const t1b = performance.now(); const poolBeacons=[], stats = buildProps(poolBeacons); registerSilverquillHexes(things, hexOwner, hexAt, hexKey, worldToHex); hallsSetup(); installSilverquill(things, camera, renderer, anim, U.uTime, arrivals3d);
-  const verge=installOutskirts({things,renderer,scene,camera,anim,time:U.uTime,heightAt,sites:wardSites});
-  paveApproaches(scene,terrainMesh,verge);
-  prime=spectralOrbit({scene,camera,anim,things,heightAt,time:U.uTime,torus:things.find(t=>t.name==='Torus Hall'),movers});
-  lightLorehold({scene,things,anim,camera,time:U.uTime,heightAt,
+  const nudge=()=>early?.more();   // the card gets its next shaders between two pieces of work
+  const kept=buildTerrain(cache); unhook(terrainMesh); const t1 = performance.now();
+  nudge(); buildWater(); buildFrame(); arrivals3d.ahead?.(scene); const t1b = performance.now(); const poolBeacons=[], stats = buildProps(poolBeacons); arrivals3d.ahead?.(scene); registerSilverquillHexes(things, hexOwner, hexAt, hexKey, worldToHex); hallsSetup(); installSilverquill(things, camera, renderer, anim, U.uTime, arrivals3d);
+  nudge(); const verge=installOutskirts({things,renderer,scene,camera,anim,time:U.uTime,heightAt,sites:wardSites});
+  nudge(); paveApproaches(scene,terrainMesh,verge); renderer.initShape(terrainMesh.children[0]);   // the last to read the ground's points: they may go to the card
+  arrivals3d.ahead?.(scene);
+  nudge(); prime=spectralOrbit({scene,camera,anim,things,heightAt,time:U.uTime,torus:things.find(t=>t.name==='Torus Hall'),movers});
+  nudge(); lightLorehold({scene,things,anim,camera,time:U.uTime,heightAt,
     bridgeY:effigyDeck});
-  enrichFen({things,time:U.uTime,camera,anim,heightAt});
-  nightMath({scene,camera,things,anim,time:U.uTime});
-  residenceCourt(things.find(t=>t.name==='First Year Dorms'),U.uTime,anim,camera,daylight.dial);
-  apothecary(things.find(t=>t.name==='Verdant Elixirs'),U.uTime,camera,anim);
+  nudge(); enrichFen({things,time:U.uTime,camera,anim,heightAt});
+  nudge(); nightMath({scene,camera,things,anim,time:U.uTime});
+  nudge(); residenceCourt(things.find(t=>t.name==='First Year Dorms'),U.uTime,anim,camera,daylight.dial);
+  nudge(); apothecary(things.find(t=>t.name==='Verdant Elixirs'),U.uTime,camera,anim);
   university({things,time:U.uTime,camera,anim});
   const plaza=things.find(t=>t.name==='Spotlight Lance Plaza');
-  spotlightLance({scene,plaza,scale:wardSites['Spotlight Lance Plaza'].scale,anim,time:U.uTime});
-  brooms=mageTower({movers,stadium:things.find(t=>t.name==='Strixhaven Stadium'),camera,anim,time:U.uTime,loader:laterGL,swap:arrivals3d});
-  stadiumCrowd({stadium:things.find(t=>t.name==='Strixhaven Stadium'),camera,anim,time:U.uTime});
+  nudge(); spotlightLance({scene,plaza,scale:wardSites['Spotlight Lance Plaza'].scale,anim,time:U.uTime});
+  nudge(); brooms=mageTower({movers,stadium:things.find(t=>t.name==='Strixhaven Stadium'),camera,anim,time:U.uTime,loader:laterGL,swap:arrivals3d});
+  nudge(); stadiumCrowd({stadium:things.find(t=>t.name==='Strixhaven Stadium'),camera,anim,time:U.uTime});
   for(let i=0;i<4;i++) WALKS[i].halfWidth=walkHalfWidth;
   WALKS[4].approach=effigyRoad;
-  populate({scene,camera,things,anim,time:U.uTime,heightAt,walks:WALKS,scale:S,
+  nudge(); populate({scene,camera,things,anim,time:U.uTime,heightAt,walks:WALKS,scale:S,
     bridge:{a:Wp(BR_E),b:Wp(BR_W),y:effigyDeck}});
   // Campaign, save and model keys predate the corrected printed name.
   const manor=things.find(t=>t.campus==='Silverquill'&&t.name==='Ashgrave Mannor');
   if(manor)manor.displayName='Ashgrave Manor';
-  bakeLamplight({width:MAP_W,depth:MAP_D,lamps:lanternPts,things,heightAt,low:LOW,heatAt:prismariGround.heatAt,
+  nudge(); bakeLamplight({width:MAP_W,depth:MAP_D,lamps:lanternPts,things,heightAt,low:LOW,heatAt:prismariGround.heatAt,
     walks:WALKS,scale:S,posts:poolBeacons,scene,time:U.uTime,bridge:Wp(BR2.p)});
   prismariGround=null;
-  campusTable=installCampusTable({scene,renderer,things,width:MAP_W,depth:MAP_D,anim,
-    travel:t=>flyTarget({thing:t}),overview:()=>glide(HOME_POS.clone(),HOME_TGT.clone()),canNavigate:()=>!UNDER.on&&!PS.on&&!document.body.classList.contains('touring')}); const t1c = performance.now(); buildFx(); buildSmoke(); buildLabels();
+  nudge(); campusTable=installCampusTable({scene,renderer,things,width:MAP_W,depth:MAP_D,anim,
+    travel:t=>flyTarget({thing:t}),overview:()=>glide(HOME_POS.clone(),HOME_TGT.clone()),canNavigate:()=>!UNDER.on&&!PS.on&&!document.body.classList.contains('touring')}); arrivals3d.ahead?.(scene); const t1c = performance.now(); nudge(); buildFx(); buildSmoke(); buildLabels();
   const t2 = performance.now(); window.__times = { terrain: Math.round(t1 - t0), water: Math.round(t1b - t1), props: Math.round(t1c - t1b), rest: Math.round(t2 - t1c), frames: [] };
   renderer.shadowMap.needsUpdate = true;
   document.getElementById('gen').textContent = `${NX}×${NZ} grid · ${kept ? (packed ? "prebuilt terrain · " : "terrain from cache · ") : ""}built in ${((t2 - t0) / 1000).toFixed(1)}s · ${stats.trees} trees · ${stats.spires} spires · ${stats.things} things`;
@@ -7352,12 +7223,17 @@ setTimeout(async () => {
         try { return renderer.compileAsync(root, camera, where); }
         finally { renderer.setRenderTarget(previous); }
       };
-      pieces?.gather();
+      early?.haste(); pieces?.gather();
       const jobs = [warm(pieces ? pieces.ready(scene) : scene)];
       try { const cast = shadowKinds(scene), last = lastTouches({ renderer, bloom, out: outPass }); jobs.push(warm(cast.root, cast.scene), warm(last.buffer, last.bare), warm(last.screen, last.bare, null)); } catch (e) { console.warn('Shadow and finishing shaders left to the first draw', e); }
-      await Promise.all(jobs);
-      const arrivals = new THREE.Group();
-      scene.traverse(object => {
+      // the map may be seen as soon as the shaders of the opening view are ready, with those of the shadows and the finishing touches; the rest (what is behind the camera, what only shows from near)
+      // follow behind the opening picture
+      camera.updateMatrixWorld(); const need = [...arrivals3d.shapesOf?.(scene) || []], begun = performance.now();
+      shadersLeft = Promise.all(jobs).then(() => { shadersLeft = null; arrivals3d.learn?.(renderer.info.programs); });
+      await (early ? Promise.race([shadersLeft, Promise.all([...jobs.slice(1), new Promise(done => { (function look() { while (need.length && need[need.length - 1].isReady()) need.pop(); if (need.length) setTimeout(look, 10); else done(); })(); })])]) : shadersLeft);
+      window.__times.waited = Math.round(performance.now() - begun);
+      // behind the opening picture they come in the way everything later does (`arrivals3d`), each with the very shader it is drawn with
+      const arrivals = new THREE.Group(); if (!document.body.classList.contains('opening')) scene.traverse(object => {
         if (object.material && !known.has(object.material)) arrivals.children.push(object);
       });
       if (arrivals.children.length) { pieces?.gather(); await warm(pieces ? pieces.ready(arrivals) : arrivals); }
@@ -7365,8 +7241,13 @@ setTimeout(async () => {
     } catch (e) { console.warn('Shader warm-up deferred to first draw', e); }
     finally { renderer.setRenderTarget(previous); }
   }
-  // and it is uncovered from the middle outward, from under a bank of cloud
-  { const veil = new THREE.Mesh(new THREE.PlaneGeometry(MAP_W * 5, MAP_D * 5), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, fog: false, side: THREE.DoubleSide, uniforms: { uR: { value: 0 }, uTime: U.uTime, uNoise: U.uNoise, uC: { value: new THREE.Vector2(CEN[0] * S, CEN[1] * S) } },
+  // the picture of the opening view stays until the detailed models that were already on their way stand in their places, so none of them is seen arriving; whoever takes hold of the map has it at once.
+  // Without a picture (an address that goes straight to a place) it is uncovered from the middle outward, from under a bank of cloud
+  if (document.body.classList.contains('opening')) { const cover = $('opening'), from = performance.now(), hands = ['pointerdown', 'wheel', 'keydown', 'touchstart'], lb = $('labels'); let quiet = 0, gone = false;
+    const lift = quick => { if (gone) return; gone = true; arrivals3d.covered = false; for (const h of hands) removeEventListener(h, taken, true); if (quick) cover.style.transitionDuration = '.25s'; if (lb) { lb.style.transition = 'opacity .6s'; lb.style.opacity = 1; } cover.style.opacity = 0; setTimeout(() => { cover.remove(); document.body.classList.remove('opening'); }, 900); }, taken = () => lift(true);
+    arrivals3d.covered = true; if (lb) lb.style.opacity = 0; for (const h of hands) addEventListener(h, taken, { capture: true, passive: true });
+    anim.push(() => { if (gone) return; quiet = comingIn || shadersLeft || arrivals3d.waiting ? 0 : quiet + 1; if (quiet > 3 || performance.now() - from > 4000) lift(); }); }
+  else { const veil = new THREE.Mesh(new THREE.PlaneGeometry(MAP_W * 5, MAP_D * 5), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, fog: false, side: THREE.DoubleSide, uniforms: { uR: { value: 0 }, uTime: U.uTime, uNoise: U.uNoise, uC: { value: new THREE.Vector2(CEN[0] * S, CEN[1] * S) } },
       vertexShader: 'varying vec2 vP; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }',
       fragmentShader: 'uniform float uR, uTime; uniform vec2 uC; uniform sampler2D uNoise; varying vec2 vP; void main(){ float n = texture2D(uNoise, vP / 2100.0 + uTime * 0.012).r + 0.5 * texture2D(uNoise, vP / 640.0 - uTime * 0.02).r; float d = length(vP - uC) + (n - 0.75) * 620.0; float a = smoothstep(uR - 300.0, uR + 300.0, d); vec3 c = mix(vec3(0.07, 0.08, 0.12), vec3(0.36, 0.40, 0.48), clamp(n * 0.7, 0.0, 1.0)); gl_FragColor = vec4(c, a * 0.99); }' }));
     veil.rotation.x = -Math.PI / 2; veil.position.y = 40; veil.renderOrder = 9999; veil.frustumCulled = false; veil.raycast = () => {}; scene.add(veil); const lb = document.getElementById('labels'); if (lb) lb.style.opacity = 0;
@@ -7610,7 +7491,7 @@ setTimeout(async () => {
   inspectLandmark();
   window.addEventListener('hashchange', inspectLandmark);
   loading.style.display = 'none';
-  window.__sx = { lean: { shapes: leanShapes, pictures: leanPictures, pieces, guard: guardShadow, arrivals: arrivals3d }, prime, brooms, daylight, THREE, camera, controls, flyTo, heightAt, renderer, scene, U, stats, things, movers, quality: Q, pick, targetAt, terrainMesh, pace, ray, hexOwner, select, setHover, composer, updateLabels, under: { go: p => goUnder(p), surface: () => goSurface(), U: UNDER }, hexAt, sqIn: inWard };
+  window.__sx = { lean: { early: early?.stats, get coming() { return comingIn; }, shapes: leanShapes, pictures: leanPictures, pieces, guard: guardShadow, arrivals: arrivals3d }, prime, brooms, daylight, THREE, camera, controls, flyTo, heightAt, renderer, scene, U, stats, things, movers, quality: Q, pick, targetAt, terrainMesh, pace, ray, hexOwner, select, setHover, composer, updateLabels, under: { go: p => goUnder(p), ready: p => readyBelow(p), surface: () => goSurface(), make: (name, inside) => buildUnder() && finishUnderArea([UNDER.rock, ...UNDER.areas].find(a => (a.src || a).name === name), 30, inside), U: UNDER }, hexAt, sqIn: inWard };
   const clock = new THREE.Clock(); let acc = 0, frames = 0;
   const fwd = new THREE.Vector3(), right = new THREE.Vector3(), mv = new THREE.Vector3(), hvP = new THREE.Vector3(), hvQ = new THREE.Quaternion(); let hvX = -1, hvY = -1, hvAt = 0;
   // the solid, unlit parts of things, which may be left out of a frame when too small to see. Lights and glowing things stay in always (a glint shows however small it is), and so does anything that walks or flies
@@ -7714,10 +7595,11 @@ setTimeout(async () => {
     if (acc >= .5) { document.getElementById('fps').textContent = (frames / acc).toFixed(0) + ' fps' + (rscale < 1 ? ' @ ' + Math.round(rscale * 100) + '% res' : '') + (drawn.samples < 4 ? ' · ' + (drawn.samples ? drawn.samples + 'x AA' : 'FXAA') : ''); document.getElementById('tris').textContent = (renderer.info.render.triangles / 1e6).toFixed(2) + 'M'; document.getElementById('calls').textContent = renderer.info.render.calls; acc = 0; frames = 0; }
   };
   window.__step = step;   // __capture and __step let the map be advanced a frame at a time, for filming it
-  (function loop(now = performance.now()) { requestAnimationFrame(loop); if (window.__capture) return;
+  (function loop(now = performance.now()) { requestAnimationFrame(loop); if (window.__capture) return; if (UNDER.dark) { arrivals3d.step(); return; }
     const active = document.hasFocus() || now < pace.busy || !!fly || tour.on, beat = pace.beat(now), gap = !active ? 100 : now - pace.touch > 120000 ? 1000 / 30 : beat.gap;
-    if (now - pace.last < gap - Math.min(3, beat.one / 2)) return; const full = gap < 20; if (full && !pace.full) clock.getDelta(); pace.full = full; pace.last = now; step(); })();   // the first frame back at full speed is not held against the map's running
-}, 60);
+    if (now - pace.last < gap - Math.min(3, beat.one / 2)) { if (!active && arrivals3d.making) arrivals3d.step(); return; } const full = gap < 20; if (full && !pace.full) clock.getDelta(); pace.full = full; pace.last = now; step(); })();   // the first frame back at full speed is not held against the map's running
+}, 0);
 </script>
+<?php endif; ?>
 </body>
 </html>

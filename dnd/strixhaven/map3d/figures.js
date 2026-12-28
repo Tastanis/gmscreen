@@ -9,7 +9,7 @@ import * as T from 'three';
 // ---- the file: 'FOLK', the length of the list, the list, the shapes (packed with gzip), the pictures (WebP)
 const coming = new Map();
 export function fetchFigures(file) { let c = coming.get(file); if (!c) { c = { book: null }; coming.set(file, c); (async () => { try {
-  const r = await fetch(new URL(file, import.meta.url)); if (!r.ok || typeof DecompressionStream === 'undefined') throw 0; c.book = await readFigures(await r.blob()); } catch { c.book = false; } })(); } return c; }
+  const r = await fetch(globalThis.fresh?.(new URL(file, import.meta.url).href) ?? new URL(file, import.meta.url)); if (!r.ok || typeof DecompressionStream === 'undefined') throw 0; c.book = await readFigures(new Blob([await r.arrayBuffer()])); } catch { c.book = false; } })(); } return c; }
 export async function readFigures(b) {
   const h = new DataView(await b.slice(0, 8).arrayBuffer()); if (h.getUint32(0) !== 0x464f4c4b) throw new Error('not a file of figures'); const n = h.getUint32(4, true), list = JSON.parse(await b.slice(8, 8 + n).text()), g = 8 + n, p = g + list.geo;
   // pictures are unpacked beside the page, as they are: a see-through part here is a number, not a hole
@@ -57,7 +57,7 @@ export class Cast {
     this.poses = new Float32Array(b * 3 * rows * 4); this.stands = new Float32Array(8 * many * 4); this.rows = rows; this.used = 0; this.names = new Map(f.bones.map((q, i) => [q[0], i])); for (let r = 0; r < rows; r++) for (let i = 0; i < b; i++) { const o = (r * b + i) * 12; this.poses[o] = this.poses[o + 5] = this.poses[o + 10] = 1; }
     const tex = (a, w, h) => { const t = new T.DataTexture(a, w, h, T.RGBAFormat, T.FloatType); t.needsUpdate = true; return t; }; this.pose = tex(this.poses, b * 3, rows); this.stand = tex(this.stands, 8, many);
     for (let i = 0; i < many; i++) { const o = i * 32; this.stands.set([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, Math.min(i, rows - 1), 1, 0, 0, 1, 1, 1, 0, .4, 0, 0, 0, .4, 0, 0, 0, .4, 0, 0, 0], o); }
-    this.uniforms = { uPose: { value: this.pose }, uStand: { value: this.stand }, uClock: clock }; this.opts = { glow, light, sphere, layer }; this.seen = true; this.eye = new T.Vector3(1e6, 0, 0); this.farNow = new Uint8Array(many); this.fade = new Float32Array(many).fill(-1); this.last = 0;
+    this.uniforms = { uPose: { value: this.pose }, uStand: { value: this.stand }, uClock: clock }; this.opts = { glow, light, sphere, layer }; this.seen = true; this.gone = 0; this.eye = new T.Vector3(1e6, 0, 0); this.farNow = new Uint8Array(many); this.fade = new Float32Array(many).fill(-1); this.last = 0;
   }
   // the drawing itself. Goes in slices; gives back this
   *make(root) {
@@ -104,6 +104,7 @@ export class Cast {
   split(together = false, now = performance.now()) { if (this.meshes.length < 2) return; const s = this.stands, [n, f] = this.meshes, a = n.geometry.attributes.aWho, b = f.geometry.attributes.aWho, eye = AT.copy(this.eye).applyMatrix4(BACK.copy(n.matrixWorld).invert()), step = Math.min(.1, (now - this.last) / 1000) / .33; let i0 = 0, i1 = 0, same = true, all = 1e9; this.last = now;
     const off = i => { const o = i * 32, k = Math.hypot(s[o], s[o + 4], s[o + 8]); return k && Math.hypot(s[o + 3] - eye.x, s[o + 7] - eye.y, s[o + 11] - eye.z) / k; }; if (together) for (let i = 0; i < this.many; i++) all = Math.min(all, off(i) || 1e9);
     for (let i = 0; i < this.many; i++) { let d = off(i); if (!d) { this.fade[i] = -1; continue; } if (together) d = all; const want = this.farNow[i] = d > this.farAt * (this.farNow[i] ? .92 : 1) ? 1 : 0, was = this.fade[i], g = this.fade[i] = was < 0 ? want : want > was ? Math.min(want, was + step) : Math.max(want, was - step);
+      if (this.gone) { const v = Math.fround(i + .45 * Math.min(1, this.gone)), [q, k] = g < .5 ? [a, i0++] : [b, i1++]; if (this.gone >= 1) { g < .5 ? i0-- : i1--; continue; } if (q.array[k] !== v) { q.array[k] = v; same = false; } continue; }   // coming or going altogether (gone: 0 to 1), in whichever of the two it is
       if (g < 1) { const v = Math.fround(i + .45 * g); if (a.array[i0] !== v) { a.array[i0] = v; same = false; } i0++; } if (g > 0) { const v = Math.fround(g < 1 ? i + .5 + .45 * (1 - g) : i); if (b.array[i1] !== v) { b.array[i1] = v; same = false; } i1++; } }
     if (!same) a.needsUpdate = b.needsUpdate = true; n.geometry.instanceCount = i0; f.geometry.instanceCount = i1; n.visible = i0 > 0; f.visible = i1 > 0; }
 }

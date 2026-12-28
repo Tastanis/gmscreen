@@ -17,7 +17,7 @@ const tier = (ax, az, bx, bz, h, seg = 44) => { const s = new T.Shape(), hole = 
 const box = (w, h, d, x, y, z) => new T.BoxGeometry(w, h, d).translate(x, y, z);
 
 // ---- the throne of the empire. A stepped pyramid of five tiers with skulls walled into its faces, a stair up the front between two stone rails, and on the top, under four great ribs that lean together,
-// a seat of black stone and bone. Nobody sits in it. put(geometry, material) stands a piece in place, front towards +z; skull(size, material, x, y, z, [dx, dz]) sets a skull facing that way
+// a seat of black stone and bone. Lord Droxen sits in it (droxen.js). put(geometry, material) stands a piece in place, front towards +z; skull(size, material, x, y, z, [dx, dz]) sets a skull facing that way
 export function throne({ put, skull, light, flame, seed, m }) {
   const H = 7, half = s => 46 - s * 8;
   for (let s = 0; s < 5; s++) { const w = half(s) * 2, y = s * H, a = half(s);

@@ -6,9 +6,9 @@ export function cutChannel(distance, waterY, bankY, withPaving = false) {
   const water = [], walls = [], paving = [];
   const cache = new Map();
   function sample(x, z) {
-    const key = Math.round(x * 1000) + ',' + Math.round(z * 1000);
-    if (!cache.has(key)) cache.set(key, [x, z, distance(x, z)]);
-    return cache.get(key);
+    const key = Math.round(x * 1000) * 134217728 + Math.round(z * 1000); let p = cache.get(key);   // one number for the pair: a thousandth of a unit, up to 67,000 units out
+    if (!p) cache.set(key, p = [x, z, distance(x, z)]);
+    return p;
   }
   function face(list, poly, y) {
     for (let i = 1; i < poly.length - 1; i++) {
@@ -167,7 +167,7 @@ export function sluiceSpray(uniforms, fall) {
 
 // Sculpt the dam relief as a single surface so the recesses have actual depth.
 export function* wellspringSkull() {
-  const oval=(x,y,z,a,b,c)=>(Math.hypot(x/a,y/b,z/c)-1)*Math.min(a,b,c);
+  const oval=(x,y,z,a,b,c)=>{x/=a;y/=b;z/=c;return (Math.sqrt(x*x+y*y+z*z)-1)*Math.min(a,b,c)};   // not Math.hypot, which is many times slower
   const join=(a,b,k)=>Math.min(a,b)-Math.max(k-Math.abs(a-b),0)**2/(4*k);
   function field(x,y,z){
     const u=Math.abs(x);

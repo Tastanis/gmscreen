@@ -23,13 +23,15 @@ export class Relief {
     normal.getNormalMatrix(matrix);
     const offset = this.positions.length/3, a = geo.attributes, index = geo.index;
     tint.set(color);
-    for(let i=0;i<a.position.count;i++) {
-      vector.fromBufferAttribute(a.position,i).applyMatrix4(matrix);
-      this.positions.push(vector.x,vector.y,vector.z);
-      vector.fromBufferAttribute(a.normal,i).applyNormalMatrix(normal);
-      this.normals.push(vector.x,vector.y,vector.z);
-      this.colors.push(tint.r,tint.g,tint.b);
-      this.uv.push(a.uv?.getX(i)||0,a.uv?.getY(i)||0);
+    // the same sums as Vector3.applyMatrix4 and applyNormalMatrix, on plain numbers: this runs for some hundred thousand points while the map opens
+    const P=a.position.array,N=a.normal.array,V=a.uv?a.uv.array:null,e=matrix.elements,m=normal.elements,{positions,normals,colors,uv}=this,{r,g,b}=tint;
+    for(let i=0,k=0,n=a.position.count;i<n;i++,k+=3) {
+      const px=P[k],py=P[k+1],pz=P[k+2],s=1/(e[3]*px+e[7]*py+e[11]*pz+e[15]);
+      positions.push((e[0]*px+e[4]*py+e[8]*pz+e[12])*s,(e[1]*px+e[5]*py+e[9]*pz+e[13])*s,(e[2]*px+e[6]*py+e[10]*pz+e[14])*s);
+      const nx=N[k],ny=N[k+1],nz=N[k+2],tx=m[0]*nx+m[3]*ny+m[6]*nz,ty=m[1]*nx+m[4]*ny+m[7]*nz,tz=m[2]*nx+m[5]*ny+m[8]*nz,q=1/(Math.sqrt(tx*tx+ty*ty+tz*tz)||1);
+      normals.push(tx*q,ty*q,tz*q);
+      colors.push(r,g,b);
+      uv.push(V?V[i*2]||0:0,V?V[i*2+1]||0:0);
     }
     for(let i=0,n=index?index.count:a.position.count;i<n;i++)this.idx.push(offset+(index?index.getX(i):i));
   }

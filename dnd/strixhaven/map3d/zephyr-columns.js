@@ -1,12 +1,12 @@
 import * as T from 'three';
 import { Relief } from './relief.js';
+import { IslandStone } from './prismari-stone.js';
 import { cloudGiant } from './zephyr-giants.js';
 
 const pi=Math.PI, tau=pi*2, sin=Math.sin,cos=Math.cos, signs=[-1,1];
 const stone=0xd7be91, sun=0xecd7ae, ash=0xa38d6d, ochre=0xc59666;
 const shadow=0x2a2c37, walnut=0x663f2b, oak=0x926142, bronze=0xb08045, gold=0xe6bb62;
 const red=0xb84828, cinnabar=0x81322a, teal=0x177575, copper=0x28686c, midnight=0x1b4149;
-const grass=[0x76913f,0x81974a,0x6e8a47,0x92a150];
 const leaves=[0x2c532a,0x456c27,0x678931,0x80a447,0x9aac42];
 const sprayLeaves=new T.IcosahedronGeometry(1,1), bush=new T.IcosahedronGeometry(1,0), boulder=new T.DodecahedronGeometry(1,0);
 const roofCone=new T.ConeGeometry(1,1,10);
@@ -29,21 +29,24 @@ function face(m,c,a,b,d){
 }
 function quad(m,c,a,b,d,f){face(m,c,a,b,d);face(m,c,a,d,f);}
 
-// A baked ground layer for each miniature. This allows small flagstones,
-// variation in the turf and soft eave shadows without individual tiles or
+// A baked ground layer for each miniature: the violet ground of the valley
+// below (Brandon, December 28, 2026: "it should be that purple stuff"), cracked
+// and veined like it, with grass only in patches. This also allows small
+// flagstones and soft eave shadows without individual tiles or
 // another shadow atlas. The two occupied terraces each need one texture.
 function terrace(g,r,minor) {
-  const canvas=document.createElement('canvas'),sz=minor?192:640,s=sz/(2*r);
+  const canvas=document.createElement('canvas'),sz=minor?224:768,s=sz/(2*r);
   const noise=random(1164+Math.floor(r*73));
   canvas.width=canvas.height=sz;
   const c=canvas.getContext('2d');
   c.translate(sz*.5,sz*.5);c.scale(s,s);
-  c.fillStyle='#728743';c.fillRect(-r,-r,2*r,2*r);
+  c.fillStyle='#694a68';c.fillRect(-r,-r,2*r,2*r);
   for(let j=0;j<(minor?250:1150);j++){
-    c.fillStyle=['#516b354b','#95a75250','#9a9f4241','#3f653838','#d8c96c34'][j%5];
+    c.fillStyle=['#3a263c42','#8f6b8a40','#7a5674','#2e203534','#a585a02c'][j%5]+(j%5===2?'3c':'');
     const x=r*(noise()*2-1),z=r*(noise()*2-1),u=.46+noise()*2.06;
     c.beginPath();c.ellipse(x,z,u*1.53,u,.41*noise(),0,tau);c.fill();
   }
+  groundwork(c,r,minor,random(411+Math.floor(r*31)));
   const shadows=[],walks=[];
   function path(x,z,dx,dz,w){
     walks.push([x,z,dx,dz,w]);
@@ -78,19 +81,48 @@ function terrace(g,r,minor) {
   return {contact,path,pave};
 }
 
-function kit(g,r,minor){
+// Cracks with a pale lip, thin veins of violet glass, and the grass.
+function groundwork(c,r,minor,wild){
+  const spot=()=>{const a=tau*wild(),d=r*Math.sqrt(wild())*.97;return [d*sin(a),d*cos(a)];};
+  const run=(x,z,a,steps,l,bend)=>{const p=[[x,z]];for(let i=0;i<steps;i++){a+=(wild()-.5)*bend;p.push([x+=sin(a)*l,z+=cos(a)*l]);}return p;};
+  const draw=(p,style,w,ox=0,oz=0)=>{c.strokeStyle=style;c.lineWidth=w;c.beginPath();p.forEach(([x,z],i)=>i?c.lineTo(x+ox,z+oz):c.moveTo(x+ox,z+oz));c.stroke();};
+  c.lineCap=c.lineJoin='round';
+  // the bands the wind has left, as in the valley: thin, wavering, all one way
+  for(let i=0;i<(minor?150:620);i++){
+    const [x,z]=spot(),l=r*(.02+.035*wild()),p=[];
+    for(let j=0;j<7;j++){const u=(j-3)*l;p.push([x+.88*u-.48*(u*.02+1.3*sin(u*.35+z*.21)),z+.48*u+.88*1.3*sin(u*.35+x*.17)]);}
+    draw(p,['#c2a3bc4a','#2417295c','#9a759555','#2d1d3350','#d6bccb30'][i%5],.10+.30*wild());
+  }
+  for(let i=0;i<(minor?9:30);i++){
+    const [x,z]=spot(),a=tau*wild(),p=run(x,z,a,5+Math.floor(6*wild()),r*.055,1.25),w=minor?.34:.27;
+    draw(p,'#a88fbd66',w*.8,.17,.17);draw(p,'#1d1629d0',w);
+    if(wild()<.7){const [u,v]=p[2+Math.floor(wild()*2)];draw(run(u,v,a+1.1*(wild()<.5?-1:1),4,r*.04,1),'#1d1629b0',w*.7);}
+  }
+  for(let i=0;i<(minor?4:12);i++){const [x,z]=spot();draw(run(x,z,tau*wild(),7,r*.06,.8),'#c79be66e',minor?.2:.15);}
+  for(let i=0;i<(minor?6:24);i++){
+    const [x,z]=spot(),size=r*(.07+.10*wild());
+    for(let j=0;j<(minor?80:150);j++){
+      const a=tau*wild(),d=size*Math.pow(wild(),.7)*(1+.35*sin(a*3+i)),u=x+d*sin(a)*1.35,v=z+d*cos(a),s=(.35+.75*wild())*(1.15-.6*d/size);
+      c.fillStyle=['#5e7a35','#77943f','#4b6a30','#8fa84e','#587040'][j%5]+'b4';
+      c.beginPath();c.ellipse(u,v,s*1.2,s*.8,a,0,tau);c.fill();
+    }
+  }
+}
+
+function kit(g,r,minor,stuff){
   const {contact,path,pave}=terrace(g,r,minor);
-  const rock=new Relief(g,'Zephyr • stratified cliff','rock',{roughness:.89});
+  const rock=new Relief(g,'Zephyr • loose stone','rock',{roughness:.89});
+  const crag=new IslandStone(stuff.noise,stuff.time,random(903+Math.floor(r*47)));
   const mass=new Relief(g,'Zephyr • porticoes and tile','plain2',{roughness:.73,side:T.DoubleSide});
   const fine=new Relief(g,'Zephyr • joinery and gilding','',{roughness:.64,side:T.DoubleSide},false);
   const plants=new Relief(g,'Zephyr • wind-bent foliage','',{roughness:.97});
   const lights=new Relief(g,'Zephyr • gallery lamps','',{roughness:.57,emissive:0xffac50,emissiveIntensity:1.08},false);
   const mount=()=>{
-    pave();rock.mount();mass.mount();plants.mount();lights.mount();
+    pave();crag.mount(g,'Zephyr • hanging porphyry');rock.mount();mass.mount();plants.mount();lights.mount();
     const little=fine.mount();
     if(little)little.userData.zephyrDetail=true;
   };
-  return {rock,mass,fine,plants,lights,mount,contact,path};
+  return {rock,crag,mass,fine,plants,lights,mount,contact,path};
 }
 function frame(x,y,z,angle=0){
   const co=cos(angle),sn=sin(angle);
@@ -100,11 +132,10 @@ function frame(x,y,z,angle=0){
   return {p,box,beam};
 }
 function cliff(k,r,rnd,minor){
-  const {rock,mass,plants}=k, n=minor?17:32;
+  const {crag,plants}=k, n=minor?17:32, rings=[];
   // The irregular vertical ribs line up from the turf to the pointed base.
   const seed=Array.from({length:n},()=>rnd());
-  let previous=[];
-  for(const [row,[yr,rr,shade0]] of [[0,.997,.96],[-.1,1,.88],[-.28,.96,.89],
+  for(const [row,[yr,rr]] of [[0,.997,.96],[-.1,1,.88],[-.28,.96,.89],
     [-.58,.88,.77],[-.74,.73,.69],[-1,.65,.75],[-1.16,.48,.57],[-1.43,.31,.52],[-1.67,.13,.45],[-1.84,.008,.34]].entries()){
     const rim=[];
     for(let i=0;i<n;i++){
@@ -112,37 +143,36 @@ function cliff(k,r,rnd,minor){
       const width=r*rr*(1+u*(row===0?.045:.19)+(rnd()-.5)*.07);
       rim.push([width*sin(a)+r*yr*.067,r*(yr+(row?(rnd()-.5)*.15:0)),width*cos(a)+r*yr*.054]);
     }
-    for(let i=0;i<n;i++){
-      const j=(i+1)%n;
-      if(!row){face(rock,grass[i%4],[0,0,0],rim[i],rim[j]);continue;}
-      const c=shade([0x7d7e75,0x949393,0x76757c,0x828487,0x74808a][(Math.round(seed[i]*9)+row)%5],
-        shade0*(.74+.44*rnd()));
-      quad(rock,c,previous[i],rim[i],rim[j],previous[j]);
-    }
-    previous=rim;
+    if(row)for(let i=0;i<n;i++)rnd();   // the houses and trees after this go on by the same numbers
+    if(!row)for(const [l,h] of [[.93,.10],[.996,.07]])rings.push(rim.map((_,i)=>[r*l*sin(tau*i/n),h,r*l*cos(tau*i/n)]));
+    rings.push(rim);
   }
-  // Buttresses, tooth-like spurs and pockets of greener rock below the lip.
+  crag.body(rings,minor?34:72,minor?15:22);
+  // Buttresses and tooth-like spurs below the lip.
   for(let i=0;i<n*2;i++){
     const a=(i+rnd())*pi/n,h=rnd(),rad=r*(.94-.38*h),l=r*(.065+.094*rnd());
-    const base=shade(i%3?0x7c8089:0xa09d8d,.48+.46*(1-h));
-    rock.put(boulder,base,rad*sin(a)-h*.09*r,-(.16+h)*r,rad*cos(a)-h*.07*r,l,l*(1.21+1.43*rnd()),l*.64,orient(a,rnd()*.45,rnd()*.41-.205));
+    const long=l*(1.21+1.43*rnd()),tip=rnd()*.45,roll=rnd()*.41-.205;
+    crag.fang(rad*sin(a)-h*.09*r,-(.16+h)*r,rad*cos(a)-h*.07*r,l*.86,long,[-long*(tip*sin(a)+roll*cos(a)),-long*(tip*cos(a)-roll*sin(a))],.72+.42*(1-h));
   }
   for(let j=0;j<Math.round(n*.58);j++){
     const a=(j+rnd())*2.4,l=r*(.064+.13*rnd());
-    rock.put(boulder,0x585c64,sin(a)*r*.29-r*.09,-r*(1.29+.19*rnd()),cos(a)*r*.35-r*.08,l,l*(1.7+rnd()*1.65),l,.05,a,-.19);
+    const y=-r*(1.29+.19*rnd());
+    crag.fang(sin(a)*r*.29-r*.09,y,cos(a)*r*.35-r*.08,l,l*(1.7+rnd()*1.65),[0,0],.66);
   }
-  // Thin turf caps and seams of ground cover follow the edge.
-  mass.drum(0x688344,0,-.29,0,r*.998,.67,n);
+  // Seams of ground cover follow the edge, in clumps with bare stone between.
+  const phase=r*2.7,green=a=>sin(a*3+phase)+.7*sin(a*7-phase)>.12;
   for(let i=0;i<n*2;i++){
     const a=tau*(i+rnd()*.41)/(n*2),sn=sin(a),cs=cos(a);
     if(!minor&&Math.abs(sn)<.17&&cs>.7)continue;
     const s=r*(.037+.05*rnd());
-    plants.put(bush,leaves[1+i%4],sn*r*.947,.11,cs*r*.947,s*.88,s*(.27+.27*rnd()),s*.67,0,a);
+    const grown=green(a);
+    if(grown)plants.put(bush,leaves[1+i%4],sn*r*.947,.11,cs*r*.947,s*.88,s*(.27+.27*rnd()),s*.67,0,a);
     // Trailing sprays and sparse white flowers break up the edge of each rock.
     if(!minor)for(let j=0;j<3;j++){
       const h=a+(j-1)*.046,dx=sin(h)*r*.963,dz=cos(h)*r*.963;
-      const size=s*(.224+rnd()*.29);
-      k.fine.put(bush,leaves[2+Math.floor(rnd()*3)],dx,.34+size*.49,dz,size*1.31,size*.81,size*1.06,.56,j);
+      const size=s*(.224+rnd()*.29),leaf=leaves[2+Math.floor(rnd()*3)];
+      if(!grown)continue;
+      k.fine.put(bush,leaf,dx,.34+size*.49,dz,size*1.31,size*.81,size*1.06,.56,j);
       if((i+j)%3===1)k.fine.gem(i%2?0xffdc6d:0xfff7d2,dx,.43+size*1.21,dz,.18,.26,.18);
     }
     if(i%2)continue;
@@ -150,6 +180,7 @@ function cliff(k,r,rnd,minor){
     for(let j=0;j<6;j++){
       const t=j/6,rad=r*(1.012-.05*t),ang=a+.023*sin(t*7+a);
       const w=(.68+.55*rnd())*(1-t*.73)*s*.39;
+      if(!grown||i%4)continue;
       plants.put(bush,leaves[(i+j)%4],sin(ang)*rad,-L*t-.33,cos(ang)*rad,w,L*.153,w*.92,0,ang,.12);
       if(!minor){
         const edge=rad+.55;
@@ -626,13 +657,13 @@ function ornamentalArcade(k){
   for(const x of [-8.24,-3.34])fine.drum(stone,x,1.25,4.41,1.215,.39,12,0,0,1.57);
 }
 
-export function zephyrTown(group,anim,mist,camera,renderer){
+export function zephyrTown(group,anim,mist,camera,renderer,stuff){
   const view=new T.Group();view.name='The Zephyr Columns';view.rotation.y=-1.54;group.add(view);
   const updates=[],rand=random(50315);
   function island(name,x,y,z,r,minor=false,ph=0){
     const g=new T.Group();g.name=name;view.add(g);
     g.position.set(x,y,z);
-    const forms=kit(g,r,minor);
+    const forms=kit(g,r,minor,stuff);
     cliff(forms,r,rand,minor);
     // The bridge and its two abutments all ride the same air current.
     updates.push(t=>{g.position.y=y+sin(t*.34+ph)*(minor?3.56:1.47);});

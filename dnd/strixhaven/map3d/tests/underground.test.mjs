@@ -6,7 +6,7 @@ import { registerHooks } from 'node:module';
 // 'three' and its add-ons as the page's import map has them
 const lib = new URL('../lib/three/', import.meta.url);
 registerHooks({ resolve(id, ctx, next) { if (id === 'three') return { url: new URL('build/three.module.js', lib).href, shortCircuit: true }; if (id.startsWith('three/addons/')) return { url: new URL('examples/jsm/' + id.slice(13), lib).href, shortCircuit: true }; return next(id, ctx); } });
-const T = await import('three'), { onlyBelow, patientCompile } = await import('../lean.js'), { hood } = await import('../deep-scene.js');
+const T = await import('three'), { onlyBelow, patientCompile } = await import('../lean.js'), { hood } = await import('../deep-scene.js'), { joiner } = await import('../join.js');
 const here = new URL('../', import.meta.url), read = n => readFileSync(new URL(n, here), 'utf8');
 
 test('underground the campus above is not walked through, and it is all there again afterwards', () => {
@@ -37,7 +37,7 @@ test('the rock leaves the pits open, stays low at their edges, comes in short sl
 });
 
 test('a file of the underground is asked for under one tag everywhere, so it is never loaded twice', () => {
-  const tags = new Map(); for (const f of ['index.php', ...readdirSync(here).filter(n => n.endsWith('.js'))]) for (const [, n, v] of read(f).matchAll(/['"]\.\/([\w-]+\.js)(\?v=[\w-]+)?['"]/g)) if (/^(lean|deep-scene|deep-house|medpilis|sluice|excavation|dead-city|foot-shade|under-rock|underways|underloft-trade)\.js$/.test(n)) (tags.get(n) || tags.set(n, new Set()).get(n)).add(v || 'none');
+  const tags = new Map(); for (const f of ['index.php', ...readdirSync(here).filter(n => n.endsWith('.js'))]) for (const [, n, v] of read(f).matchAll(/['"]\.\/([\w-]+\.js)(\?v=[\w-]+)?['"]/g)) if (/^(lean|deep-scene|deep-house|medpilis|sluice|excavation|dead-city|foot-shade|under-rock|underloft|underloft-plan|underloft-places|underloft-trade|underloft-folk|archive-kit|figures)\.js$/.test(n)) (tags.get(n) || tags.set(n, new Set()).get(n)).add(v || 'none');
   assert.ok(tags.size >= 9); for (const [n, s] of tags) assert.equal(s.size, 1, n + ' ' + [...s]);
 });
 
@@ -54,24 +54,21 @@ test('the sky up the Pillardrop, and the light it sends down, follow the hour of
   assert.ok(daylight.indexOf('paint(smooth(progress))') < daylight.indexOf('if(under)return;'), 'the hour goes on while you are below');
 });
 
-test('the market and the toll gate of the Underloft: built in slices, out of the way of what was there, and no skiff goes under a gate that is down', async () => {
-  const { opened } = await import('./open-figures.mjs'); assert.ok(await opened('./models/figures-underloft-1.bin'), 'the figures open');
-  const { tradePlan, trade } = await import('../underloft-trade.js'), u = 22, ci = 29, cj = 21, open = new Map(), at = (i, j) => [588 + (i + .5) * u, -1393 + (j + .5) * u];
-  for (let i = 4; i < 52; i++) for (let j = cj - 1; j <= cj + 1; j++) open.set(i * 1000 + j, Math.abs(i - ci) <= 3 ? 'cistern' : 'trunk');
-  const plan = tradePlan({ u, at, ci, cj, open }), g = new T.Group(), moves = [], seen = [], lights = []; let on = true;
-  assert.ok(plan.market.x0 > at(ci + 3, cj)[0] && plan.gate.x < at(ci - 8, cj)[0], 'one beside the cistern, the other well away'); assert.ok(plan.clear(plan.market.x0 + 5, 1) && !plan.clear(at(ci - 5, cj)[0], 1), 'only their own kerbs give way');
-  const K = { B() {}, light: (...a) => lights.push(a), mark: n => seen.push(n) }, stone = new T.MeshStandardMaterial(), it = trade(g, K, { plan, u, water: stone, materials: [stone, stone, stone], U: { uTime: { value: 0 }, uNoise: { value: null } }, fx: { value: 1000 }, animate: moves, running: () => on, mist() {} });
-  let slices = 0; while (!it.next().done) slices++; assert.ok(slices > 50, 'in slices'); assert.deepEqual(seen, ['floating-market', 'toll-gate']); assert.ok(lights.length <= 12);
-  let meshes = 0, tris = 0, folk = 0; g.traverse(o => { if (!o.geometry) return; for (const n in o.geometry.attributes) assert.ok(o.geometry.attributes[n].array.every(Number.isFinite), o.name + ' ' + n); if (!o.visible) return; const some = o.geometry.isInstancedBufferGeometry ? o.geometry.instanceCount : 1; meshes++; if (some > 1 || o.geometry.isInstancedBufferGeometry) folk += some; if (o.isMesh) tris += o.geometry.index.count / 3 * some; }); assert.ok(meshes <= 32 && tris < 230000, meshes + ' shapes, ' + tris + ' triangles'); assert.ok(folk >= 65, folk + ' people, rats and beasts are there');
-  const part = n => { let r; g.traverse(o => { if (o.name === n) r ??= o; }); assert.ok(r, n); return r; }, gate = part('Scrap gate'), toll = part('Toll skiff that moves'), sold = part('Skiff that moves'); let low = 99, high = 0, last = null;
-  for (let t = 0; t < 200; t += .1) { for (const f of moves) f(t); const y = gate.position.y; low = Math.min(low, y); high = Math.max(high, y); if (Math.abs(toll.position.x - gate.position.x) < 9) assert.ok(y > 13, 'the gate is up while the skiff is under it, ' + t.toFixed(1));
-    assert.ok(sold.position.x > plan.market.x0 + 7 && sold.position.x < plan.market.x1 - 5 && Math.abs(sold.position.z - plan.market.z - 16.6) < 1, 'the other keeps to the open side'); if (last) assert.ok(toll.position.distanceTo(last) < 1.2, 'no jump at ' + t.toFixed(1)); last = toll.position.clone(); }
-  assert.ok(low < 1 && high > 14); on = false; const y = gate.position.y, x = sold.position.x; for (const f of moves) f(330.5); assert.ok(gate.position.y === y && sold.position.x === x, 'nothing moves while nobody is below');
-});
-
 test('the number of lamps never changes below: one lamp more or less and every lit surface is built anew, which stands the map still for seconds', () => {
   const page = readFileSync(new URL('../index.php', import.meta.url), 'utf8'), from = page.indexOf('const UNDER_SPOTS = []'), to = page.indexOf('function finishUnderArea(');
   assert.ok(from > 0 && to > from); const below = page.slice(from, to), made = [...below.matchAll(/new THREE\.(Point|Spot|Directional)Light\(/g)].map(m => below.slice(m.index - 90, m.index + 60));
   // the pool of twelve; the others stand in the worlds behind the Pillardrop's doors, which are scenes of their own
   assert.equal(made.filter(m => m.includes('UNDER_POOL')).length, 1); for (const m of made) assert.doesNotMatch(m, /flash/); assert.match(below, /flash = \{[^}]*first: true/); assert.match(below, /s\.first\?!zone\|\|!\(s\.k>0\)/);
+});
+
+// Brandon, December 27, 2026: "it looks like all the old things you had with terrain and seats and markests and stuff arent rendering". The joining came along while the Underloft was half built, and what it joined was never drawn
+test('nothing below ground is joined while its place is half built, and a joined piece that moves to a layer of its own is still drawn', () => {
+  const scene = new T.Scene(), below = new T.Group(), above = new T.Group(), stone = new T.MeshStandardMaterial(), fill = g => { for (let i = 0; i < 8; i++) g.add(new T.Mesh(new T.BoxGeometry(1 + i, 1, 1), stone)); }; scene.add(above, below); fill(above); fill(below);
+  const stand = () => { const drawn = [], list = { init() {}, push(o) { drawn.push(o); }, finish() {} }; return { drawn, list, getContext: () => ({ getParameter: () => 4096 }), properties: { get: () => ({}) }, renderBufferDirect() {}, renderLists: { get: () => list } }; };
+  const inside = o => { for (let p = o; p; p = p.parent) if (p === below) return true; return false; }, one = joiner({ renderer: stand(), scene, skip: inside }); one.gather();
+  assert.ok(above.children.every(o => o.__join), 'the campus is joined as before'); assert.ok(below.children.every(o => !o.__join), 'the place below is left alone');
+  // and were one joined all the same: once it lies on the layer of the places below it is drawn by itself
+  const r = stand(), two = joiner({ renderer: r, scene }); two.gather(); const [first, ...rest] = below.children; assert.ok(first.__join); first.layers.set(3);
+  const l = r.renderLists.get(scene, 0); l.init(); for (const o of below.children) l.push(o, o.geometry, o.material, 0, 0, null); l.finish(); assert.ok(r.drawn.includes(first)); assert.ok(rest.every(o => !r.drawn.includes(o))); assert.equal(r.drawn.length, 2, 'itself, and the others in one stroke');
+  assert.match(read('index.php'), /joiner\(\{ renderer, scene, skip: o => \{ for \(let p = o; p; p = p\.parent\) if \(p === UNDER\.grp\) return true; return false; \}/);
 });

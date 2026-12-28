@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {night} from './campus-craft.js';
-import { buildDesk } from './campus-desk.js?v=2';
+import { buildDesk } from './campus-desk.js?v=3';
 
 export const tableMargin = {x:1450,z:1090};
 const colleges = [

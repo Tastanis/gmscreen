@@ -1,0 +1,21 @@
+// Writes down every drawing program the map makes, for ready-shaders.js to hand to the card early. Run it after a change to a shader or a material, or to what stands on the campus; a list that has
+// fallen behind does no harm, those programs are only made later. How many matched is in the browser's console: __sx.lean.early (sent, taken, missed).
+//   a Chrome with --remote-debugging-port=9333, signed in to a running copy of the site, then:   node tools/shaders.mjs <address of map3d/index.php> models/shaders-1.bin.gz [seconds to watch] [the folder playwright-core is in] [a place]
+// With the name of a place that has depths (Sanguine Sluice, say), or 'the rock', it writes down what that place below takes: models/shaders-city-1.bin.gz and the like (UNDER_SHADERS in index.php).
+import { createRequire } from 'node:module'; import { gzipSync } from 'node:zlib'; import { writeFileSync } from 'node:fs';
+const [, , address, out, watch = '14', from = process.cwd(), place] = process.argv, { chromium } = createRequire(from + '/package.json')('playwright-core');
+export function pack(list) {
+  const seen = new Map(), lines = [], texts = [], known = new Map(), programs = [];
+  const runs = text => { const t = text.split('\n').map(l => { if (!seen.has(l)) { seen.set(l, lines.length); lines.push(l); } return seen.get(l); }), o = []; for (let i = 0; i < t.length;) { let j = i; while (j + 1 < t.length && t[j + 1] === t[j] + 1) j++; o.push(t[i], j - i + 1); i = j + 1; } return o; };
+  const at = text => { if (!known.has(text)) { known.set(text, texts.length); texts.push(runs(text)); } return known.get(text); };
+  for (const { v, f, bound } of list) programs.push(bound ? [at(v), at(f), bound] : [at(v), at(f)]);
+  return gzipSync(JSON.stringify({ lines, texts, programs }), { level: 9 });
+}
+const browser = await chromium.connectOverCDP('http://127.0.0.1:9333', { timeout: 20000 }), page = await browser.contexts()[0].newPage(); await page.setViewportSize({ width: 1920, height: 1080 });
+await page.addInitScript(() => Object.defineProperty(navigator, 'deviceMemory', { get: () => 4 }));   // a computer said to be small does not get the places below ready by itself (ROOMY in index.php), so each list holds only its own
+await page.addInitScript(() => { const P = WebGL2RenderingContext.prototype, text = new WeakMap(), of = new WeakMap(), all = window.__programs = [], wrap = (k, f) => { const was = P[k]; P[k] = function (...a) { f(...a); return was.apply(this, a); }; };
+  wrap('shaderSource', (s, t) => text.set(s, t)); wrap('attachShader', (p, s) => { const e = of.get(p) || { v: '', f: '', bound: '' }; of.set(p, e); if (e.v) e.f = text.get(s); else e.v = text.get(s); }); wrap('bindAttribLocation', (p, i, n) => { of.get(p).bound = n; }); wrap('linkProgram', p => all.push(of.get(p))); wrap('useProgram', p => { if (p && of.has(p) && !window.__watched) of.get(p).first = 1; }); });
+const url = new URL(address); url.searchParams.set('noready', '1'); await page.goto(url.href, { waitUntil: 'commit' }); await page.waitForFunction(() => window.__sx && __sx.U.uTime.value > .1, null, { timeout: 80000, polling: 20 }); await page.evaluate(() => { window.__watched = 1; }); if (place) { await page.waitForFunction(() => !document.getElementById('opening'), null, { timeout: 20000 }); await page.evaluate(async n => { const s = window.__sx, all = async inside => { while (!s.under.make(n, inside)) await new Promise(r => setTimeout(r, 4)); }; __programs.length = 0; await all(true); await all(false); s.under.go(s.things.find(t => t.name === n) || null); }, place); await page.waitForFunction(() => __sx.under.U.on && !__sx.under.U.busy, null, { timeout: 40000, polling: 10 }); }
+if (!place) await page.waitForTimeout(+watch * 1000);
+const list = await page.evaluate(() => __programs.filter(p => p.v.includes('#define SHADER_NAME'))); list.sort((a, b) => (b.first || 0) - (a.first || 0) || b.f.length - a.f.length);   // those of the opening view first, and the longest of them before the others
+const file = pack(list); writeFileSync(out, file); console.log(list.length + ' programs (' + list.filter(p => p.first).length + ' in the opening view) in ' + file.length + ' bytes'); process.exit(0);

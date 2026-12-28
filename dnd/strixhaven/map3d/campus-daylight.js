@@ -125,8 +125,10 @@ export function installDaylight({scene,sun,hemi,sky,tex,weights,width,height,sub
  const grades=prepareGrades(tex,weights,width,height),pixels=tex.image.data,tint=skyColors(sky);
  const el=document.getElementById('sx-sundial');
  const initial=new URLSearchParams(location.search).get('light');
- let phase=valid(initial)?initial:'midday',auto=!!subscribe&&!valid(initial),clock=null,progress=1;
- const start={...targets.midday},current={...targets.midday},fromPixels=pixels.slice();
+ // Following the Table, the campus opens at the hour the Table last had, so it is not seen to change while the clock is being asked.
+ let last=null;try{last=localStorage.getItem('map3d-hour')}catch{ /* no storage */ }
+ let phase=valid(initial)?initial:subscribe&&valid(last)?last:'midday',auto=!!subscribe&&!valid(initial),clock=null,progress=1;
+ const start={...targets[phase]},current={...targets[phase]},fromPixels=pixels.slice();
  for(const k of tintKeys){start[k]=start[k].clone();current[k]=current[k].clone()}
  // One pointer per face on the residence tower. Each quarter is a
  // Table block, independent of the user's wall clock.
@@ -181,7 +183,8 @@ export function installDaylight({scene,sun,hemi,sky,tex,weights,width,height,sub
  let first=true;
  const unsubscribe=subscribe?.(block=>{
     if(!blocks[block])return;
-    clock=blocks[block];if(auto)set('table',first);first=false;
+    clock=blocks[block];try{localStorage.setItem('map3d-hour',clock)}catch{ /* no storage */ }
+    if(auto)set('table',first);first=false;
  });
  return {set, interior, dial, get phase(){return phase},get following(){return auto},
    step(dt,shade,under){

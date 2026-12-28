@@ -1,0 +1,11 @@
+# A file asked for with a fingerprint of its contents on the address (?x=..., see keep.php) never changes: the browser may keep it for a year
+# without asking again. Any other address keeps the site's usual rules.
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteCond %{QUERY_STRING} (^|&)x=[0-9a-f]{8}(&|$)
+RewriteCond %{REQUEST_FILENAME} -f
+RewriteRule \.(js|css|glb|bin|gz|webp|png|jpe?g|svg)$ - [E=MAPKEEP:1]
+<IfModule mod_headers.c>
+Header set Cache-Control "public, max-age=31536000, immutable" env=MAPKEEP
+</IfModule>
+</IfModule>

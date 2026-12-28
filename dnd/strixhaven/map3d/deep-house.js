@@ -30,7 +30,7 @@ export function estatePortal(w,ctx){
     w.failed=false;
     w.pending=Promise.all([
       import('./medpilis.js?v=2'),
-      fetch(new URL('./medpilis/estate.glb',import.meta.url),{signal:end.signal}).then(async res=>{
+      fetch((own=>globalThis.fresh?.(own.href)??own)(new URL('./medpilis/estate.glb',import.meta.url)),{signal:end.signal}).then(async res=>{
         if(!res.ok)throw Error('Estate '+res.status);
         const buffer=await res.arrayBuffer();if(w.closed)return;
         return ctx.loader().parseAsync(buffer,'');

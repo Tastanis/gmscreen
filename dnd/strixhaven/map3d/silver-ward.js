@@ -15,7 +15,7 @@ const brass=0xb08849, gold=0xe4b86b, obsidian=0x25223b, pale=0xdad0b0;
 function pave(group,sites,houses,renderer){
  const resolution=renderer.capabilities.maxTextureSize>=2048?2:1;
  const sheet=document.createElement('canvas');sheet.width=1024*resolution;sheet.height=704*resolution;
- const g=sheet.getContext('2d',{alpha:false}), random=rng(558);
+ const g=sheet.getContext('2d',{alpha:false,willReadFrequently:true}), random=rng(558);   // read back below for its grain: painted on the card, the page would stand still until the card had got to it
  g.scale(resolution,resolution);g.translate(512,352);g.lineJoin='round';g.lineCap='round';
  const line=(a,b,w,c)=>{g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.moveTo(...a);g.lineTo(...b);g.stroke()};
  function circle(x,z,r,col,w=0){
@@ -260,7 +260,7 @@ function streets(group,lamps,halos,anim,camera,time){
 // Gutter pixels on both sides keep the two halves separate under mipmapping.
 function inlaidStone(){
  const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=512;
- const c=canvas.getContext('2d'),random=rng(28931);
+ const c=canvas.getContext('2d',{willReadFrequently:true}),random=rng(28931);
  function fill(x,y,w,h,color){c.fillStyle=color;c.fillRect(x,y,w,h)}
  function slab(x,y,w,h,colors){
    fill(x+1,y+1,w-2,h-2,colors[Math.floor(random()*colors.length)]);

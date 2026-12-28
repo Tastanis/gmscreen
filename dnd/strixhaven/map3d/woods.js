@@ -9,7 +9,8 @@ const CELL = { fir: [0, 0, 512, 512], oak: [512, 0, 512, 512], cypress: [1024, 0
 for (const k in CELL) { const [x, y, w, h] = CELL[k]; CELL[k] = [(x + 3) / 2048, 1 - (y + h - 3) / 1024, (w - 6) / 2048, (h - 6) / 1024]; }
 
 let sheet = null;
-export const woodsReady = new Promise(done => { const t = new T.TextureLoader().load(new URL('./images/woods-1.webp', import.meta.url).href, () => done(true), undefined, () => done(false)); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; sheet = t; setTimeout(done, 4000); });
+const kept = at => globalThis.fresh?.(at) ?? at;   // the address it is kept under (keep.php)
+export const woodsReady = new Promise(done => { const t = new T.TextureLoader().load(kept(new URL('./images/woods-1.webp', import.meta.url).href), () => done(true), undefined, () => done(false)); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; sheet = t; setTimeout(done, 4000); });
 
 export class Plant {
   constructor(seed) { this.r = seeded(seed); this.p = []; this.n = []; this.u = []; this.c = []; this.w = []; this.i = []; }

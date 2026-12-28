@@ -6,8 +6,8 @@ let field = null;
 // one packed file of land, opened
 export async function openLand(file) {
   if (typeof DecompressionStream === 'undefined') return null;
-  const r = await fetch(new URL(file, import.meta.url)); if (!r.ok) return null;
-  const b = await r.blob(), m = new Uint8Array(await b.slice(0, 2).arrayBuffer());
+  const r = await fetch(globalThis.fresh?.(new URL(file, import.meta.url).href) ?? new URL(file, import.meta.url)); if (!r.ok) return null;
+  const b = new Blob([await r.arrayBuffer()]), m = new Uint8Array(await b.slice(0, 2).arrayBuffer());   // read whole first: Chrome loses a file asked for early (keep.php) when it is taken as a blob while still on its way
   return m[0] === 31 && m[1] === 139 ? await new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : await b.arrayBuffer();   // a host may unpack a .gz on its own
 }
 // heights kept as the difference from the cell before, in sixteenths: all the low bytes, then all the high ones

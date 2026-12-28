@@ -145,6 +145,36 @@ The picture must stay the same; these pieces only make it cheaper. All in `dnd/s
 Tried and left out: simpler triangle lists for far models (saved under 1.5 ms, cost 30 MB and changed pixels).
 Tests: `map3d/tests/lean.test.mjs`.
 
+## Strixhaven 3D map: how it opens quickly (December 2026)
+
+Brandon: "make everything load 10 times faster. And still look just as good." All in `dnd/strixhaven/map3d/`. A picture of the opening view stands there at once and the real map takes its place when everything is in it.
+
+- **Every file is asked for by a fingerprint of its contents** (`keep.php`, `window.fresh()`, `?x=...`) and kept by the browser for good (`.htaccess`). A changed file gets a new address by itself: `?v=` tags no longer
+  have to be raised, but one module still needs one tag everywhere. Any new `fetch` or loader of a map file goes through `fresh(address)`. The page's own script is fetched from `index.php?code=...`.
+- A file named in the head (`opening-files.txt`, preloads) must be read with `arrayBuffer()`, never `blob()`: Chrome loses it if it is still on its way.
+- **The shaders are ready-written** (`ready-shaders.js`, `models/shaders-*.bin.gz`): the opening view's and one list for each place below. A shader is only used for exactly its own text, so an old list does no harm, but it
+  makes the map slow again. **After any change to a shader, a material or what stands on the campus run `tools/shaders.mjs`** (and with a place's name, or `the rock`, for one below); `__sx.lean.early` should say `missed: 0`.
+  Never hand the card all of them at once (`atOnce`, `held`): the browser's own painting then waits behind them.
+- After a change to which models or pictures the opening view shows: `tools/opening-files.mjs`. After a change to how that view looks: the four `images/opening-<hour>-1.webp`, 3360 x 1440, the map alone without its buttons.
+  They must sit on the live view to the pixel. The ground's pack comes from `tools/pack-ground.py`.
+- `arrivals3d.covered` (`lean.js`) is true while that picture stands: arrivals may take most of a frame then, and nothing is seen arriving. It melts when nothing is waited for, or at the first touch.
+- **Everything below is made ready behind the campus** (`pumpBelow` in `index.php`; Brandon: "Specifically the underground causing things to load slowly"): a few milliseconds a frame, only while the view stands still, all five places and
+  the rock about 18 s after the map opened. A place whose card is open comes first and goes on whatever the view does (`readyBelow`). Computers without room for it (`roomy`), and touch screens, make only the place asked for.
+  All of it takes about 700 MB on the graphics card beside the campus's 1,400. A page cannot ask how much a card holds, so one that shares the computer's memory (`SHARED`) counts as having no room, and one that ran full is
+  remembered for a month (`tightCard`). Once all of it is made, the engine leaves it alone until someone goes down (`restBelow`): walking through it cost the campus 3 ms a frame.
+  Whatever it asks of the engine goes through `asBelow`, which has a scene of its own; asked in the campus's scene, every surface up there is looked over again and the map stutters.
+  While the screen is black (`UNDER.dark`) nothing is drawn, so all the time goes to the place.
+- **`makeBelow` is the one place that decides whose turn it is**, above and below ground. It builds the next place while the last one is with the graphics card. The Pillardrop is lit two ways, with the sky for whoever stands in it and
+  without for whoever sees it from the caverns (`shaftLit`); only the one about to be seen is waited for. The Under button without a card waits for the rock alone.
+- A place must come out the same whoever is made first. The rock takes its tints from the places' middles, so those are in `UNDER_FIRST`, not only in the builders. Lists a builder has used up are let go (the shaft kept 40 MB of them).
+- A canvas that is read back (`getImageData`) needs `willReadFrequently: true`.
+
+Measured on Brandon's PC at 100 Mbit: seen after 0.3 s and movable after about 4.5 s (6.7 before); a browser that has never been there, about 11 s (28.5 before). 
+Below: the Under button right after opening 0.9 s (5.0 before) and all of it there after 5 s (17 to 20 before); any place once the map has stood for a while, about half a second.
+What is left is the card's own work on 221 different shaders on a first visit, and the building of the campus.
+
+Tests: `map3d/tests/opening.test.mjs`.
+
 ## Strixhaven 3D map: the land, the plants and Silverquill's buildings (December 2026)
 
 All in `dnd/strixhaven/map3d/`. How the files were made is in `tools/README.md`.
@@ -161,6 +191,27 @@ All in `dnd/strixhaven/map3d/`. How the files were made is in `tools/README.md`.
   What stays: a big, flat, open, dry tan scrubland, the city all paved, the dark wood, and the desert to the south. The scrubland only adds to that, as he picked: scrub
   (sagebrush, thorn, dry grass, stones, cracked earth, tumbleweeds), a little sand blown into the south of the wood, and one shallow dry wash, kept faint. `wild` in `silver-land.js` takes out
   the few trees that stood in the wash; `dressSilver` plants the scrub, thick or thin by the `scrub` layer in the land file.
+- **The Sanguine Sluice** (`sluice-ruins.js`; Brandon, December 2026: "it looks so slapped into a swamp ... have several sluices and make it like ruins with these blood pools running through them") is drowned ruins
+  in one ready-made file, `models/sluice-ruins-1.bin.gz`. To change it, edit `tools/sluice/plan.mjs` (pools, sluices, walls) and run `node tools/sluice/make.mjs`. That file also holds a difference to the ground and which water
+  stands there again. Do not touch the `SLUICE` const or the place's `HX` in `index.php`: the ready-made ground and the city below take their shape from them. `sluice.js` is now only the city's.
+  Every sluice there runs from somewhere to somewhere for a reason (Brandon, December 28, 2026: "i only see the cannals but no buildins connected to them ... it should be running to specific and specific places for reasons").
+  Each pool and sluice in the plan has a `job`, and the test follows the blood: rendering house (boats bring the dead) → collecting pool → settling tanks → gatehouse, which shares it out: the great cistern, the last gate and the
+  shaft down to Droxen's city, or the overflow into the body pit. A side line goes by the salt house (brine), the great wheel and its aqueduct (which drives the bone mill) to the feeding hall, the waking house and the crypts.
+  Nine gates in all. The houses are in `tools/sluice/houses.mjs`. They must be seen from the far view: pale roofs, lit windows, real height. A new channel needs a house at its end.
+  **The body pit** stands where the stone skull was (Brandon, December 28, 2026: "get rid of the skull at the top ... turn the skull thing into that instead and have a few of the undead throwing bodies in there"): `tools/sluice/pit.mjs`
+  has the heap of the dead in their sheets, the cart, the yard and the two fires. The sheets have long folds and three thin cords; bands across them made caterpillars of the dead.
+  **The crew** (`sluice-crew.js`; "a max of 10 creatures walking around in different areas tending to things", and "dont put all 10 around that pit"): never more than ten, two or three of them at the pit, every other one at a place and a
+  job of its own. Who, where and which way they go is `CREW` in `tools/sluice/crew.mjs` (run `make.mjs` after a change; the test says when one walks through blood or up a wall); how they move is in `sluice-crew.js`, all from the time
+  alone; their figures are `models/figures-sluice-1.bin` (`tools/figures/sluice.py`). Nothing of it is asked for before the map has opened. No lamp may be added for them: the light on them is worked out from the lamps in the ruins' file.
+  Bog lights that would hang over the pit go through `offYard`.
+  The stones come as steps from point to point (`roll` in `make.mjs`, `unroll` in `sluice-ruins.js`) and from the top down, so that roofs hide what is under them; both keep the place as light as it was without houses.
+  The squares that light up come from the file (`SQUARES` in `plan.mjs`; Brandon: "You can expand or shrink it a little ... just make sure to update the selected squares"): 22, of which the city below keeps to the first 19
+  (`deep`). Keep what is built inside them (`within`); the test says when a square stands empty or something tall stands outside. They are also drawn on the water there (`wetSquares`, `onWater`).
+- **A change to the swamp's ground must not move the campus's own trees.** They are planted by chance, one draw after another, so one more or less moves all that follow. They are therefore planted on the ground as it was before the
+  ruins (`swapRuins`), and only then is what stands in the way taken out (`settleTrees`, `settle`).
+  If the file does not arrive the old, empty channels of the ready-made ground are seen there, and the map still opens.
+- **The islands of the Zephyr Columns** are the violet stone of the land below them (Brandon, December 28, 2026: "make the islands of the zephir columns look like they are made of the same material as the stuff below. they can still have
+  the buildings and water and some grass but they should be that purple stuff"): `IslandStone` and `stoneMaterial(..., afloat)` in `prismari-stone.js`, the ground on top in `zephyr-columns.js`. Grass only in patches.
 - `silver-crowns.js` sets the missing parts on six Silverquill buildings (Arbitration Steps, Ashgrave Mannor, Whispertube Tenements, Rose Stage,
   Dramatorium, Meterworks Stage). Nothing there replaces a model, and a crown shows only once its building does.
 - The heads of `mage-sharon`, `mage-willow` and `mage-asti` were cut again with most of the picture given to the face. Bone names must not change.
@@ -168,7 +219,7 @@ All in `dnd/strixhaven/map3d/`. How the files were made is in `tools/README.md`.
 - `node --check file.js` misses errors in these modules. Use `node --input-type=module --check < file.js`.
 - One module, one `?v=` tag everywhere it is imported; two tags load it twice.
 
-Tests: `map3d/tests/campus-land.test.mjs` and `silver-land.test.mjs`.
+Tests: `map3d/tests/campus-land.test.mjs`, `silver-land.test.mjs`, `sluice-ruins.test.mjs`, `sluice-crew.test.mjs` and `zephyr-islands.test.mjs`.
 
 ## Strixhaven 3D map: underground (December 2026)
 
@@ -176,12 +227,22 @@ All in `dnd/strixhaven/map3d/`. Going below must stay quick (the place gone to o
 
 - **A place is made in slices and shown whole.** Every builder below is a generator: put a `yield` after each piece of work longer than a few milliseconds.
   `finishUnderArea` in `index.php` runs the slices, bakes the soft dark at the foot of the walls (`foot-shade.js`), and shows the place only when `arrivals3d.whole`
-  (`lean.js`) says its pictures, shaders and shapes are on the card. The worlds behind the Pillardrop's doors go the same way (`buildWorld`, `worldOf`, `wakeWorld`).
-- **Order:** the place gone to, then the rock between the places (`under-rock.js`), then the other places, nearest first. The rock comes up out of the black in under three
+  (`lean.js`) says its pictures, shaders and shapes are on the card, and those of the black floor round the pits (`UNDER.sheet`) with them. The worlds behind the Pillardrop's doors go the same way (`buildWorld`, `worldOf`, `wakeWorld`).
+- **Order** (`makeBelow`): the place gone to, then the rock between the places (`under-rock.js`), then the other places, nearest first, the Pillardrop mostly last. The rock comes up out of the black in under three
   seconds; a pit is filled with dark (`hood` in `deep-scene.js`) until its place is ready.
+- **Nothing below ground may be joined** (`join.js`; `skip` in `index.php`). A place moves to the layer below only when it is finished. Joined while it stood half built, its buildings stayed behind on the campus's layer
+  and were never drawn: Brandon saw the Underloft without its houses, seats and stills. It only showed when the page was left alone while the other places were being made, so a quick test looked right.
 - `onlyBelow` keeps the campus above out of every drawing while underground. `patientCompile` replaces the engine's wait for shaders, which never ended if a surface was thrown away meanwhile.
-- `dead-city.js` holds the throne, the arena, the people and the ghost-lights of the city under the Sanguine Sluice.
-- `underloft-trade.js` holds the floating market and the ratfolk toll gate on the Underloft's trunk sewer; `tradePlan` picks the spots, and `underways.js` keeps its pipes and arches off them.
+- `dead-city.js` holds the throne, the arena, the people and the ghost-lights of the city under the Sanguine Sluice. The city is Lord Droxen's, and he sits on the throne (`droxen.js`; Brandon, December 27, 2026: "This is his
+  whole place, so let's put him up on the throne"). He is made after Brandon's own picture of him: valve-headed staff, crimson cloak crusted with salt, white streak, a ribbon of blood from his hand.
+- **The Underloft** (under Grandloft Hall) is a smugglers' town in rising and falling rock, not a maze of water: only two sewers run through it, the brick trunk and the black ink one (Brandon: "mostly sewers or have like a couple
+  sewers running through it ... what can be deeper, other tunnels"). `underloft-plan.js` holds every number and road, and the name of every place (`SPOTS`); `underloft.js` the land, the sewers and who lives there; `underloft-places.js`
+  each place; `underloft-trade.js` the floating market, the toll gate and the townsfolk; `underloft-folk.js` how the spider, the fighters and the drinkers move. Move a place in the plan only, then run its test: every road must stay walkable.
+- **The great lake** on the Underloft's east side (Brandon: "a huge underground lake that feels ... like the lake in the Underdark ... all the way to the edge of the map so that we only see a little part of it") is why that place is not
+  cut out hex by hex: `underloft-shore.js` works out one outline from its hexes and the shore line (`SHORE` in the plan), and the pit, the walls, the ground, the water and the pointer all go by it (`UNDER_SHAPE` in `index.php`).
+  `underloft-lake.js` is the harbour, the water, the isles (`ISLES`) and the boats (`ROUTES`, closed lines; the test says when one runs aground). What stands in the water is drawn again upside down under it: that is the whole mirror, so
+  a `Works` near the water sets `mirror = true`. The lake is clear up to the edge of the map and black 540 past it (`inSight`, the water and `veil` must agree), so a boat fades out of sight and nothing stops short.
+- **Each place there must say what it is at a glance** (a sign, a shape nothing else has), and pointing at it as the GM shows its name (`area.spotAt`; a click flies to it). Players see only the hex number, as everywhere below.
 - `verge` in `medpilis.js` joins the house's square of ground to the hills around it.
 - The sky up the Pillardrop (`openSky` in `deep-scene.js`) and the light, beams and haze it sends down (`skyShine`) follow `night` and `twilight` from `campus-craft.js`, also when the hour changes while you are below.
 - `UNDER_FLOOR` in `index.php` must name a place's floor height for it to get the soft dark; the Archive has no flat floor and is left out.
@@ -189,8 +250,10 @@ All in `dnd/strixhaven/map3d/`. Going below must stay quick (the place gone to o
 - **The labyrinth** (`labyrinth.js`, under the Hedgemaze) is one still mesh and one moving mesh whose parts are placed from a small table, with its light baked into 3D textures.
   Every movement is worked out from `t % 60` alone, so a new event must end where it began. `levelAt` and `ROOMS` hold the plan. It has no single floor and is left out of `UNDER_FLOOR`.
 - The page draws a bare wall along every pit's outline: anything built at the rim stands a little inside it, or the two flicker.
-- **The Archive** is `archive-descent.js` (the way down, the ground, bridges and pools), `archive-chambers.js`, `lich-chambers.js`, `prism-doors.js`, `golems.js`, `spell-circle.js` and `archive-kit.js`.
-  Move the way only in `WAY`, then run its test: it must never climb, and must leave room under each crossing.
+- **The Archive** is `archive-descent.js` (the plan, the ground, the way and what flows), `archive-chambers.js` (what fills the lands and the bright hall), `lich-chambers.js`, `prism-doors.js`, `golems.js`,
+  `spell-circle.js` and `archive-kit.js`. It is seven lands, one to an element, that fill the cave from wall to wall and run into one another, with real hills, cliffs, a gorge, a pit and a volcano in them. (Brandon turned down the
+  first version: "each of the areas that you made are confined to a tiny circle ... There's no rising and falling".) One way winds through all seven, up and down, and ends at its lowest, at the lich. Change the plan only in the
+  tables at the top (`ELEMENTS`, `WAY`, `DECKS`, `RIVERS`), then run its test: no land may be a disc, each needs real height in it, the way must never be too steep to walk, and the ground must keep off it.
 - **The dragon yard, stitch works and blood baths** in the city under the Sanguine Sluice are `city-works.js`, drawn from one ready-made file (`models/city-works-1.bin.gz`). To change them, edit
   `tools/city-works/` and run its `node make.mjs <file>`. `LOTS` says where they stand; `hush` in the city's builder keeps tombs off them without changing the rest of the city.
 - Do not use a `flat varying` in a shader: through Direct3D it cost about 3 ms a frame here. And a glow that also covers what is behind it must cover no more than it shines, or it has a dark box round it.
@@ -205,7 +268,7 @@ All in `dnd/strixhaven/map3d/`. Going below must stay quick (the place gone to o
   through the route's own feed (`scene.prism`, `setPrism` in `index.php`, `UNDER.prism(on, now)`). Asleep it shows no colour, and nothing may mark one of the seven doors out from the others:
   only the GM knows which is right, so do not write the answer anywhere a player's page can read it.
 
-Tests: `map3d/tests/underground.test.mjs`, `figures.test.mjs`, `labyrinth.test.mjs`, `archive-descent.test.mjs`, `city-works.test.mjs` and `prism-switch.test.mjs`.
+Tests: `map3d/tests/underground.test.mjs`, `underloft.test.mjs`, `figures.test.mjs`, `droxen.test.mjs`, `labyrinth.test.mjs`, `archive-descent.test.mjs`, `city-works.test.mjs` and `prism-switch.test.mjs`.
 
 ## Version System
 

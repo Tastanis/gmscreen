@@ -11,18 +11,6 @@ const C = { pitch: 0x3a271c, oak: 0x7b4f2f, plank: 0x94683f, pale: 0xb58a58, iro
   red: 0x8e2f2a, wine: 0x5e2236, ochre: 0xb9812f, teal: 0x2b6a69, moss: 0x55682f, plum: 0x573465, slate: 0x46525f, rust: 0x9a5330, black: 0x15110f, skin: [0xc89572, 0x8c5a3c, 0xe0b08c, 0x6f8f62, 0x9c89ad] };
 const L = { warm: 0xffa23e, rose: 0xff5478, violet: 0xb06cff, cyan: 0x54d8ff, green: 0x7dff7a, gold: 0xffd36a };
 
-// ---- where the two places go. The market takes the first five lengths of the trunk east of the cistern; the gate stands west, between two vaults, where the trunk has rock on both sides
-export function tradePlan({ u, at, ci, cj, open }) {
-  const what = (i, j) => open.get(i * 1000 + j), row = [...open].filter(([k, v]) => v === 'trunk' && k % 1000 === cj).map(([k]) => Math.floor(k / 1000)).sort((a, b) => a - b), z = at(ci, cj)[1];
-  const east = row.filter(i => i > ci), m0 = east[0], m1 = Math.min(m0 + 4, east[east.length - 1]);
-  let gate = null, best = -1e9;
-  row.forEach((i, n) => { if (i > ci - 9 || n % 2 === 0 || i - row[0] < 3) return; let shut = 0; for (const a of [-1, 0, 1]) for (const b of two) if (!what(i + a, cj + 2 * b)) shut += b < 0 ? 2 : 1; const s = shut * 3 - Math.abs(ci - i - 17); if (s > best) { best = s; gate = i; } });
-  const market = { x0: at(m0, cj)[0] - u / 2, x1: at(m1, cj)[0] + u / 2, z, half: 24.4 }, xg = at(gate, cj)[0];
-  // which kerbs and pipes of the trunk give way: side is -1 (away from the usual view) or 1
-  return { market, gate: { x: xg, z }, clear: (x, side) => x > market.x0 && x < market.x1 || side < 0 && x > xg - u * 1.6 && x < xg + u * 2.6, open: x => x > market.x0 && x < market.x1 || Math.abs(x - xg) < u * 1.3,
-    bounce: [[(market.x0 + market.x1) / 2 - 28, z, 62, '#c9743ed0'], [(market.x0 + market.x1) / 2 + 28, z, 62, '#c4663cd0'], [xg + 14, z, 58, '#c0582ac0'], [xg + 33, z - 18, 40, '#c08a3cb0']], busy: x => x > market.x0 - 40 && x < market.x1 + 4 || Math.abs(x - xg) < u * 2.9 };
-}
-
 // ---- shapes used over and over
 const memo = new Map(), once = (k, make) => { if (!memo.has(k)) memo.set(k, make()); return memo.get(k); };
 const hoop = () => once('hoop', () => new T.TorusGeometry(1, .05, 4, 16).rotateX(pi / 2)), coil = () => once('coil', () => new T.TorusGeometry(1, .2, 5, 12).rotateX(pi / 2)), disc = () => once('disc', () => new T.CylinderGeometry(1, 1, 1, 18).rotateX(pi / 2));
@@ -79,7 +67,7 @@ class Site {
 // ---- who is here: sculpted figures (figures.js), each a few thousand faces that wear the sculpt's own paint. The places below only say who stands where and what they are doing; settle() sets them all down
 // once every lamp is known. What a hand holds has a bone of its own, so the same rat stands with a pike, a lantern or a crossbow, and the same boatman poles, hauls at a rope or keeps watch
 const FOLK = './models/figures-underloft-1.bin', STEPS = 30, GONE = new T.Matrix4().makeScale(1e-5, 1e-5, 1e-5).setPosition(0, .6, 0), I4 = new T.Matrix4(), vec = (x, y, z) => new T.Vector3(x, y, z), SIDES = [['.R', -1], ['.L', 1]];
-const TALL = { seller: 1.84, blades: 1.9, cook: 1.84, oils: 1.8, masks: 1.86, pusher: 1.72, guard: 1.66, taker: 1.5 }, FAR = { seller: 24, blades: 24, oils: 24, masks: 24, pusher: 22, guard: 26, taker: 24, thing: 34, caged: 30 }, GLOW = { seller: 1.8, guard: 2.2, thing: 1.5, caged: 1.7, moth: .45 };
+const TALL = { seller: 1.84, blades: 1.9, cook: 1.84, oils: 1.8, masks: 1.86, pusher: 1.72, guard: 1.66, taker: 1.5 }, FAR = { seller: 24, blades: 24, cook: 24, oils: 24, masks: 24, pusher: 22, guard: 26, taker: 24, thing: 34, caged: 30 }, GLOW = { seller: 1.8, guard: 2.2, thing: 1.5, caged: 1.7, moth: .45 };
 const TO = new T.Vector3(), PT = new T.Quaternion(), PS = new T.Matrix4(), PB = new T.Matrix4(), DIR = new T.Vector3();
 // which way an elbow or a knee points in the stance the figure was made in: bent the same way again, a limb put back where it was is exactly as it was
 const own = (b, a, m, e) => { const all = b.bent ??= new Map(); if (!all.has(a)) { const [A, B, C2] = [a, m, e].map(n => b.at[b.names.get(n)]), v = C2.clone().sub(A).normalize(), o = B.clone().sub(A); o.addScaledVector(v, -o.dot(v)); if (o.lengthSq() < 1e-4) o.set(0, 0, 1); o.normalize(); const n = v.clone().cross(o); all.set(a, { out: o, up: axes(n, B.clone().sub(A)).clone().transpose(), low: axes(n, C2.clone().sub(B)).clone().transpose(), l1: A.distanceTo(B), l2: B.distanceTo(C2), ix: [a, m, e].map(q => b.names.get(q)) }); } return all.get(a); };
@@ -312,7 +300,6 @@ function* market(g, K, ctx, shared, mat) {
   const { x0, x1, z, half } = ctx.plan.market, wide = x1 - x0, root = group(g, 'Floating market'), k = new Site(root, 'The floating market'), rnd = seed(9173), [, , curbM] = ctx.materials, w0 = k.at(x0, 0, z); k.mat = mat;
   // the trunk opens here into a basin: its water, its kerbs, and steps down to it
   K.B(wide, .6, half * 2, ctx.water, (x0 + x1) / 2, 1.16, z); for (const s of two) { K.B(wide + 1.4, 1.9, 1.7, curbM, (x0 + x1) / 2, 1.8, z + s * (half + .85)); K.B(wide + 1.4, .7, 3, curbM, (x0 + x1) / 2, 1.35, z + s * (half + 3)); for (const x of [x0, x1]) K.B(1.7, 1.9, half - 13.6, curbM, x + (x === x0 ? -.2 : .2), 1.8, z + s * (half + 13.6) / 2 + s * .4); }
-  for (const s of two) for (const x of [x0, x1]) { const q = k.at(x, 0, z + s * 16.72, 0), d = x === x0 ? -1 : 1; q.rod(0x487266, [d * 2, 3.19, 0], [-d * .2, 3.19, 0], .81, 8); q.put(ball(), C.brass, -d * .2, 3.19, 0, 1.25); q.rod(0x487266, [-d * .2, 3.19, 0], [-d * .2, .6, 0], .81, 8); }   // the pipes of the trunk go under the basin
   // bollards along the quay, and piles standing in the water
   const bollards = []; for (const [u, s] of [[6, -1], [23, -1], [40, -1], [60, -1], [84, -1], [104, -1], [4, 1], [30, 1], [58, 1], [92, 1]]) { const q = w0.in(u, 0, s * (half + .9)); q.post(C.iron, 0, 3.4, 0, .55, 1.6, 9); q.post(C.iron, 0, 4.2, 0, .85, .4, 9); for (let i = 0; i < 3; i++) q.put(coil(), C.rope, 0, 2.95 + i * .27, 0, .72); bollards.push([u, 3.3, s * (half + .9)]); }
   const pile = (u, w, h = 5.4) => { const q = w0.in(u, 0, w); for (const [a, b, d] of [[0, 0, 0], [.75, .3, -.7], [-.6, .5, -1.1]]) { q.post(C.pitch, a, (h + d) / 2, b, .46, h + d, 7); q.post(C.pale, a, h + d, b, .48, .16, 7); } for (const y of [h * .55, h * .62]) q.put(coil(), C.rope, .05, y, .25, 1.12, 1, 1.02); k.water.push([x0 + u, z + w, 2.6, 2.4, 0, 0, .7]); return [u, h * .6, w]; };
@@ -409,7 +396,6 @@ function* toll(g, K, ctx, shared, mat) {
   const rat = (U, V, W, face, n, kind, how, tint, o = {}) => { const h = 6.6 + burn(rnd, 1) * .8; burn(rnd, n); const { f, s } = stands(k, q, U, V, W, face, kind, how, h * (kind === 'taker' ? 1.02 : 1), { tint: tint && new T.Color(...tint), ...o }); if (how === 'lamp') k.lamp(f, -.43 * s, 1.63 * s, .67 * s, L.warm, 1, 20, 4.6); }, box = (m, w, h, d, U, V, W) => K.B(w, h, d, m, x + U, V, z + W);
   // the water of the grinder's channel, beside the gate on the far side: it leaves the trunk above the gate and comes back to it below
   const E = u * 1.5, s0 = -28.6, s1 = -18.2; box(ctx.water, 40, .6, s1 - s0, 0, 1.2, (s0 + s1) / 2); for (const e of two) { box(ctx.water, 6.4, .6, 5.2, e * 16.8, 1.19, -16); box(curb, e > 0 ? u * 2.5 - 20 : E - 20, 1.6, 1.4, e > 0 ? (u * 2.5 + 20) / 2 : -(E + 20) / 2, 1.8, -14.5); box(curb, 1.4, 1.9, 14, e * 20.6, 1.9, -21.8); } box(curb, 27.2, 2.4, 3.4, 0, 2, -16.4); box(curb, 42, 2.2, 1.4, 0, 2.1, s0 - .5);
-  for (const e of two) { const p = q.in(e > 0 ? u * 2.5 : -E, 0, -16.72); p.rod(0x487266, [e * .5, 3.19, 0], [-e * 1.4, 3.19, 0], .81, 8); p.put(ball(), C.brass, -e * 1.4, 3.19, 0, 1.25); p.rod(0x487266, [-e * 1.4, 3.19, 0], [-e * 1.4, .6, 0], .81, 8); }
   // two towers of brick, no two courses of the patching alike, and the pier between the gate and the grinder
   const tower = (W, d, h) => { box(brick, 11, h, d, 0, h / 2 + 1, W); box(stone, 12.4, 2.2, d + 1.4, 0, 2.1, W); box(stone, 12.2, 1.1, d + 1.2, 0, h * .55, W); box(stone, 13, 1.3, d + 2, 0, h + 1.3, W); for (const a of two) for (const b of two) for (let i = 0; i < 6; i++) q.block(i % 2 ? C.stone : 0x74695c, a * 5.1, 3.8 + i * (h - 4) / 6 + 1, W + b * (d / 2 - .4), 1.9 + (i % 2) * .8, (h - 4) / 6 * .82, 1.6 + ((i + 1) % 2) * .7); };
   tower(20.6, 9, 21); tower(-31.8, 5.6, 21); box(stone, 8.4, 17, 3, 0, 9, -16.4); box(stone, 9.6, 1.6, 4, 0, 2.6, -16.4); for (let i = 0; i < 5; i++) for (const a of two) q.block(i % 2 ? C.stone : 0x74695c, a * 3.9, 4.6 + i * 2.7, -16.4, 1.7, 2.1, 3.5); yield;
@@ -492,5 +478,14 @@ function heap(k, f, r, h, n, rnd) {
 export function* trade(g, K, ctx) {
   fetchFigures(FOLK);
   const shared = { uSwell: ctx.U.uTime, uGrain: ctx.U.uNoise, uBarge: { value: Array.from({ length: 14 }, () => new T.Vector4()) } }, mat = finishMaterial(shared);
-  yield* market(g, K, ctx, shared, mat); yield; yield* toll(g, K, ctx, shared, mat);
+  yield* market(g, K, ctx, shared, mat); yield; yield* toll(g, K, ctx, shared, mat); if (ctx.town) { yield; yield* townsfolk(ctx, shared); }
+}
+// everybody else in the Underloft: the same people, standing about in its other places. town: { root, folk: [{ kind, how, at, face, h, tint }], lampMap }. Each is drawn as finely as it is near, for they are spread over the whole of it
+function* townsfolk(ctx, shared) {
+  const { root, folk, lampMap } = ctx.town, book = yield* openFigures(FOLK); if (!book) return; const kinds = new Map(), casts = []; for (const p of folk) if (TALL[p.kind] || BEASTS[p.kind]) { const key = p.kind + (p.own || ''); if (!kinds.has(key)) kinds.set(key, []); kinds.get(key).push(p); }
+  for (const list of kinds.values()) { const kind = list[0].kind, beast = BEASTS[kind], hows = [...new Set(list.map(p => p.how))], b = new Body(book.list.figs.find(f => f.name === kind)), cast = new Cast(book, kind, { many: list.length, rows: hows.reduce((n, h) => n + (beast ? beast[h][0] : STEPS), 0), clock: shared.uSwell, sphere: null, far: FAR[kind] || 0, glow: GLOW[kind] ?? 1.2, label: 'Underloft, ' + kind }), clips = {};
+    yield* cast.make(root); for (const h of hows) { clips[h] = beast ? cast.clip(beast[h][0], u => beast[h][1](b, u)) : cast.clip(STEPS, u => pose(b, HOW[kind][h], u)); yield; }
+    list.forEach((p, i) => { const s = p.h / (TALL[kind] || 1), [x, y, z] = p.at, m = new T.Matrix4().makeRotationY(p.face).multiply(PB.makeScale(s, s, s)).setPosition(x, y, z), fall = new Float32Array(3); cast.at(i, m); cast.play(i, clips[p.how], i * .381 % 1, p.pace || 1 / (7.5 + i * 1.7 % 4.5)); cast.tint(i, p.tint ? new T.Color(...p.tint) : ONE, 0);
+      cast.lit(i, roundLight((nx, ny, nz) => { fall.fill(0); lampMap.fall(x, y + p.h * .6, z, nx, ny, nz, fall, 0); return [.06 + fall[0], .055 + fall[1], .06 + fall[2]]; }, .82)); }); cast.split(); casts.push(cast); yield; }
+  ctx.animate.push(() => { if (ctx.running()) for (const c of casts) c.split(); });
 }

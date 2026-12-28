@@ -8,16 +8,18 @@ const tau=2*PI, sat=x=>min(1,max(0,x)),smooth=x=>{x=sat(x);return x*x*(3-2*x)};
 // Vertex attributes: shadow in the joints, local mineral family, heat,
 // and the height of the exposed face. All the bedding is in world space
 // so it crosses a split face instead of restarting at each polygon.
-function stoneMaterial(noise,time){
+// afloat: for stone that rises and sinks. Its grain goes by the height on the
+// piece itself, so the bands ride along instead of running through it.
+function stoneMaterial(noise,time,afloat=false){
   const m=new T.MeshStandardMaterial({roughness:.76,metalness:.045,side:T.DoubleSide});
   m.name='Prismari · fluted porphyry, ash and veins of violet glass';
   m.onBeforeCompile=s=>{
     Object.assign(s.uniforms,{uAeolian:noise,uAfterglow:night,uDrift:time});
-    s.vertexShader='attribute vec4 aStrata; varying vec4 vStrata;\n'+s.vertexShader.replace(
-      '#include <begin_vertex>','#include <begin_vertex>\n vStrata=aStrata;');
-    s.fragmentShader='varying vec4 vStrata; uniform sampler2D uAeolian; uniform float uAfterglow, uDrift;\n'+s.fragmentShader
+    s.vertexShader='attribute vec4 aStrata; varying vec4 vStrata;\n'+(afloat?'varying float vRise;\n':'')+s.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\n vStrata=aStrata;'+(afloat?' vRise=transformed.y+60.;':''));
+    s.fragmentShader=(afloat?'varying float vRise; ':'')+'varying vec4 vStrata; uniform sampler2D uAeolian; uniform float uAfterglow, uDrift;\n'+s.fragmentShader
       .replace('#include <color_fragment>',`#include <color_fragment>
-        vec3 p=vSxW;
+        vec3 p=${afloat?'vec3(vSxW.x,vRise,vSxW.z)':'vSxW'};
         float nightfall=smoothstep(.61,1.,uAfterglow);
         vec2 wind=vec2(dot(p.xz,vec2(.878,.479)),dot(p.xz,vec2(.479,-.878)));
         vec2 face=vec2(wind.x,p.y)+wind.y*vec2(.48,.24);
@@ -46,6 +48,7 @@ function stoneMaterial(noise,time){
         float joint=abs(fract(wind.x*.065-wind.y*.048+.87*warp+.22*chips.g)-.5);
         float cleft=(1.-smoothstep(.012,.043+aa,joint))*smoothstep(.32,.68,grain)*alive;
         bed*=1.-.72*cleft;
+        ${afloat?'bed=bed*vec3(1.55,1.50,1.38)+vec3(.036,.019,.043)*(.45+.9*grain)*vStrata.x*(1.-.7*cleft);':''}
         vec3 opal=mix(vec3(.21,.32,.56),vec3(.58,.245,.401),sand);
         float vein=abs(fract(floorY*.053+.24*shear.r+.1*grain)-.48);
         float cut=(1.-smoothstep(.006,.025+aa*.24,vein))*(.12+.88*pane)*alive;
@@ -64,7 +67,7 @@ function stoneMaterial(noise,time){
       .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
         totalEmissiveRadiance+=ember+gleam;`);
   };
-  m.customProgramCacheKey=()=> 'prismari-fluting-v1';
+  m.customProgramCacheKey=()=> afloat?'prismari-afloat-v1':'prismari-fluting-v1';
   return m;
 }
 
@@ -197,6 +200,46 @@ function basalt(q,ctx,x,z,r,h,rng){
   q.link(start,4,n);
   const end=start+3*n;
   for(let k=1;k<n-1;k++)q.tri.push(end,end+k+1,end+k);
+}
+
+// What a floating island is made of: the same stone, hanging. `rings` are its
+// outline from the lip down, [x,y,z] points going round; between them the face
+// is fluted like the crags in the valley. fang() is one tooth of it.
+export class IslandStone{
+  constructor(noise,time,random){this.q=new Quarry();this.mat=stoneMaterial(noise,time,true);this.rng=random}
+  body(rings,wide,rows,flat=.0){
+    const q=this.q,n=rings[0].length,start=q.xyz.length/3,m=rings.length-1,phase=this.rng()*tau;
+    const deep=rings[m][0][1],seeds=Array.from({length:wide},()=>this.rng());
+    for(let j=0;j<=rows;j++){
+      const t=j/rows,f=min(m-1e-6,m*t),a=floor(f),v=f-a;
+      let cx=0,cz=0;
+      for(let i=0;i<n;i++){cx+=(rings[a][i][0]*(1-v)+rings[a+1][i][0]*v)/n;cz+=(rings[a][i][2]*(1-v)+rings[a+1][i][2]*v)/n}
+      for(let k=0;k<wide;k++){
+        const s=k/wide*n,b=floor(s)%n,u=smooth(s-floor(s)),d=(b+1)%n;
+        const p=[0,1,2].map(e=>(rings[a][b][e]*(1-u)+rings[a][d][e]*u)*(1-v)+(rings[a+1][b][e]*(1-u)+rings[a+1][d][e]*u)*v);
+        const w=tau*k/wide,grow=smooth(t*9);
+        const rib=.022*sin(w*13+phase+2.3*sin(t*5))+.030*sin(w*7-phase+t*3.1)+.024*(k%2?-1:1)*(.4+seeds[k])+.012*sin(t*41+3*sin(w*3+phase))-.04;
+        const g=1+rib*grow;
+        q.point(cx+(p[0]-cx)*g,p[1]+(j&&j<rows?.018*deep*sin(w*5+phase)*grow:0),cz+(p[2]-cz)*g,
+          (1.10+rib*4.6+.10*(seeds[(k*7+j)%wide]-.5))*(1-.42*t),.2+.6*seeds[k],0,max(.06,1-t*1.12)*(1-flat));
+      }
+    }
+    q.link(start,rows+1,wide);
+  }
+  fang(x,y,z,r,h,lean=[0,0],tone=1){
+    const q=this.q,rng=this.rng,n=6,start=q.xyz.length/3,phase=rng()*tau,pigment=rng();
+    const R=[.55,1,.86,.5,.12],Y=[.42,.16,-.18,-.58,-1];
+    for(let j=0;j<5;j++)for(let k=0;k<n;k++){
+      const a=phase-tau*k/n,g=r*R[j]*(.86+.3*rng());
+      q.point(x+g*cos(a)+lean[0]*Y[j],y+h*Y[j]+.12*r*(rng()-.5),z+g*sin(a)+lean[1]*Y[j],
+        tone*(.80+.30*rng())*(1-.09*j),pigment,0,.62-.13*j);
+    }
+    q.link(start,5,n);
+  }
+  mount(g,name){
+    const m=this.q.finish(g,this.mat,name);if(!m)return;
+    m.userData.localFinish=true;m.userData.keepSep=true;m.raycast=T.Mesh.prototype.raycast;return m;
+  }
 }
 
 // Outline all the high silhouettes by hand, leaving broad, low shelves

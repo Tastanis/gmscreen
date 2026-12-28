@@ -36,7 +36,33 @@ test('the light round a figure is the light it was given', () => {
 });
 
 test('a place asks for its figures the moment somebody goes there, and waits for them without holding the page up', () => {
-  const list = /const UNDER_FOLK = \{([^}]*)\}/.exec(page)[1], names = [...list.matchAll(/: '([a-z]+)'/g)].map(m => m[1]);
-  for (const f of files) assert.ok(names.includes(/^figures-([a-z]+)-1\.bin$/.exec(f)?.[1]), f + ' is asked for early');
-  assert.match(page, /area\.waits = step\?\.value === 'wait'/); assert.match(page, /if \(area\.waits\|\|performance\.now\(\)>=end\) break;/); assert.match(page, /function goUnder\(place\) \{[^\n]*fetchFigures\(/);
+  const list = /const UNDER_FOLK = \{([^}]*)\}/.exec(page)[1], names = [...list.replace(/'[^']*':/g, '').matchAll(/'([a-z-]+)'/g)].map(m => m[1]);   // a place may have more than one file
+  for (const f of files.filter(f => f !== 'figures-sluice-1.bin')) assert.ok(names.includes(/^figures-([a-z-]+)-1\.bin$/.exec(f)?.[1]), f + ' is asked for early');
+  assert.doesNotMatch(page, /figures-sluice/, 'those who work above ground come after the map has opened'); assert.match(readFileSync(new URL('../sluice-crew.js', import.meta.url), 'utf8'), /figures-sluice-1\.bin/);
+  assert.match(page, /area\.waits = step\?\.value === 'wait'/); assert.match(page, /if \(area\.waits\|\|performance\.now\(\)>=end\) break;/); assert.match(page, /const forBelow = place => \{[^\n]*fetchFigures\(/); assert.match(page, /function goUnder\(place\) \{[^\n]*forBelow\(place /); assert.match(page, /function readyBelow\(place\) \{[^\n]*forBelow\(place /);   // and already when its card is opened
+  assert.match(page, /return false; forBelow\(area\.src\|\|area\);/);   // and the other places' as soon as their turn is near
+});
+
+// ---- the deep part of the Underloft: spider, brute, drinker (underloft-folk.js)
+const { DEEP_FOLK, SPIDER, BRUTE, DRINKER, spiderMoves, bruteMoves, drinkerMoves } = await import('../underloft-folk.js?v=1'), deep = await opened(DEEP_FOLK), figure = n => deep.list.figs.find(f => f.name === n);
+// a Cast with room for a kind's movements, and where a point of the figure, hung on one bone, is at a moment of one of them
+const learnt = (name, rows, moves) => { const c = new Cast(deep, name, { many: 1, rows, clock: { value: 0 } }), go = moves(c); return { c, go, spot(clip, u, bone, p) { const q = u * clip.steps, k = Math.floor(q), w = c.wide, at = j => { const o = ((clip.row + (j % clip.steps)) * w + bone) * 12, m = c.poses; return [0, 1, 2].map(r => m[o + 4 * r] * p[0] + m[o + 4 * r + 1] * p[1] + m[o + 4 * r + 2] * p[2] + m[o + 4 * r + 3]); }, a = at(k), b = at(k + 1); return a.map((v, i) => v + (b[i] - v) * (q - k)); } }; };
+// what is on the ground goes back exactly as fast as the walker goes on
+function planted(k, clip, step, feet, floor, slip) { for (const [name, bone, p] of feet) { let down = 0; for (let i = 0; i < 96; i++) { const u = i / 96, a = k.spot(clip, u, bone, p), b = k.spot(clip, u + 1 / 96, bone, p); assert.ok(a[1] > -floor, `${name} is not under the ground: ${a[1]}`); if (a[1] < floor && b[1] < floor) { down++; const d = Math.hypot(b[0] - a[0], b[2] - a[2] + step / 96); assert.ok(d < slip, `${name} slides ${d.toFixed(4)} at ${u.toFixed(2)}`); } } assert.ok(down > 40, `${name} stands long enough: ${down}`); } }
+
+test('the spider of the gorge walks without sliding, rears, and hangs from its thread', () => {
+  const f = figure('spider'), k = learnt('spider', SPIDER.rows, spiderMoves), feet = f.tips.map((p, i) => ['leg ' + i, k.c.bone('foot' + (i % 4 + 1) + (i < 4 ? '.L' : '.R')), p]); assert.equal(f.tips.length, 8); assert.equal(k.c.used, SPIDER.rows);
+  planted(k, k.go.creep, SPIDER.step, feet, .016, .004); for (const u of [0, .2, .5, .8]) { const up = feet.filter(([, b, p]) => k.spot(k.go.creep, u, b, p)[1] > .02).length; assert.ok(up <= 4, 'at least four legs stand: ' + up); }
+  for (let u = 0; u < 1; u += .02) { const at = feet.map(([, b, p]) => k.spot(k.go.still, u, b, p)); assert.ok(at.filter(p => p[1] > .015).length <= 1, 'one leg at a time feels about'); const s = k.spot(k.go.hang, u, k.c.bone('abdomen'), f.spin); assert.ok(Math.hypot(...s) < .01, 'the thread stays where it is fixed: ' + s); }
+  const high = k.spot(k.go.rear, .45, feet[0][1], f.tips[0]); assert.ok(high[1] > 1, 'the front legs go up: ' + high[1]); for (const i of [1, 2, 3, 5, 6, 7]) assert.ok(Math.hypot(...k.spot(k.go.rear, .45, feet[i][1], f.tips[i]).map((v, j) => v - f.tips[i][j])) < .14, 'the others stand');
+});
+test('the brute of the pit walks without sliding and keeps his feet when he fights', () => {
+  const f = figure('brute'), k = learnt('brute', BRUTE.rows, bruteMoves); assert.equal(k.c.used, BRUTE.rows); const at = n => f.bones.find(b => b[0] === n)[2], feet = ['.L', '.R'].map(s => { const t = at('toes' + s); return ['foot' + s, k.c.bone('toes' + s), [t[0], .004, t[2]]]; });
+  planted(k, k.go.walk, BRUTE.step, feet, .0075, .004); const [, bone, p] = feet[0], a = k.spot(k.go.fight, 0, bone, p); for (let u = 0; u < 1; u += .01) assert.ok(Math.hypot(...k.spot(k.go.fight, u, bone, p).map((v, i) => v - a[i])) < .012, 'the front foot stays put at ' + u);
+  const fist = u => k.spot(k.go.fight, u, k.c.bone('hand.L'), at('hand.L')), jab = fist(.51 / 12); assert.ok(jab[2] > .33 && jab[1] > .7, 'the jab goes out: ' + jab);
+});
+test('the drinker brings the tankard to his mouth and never leaves his seat', () => {
+  const f = figure('drinker'), k = learnt('drinker', DRINKER.rows, drinkerMoves); assert.equal(k.c.used, DRINKER.rows); const rim = u => k.spot(k.go.drink, u, k.c.bone('mug'), f.rim), mouth = u => k.spot(k.go.drink, u, k.c.bone('head'), f.mouth);
+  for (const u of [.18, .25, .32]) assert.ok(Math.hypot(...rim(u).map((v, i) => v - mouth(u)[i])) < .02, 'rim to lips at ' + u); assert.ok(Math.hypot(...rim(0).map((v, i) => v - f.rim[i])) < .02, 'and back where it was');
+  for (const go of Object.values(k.go)) for (let u = 0; u < 1; u += .05) assert.ok(Math.hypot(...k.spot(go, u, 0, [0, .3, 0]).map((v, i) => v - [0, .3, 0][i])) < 1e-6);
 });
