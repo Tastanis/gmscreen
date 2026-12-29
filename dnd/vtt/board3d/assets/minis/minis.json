@@ -105,6 +105,67 @@
     "devil-high-judge": {
       "model": "annex-eyeless",
       "scale": 1
+    },
+    "seraphel-level-5-controller": {
+      "model": "seraphel-brightvow",
+      "scale": 1.15
+    },
+    "monster_1768860554697": {
+      "model": "vesper-nyxvale",
+      "scale": 1.15
+    },
+    "monster_1776816172082": {
+      "model": "annex-ossic",
+      "scale": 1
+    },
+    "monster_1776816815251": {
+      "model": "annex-grint",
+      "scale": 1
+    },
+    "monster_1776816875533": {
+      "model": "annex-morragh",
+      "scale": 1
+    },
+    "monster_1776816943488": {
+      "model": "annex-calven",
+      "scale": 1
+    },
+    "monster_1776816992928": {
+      "model": "ashgrave-selayshia",
+      "scale": 1
+    },
+    "monster_1776817520481": {
+      "model": "annex-hellhound",
+      "scale": 1
+    },
+    "monster_1776821065365": {
+      "model": "bluggult",
+      "scale": 0.9,
+      "noBase": true
+    },
+    "ashgrave-clawthesis": {
+      "model": "clawthesis-chain-devil",
+      "scale": 1.15
+    },
+    "ashgrave-prisoner-man": {
+      "model": "captive-man",
+      "scale": 1.15
+    },
+    "ashgrave-prisoner-elf": {
+      "model": "captive-elf",
+      "scale": 1.15
+    },
+    "ashgrave-prisoner-child": {
+      "model": "captive-child",
+      "scale": 1.15
+    },
+    "ashgrave-prisoner-woman": {
+      "model": "captive-woman",
+      "scale": 1.15
+    },
+    "ashgrave-prisoner-elder": {
+      "model": "captive-elder",
+      "scale": 1.15
     }
   },
   "names": {
@@ -149,6 +210,107 @@
     "devil high judge": {
       "model": "annex-eyeless",
       "scale": 1
+    },
+    "seraphel brightvow": {
+      "model": "seraphel-brightvow",
+      "scale": 1.15
+    },
+    "seraphel": {
+      "model": "seraphel-brightvow",
+      "scale": 1.15
+    },
+    "vesper nyxvale": {
+      "model": "vesper-nyxvale",
+      "scale": 1.15
+    },
+    "ossric": {
+      "model": "annex-ossic",
+      "scale": 1
+    },
+    "ossic devil": {
+      "model": "annex-ossic",
+      "scale": 1
+    },
+    "grint": {
+      "model": "annex-grint",
+      "scale": 1
+    },
+    "morragh": {
+      "model": "annex-morragh",
+      "scale": 1
+    },
+    "calven": {
+      "model": "annex-calven",
+      "scale": 1
+    },
+    "selayshia": {
+      "model": "ashgrave-selayshia",
+      "scale": 1
+    },
+    "hell hound": {
+      "model": "annex-hellhound",
+      "scale": 1
+    },
+    "hellhound": {
+      "model": "annex-hellhound",
+      "scale": 1
+    },
+    "warden": {
+      "model": "annex-hellhound",
+      "scale": 1
+    },
+    "ember": {
+      "model": "annex-hellhound",
+      "scale": 1
+    },
+    "bluggult": {
+      "model": "bluggult",
+      "scale": 0.9,
+      "noBase": true
+    },
+    "clawthesis": {
+      "model": "clawthesis-chain-devil",
+      "scale": 1.15
+    },
+    "captive man": {
+      "model": "captive-man",
+      "scale": 1.15
+    },
+    "freed man": {
+      "model": "captive-man",
+      "scale": 1.15
+    },
+    "captive elf": {
+      "model": "captive-elf",
+      "scale": 1.15
+    },
+    "freed elf": {
+      "model": "captive-elf",
+      "scale": 1.15
+    },
+    "captive child": {
+      "model": "captive-child",
+      "scale": 1.15
+    },
+    "freed child": {
+      "model": "captive-child",
+      "scale": 1.15
+    },
+    "captive woman": {
+      "model": "captive-woman",
+      "scale": 1.15
+    },
+    "freed woman": {
+      "model": "captive-woman",
+      "scale": 1.15
+    },
+    "captive elder": {
+      "model": "captive-elder",
+      "scale": 1.15
+    },
+    "freed elder": {
+      "model": "captive-elder",
+      "scale": 1.15
     }
   },
   "variants": {
