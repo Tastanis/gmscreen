@@ -3,6 +3,34 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { createSaveFeedbackState, describeSaveFailure, mountSaveFeedback } from '../save-feedback.js';
 
+test('an overlapping operation has its own timer and map warnings identify the earlier edit', () => {
+  const dom = new JSDOM('<details hidden><summary></summary><div data-save-feedback-list></div><button data-dismiss-save-issues>Dismiss</button></details>');
+  try {
+    const root = dom.window.document.querySelector('details');
+    let time = 0;
+    const panel = mountSaveFeedback(root, { slowAfter: 1500, now: () => time });
+    const update = (operationId, type, status) => panel.update({ operationId, type, status, field: 'walls' });
+    update('one', 'environment.set', 'sending');
+    time = 1550;
+    update('two', 'placement.batch', 'sending');
+    assert.match(root.textContent, /Waiting for confirmation of Walls and floors/);
+    assert.doesNotMatch(root.textContent, /Token changes/);
+    update('one', 'environment.set', 'accepted');
+    assert.ok(root.hidden, 'the new save was just started');
+    update('lost', 'environment.set', 'failed');
+    time = 3051;
+    update('three', 'token.move', 'sending');
+    assert.match(root.textContent, /Saving 1… · 1 earlier save issue/);
+    assert.match(root.textContent, /Waiting for confirmation of Token changes\./);
+    assert.match(root.textContent, /Walls and floors: acceptance is unconfirmed/);
+    update('two', 'placement.batch', 'accepted');
+    update('three', 'token.move', 'accepted');
+    assert.equal(root.hidden, false, 'unrelated successes cannot clear it');
+    update('lost', 'environment.set', 'accepted');
+    assert.ok(root.hidden);
+  } finally { dom.window.close(); }
+});
+
 test('fast saves stay quiet, a slow save shows its status, and a recovered conflict clears only its own notice', async () => {
   const dom = new JSDOM('<details hidden><summary></summary><div data-save-feedback-list></div><button data-dismiss-save-issues>Dismiss</button></details>');
   try {

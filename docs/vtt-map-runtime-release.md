@@ -5,6 +5,19 @@ API. The ignored terrain prototype is historical/test input, not deployable sour
 Read [map preparation](dungeon-alchemist-map-import.md) before map work and
 [Sync V2 authority](vtt-sync-v2/README.md) before persistence changes.
 
+## Stair and ledge previews (1.20.43, build 700)
+
+For a release check, use a disposable scene with stairs, a walkable upper
+floor and a token underneath. Drag up, walk beside the edge, drag down and
+reload. Compare the player's view with the GM inspecting each height. The
+visible surface owns the click. Preserve optional stair routes, jump and
+climb choices, explicit height selection and manual waypoints.
+
+Check the route again after moving an enemy onto the landing and moving a
+difficult zone without changing its size. Changes to the map must invalidate
+old steps. A one-square walk on flat ground should only prepare the new
+strip of squares. The work-count test uses a 12-square radius.
+
 ## Map-owned movement data (1.20.41, build 698)
 
 The saved scene supplies floor titles, caption prefixes, connected floor panels

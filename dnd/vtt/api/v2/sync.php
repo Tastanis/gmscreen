@@ -15,7 +15,8 @@ try {
         : vttSyncV2RequireShadowGm();
     vttSyncV2Store()->touchPresence(
         (string) ($auth['user'] ?? ''),
-        (bool) ($auth['isGM'] ?? false)
+        (bool) ($auth['isGM'] ?? false),
+        duringRead: true
     );
 
     $after = filter_var(

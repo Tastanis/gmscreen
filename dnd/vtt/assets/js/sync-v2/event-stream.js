@@ -10,6 +10,7 @@ export function createEventStream({
   recoveryClient = null,
   loadSnapshot = null,
   changeRouter = null,
+  localReceipt = () => null,
   onError = () => {},
   onDiagnostic = () => {},
   maxBufferedEvents = 1000,
@@ -29,6 +30,13 @@ export function createEventStream({
   function applyOne(event, source, deferred = null) {
     const result = reduceCanonicalEvent(getConfirmedSnapshot(), event);
     if (result.status === 'applied') {
+      // The authenticated stream and the POST can arrive in either order.
+      // Route a proven local move once, with the same undo and entry hooks.
+      const receipt = source === 'acknowledgement' ? null : localReceipt(event);
+      if (receipt?.local) {
+        source = 'acknowledgement';
+        if (receipt.undoGroup) event = { ...event, localUndoGroup: receipt.undoGroup };
+      }
       store.commit(result.snapshot, { ...result.changeSet, source });
       // A creation and its cancellation can be in one catch-up interval.
       // Only show the final authorized request list to the roll coordinator.
@@ -37,6 +45,7 @@ export function createEventStream({
       } else {
         changeRouter?.route?.(result.changeSet, { source, event });
       }
+      receipt?.confirm();
       onDiagnostic('eventApplied', { source, revision: event.revision, type: event.type });
     }
     return result;

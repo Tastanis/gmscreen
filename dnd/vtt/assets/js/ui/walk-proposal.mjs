@@ -132,10 +132,10 @@ function fromSearch(input,route){
   return part;
 }
 const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
-async function extended(input,cancelled,remaining=limit){
+async function extended(input,cancelled,remaining=limit,initial=null){
   const total=[];
   for(let n=0;n<remaining&&!cancelled();n++){
-    const walk=straight(input);
+    const walk=n===0&&initial?initial:straight(input);
     if(walk.plans[0]&&!walk.plans[0].requiresChoice){
       if(total.length+walk.plans[0].legs.length>remaining)return null;
       return makePlan([...total,...walk.plans[0].legs]);
@@ -196,7 +196,8 @@ async function viaLip(input,cancelled){
 // needed. Never replace a line the user already chose with a late answer.
 export function proposeWalk(raw){
   const input=defaults(raw);
-  const {plans,menu,reason,prefix}=straight(input);
+  const initial=straight(input);
+  const {plans,menu,reason,prefix}=initial;
   // If the short pathfinder chose nearby stairs, keep the straight ledge
   // route addressable too. User waypoints always take precedence.
   if(!input.manual&&input.points.length>2&&input.terrain.groundFor(input.actor)-input.target.surfaceElevation>1.5){
@@ -215,7 +216,7 @@ export function proposeWalk(raw){
     const via=await viaLip(input,stale);
     if(stale())return null;
     if(via)return via;
-    return extended(input,stale);
+    return extended(input,stale,limit,initial);
   }:null;
   // Path search can still be warming while the straight drop is already
   // visible. Compare only a nearby, independently validated walk. Do not

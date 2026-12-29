@@ -19462,8 +19462,15 @@ export function mountBoardInteractions(store, routes = {}) {
   // The terrain cost reads this (terrain-zones.mjs movementWaiver).
   // It is asked for every square of a route while a token is dragged, so an answer is kept for a moment.
   const movementRulesMemo = new Map();
+  let movementRulesBoard = null;
   if (typeof window !== 'undefined') {
     window.vttMovementRulesFor = (placement) => {
+      // A new board can change a condition, Winded, or an aura immediately.
+      const board = store.getState().boardState;
+      if (movementRulesBoard !== board) {
+        movementRulesMemo.clear();
+        movementRulesBoard = board;
+      }
       const id = placement?.id || '';
       const now = Date.now();
       const kept = id ? movementRulesMemo.get(id) : null;
@@ -32212,10 +32219,8 @@ function createTemplateTool() {
   // contains no capability to submit a placement or bypass collision rules.
   const shownWalks=new WeakMap();
   function walkStamp(id){
-    const state=tokenMovementRuntime?.getConfirmedSnapshot?.()?.state;
-    const scene=getActiveSceneId(),config=state?.sceneConfig?.[scene];
-    return JSON.stringify([scene,config?.environment?.walls?.revision,config?.environment?.terrain?.revision,
-      config?._revision,window.terrainZones?.movementKey?.(),state?.placements?.[scene]?.[id]?._entityRevision]);
+    const scene=getActiveSceneId();
+    return JSON.stringify([scene,tokenMovementRuntime?.movementRevisions?.(scene,id),window.terrainZones?.movementKey?.()]);
   }
   function priceFall(actor){
     const profile=sheetIdForPlacement(actor);

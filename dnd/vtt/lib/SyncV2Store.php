@@ -58,6 +58,7 @@ final class SyncV2Store
     private SyncV2Layout $storage;
     /** True once this request has saved the world: a rollback after that must drop what is remembered. */
     private bool $savedInRequest = false;
+    private float $writeWaitMs = 0.0;
 
     public function __construct(
         string $databasePath,
@@ -104,6 +105,21 @@ final class SyncV2Store
         $this->initializeSchema();
     }
 
+    public function writeWaitMs(): float
+    {
+        return $this->writeWaitMs;
+    }
+
+    private function beginWrite(): void
+    {
+        $start = hrtime(true);
+        try {
+            $this->pdo->exec('BEGIN IMMEDIATE');
+        } finally {
+            $this->writeWaitMs += (hrtime(true) - $start) / 1e6;
+        }
+    }
+
     public function getSnapshot(): array
     {
         $dataVersion=(int)$this->pdo->query('PRAGMA data_version')->fetchColumn();
@@ -126,7 +142,7 @@ final class SyncV2Store
         ];
     }
 
-    public function touchPresence(string $actorId, bool $isGm): void
+    public function touchPresence(string $actorId, bool $isGm, bool $duringRead = false): void
     {
         $actorId = strtolower(trim($actorId));
         if ($actorId === '') {
@@ -158,12 +174,28 @@ final class SyncV2Store
                is_gm = excluded.is_gm,
                last_seen = excluded.last_seen'
         );
-        $statement->execute([
-            'world_id' => $this->worldId,
-            'user_id' => $actorId,
-            'is_gm' => $isGm ? 1 : 0,
-            'last_seen' => $now,
-        ]);
+        // A long save need not prevent a WAL reader from seeing the last
+        // commit. Only the incidental presence heartbeat may miss a poll.
+        // Commands (including test delivery) still take the normal timeout.
+        if ($duringRead) {
+            $prior = (int) $this->pdo->query('PRAGMA busy_timeout')->fetchColumn();
+            $this->pdo->exec('PRAGMA busy_timeout = 60');
+        }
+        try {
+            $statement->execute([
+                'world_id' => $this->worldId,
+                'user_id' => $actorId,
+                'is_gm' => $isGm ? 1 : 0,
+                'last_seen' => $now,
+            ]);
+        } catch (PDOException $error) {
+            // SQLITE_BUSY only. Surface invalid data, I/O and all other errors.
+            if (!$duringRead || ((int) ($error->errorInfo[1] ?? 0) & 255) !== 5) {
+                throw $error;
+            }
+        } finally {
+            if ($duringRead) $this->pdo->exec('PRAGMA busy_timeout = ' . $prior);
+        }
     }
 
     /**
@@ -184,7 +216,7 @@ final class SyncV2Store
         }
         $this->touchPresence($actorId, $isGm);
 
-        $this->pdo->exec('BEGIN IMMEDIATE');
+        $this->beginWrite();
         try {
             $existing = $this->findEventByOperationId($normalized['operationId']);
             if ($existing !== null) {
@@ -360,7 +392,7 @@ final class SyncV2Store
         if (!$isGm || trim($actorId) === '') throw new InvalidArgumentException('Scene import is GM-only.');
         if (!preg_match('/^[A-Za-z0-9._:-]{8,128}$/', $operationId)) throw new InvalidArgumentException('Invalid import operation ID.');
         $requestHash = hash('sha256', $this->encodeJson($package));
-        $this->pdo->exec('BEGIN IMMEDIATE');
+        $this->beginWrite();
         try {
             $query = $this->pdo->prepare('SELECT * FROM vtt_scene_imports WHERE world_id = ? AND operation_id = ?');
             $query->execute([$this->worldId, $operationId]);
@@ -438,7 +470,7 @@ final class SyncV2Store
     {
         if (!$isGm || trim($actorId) === '') throw new InvalidArgumentException('Scene import is GM-only.');
         if (!preg_match('/^[A-Za-z0-9._:-]{8,128}$/', $operationId)) throw new InvalidArgumentException('Invalid import operation ID.');
-        $this->pdo->exec('BEGIN IMMEDIATE');
+        $this->beginWrite();
         try {
             $existing = $this->findEventByOperationId($operationId);
             if ($existing !== null) {
@@ -558,7 +590,7 @@ final class SyncV2Store
             throw new InvalidArgumentException('Scene deletion requires a scene ID and actor ID.');
         }
 
-        $this->pdo->exec('BEGIN IMMEDIATE');
+        $this->beginWrite();
         try {
             $snapshot = $this->getSnapshot();
             $state = $snapshot['state'];
@@ -634,7 +666,7 @@ final class SyncV2Store
      */
     public function migrateLegacyPlacements(array $boardState): void
     {
-        $this->pdo->exec('BEGIN IMMEDIATE');
+        $this->beginWrite();
         try {
             $snapshot = $this->getSnapshot();
             $state = $snapshot['state'];
@@ -696,7 +728,7 @@ final class SyncV2Store
      */
     public function migrateLegacyCombat(array $boardState): void
     {
-        $this->pdo->exec('BEGIN IMMEDIATE');
+        $this->beginWrite();
         try {
             $snapshot = $this->getSnapshot();
             $state = $snapshot['state'];
@@ -731,7 +763,7 @@ final class SyncV2Store
      */
     public function migrateLegacyBoardDomains(array $boardState): void
     {
-        $this->pdo->exec('BEGIN IMMEDIATE');
+        $this->beginWrite();
         try {
             $snapshot = $this->getSnapshot();
             $state = $snapshot['state'];
@@ -843,7 +875,7 @@ final class SyncV2Store
             throw new InvalidArgumentException('An authenticated actor ID is required.');
         }
 
-        $this->pdo->exec('BEGIN IMMEDIATE');
+        $this->beginWrite();
         try {
             $existing = $this->findEventByOperationId($normalized['operationId']);
             if ($existing !== null) {
@@ -1119,7 +1151,7 @@ final class SyncV2Store
             throw new InvalidArgumentException('An authenticated actor ID is required.');
         }
 
-        if (!$this->joiningTurnTransaction) $this->pdo->exec('BEGIN IMMEDIATE');
+        if (!$this->joiningTurnTransaction) $this->beginWrite();
         try {
             $existing = $this->findEventByOperationId($normalized['operationId']);
             if ($existing !== null) {
@@ -1599,7 +1631,7 @@ final class SyncV2Store
     public function saveWithSheetStep(?array $command, string $actorId, callable $write, ?callable $withBoard = null): bool
     {
         $this->undoJournal();
-        $this->pdo->exec('BEGIN IMMEDIATE');
+        $this->beginWrite();
         $this->joiningTurnTransaction = true;
         try {
             if ($command && $this->undoJournal()->hasPayment((string) $command['operationId'])) {
@@ -1659,7 +1691,7 @@ final class SyncV2Store
         if ($actorId === '' || $sceneId === '' || strlen($operationId) < 8) throw new InvalidArgumentException('An undo needs an authenticated user, a scene and an operation ID.');
         $requestKey = $this->undoKey($command, $actorId, $whole, $fromStep);
         $journal = $this->undoJournal();
-        $this->pdo->exec('BEGIN IMMEDIATE');
+        $this->beginWrite();
         $this->joiningTurnTransaction = true;
         try {
             if ($journal->wasAccepted($operationId, $requestKey)) {
@@ -2060,7 +2092,7 @@ final class SyncV2Store
             throw new InvalidArgumentException('An authenticated actor ID is required.');
         }
 
-        if (!$this->joiningTurnTransaction) $this->pdo->exec('BEGIN IMMEDIATE');
+        if (!$this->joiningTurnTransaction) $this->beginWrite();
         try {
             $existing = $this->findEventByOperationId($normalized['operationId']);
             if ($existing !== null) {
@@ -2484,7 +2516,7 @@ final class SyncV2Store
             throw new InvalidArgumentException('An authenticated actor ID is required.');
         }
 
-        $this->pdo->exec('BEGIN IMMEDIATE');
+        $this->beginWrite();
         try {
             $existing = $this->findEventByOperationId($normalized['operationId']);
             if ($existing !== null) {
@@ -2578,7 +2610,7 @@ final class SyncV2Store
             throw new InvalidArgumentException('An authenticated actor ID is required.');
         }
 
-        $this->pdo->exec('BEGIN IMMEDIATE');
+        $this->beginWrite();
         try {
             $existing = $this->findEventByOperationId($normalized['operationId']);
             if ($existing !== null) {
@@ -2876,7 +2908,7 @@ final class SyncV2Store
     public function collisionEffects(array $request,string $actor,bool $gm,bool $write=false):array {
         $ledger=new CollisionEffects($this->pdo,$this->worldId);
         if (!$write) return $ledger->list($actor, $gm, $request['operationId'] ?? null, $this->effectSceneExists());
-        $this->pdo->exec('BEGIN IMMEDIATE');
+        $this->beginWrite();
         try{
             $result = $ledger->update($request, $actor, $gm, $this->effectSceneExists());
             // Confirming a fall onto something breakable breaks it, in the same step as the claim, so
@@ -2905,7 +2937,7 @@ final class SyncV2Store
         if (!is_array($ids) || !array_is_list($ids) || $ids === [] || count($ids) > 256) throw new InvalidArgumentException('Name what breaks (up to 256 pieces).');
         foreach ($ids as $id) if (!is_string($id) || $id === '' || strlen($id) > 200) throw new InvalidArgumentException('Invalid piece to break.');
         if (!isset($this->getSnapshot()['state']['sceneConfig'][$sceneId])) throw new InvalidArgumentException('That scene is unavailable.');
-        $this->pdo->exec('BEGIN IMMEDIATE');
+        $this->beginWrite();
         try {
             $event = $this->breakWalls($sceneId, array_values(array_unique($ids)), $actorId, $operationId . ':break', 'ability', $unreduced);
             $this->pdo->exec('COMMIT');
@@ -3204,7 +3236,7 @@ final class SyncV2Store
         $reason=$request['reason'] ?? '';
         if (!is_string($reason)) throw new InvalidArgumentException('Invalid claim review reason.');
         $ledger=new ZoneEntryClaims($this->pdo,$this->worldId);
-        $this->pdo->exec('BEGIN IMMEDIATE');
+        $this->beginWrite();
         try {
             $result=$ledger->finish($request['claimId'],$request['status'],$actorId,$isGm,$reason);
             $this->pdo->exec('COMMIT');return $result;
@@ -3222,7 +3254,7 @@ final class SyncV2Store
         }
         if (trim($actorId)==='') throw new InvalidArgumentException('Authentication required.');
         $ledger=new ZoneEntryClaims($this->pdo,$this->worldId);
-        $this->pdo->exec('BEGIN IMMEDIATE');
+        $this->beginWrite();
         try {
             $event=$this->findEventByOperationId($ids['movementOperationId']);
             if (!$event || strtolower((string)($event['actorId'] ?? ''))!==strtolower(trim($actorId))) throw new InvalidArgumentException('Entry must reference your accepted movement.');
@@ -3511,6 +3543,21 @@ final class SyncV2Store
         );
 
         $this->storage->createTables();
+
+        // Even INSERT OR IGNORE asks SQLite for the only write lock. Polls
+        // open a fresh store, and revision zero ages out of snapshot retention.
+        // Seed only a missing world or a world with no snapshots at all.
+        $initialized = $this->pdo->prepare(
+            'SELECT EXISTS(SELECT 1 FROM vtt_world_state WHERE world_id = :world)
+                AND EXISTS(SELECT 1 FROM vtt_snapshots WHERE world_id = :world)'
+        );
+        $initialized->execute(['world' => $this->worldId]);
+        $ready = (bool) $initialized->fetchColumn();
+        $initialized->closeCursor();
+        if ($ready) {
+            $this->storage->settle();
+            return;
+        }
 
         $now = $this->nowMilliseconds();
         $initialState = $this->encodeJson([
@@ -3847,7 +3894,7 @@ final class SyncV2Store
         if (($command['type'] ?? '') !== 'checkpoint.restoreLayout') throw new InvalidArgumentException('Expected checkpoint.restoreLayout.');
         $reviewed = $command['payload']['reviewedRevision'] ?? null;
         if (!is_int($reviewed) || $reviewed < 0) throw new InvalidArgumentException('A reviewed revision is required.');
-        $this->pdo->exec('BEGIN IMMEDIATE');
+        $this->beginWrite();
         try {
             $existing = $this->findEventByOperationId($operationId);
             if ($existing !== null) {

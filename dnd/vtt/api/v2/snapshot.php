@@ -17,7 +17,8 @@ try {
     $designs = vttSyncV2DesignsAsked();
     vttSyncV2Store()->touchPresence(
         (string) ($auth['user'] ?? ''),
-        (bool) ($auth['isGM'] ?? false)
+        (bool) ($auth['isGM'] ?? false),
+        duringRead: true
     );
 
     vttSyncV2Respond(200, [

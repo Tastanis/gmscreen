@@ -11,17 +11,24 @@ import {resolveForcedDrag} from './forced-drag.js';
 
 let visible = true, preferenceKey = '', saving = false;
 let cache = {key: '', zones: [], index: new Map(), hiddenFromPlayers: false};
+let zoneBoard = null;
 
 function context() { return window.terrainContext?.() || null; }
 function terrain() { return window.terrainPrototype?.active ? window.terrainPrototype : null; }
 function sceneOf(c) { return c?.state.boardState.sceneState?.[c.state.boardState.activeSceneId] || null; }
 
 function current(c = context()) {
+  // The store gives us the same read-only snapshot until its next write.
+  // A single path can ask about many thousands of squares on that board.
+  const board = c?.state.boardState;
+  if (board && board === zoneBoard) return cache;
   const sceneId = c?.state.boardState.activeSceneId || '', field = sceneOf(c)?.environment?.zones || null;
   // Ability zones that are difficult terrain count for movement like painted terrain (they draw themselves).
   const fromAbilities = abilityTerrainZones(c?.state.boardState.placements?.[sceneId]);
-  const key = sceneId + ':' + (field?.revision ?? 'none') + ':' + (field?.value?.zones?.length ?? 0) + ':' + fromAbilities.map((zone) => zone.id + zone.cost + zone.squares.length).join(',');
+  // An area can move without changing its ID, square count or price.
+  const key = JSON.stringify([sceneId, field?.revision, field?.value?.zones?.length, fromAbilities]);
   if (key !== cache.key) { const zones = [...sceneZones(c?.state.boardState.sceneState, sceneId), ...fromAbilities]; cache = {key, zones, index: buildZoneIndex(zones), hiddenFromPlayers: zonesHiddenFromPlayers(field)}; }
+  zoneBoard = board;
   return cache;
 }
 function elevations(c = context()) { return floorElevations(sceneOf(c)?.mapLevels); }
@@ -342,17 +349,20 @@ function draw() {
 
 window.terrainZones = {
   get zones() { return current().zones; },
-  // Movement can change without a wall or terrain edit. Include tokens that
-  // affect occupancy and costs, even on a different floor after a stair.
-  movementKey() {
+  terrainKey: () => current().key,
+  // Completed proposals keep their strict revision check. For pathfinding
+  // the mover isn't its own obstacle, and a renamed token costs the same.
+  movementKey(actor = null) {
     const c=context(),board=c?.state.boardState;
     const tokens=board?.placements?.[board.activeSceneId]||{};
-    return JSON.stringify([current(c).key,Object.values(tokens).filter(Boolean).map(p=>[
-      p.id,p.column,p.row,p.levelId,p.width,p.height,p.team,p.combatTeam,p.hidden,p.isHidden,p._entityRevision
+    return JSON.stringify([current(c).key,Object.values(tokens).filter(p=>p&&(!actor||p.id!==actor.id)).map(p=>[
+      p.id,p.column,p.row,p.levelId,p.width,p.height,p.team,p.combatTeam,p.hidden,p.isHidden,actor?null:p._entityRevision
     ])]);
   },
   actorMovementKey(actor) {
-    return [movementText(actor),crawls(actor),paysForClimb(actor)].join('|');
+    const rules=window.vttMovementRulesFor?.(actor);
+    return JSON.stringify([movementText(actor),crawls(actor),paysForClimb(actor),squeezeRate(actor),
+      !!rules?.ignoreDifficultTerrain,!!rules?.moveThroughCreatures,!!rules?.moveThroughWalls]);
   },
   zonesForPlacement,
   tagsForPlacement: (target, options) => zoneTags(zonesForPlacement(target, options)),

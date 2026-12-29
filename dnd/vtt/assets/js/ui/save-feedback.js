@@ -10,8 +10,12 @@ export function describeSaveFailure(error, source = 'change') {
   return `${source}: acceptance is unconfirmed. ${reason || 'Check your connection and refresh to reconcile the board.'}`;
 }
 
-function actionLabel(type = 'Change') {
+function actionLabel(type = 'Change', field) {
+  if (type === 'environment.set') {
+    return ({ walls: 'Walls and floors', terrain: 'Terrain', zones: 'Terrain zones', exploration: 'Explored fog' })[field] || 'Map edit';
+  }
   return ({ 'token.move': 'Token movement', 'placement.batch': 'Token changes', 'checkpoint.restorePositions': 'Checkpoint position restore', 'checkpoint.restoreLayout': 'Checkpoint layout restore',
+    'environment.terrain.patch': 'Terrain', 'environment.portal.set': 'Door change',
     'drawing.upsert': 'Drawing', 'drawing.remove': 'Drawing removal',
     'template.upsert': 'Template', 'template.remove': 'Template removal',
     'level.user.set': 'Viewed floor', 'level.config.set': 'Floor configuration', 'level.delete': 'Floor deletion',
@@ -20,7 +24,7 @@ function actionLabel(type = 'Change') {
 
 export function createSaveFeedbackState() {
   const pending = new Map(), failures = new Map();
-  let lastAccepted = '';
+  let lastAccepted = '', lastField;
   return {
     update(entry) {
       const id = entry.operationId;
@@ -28,23 +32,23 @@ export function createSaveFeedbackState() {
       else {
         pending.delete(id);
         if (entry.status === 'superseded') { failures.delete(id); return; }
-        if (entry.status === 'accepted') { failures.delete(id); lastAccepted = entry.type; }
+        if (entry.status === 'accepted') { failures.delete(id); lastAccepted = entry.type; lastField = entry.field; }
         else failures.set(id, entry);
       }
       while (failures.size > 20) failures.delete(failures.keys().next().value);
     },
     dismiss() { failures.clear(); },
-    snapshot: () => ({ pending: [...pending.values()], failures: [...failures.values()], lastAccepted }),
+    snapshot: () => ({ pending: [...pending.values()], failures: [...failures.values()], lastAccepted, lastField }),
   };
 }
 
-export function mountSaveFeedback(root, { slowAfter = 1500 } = {}) {
+export function mountSaveFeedback(root, { slowAfter = 1500, now = () => Date.now() } = {}) {
   const state = createSaveFeedbackState();
   if (!root) return { update() {}, report() {} };
   const summary = root.querySelector('summary'), list = root.querySelector('[data-save-feedback-list]');
   const dismiss = root.querySelector('[data-dismiss-save-issues]');
   const doc = root.ownerDocument;
-  let slowTimer = null, slow = false;
+  let slowTimer = null;
   root.addEventListener('toggle', () => {
     if (!root.open) return;
     const navigation = root.closest('[data-map-navigation-root]');
@@ -54,39 +58,45 @@ export function mountSaveFeedback(root, { slowAfter = 1500 } = {}) {
   });
   function render() {
     const snapshot = state.snapshot();
-    if (!snapshot.pending.length) {
-      clearTimeout(slowTimer);
-      slowTimer = null;
-      slow = false;
-    } else if (!slow && slowTimer === null) {
-      slowTimer = setTimeout(() => { slow = true; render(); }, slowAfter);
+    // Overlapping quick saves must not inherit the age of one long request.
+    clearTimeout(slowTimer);
+    const time = now();
+    const slow = snapshot.pending.filter(entry => entry.showAt <= time);
+    const next = snapshot.pending.find(entry => entry.showAt > time);
+    if (next) slowTimer = setTimeout(render, next.showAt - time);
+    const count = snapshot.failures.length;
+    root.dataset.hasFailure = String(count > 0);
+    dismiss.hidden = count === 0;
+    root.hidden = !slow.length && !count;
+    if (root.hidden) {
+      root.open = false;
+      return;
     }
-    summary.textContent = snapshot.failures.length ? `${snapshot.failures.length} save issue${snapshot.failures.length === 1 ? '' : 's'}`
-      : snapshot.pending.length ? `Saving ${snapshot.pending.length}…` : 'Save status';
+    summary.textContent = [slow.length && `Saving ${slow.length}…`,
+      count && `${count} ${slow.length ? 'earlier ' : ''}save issue${count === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
     list.replaceChildren();
-    if (slow) {
+    if (slow.length) {
       const item = doc.createElement('p');
-      item.textContent = 'Waiting for confirmation of ' + [...new Set(snapshot.pending.map(entry => actionLabel(entry.type)))].join(', ') + '.';
+      item.textContent = 'Waiting for confirmation of ' + [...new Set(slow.map(entry => actionLabel(entry.type, entry.field)))].join(', ') + '.';
       list.append(item);
     }
     for (const entry of snapshot.failures) {
       const item = doc.createElement('p');
-      item.textContent = describeSaveFailure({ status: entry.httpStatus, reason: entry.reason }, actionLabel(entry.type));
+      item.textContent = describeSaveFailure({ status: entry.httpStatus, reason: entry.reason }, actionLabel(entry.type, entry.field));
       list.append(item);
     }
     const accepted = doc.createElement('p');
-    accepted.textContent = snapshot.lastAccepted ? `Last accepted change: ${actionLabel(snapshot.lastAccepted)}.`
+    accepted.textContent = snapshot.lastAccepted ? `Last accepted change: ${actionLabel(snapshot.lastAccepted, snapshot.lastField)}.`
       : 'No changes submitted in this tab yet.';
     list.append(accepted);
-    root.dataset.hasFailure = String(snapshot.failures.length > 0);
-    dismiss.hidden = snapshot.failures.length === 0;
-    root.hidden = !slow && dismiss.hidden;
-    if (root.hidden) root.open = false;
   }
   dismiss.addEventListener('click', () => { state.dismiss(); render(); root.open = false; });
   render();
   return {
-    update(entry) { state.update(entry); render(); },
+    update(entry) {
+      state.update(entry.status === 'sending' ? { ...entry, showAt: now() + slowAfter } : entry);
+      render();
+    },
     report(error, source) {
       if (error?.operationId) return;
       state.update({ operationId: `local:${source}`, type: source, status: 'failed', httpStatus: error?.status, reason: error?.message });

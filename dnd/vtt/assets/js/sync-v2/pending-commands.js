@@ -2,17 +2,28 @@ function clone(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
-export function createPendingCommands() {
+// The live client needs identity and status, never a second copy of a scene,
+// every previous terrain edit, or the full snapshot returned with a conflict.
+function receiptFor(command) {
+  const { operationId, type, sceneId, entityId, entityRevision, baseRevision, payload = {} } = command;
+  const { field, expectedRevision, segmentId, undoGroup } = payload ?? {};
+  return { operationId, type, sceneId, entityId, entityRevision, baseRevision,
+    payload: { field, expectedRevision, segmentId, undoGroup,
+      actionCount: payload?.actions?.length, linkedStamina: Boolean(payload?.staminaHero) } };
+}
+
+export function createPendingCommands({ compact = false, historyLimit = 32 } = {}) {
   const entries = new Map();
+  const settled = new Set();
 
   function add(command) {
     const operationId = typeof command?.operationId === 'string' ? command.operationId : '';
     if (!operationId) {
       throw new TypeError('Pending commands require an operationId');
     }
-    if (!entries.has(operationId)) {
+    if (settled.delete(operationId) || !entries.has(operationId)) {
       entries.set(operationId, {
-        command: clone(command),
+        command: compact ? receiptFor(command) : clone(command),
         status: 'pending',
         attempts: 0,
         result: null,
@@ -37,7 +48,12 @@ export function createPendingCommands() {
       return null;
     }
     entry.status = status;
-    entry.result = result === null ? null : clone(result);
+    entry.result = result === null ? null : compact
+      ? { revision: result.event?.revision, applyStatus: result.applyStatus, idempotent: result.idempotent, unconfirmed: result.unconfirmed }
+      : clone(result);
+    settled.add(operationId);
+    // Never evict an in-flight request, even in a long burst of saves.
+    while (settled.size > historyLimit && settled.size) remove(settled.values().next().value);
     return get(operationId);
   }
 
@@ -47,6 +63,7 @@ export function createPendingCommands() {
   }
 
   function remove(operationId) {
+    settled.delete(operationId);
     return entries.delete(operationId);
   }
 

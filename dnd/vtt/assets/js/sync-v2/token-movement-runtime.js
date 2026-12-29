@@ -181,6 +181,7 @@ export function createTokenMovementRuntime({
   };
   const eventStream = createEventStream({
     store,
+    localReceipt: event => commandClient.localReceipt(event),
     recoveryClient,
     loadSnapshot: () => fetchSnapshot(snapshotEndpoint, fetchImpl),
     changeRouter,
@@ -734,9 +735,13 @@ export function createTokenMovementRuntime({
           && conflictSnapshot
           && retryableSharedConfig.has(type)
         ) {
+          // Only this edit's retry replaces its conflict. A different change
+          // to the same field must never clear an earlier timeout.
+          const retried = await submitBoardDomainCommands(commands.slice(results.length), false);
+          onDiagnostic('commandState', { operationId: error.operationId, type, status: 'superseded' });
           return [
             ...results,
-            ...await submitBoardDomainCommands(commands.slice(results.length), false),
+            ...retried,
           ];
         }
         throw error;
@@ -860,6 +865,14 @@ export function createTokenMovementRuntime({
     recover: () => eventStream.recover(),
     overlayBoardState,
     getEffectivePlacement,
+    // A pointer preview needs four numbers, never a copy of every token
+    // and every scene. Keep the store's internal snapshot private.
+    movementRevisions(sceneId, placementId) {
+      const state = store.getConfirmedSnapshot().state;
+      const config = state?.sceneConfig?.[sceneId];
+      return [config?.environment?.walls?.revision, config?.environment?.terrain?.revision,
+        config?._revision, state?.placements?.[sceneId]?.[placementId]?._entityRevision];
+    },
     getConfirmedSnapshot: () => store.getSnapshot(),
     getRevision: () => store.getRevision(),
     __testing: { store, eventStream, pendingPreview, pusherTransport },

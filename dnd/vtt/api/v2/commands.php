@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
 
+$commandStartedAt = hrtime(true);
 require_once __DIR__ . '/_common.php';
 require_once __DIR__ . '/../../lib/SyncV2PusherTransport.php';
 
-$commandStartedAt = hrtime(true);
 try {
     if (strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
         vttSyncV2Respond(405, [
@@ -113,20 +113,19 @@ try {
         );
     }
 
+    $isLiveCommand = $isBoardDomainCommand
+        || in_array($type, $requestedTestTypes, true)
+        || in_array($type, ['token.move', 'movement.undoGroup', 'placement.batch', 'checkpoint.restorePositions', 'checkpoint.restoreLayout'], true)
+        || in_array($type, $combatTypes, true);
     if ($result['status'] === 'conflict') {
         $conflictSnapshot = $result['snapshot'] ?? null;
-        if (
-            (
-                $isBoardDomainCommand
-                || in_array($type, $requestedTestTypes, true)
-                || in_array($type, ['token.move', 'movement.undoGroup', 'placement.batch', 'checkpoint.restorePositions', 'checkpoint.restoreLayout'], true)
-                || in_array($type, $combatTypes, true)
-            )
-            && is_array($conflictSnapshot)
-        ) {
+        if ($isLiveCommand && is_array($conflictSnapshot)) {
             // The snapshot that comes back with a refused command: one scene's design for a page that asks so.
             $conflictSnapshot = vttSyncV2ScopeDesigns(vttSyncV2ProjectSnapshotForUser($conflictSnapshot, $auth), vttSyncV2DesignsAsked());
         }
+        vttSyncV2ReleaseChangeTurn((string) ($auth['user'] ?? ''));
+        $finished = hrtime(true);
+        vttSyncV2NoteCommandTime($type, $commandStartedAt, $finished, $finished, 409);
         vttSyncV2Respond(409, [
             'success' => false,
             'error' => $result['error'] ?? 'revision_conflict',
@@ -134,25 +133,22 @@ try {
         ]);
     }
 
-    $commandStoredAt = hrtime(true);
     $event = $result['event'] ?? null;
-    if (is_array($event) && empty($result['idempotent'])) {
+    $publish = is_array($event) && empty($result['idempotent']);
+    // Capture both authorized views while we still own the write turn.
+    // The next command need not queue behind the network call. Delivery
+    // can race other publishers as usual; clients apply in revision order.
+    $responseEvent = is_array($event) ? vttSyncV2ProjectEventForUser($event, $auth) : $event;
+    $playerEvent = $publish && $isLiveCommand ? vttSyncV2ProjectEventForUser($event, ['isGM' => false]) : null;
+    vttSyncV2ReleaseChangeTurn((string) ($auth['user'] ?? ''));
+    $commandStoredAt = hrtime(true);
+    if ($publish) {
         $socketId = isset($command['socketId']) && is_string($command['socketId'])
             ? trim($command['socketId'])
             : null;
         $socketId = $socketId === '' ? null : $socketId;
-        $isLiveCommand = (
-            $isBoardDomainCommand
-            || in_array($type, $requestedTestTypes, true)
-            || in_array($type, ['token.move', 'movement.undoGroup', 'placement.batch', 'checkpoint.restorePositions', 'checkpoint.restoreLayout'], true)
-            || in_array($type, $combatTypes, true)
-        );
         if ($isLiveCommand) {
-            SyncV2PusherTransport::publishAudiences(
-                $event,
-                vttSyncV2ProjectEventForUser($event, ['isGM' => false]),
-                $socketId
-            );
+            SyncV2PusherTransport::publishAudiences($event, $playerEvent, $socketId);
         } else {
             SyncV2PusherTransport::publish($event, $socketId);
         }
@@ -160,23 +156,19 @@ try {
 
     $commandPublishedAt = hrtime(true);
 
-    $responseEvent = $event;
-    if (is_array($event) && is_array($auth ?? null)) {
-        $responseEvent = vttSyncV2ProjectEventForUser($event, $auth);
-    }
-
     vttSyncV2NoteCommandTime($type, $commandStartedAt, $commandStoredAt, $commandPublishedAt);
     vttSyncV2Respond(200, [
         'success' => true,
-        'mode' => (
-            $isBoardDomainCommand
-            || in_array($type, $requestedTestTypes, true)
-            || in_array($type, ['token.move', 'movement.undoGroup', 'placement.batch', 'checkpoint.restorePositions', 'checkpoint.restoreLayout'], true)
-            || in_array($type, $combatTypes, true)
-        ) ? 'live' : 'shadow',
+        'mode' => $isLiveCommand ? 'live' : 'shadow',
         'idempotent' => (bool) ($result['idempotent'] ?? false),
         'event' => $responseEvent,
     ]);
 } catch (Throwable $error) {
+    // Do not log arbitrary, unvalidated command names or exception text.
+    if (isset($auth)) {
+        $finished = hrtime(true);
+        vttSyncV2NoteCommandTime('failed', $commandStartedAt, $commandStoredAt ?? $finished, $finished,
+            $error instanceof InvalidArgumentException ? 422 : (str_contains($error->getMessage(), 'PDO SQLite') ? 503 : 500));
+    }
     vttSyncV2HandleFailure($error);
 }

@@ -1926,3 +1926,48 @@ black and Grey shows all terrain outside sight in light gray. Old Black and
 Dark settings read as Explored and Grey respectively. Only actual player
 sight contributes to exploration. The Director's selection and player preview
 cannot explore on behalf of the party. Changing modes never clears a scene.
+
+## Slow saves and movement previews - 1.20.43, build 700
+
+### Phase checklist
+
+- [x] Compare work counts before and after moving one square. Recheck
+  occupied landings, moved zones, changed walls and interrupted previews.
+- [x] Drag a player up and down stairs on a disposable map and reload.
+  Inspect the same stacked location with the GM at both heights.
+- [x] Hold a SQLite write transaction open. A fresh reader must still see
+  the last committed snapshot and replay. Check presence on the next poll.
+- [x] Hold a broadcast after commit. A second GM save can commit while
+  the first reply waits. Verify revision order and an idempotent retry.
+- [x] Confirm an edit from the event stream while its response is delayed.
+  Check a duplicate, a wrong scene, a rejected edit and an unrelated success.
+
+### Decisions
+
+The planner keeps physical steps across ordinary token changes and prices
+them again on the reached floor when occupancy changes. A preview reads
+revision numbers from the private confirmed store. Releasing a token still
+checks the full proposal and uses the existing authoritative command.
+
+The request holds the user lock through the write and preparation of both
+authorized views. Delivery can finish later. SQLite still serializes all
+world changes. Polls on initialized worlds avoid seed writes. If the writer
+is busy, only an optional presence refresh may be deferred to the next read.
+The existing five-second presence window and command lock timeout remain.
+
+For a map edit, move or token batch, an applied matching event can finish
+an outstanding POST. A matching local walk uses the original undo group
+once. A confirmation after the command has failed can reconcile that notice
+without replaying movement hooks. A redaction, snapshot cursor, or another
+edit never counts as a receipt. Each pending save has its own 1.5-second
+threshold. The client retains compact receipts for 32 settled requests plus
+all active requests. This does not alter world state, saved history,
+snapshots or the server operation ledger.
+
+For a slow command, inspect the private capped command-times.log or the
+Server-Timing header. Milliseconds in queue and dbwait are included in
+store. They measure the user turn and SQLite transaction wait. Publish
+measures the live notification call. Compare these timings with the
+browser's elapsed time. A request can also wait before PHP starts or the
+response can stall after PHP finishes measuring. Never log the payload,
+account, scene or operation ID.

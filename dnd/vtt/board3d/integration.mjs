@@ -514,6 +514,7 @@ async function mount(){
  }
  let heldNote=null,heldPick=null,heldDecision=false,hoverCheck=0,hoverTimer=0;
  function stopHoverCheck(){
+  planner.cancelPreview();
   clearTimeout(hoverTimer);hoverCheck++;heldDecision=false;
   heldRoute=null;cycleRoute=null;routeLocked=false;
   document.getElementById('vtt-distance-ruler')?.removeAttribute('data-route-choice');

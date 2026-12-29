@@ -1569,6 +1569,17 @@ save is delayed past the next turn in the same disposable encounter.
   repair. Check an elevated hole over another floor, the exact height
   boundary and the existing upper-story cut. Keep Height local to the GM.
 
+### 3D movement and save confirmation - 1.20.43, build 700
+
+- Keep the selected surface, stair entry and exit, support plate, ledge
+  decisions and full commit checks. Reuse a step only while the map and
+  walker's rules still match. Reprice occupancy on the landing floor.
+  See movement-performance.test.mjs for the single-step work limit.
+- Run slow-confirmation.test.mjs, save-feedback.test.mjs and the PHP
+  hosting-load check on disposable data. Keep a pending move's undo and
+  entry hooks when authenticated recovery beats the POST. Never confirm a
+  save from a cursor alone. See docs/vtt-sync-v2/README.md for the timings.
+
 ## Projects drawer
 - Keep the contributor (projectActor) independent from the viewed project
   owner (who). Help a hero changes only the destination. Preserve the

@@ -20,7 +20,7 @@ function loadCheck(bool $ok, string $message): void { if (!$ok) throw new Runtim
 
 // ---- 3. "seen here": a fresh mark is left alone, and five seconds still decides who is here ----
 $database = sys_get_temp_dir() . '/vtt-hosting-load-' . bin2hex(random_bytes(6)) . '.sqlite';
-$store = new SyncV2Store($database, 'load-world', 10, 10, 10);
+$store = new SyncV2Store($database, 'load-world', 10, 1, 2);
 try {
     $peek = new PDO('sqlite:' . $database, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
     $seen = static fn (string $user): ?array => ($row = $peek->query("SELECT is_gm, last_seen FROM vtt_presence WHERE user_id = " . $peek->quote($user))->fetch(PDO::FETCH_ASSOC)) ? array_map('intval', $row) : null;
@@ -59,6 +59,37 @@ try {
     loadCheck($gone['recipientId'] === 'gm' && $gone['wantedRecipientId'] === 'cal', 'A player not heard from for over five seconds is away: the test goes to the Director, who is told whose it was');
     $store->touchPresence('cal', false);
     loadCheck($ask('back', 'cal')['recipientId'] === 'cal', 'The moment his page asks again he is here again');
+
+    // A map edit owns the writer. A brand-new poll must still be able to
+    // open the world, read its committed revision and get the missed events.
+    $revision = $store->getSnapshot()['revision'];
+    $lastSeen = $age('cal', 2000);
+    loadCheck(!(int) $peek->query('SELECT COUNT(*) FROM vtt_snapshots WHERE revision = 0')->fetchColumn(),
+        'Old revision zero has naturally aged out of snapshot retention');
+    $peek->exec('BEGIN IMMEDIATE');
+    try {
+        $start = hrtime(true);
+        $reader = new SyncV2Store($database, 'load-world', 10, 1, 2);
+        $reader->touchPresence('cal', false, duringRead: true);
+        $caughtUp = $reader->replayAfter($revision - 1);
+        loadCheck($caughtUp['mode'] === 'events' && count($caughtUp['events']) === 1
+            && $caughtUp['events'][0]['revision'] === $revision, 'Sync can catch up while a writer holds the lock');
+        loadCheck($reader->getSnapshot()['revision'] === $revision && $seen('cal')['last_seen'] === $lastSeen,
+            'The snapshot is available even if the heartbeat has to wait until the next poll');
+        loadCheck(hrtime(true) - $start < 2000000000, 'Reading a committed board did not wait for the five-second write timeout');
+        $connection = (new ReflectionProperty(SyncV2Store::class, 'pdo'))->getValue($reader);
+        loadCheck((int) $connection->query('PRAGMA busy_timeout')->fetchColumn() === 5000, 'Commands keep the normal write timeout');
+    } finally {
+        $peek->exec('ROLLBACK');
+    }
+    $reader->touchPresence('cal', false, duringRead: true);
+    loadCheck($seen('cal')['last_seen'] > $lastSeen, 'The next poll updates presence again');
+    $peek->exec("CREATE TRIGGER reject_heartbeat BEFORE INSERT ON vtt_presence BEGIN SELECT RAISE(ABORT,'heartbeat test'); END");
+    $failed = false;
+    try { $reader->touchPresence('new-reader', false, duringRead: true); }
+    catch (PDOException $error) { $failed = str_contains($error->getMessage(), 'heartbeat test'); }
+    loadCheck($failed, 'A presence error other than contention is still reported');
+    unset($reader, $connection);
     unset($store, $peek);
 } finally { foreach (['', '-wal', '-shm'] as $suffix) @unlink($database . $suffix); }
 
@@ -248,7 +279,7 @@ try {
     // Where an answered command's time went is written down: its kind and milliseconds, nothing else.
     [$status] = $ask('GM', 'POST', 'vtt/api/v2/commands.php', ['operationId' => 'load-ping-0001', 'type' => 'ping.add', 'sceneId' => 'scene-1', 'baseRevision' => 0, 'payload' => ['ping' => ['id' => 'load-ping-1', 'x' => 0.5, 'y' => 0.5, 'type' => 'ping']]]);
     $times = file("$base/command-times.log", FILE_IGNORE_NEW_LINES) ?: [];
-    loadCheck($status !== 200 || (count($times) >= 1 && preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ [A-Za-z.]+ total=\d+ store=\d+ publish=\d+ parts=\d+\/\d+$/', end($times)) === 1), 'An answered command leaves one line of timings: ' . json_encode([$status, $times]));
+    loadCheck($status !== 200 || (count($times) >= 1 && preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ [A-Za-z.]+ total=\d+ store=\d+ publish=\d+ parts=\d+\/\d+ queue=\d+ dbwait=\d+ status=200$/', end($times)) === 1), 'An answered command leaves one line of timings: ' . json_encode([$status, $times]));
     loadCheck(count($times) >= 1, 'At least one command here was answered and timed: ' . json_encode($status));
     loadCheck($ask('', 'POST', 'vtt/api/v2/vision.php', ['explore' => 'scene-1', 'cells' => ['7,7']])[0] === 401 && count(glob("$base/turn-*.lock")) === 2, 'Nobody signed in is refused, and takes no turn');
     // Sending is serialized by the chat file, independently of a player's other requests.

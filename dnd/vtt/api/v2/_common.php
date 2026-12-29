@@ -18,27 +18,34 @@ function vttSyncV2Respond(int $status, array $payload): void
  * Where a command's time went, for whoever looks next: a Server-Timing header on the answer (the browser's network
  * panel shows it) and one line in `storage/command-times.log`, which keeps its newest quarter megabyte.
  * The line holds the time, the command's kind and milliseconds; nothing about who or what.
- *   store    reading the world, deciding, saving
+ *   store    through the commit, including queue and dbwait
+ *   queue    waiting for another command from this user to finish writing
+ *   dbwait   acquiring the SQLite write transaction
  *   publish  telling the live-update service (the command waits for that call before it answers)
  *   parts    large design parts that came ready-unpacked / that had to be unpacked from their text
  * November 24, 2026 could not be explained from the host's log alone: it shows 490 ms for a command and not where.
  */
-function vttSyncV2NoteCommandTime(string $type, float $startedAt, float $storeDoneAt, float $publishDoneAt): void
+function vttSyncV2NoteCommandTime(string $type, float $startedAt, float $storeDoneAt, float $publishDoneAt, int $status = 200): void
 {
     try {
         $now = hrtime(true);
         $store = max(0, ($storeDoneAt - $startedAt) / 1e6);
         $publish = max(0, ($publishDoneAt - $storeDoneAt) / 1e6);
         $total = max(0, ($now - $startedAt) / 1e6);
+        $queue = vttSyncV2ChangeTurns()['waitMs'];
+        $dbwait = vttSyncV2StoreHolder()?->writeWaitMs() ?? 0;
         [$ready, $fromText] = class_exists('SyncV2CompiledParts', false) ? SyncV2CompiledParts::tally() : [0, 0];
         if (!headers_sent()) {
-            header(sprintf('Server-Timing: store;dur=%.1f, publish;dur=%.1f, total;dur=%.1f', $store, $publish, $total));
+            header(sprintf('Server-Timing: store;dur=%.1f, publish;dur=%.1f, total;dur=%.1f, queue;dur=%.1f, dbwait;dur=%.1f',
+                $store, $publish, $total, $queue, $dbwait));
         }
         $kind = preg_replace('/[^A-Za-z0-9._-]/', '', $type);
         require_once __DIR__ . '/../../../includes/capped-log.php';
         cappedLogLine(
             vttSyncV2StorageFolder() . '/command-times.log',
-            sprintf("%s %s total=%d store=%d publish=%d parts=%d/%d\n", gmdate('Y-m-d\\TH:i:s\\Z'), $kind === '' ? '-' : substr($kind, 0, 48), round($total), round($store), round($publish), $ready, $fromText)
+            sprintf("%s %s total=%d store=%d publish=%d parts=%d/%d queue=%d dbwait=%d status=%d\n",
+                gmdate('Y-m-d\\TH:i:s\\Z'), $kind === '' ? '-' : substr($kind, 0, 48), round($total),
+                round($store), round($publish), $ready, $fromText, round($queue), round($dbwait), $status)
         );
     } catch (Throwable $error) {
         // Measuring must never be what stops a command from being answered.
@@ -111,29 +118,47 @@ function vttSyncV2StorageFolder(): string
         : (__DIR__ . '/../../storage');
 }
 
+function &vttSyncV2ChangeTurns(): array
+{
+    static $turns = ['handles' => [], 'waitMs' => 0.0];
+    return $turns;
+}
+
 /**
- * One change at a time for each person: an exclusive lock on a small file named for them, held until this request
- * ends (PHP lets go of it when the script finishes, however it finishes). A second change from the same person
+ * One change at a time for each person. Commands release the lock after committing and preparing the two views,
+ * before calling the live-update service. PHP also releases it on exit. A second change from the same person
  * waits here, as it used to wait for the session. Returns false when the file could not be opened or locked: the
  * change then goes ahead, and the store's own revision checks and database lock still guard it.
  */
 function vttSyncV2TakeChangeTurn(string $user): bool
 {
-    static $turns = [];
+    $turns = &vttSyncV2ChangeTurns();
     $key = sha1(strtolower(trim($user)));
-    if (isset($turns[$key])) {
+    if (isset($turns['handles'][$key])) {
         return true;
     }
     $handle = @fopen(vttSyncV2StorageFolder() . '/turn-' . $key . '.lock', 'c');
     if ($handle === false) {
         return false;
     }
+    $start = hrtime(true);
     if (!flock($handle, LOCK_EX)) {
         fclose($handle);
         return false;
     }
-    $turns[$key] = $handle;   // kept open, so the lock lasts to the end of the request
+    $turns['waitMs'] += (hrtime(true) - $start) / 1e6;
+    $turns['handles'][$key] = $handle;
     return true;
+}
+
+function vttSyncV2ReleaseChangeTurn(string $user): void
+{
+    $turns = &vttSyncV2ChangeTurns();
+    $key = sha1(strtolower(trim($user)));
+    if (isset($turns['handles'][$key])) {
+        fclose($turns['handles'][$key]);
+        unset($turns['handles'][$key]);
+    }
 }
 
 function vttSyncV2RequireGm(string $message = 'GM access required.'): array

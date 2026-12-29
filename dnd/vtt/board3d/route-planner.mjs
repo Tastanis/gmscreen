@@ -35,9 +35,11 @@ class Heap{
 export function createRoutePlanner({context,onProgress=()=>{}}){
  const tp=()=>window.terrainPrototype,wp=()=>window.wallPrototype,zones=()=>window.terrainZones;
  let geometry=null,timer=0;
- const stats={searches:0,expanded:0,nativeSteps:0,wallChecks:0,lastMs:0,fallbacks:0,lastResult:null};
+ const stats={searches:0,expanded:0,nativeSteps:0,wallChecks:0,evaluated:0,repriced:0,lastMs:0,fallbacks:0,lastResult:null};
 
- function geometryKey(){return [tp()?.revision,wp()?.revision,wp()?.key,tp()?.key,zones()?.movementKey?.()].join('|');}
+ // Walking across a room changes occupancy, not the walls, ramps or
+ // terrain. Only edits to the map or zones replace the physical index.
+ function geometryKey(){return [tp()?.revision,wp()?.revision,wp()?.key,tp()?.key,zones()?.terrainKey?.()].join('|');}
  function buildGeometry(){
   const key=geometryKey();if(geometry?.key===key)return geometry;
   const c=context(),v=c.view||{},g=v.gridSize||64,o=v.gridOffsets||{};
@@ -74,22 +76,40 @@ export function createRoutePlanner({context,onProgress=()=>{}}){
   return false;
  }
  const plain=g=>(g.levelId||'level-0')==='level-0'&&!g._supportSurfaceId&&!g._floorTraversal;
- const stateKey=(g,hops)=>[g.column,g.row,g.levelId||'level-0',g._supportSurfaceId||'',g._floorTraversal?.stairId||'',g._floorTraversal?.entry||'',g._trajectoryStairTransition?1:0,hops].join(',');
+ const stateKey=(g,hops)=>[g.column,g.row,g.levelId||'level-0',g._supportSurfaceId||'',g._floorTraversal?JSON.stringify(g._floorTraversal):'',g._trajectoryStairTransition?1:0,hops].join(',');
  function terrainHeight(geo,p,w,h){return tp().heightAt(geo.left+(p.column+w/2)*geo.grid,geo.top+(p.row+h/2)*geo.grid);}
  // One square of walking from a ghost: where he stands after it and what it costs, or null.
- function step(s,dx,dy){
-  const geo=geometry,actor=s.actor,w=actor.width||1,h=actor.height||1,ghost=s.ghost;
+ function step(s,ghost,dx,dy){
+  const geo=s.geometry,actor=s.actor,w=actor.width||1,h=actor.height||1;
   const to={column:ghost.column+dx,row:ghost.row+dy};
   if(to.column<0||to.row<0||to.column>geo.columns-w||to.row>geo.rows-h)return null;
   // Steps depend on the walker's size and kind, not on where the move began.
   const cacheKey=s.actorKey+'|'+stateKey(ghost,0)+'>'+dx+','+dy;
   if(geo.edgeCache.size>MAX_STEPS)geo.edgeCache.clear();
   let edge=geo.edgeCache.get(cacheKey);
-  if(edge===undefined){edge=evaluate(geo,actor,ghost,to,w,h);geo.edgeCache.set(cacheKey,edge);}
+  if(edge && edge.prices!==s.prices){
+   // An enemy entering a square changes its multiplier but cannot
+   // change the underlying landing. Use the floor we actually reached,
+   // including a stair exit. A custom walker without prices is re-run.
+   const z=zones();
+   if(Number.isFinite(edge.multiplier)&&z?.stepMultiplier){
+    const levelId=edge.ghost.levelId??actor.levelId;
+    const mover=levelId===actor.levelId?actor:{...actor,levelId};
+    const raw=Number(z.stepMultiplier(mover,to.column,to.row,edge.height));
+    const multiplier=Number.isFinite(raw)&&raw>1?Math.floor(raw):1;
+    edge={...edge,cost:edge.cost-edge.multiplier+multiplier,multiplier,prices:s.prices};
+    geo.edgeCache.set(cacheKey,edge);stats.repriced++;
+   }else edge=undefined;
+  }
+  if(edge===undefined){
+   edge=evaluate(geo,actor,ghost,to,w,h);
+   if(edge)edge.prices=s.prices;
+   geo.edgeCache.set(cacheKey,edge);stats.evaluated++;
+  }
   return edge;
  }
  function evaluate(geo,actor,ghost,to,w,h){
-  const from={column:ghost.column,row:ghost.row};let next,cost,fromHeight,toHeight,obstacle=null;
+  const from={column:ghost.column,row:ghost.row};let next,cost,fromHeight,toHeight,multiplier,obstacle=null;
   let needsNative=!plain(ghost);
   if(!needsNative)for(let y=Math.min(from.row,to.row);y<Math.max(from.row,to.row)+h&&!needsNative;y++)for(let x=Math.min(from.column,to.column);x<Math.max(from.column,to.column)+w;x++)if(geo.special[y*geo.columns+x]){needsNative=true;break;}
   if(needsNative){
@@ -97,10 +117,12 @@ export function createRoutePlanner({context,onProgress=()=>{}}){
    const walked=tp().route(from,to,{actor,carry,climbFree:zones()?.paysForClimb?.(actor)===false});
    if(!walked?.points?.length)return null;
    next={...carry.ghost,column:to.column,row:to.row};cost=walked.cost;fromHeight=walked.points[0].rawHeight;toHeight=walked.points.at(-1).rawHeight;
+   multiplier=walked.points.at(-1).multiplier;
   }else{
    const z=zones(),height=(c,r)=>terrainHeight(geo,{column:c,row:r},w,h);
    const walked=routeSteps(from,to,height,z?.stepMultiplier?(c,r,raw)=>z.stepMultiplier(actor,c,r,raw):null,(a,b)=>tp().climbFace(actor,a,b));
    next={...ghost,column:to.column,row:to.row};cost=walked.cost;fromHeight=walked.points[0].rawHeight;toHeight=walked.points.at(-1).rawHeight;
+   multiplier=walked.points.at(-1).multiplier;
   }
   if(!Number.isFinite(cost)||!Number.isFinite(toHeight))return null;
   // A fall is a candidate for a short walk. Safe alternatives cannot
@@ -132,9 +154,18 @@ export function createRoutePlanner({context,onProgress=()=>{}}){
   const changedFloor=(next.levelId||'level-0')!==(ghost.levelId||'level-0');
   // Only a stair counts toward the server's one stair a command: stepping between a floor plate and the ground level
   // with it (a hall floor over a cellar beside its stair) is walking, not a change of floor (FloorGeometry::move).
-  return {ghost:next,cost,obstacle,height:toHeight,changedFloor,stairHop:changedFloor&&(onStair||!!ghost._floorTraversal),steep,drop};
+  return {ghost:next,cost,multiplier,obstacle,height:toHeight,changedFloor,stairHop:changedFloor&&(onStair||!!ghost._floorTraversal),steep,drop};
  }
- function actorKey(a,kind){return JSON.stringify([a.id,a.column,a.row,a.width||1,a.height||1,a.levelId||'level-0',a._supportSurfaceId||a.supportSurfaceId||null,a._floorTraversal||null,a.movementMode||'ground',a.team,a.combatTeam,zones()?.actorMovementKey?.(a),kind]);}
+ // The origin belongs to a whole search. Each cached step already
+ // carries its own coordinates, support, stair state and direction.
+ function actorKey(a,kind){return JSON.stringify([a.id,a.width||1,a.height||1,a.size,a.levelId||'level-0',a.movementMode||'ground',a.team,a.combatTeam,zones()?.actorMovementKey?.(a),kind]);}
+ function inputs(actor,kind){
+  const key=actorKey(actor,kind),prices=zones()?.movementKey?.(actor);
+  return {actorKey:key,prices,origin:JSON.stringify([key,stateKey(actor,0),prices])};
+ }
+ function current(s){
+  return s.geometry===geometry&&geometryKey()===geometry.key&&inputs(s.actor,s.kind).origin===s.origin;
+ }
  const targetKey=t=>JSON.stringify([t.column,t.row,Number.isFinite(t.surfaceElevation)?Math.round(t.surfaceElevation*20)/20:null,t.levelId||null,t.surfaceId||null,t.rampId||null]);
  const searches=new Map(); // recent searches, newest last
  // A* toward one target square. Chebyshev distance never overstates the cost
@@ -143,10 +174,10 @@ export function createRoutePlanner({context,onProgress=()=>{}}){
  // squares nearer the goal, then fewer turns.
  const order=(n,h)=>(n.cost+(n.drops||0)*DROP_WEIGHT)*1e7+Math.min(9999,Math.round(n.steep*100))*1e3+h*10+Math.min(9,n.turns);
  function start(actor,target,kind,extended=false,budget=null){
-  buildGeometry();const key=actorKey(actor,kind)+'#'+targetKey(target)+'#'+geometry.key+'#'+extended+'#'+budget;
+  buildGeometry();const scope=inputs(actor,kind),key=scope.origin+'#'+targetKey(target)+'#'+extended+'#'+budget;
   let s=searches.get(key);if(s){searches.delete(key);searches.set(key,s);return s;}
   const ghost=slim(actor),root={ghost,cost:0,height:tp().groundFor(actor),hops:0,parent:null,key:stateKey(ghost,0),turns:0,steep:0,squares:0,drops:0};
-  s={key,actor,target,kind,extended,geometry,actorKey:actorKey(actor,kind),open:new Heap(),closed:new Set(),best:new Map([[root.key,root]]),done:false,goal:null,expanded:0,limit:detourLimit(heuristic(ghost,target))};
+  s={key,actor,target,kind,extended,geometry,...scope,open:new Heap(),closed:new Set(),best:new Map([[root.key,root]]),done:false,goal:null,expanded:0,limit:detourLimit(heuristic(ghost,target))};
   if(extended){
    s.limit=Math.min(120,Math.max(48,heuristic(ghost,target)*2+28));
    if(Number.isFinite(budget)){
@@ -200,15 +231,21 @@ export function createRoutePlanner({context,onProgress=()=>{}}){
    if(fits(node,s.target)){s.goal=node;s.done=true;return;}
    if(s.expanded>=MAX_NODES){s.done=true;return;}
    for(const [dx,dy] of DIRS){
-    const edge=step({actor:s.actor,actorKey:s.actorKey,ghost:node.ghost},dx,dy);if(!edge)continue;
+    // Even a diagonal costs at least one square. Reject impossible
+    // detours before running the surface walker and wall checks.
+    const h=Math.max(Math.abs(node.ghost.column+dx-s.target.column),Math.abs(node.ghost.row+dy-s.target.row));
+    if(node.squares+1+h>s.limit||Number.isFinite(s.budget)&&node.cost+1+h>s.budget+1e-6)continue;
+    const edge=step(s,node.ghost,dx,dy);if(!edge)continue;
     if(s.extended&&(edge.drop||edge.obstacle==='climb'))continue;
     const hops=node.hops+(edge.stairHop?1:0);if(hops>1)continue; // The server takes one stair per command.
     const dir=dx+','+dy,child={ghost:edge.ghost,cost:node.cost+edge.cost,height:edge.height,hops,parent:node,dir,turns:node.turns+(node.dir&&node.dir!==dir?1:0),steep:node.steep+edge.steep,squares:(node.squares||0)+1,drops:(node.drops||0)+(edge.drop?1:0),key:stateKey(edge.ghost,hops)};
-    if(s.closed.has(child.key))continue;const h=heuristic(child.ghost,s.target),prior=s.best.get(child.key);
+    if(s.closed.has(child.key))continue;const prior=s.best.get(child.key);
     if(Number.isFinite(s.budget)&&(edge.obstacle==='door'||child.cost+h>s.budget+1e-6))continue;
     if(child.squares+h>s.limit)continue; // a detour longer than the limit is not looked for
     if(prior&&order(prior,h)<=order(child,h))continue;
-    const priority=s.extended?order(child,h)+estimate(s,child,h)*1e7:order(child,h);
+    // Count the remaining distance in the same units as the cost.
+    // As a tie breaker alone it made a straight walk flood the room.
+    const priority=order(child,h)+(s.extended?estimate(s,child,h):h)*1e7;
     s.best.set(child.key,child);s.open.push({key:priority,node:child});
    }
   }
@@ -231,7 +268,7 @@ export function createRoutePlanner({context,onProgress=()=>{}}){
    const moves=[];const straight=Math.abs(dx)>Math.abs(dy)?[sx,0]:[0,sy],rest=Math.max(Math.abs(dx),Math.abs(dy))-diag;
    const d=Array(diag).fill([sx,sy]),st=Array(rest).fill(straight);moves.push(...(diagFirst?[...d,...st]:[...st,...d]));
    let node=from,list=[];
-   for(const [mx,my] of moves){const edge=step({actor:search.actor,actorKey:search.actorKey,ghost:node.ghost},mx,my);if(!edge)return null;const hops=node.hops+(edge.stairHop?1:0);if(hops>1)return null;node={ghost:edge.ghost,cost:node.cost+edge.cost,height:edge.height,hops,parent:node,steep:(node.steep||0)+edge.steep,drops:(node.drops||0)+(edge.drop?1:0)};list.push(node);}
+   for(const [mx,my] of moves){const edge=step(search,node.ghost,mx,my);if(!edge)return null;const hops=node.hops+(edge.stairHop?1:0);if(hops>1)return null;node={ghost:edge.ghost,cost:node.cost+edge.cost,height:edge.height,hops,parent:node,steep:(node.steep||0)+edge.steep,drops:(node.drops||0)+(edge.drop?1:0)};list.push(node);}
    const end=list.at(-1);if(!end||end.cost>to.cost+1e-9||end.steep>(to.steep||0)+1e-9||(end.drops||0)>(to.drops||0)||stateKey(end.ghost,end.hops)!==stateKey(to.ghost,to.hops))return null;
    return list;
   };
@@ -254,6 +291,8 @@ export function createRoutePlanner({context,onProgress=()=>{}}){
   const ending=tpi.walkEnding(actor,all),picked=Number.isFinite(target.surfaceElevation)||target.rampId?target:null;
   const ok=ending?.canonicalCompatible!==false&&(!picked||tpi.pickedSurfaceReached(ending,picked));
   if(!ok){
+   // The extended search already used the original squares.
+   if(s.extended){stats.fallbacks++;return {status:'mismatch',corners:null,cost:node.cost};}
    // Try the unstraightened squares before giving up.
    path=cellsOf(node);points=corners(path);
    const again=tpi.walkEnding(actor,[{column:actor.column,row:actor.row},...points,{column:target.column,row:target.row}]);
@@ -265,7 +304,12 @@ export function createRoutePlanner({context,onProgress=()=>{}}){
  let pending=null;
  function schedule(s){
   pending=s;if(timer)return;
-  timer=requestAnimationFrame(()=>{timer=0;const t=pending;if(!t||t.done||t.geometry!==geometry)return;expand(t,performance.now()+SLICE_MS);if(t.done)onProgress();else schedule(t);});
+  timer=requestAnimationFrame(()=>{
+   timer=0;const t=pending;pending=null;
+   if(!t||t.done||!current(t))return;
+   expand(t,performance.now()+SLICE_MS);
+   if(t.done)onProgress();else schedule(t);
+  });
  }
  /** Corners for a walk to `target` ({column,row,surfaceElevation,levelId,surfaceId,rampId}). */
  function plan(actor,target,kind='walk'){
@@ -285,11 +329,12 @@ export function createRoutePlanner({context,onProgress=()=>{}}){
  // remains available for an unreachable destination or explicit options.
  async function alternative(actor,target,kind='walk',cancelled=()=>false,budget=null){
   if(!actor||!tp()?.route||!['walk','shift'].includes(kind)||['fly','hover'].includes(actor.movementMode))return null;
-  const s=start(actor,target,kind,true,budget),initial=geometry;
+  if(cancelled()||Number.isFinite(budget)&&heuristic(actor,target)>budget)return null;
+  const s=start(actor,target,kind,true,budget);
   const end=performance.now()+8000;
   while(!s.done){
-   if(cancelled()||initial!==geometry||geometryKey()!==initial.key||performance.now()>end)return null;
-   expand(s,performance.now()+(Number.isFinite(budget)?SLICE_MS:10));
+   if(cancelled()||!current(s)||performance.now()>end)return null;
+   expand(s,performance.now()+SLICE_MS);
    if(!s.done)await new Promise(resolve=>setTimeout(resolve,0));
   }
   if(!s.goal||cancelled())return null;
@@ -306,15 +351,22 @@ export function createRoutePlanner({context,onProgress=()=>{}}){
  const idle=window.requestIdleCallback?fn=>requestIdleCallback(fn,{timeout:250}):fn=>setTimeout(()=>fn({timeRemaining:()=>8}),30);
  function warm(actor,radius=12,kind='walk'){
   if(!actor||!tp()?.route||['fly','hover'].includes(actor.movementMode))return;
-  buildGeometry();const key=actorKey(actor,kind)+'#'+geometry.key;if(warming?.key===key)return;
-  const root={ghost:slim(actor),cost:0,hops:0};warming={key,actor,geometry,actorKey:actorKey(actor,kind),open:new Heap(),seen:new Set([stateKey(root.ghost,0)])};warming.open.push({key:0,node:root});
+  buildGeometry();const scope=inputs(actor,kind),key=scope.origin+'#'+radius;
+  if(warming?.geometry===geometry&&warming.key===key)return;
+  const root={ghost:slim(actor),cost:0,hops:0};warming={key,actor,kind,geometry,...scope,open:new Heap(),seen:new Set([stateKey(root.ghost,0)])};warming.open.push({key:0,node:root});
   const job=warming;
-  const run=deadline=>{if(warming!==job||geometry!==job.geometry)return;const until=performance.now()+Math.min(8,Math.max(2,deadline.timeRemaining()));
+  const run=deadline=>{
+   if(warming!==job||!current(job))return;
+   if(pending){idle(run);return;}
+   const until=performance.now()+Math.min(4,Math.max(1,deadline.timeRemaining()));
    while(job.open.size&&performance.now()<until){const {node}=job.open.pop();if(node.cost>=radius)continue;
-    for(const [dx,dy] of DIRS){const edge=step({actor:job.actor,actorKey:job.actorKey,ghost:node.ghost},dx,dy);if(!edge)continue;const hops=node.hops+(edge.stairHop?1:0);if(hops>1)continue;const k=stateKey(edge.ghost,hops);if(job.seen.has(k))continue;job.seen.add(k);const child={ghost:edge.ghost,cost:node.cost+edge.cost,hops};job.open.push({key:child.cost,node:child});}}
+    for(const [dx,dy] of DIRS){const edge=step(job,node.ghost,dx,dy);if(!edge)continue;const hops=node.hops+(edge.stairHop?1:0);if(hops>1)continue;const k=stateKey(edge.ghost,hops);if(job.seen.has(k))continue;job.seen.add(k);const child={ghost:edge.ghost,cost:node.cost+edge.cost,hops};job.open.push({key:child.cost,node:child});}}
    if(job.open.size)idle(run);};
   idle(run);
  }
- function reset(){searches.clear();pending=null;warming=null;if(timer)cancelAnimationFrame(timer);timer=0;}
- return {plan,alternative,warm,reset,stats:()=>{const last=[...searches.values()].at(-1);return {...stats,cachedSteps:geometry?.edgeCache.size||0,expandedThisSearch:last?.expanded||0,searchDone:!!last?.done};}};
+ // A preview may contain multiple waypoints. Cancel at the start of
+ // a new preview, never between the legs of the same preview.
+ function cancelPreview(){pending=null;if(timer)cancelAnimationFrame(timer);timer=0;}
+ function reset(){searches.clear();warming=null;geometry=null;cancelPreview();}
+ return {plan,alternative,warm,cancelPreview,reset,stats:()=>{const last=[...searches.values()].at(-1);return {...stats,cachedSteps:geometry?.edgeCache.size||0,expandedThisSearch:last?.expanded||0,searchDone:!!last?.done};}};
 }
