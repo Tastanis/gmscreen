@@ -76,8 +76,8 @@ export const onGridLine=(a,b)=>(Math.abs(a.x-b.x)<1e-6&&Math.abs(a.x-Math.round(
 // A design's nodes by id, kept with the list they were read from (a new list, or a longer or shorter one, is read again).
 const nodeMaps=new WeakMap(),NEAR=1e-3;
 function nodesById(list){const kept=nodeMaps.get(list);if(kept&&kept.length===list.length)return kept.map;const map=new Map(list.map(n=>[n.id,n]));nodeMaps.set(list,{length:list.length,map});return map;}
-function wallsMet(model,from,to,groundFor,groundAt,{first=false,lifts=null,skip=null,tall=null}={}){
- const met=[],w=from.width||1,h=from.height||1,origin={x:from.column+w/2,y:from.row+h/2},dx=to.column-from.column,dy=to.row-from.row;if(!dx&&!dy)return met;
+export function wallsMet(model,from,to,groundFor,groundAt,{first=false,lifts=null,skip=null,tall=null,stationary=false}={}){
+ const met=[],w=from.width||1,h=from.height||1,origin={x:from.column+w/2,y:from.row+h/2},dx=to.column-from.column,dy=to.row-from.row;if(!stationary&&!dx&&!dy)return met;
  const body=tall??Math.min(Math.max(w,h),BODY);
  const nodes=nodesById(model.nodes);
  // The box the mover's body sweeps through, and a little more. A wall wholly outside it cannot be met (the test below
@@ -93,28 +93,34 @@ function wallsMet(model,from,to,groundFor,groundAt,{first=false,lifts=null,skip=
   }
   if(lo>=hi||hi<0||lo>1)continue;
   // A summoned wall's cubes (wall-cubes.js) are walls whatever their height: never a plain step.
-  const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)*(hi-lo)*8)),can=climbableFrom(e,a,b,origin);let hit=false,step=e.interaction==='none'&&!String(edge.id).startsWith('template-cube:'),top=-Infinity,rise=0;
+  const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)*(hi-lo)*8)),can=climbableFrom(e,a,b,origin);let hit=false,step=e.interaction==='none'&&!String(edge.id).startsWith('template-cube:'),top=-Infinity,base=Infinity,rise=0;
   for(let i=0;i<=steps;i++){const t=lo+(hi-lo)*(i+.5)/(steps+1),token={...from,column:from.column+dx*t,row:from.row+dy*t},p={x:token.column+w/2,y:token.row+h/2},u=Math.max(0,Math.min(1,((p.x-a.x)*vx+(p.y-a.y)*vy)/(vx*vx+vy*vy))),q={x:a.x+vx*u,y:a.y+vy*u},range=wallHeights(e,a,b,q,groundAt);
    let z=groundFor(token,from);if(lifts)for(const lift of lifts)if(t>=lift.lo-1e-9&&t<=lift.hi+1e-9&&lift.top>z)z=lift.top;
-   if(z<range.top-1e-7&&z+body>range.base+1e-7){hit=true;const foot=edge.boxWall===true||can||typeof edge.object==='string'?Math.min(BOX_FOOT,Math.max(0,range.base-z)):0;if(range.top-z-foot>LOW_BARRIER+1e-6||range.base>z+foot+1e-6)step=false;if(range.top>top)top=range.top;if(range.top-z>rise)rise=range.top-z;if(first)break;}
+   if(z<range.top-1e-7&&z+body>range.base+1e-7){hit=true;const foot=edge.boxWall===true||can||typeof edge.object==='string'?Math.min(BOX_FOOT,Math.max(0,range.base-z)):0;if(range.top-z-foot>LOW_BARRIER+1e-6||range.base>z+foot+1e-6)step=false;base=Math.min(base,range.base);if(range.top>top)top=range.top;if(range.top-z>rise)rise=range.top-z;if(first)break;}
   }
-  if(hit){const kind=e.interaction!=='none'?'door':step?'step':can?'climb':'wall';met.push({edge,lo:Math.max(0,lo),hi:Math.min(1,hi),low:kind==='step'||kind==='climb',kind,top,rise});if(first)return met;}
+  if(hit){const kind=e.interaction!=='none'?'door':step?'step':can?'climb':'wall';met.push({edge,lo:Math.max(0,lo),hi:Math.min(1,hi),low:kind==='step'||kind==='climb',kind,base,top,rise});if(first)return met;}
  }
  return met;
+}
+// Paired with WallMovement::fitsHere. A railing may be low enough to step
+// over on a route, but it cannot run through the final occupied footprint.
+export function fitsHere(model,body,z,groundAt){
+ return Number.isFinite(z)&&!wallsMet(model,body,body,()=>z,groundAt,{first:true,stationary:true}).length;
 }
 // What a walk meets, for the question it is asked (Brandon, November 8, 2026: "every hard refusal becomes a question or
 // a warning"): {kind:'none'|'climb'|'door'|'wall', rise (tallest climb), edge (first wall or door met), locked}.
 // Paired with WallMovement::question.
-export function wallQuestion(model,from,to,groundFor,groundAt,resolvePosition=(_from,to)=>to){
+export function wallQuestion(model,from,to,groundFor,groundAt,resolvePosition=(_from,to)=>to,details=null){
  const rank={none:0,climb:1,door:2,wall:3};let answer={kind:'none',rise:0,edge:null,locked:false,onto:false},previous=from;
  for(const point of [...(Array.isArray(to.path)?to.path:[]),to]){
-  if(!Number.isFinite(point.column)||!Number.isFinite(point.row))continue;
+  if(!Number.isFinite(point.column)||!Number.isFinite(point.row)||(previous.column===point.column&&previous.row===point.row))continue;
   const next={...previous,column:point.column,row:point.row},met=wallsMet(model,previous,next,groundFor,groundAt);
   for(const wall of met){if(wall.kind==='step')continue;if(wall.kind==='climb'){answer.rise=Math.max(answer.rise,wall.rise);answer.onto=answer.onto||wall.edge.boxWall===true;}
+   if(details)details.push(wall);
    if(rank[wall.kind]>rank[answer.kind])answer={...answer,kind:wall.kind,edge:wall.edge,locked:wall.edge.locked===true};}
   // Over steps and climbs he is at their top: what stands above them there is a wall.
   if(answer.kind!=='wall'&&met.length&&met.every(wall=>wall.kind==='step'||wall.kind==='climb')&&wallsMet(model,previous,next,groundFor,groundAt,{first:true,lifts:met,skip:new Set(met.map(wall=>wall.edge))}).length){const over=wallsMet(model,previous,next,groundFor,groundAt,{first:true,lifts:met,skip:new Set(met.map(wall=>wall.edge))})[0];answer={...answer,kind:'wall',edge:over.edge};}
-  previous=resolvePosition(previous,next);
+  if(point!==to)previous=resolvePosition(previous,next);
  }
  return answer;
 }
@@ -167,6 +173,17 @@ export function movementPathBlocked(model,from,to,groundFor,groundAt,resolvePosi
  }
  return false;
 }
+// A movement feature can pass through solid matter. Test the same direct
+// leg before searching, drawing the walk and submitting it. A height choice
+// still needs a way up or down even when a wall can be crossed.
+export function passThroughWall(actor,target,kind,rules,walls,terrain){
+ if(!['walk','shift'].includes(kind)||rules?.moveThroughWalls!==true||!walls?.wallMet?.(actor,target))return false;
+ if(!Number.isFinite(target.surfaceElevation)||!terrain?.walkEnding||['fly','hover'].includes(actor.movementMode))return true;
+ const end=terrain.walkEnding(actor,[actor,...(target.path||[]),target]);
+ return !!end&&terrain.pickedSurfaceReached(end,target)===true&&
+  Math.abs(end.height-terrain.groundFor(actor))<=MOVEMENT_RULES.stepUp+1e-6;
+}
+
 // The wall piece a walk through these waypoints meets first, with its base and top where it is met; null when
 // nothing is in its way. For showing a refused walker which wall it was (wall-flash.mjs).
 export function firstWallMet(model,from,to,groundFor,groundAt,resolvePosition=(_from,to)=>to){

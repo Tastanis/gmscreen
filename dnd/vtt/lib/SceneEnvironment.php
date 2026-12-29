@@ -185,6 +185,8 @@ final class SceneEnvironment
                 if ((!is_int($slant)&&!is_float($slant))||!is_finite((float)$slant)||$slant<0||$slant>self::MAX_VIEW_SLANT) throw new InvalidArgumentException('Height slant must be a number from 0 to '.self::MAX_VIEW_SLANT.'.');
             }
         }
+        require_once __DIR__.'/SurfaceLinks.php';
+        SurfaceLinks::validate($value['roofs']??[]);
         foreach ($value['roofs'] ?? [] as $roof) {
             self::number($roof['height'] ?? null);
             // A floating plate (a rock in the air) is drawn with a short side, not a wall to the ground.

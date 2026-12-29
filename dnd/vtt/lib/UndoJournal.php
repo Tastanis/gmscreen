@@ -29,7 +29,15 @@ final class UndoJournal
     /** What a turn or a round changing changes of the fight, put back by an undo that goes back past it. */
     public const COMBAT = ['round', 'activeCombatantId', 'completedCombatantIds', 'roundTurnCount', 'turnPhase', 'turnLock', 'currentTeam', 'lastTeam'];
 
-    public const POSITION = ['column', 'row', 'levelId', 'flightHeight', 'movementMode', '_supportSurfaceId', '_floorTraversal'];
+    public const POSITION = ['column', 'row', 'levelId', 'flightHeight', 'movementMode', 'clinging', '_supportSurfaceId', '_floorTraversal'];
+
+    /** The occupied cells and their price belong to a compact move.
+     * A regular move need not take a later independent size edit back. */
+    public static function positionKeys(array $before, array $after): array
+    {
+        return !empty($before['_squeeze']) || !empty($after['_squeeze'])
+            ? [...self::POSITION, 'width', 'height', '_squeeze'] : self::POSITION;
+    }
 
     public function __construct(private PDO $pdo, private string $world)
     {
@@ -147,8 +155,8 @@ final class UndoJournal
             if ($prior === $new['overlays']) unset($old['overlays'], $new['overlays']);
         }
         // A move is put back whole: where it stood, its floor, its height.
-        if (array_intersect(array_keys($old), ['column', 'row'])) {
-            foreach (self::POSITION as $key) {
+        if (array_intersect(array_keys($old), ['column', 'row', '_squeeze'])) {
+            foreach (self::positionKeys($before, $after) as $key) {
                 if (array_key_exists($key, $old)) continue;
                 if (!array_key_exists($key, $before) && !array_key_exists($key, $after)) continue;
                 $old[$key] = $before[$key] ?? null;

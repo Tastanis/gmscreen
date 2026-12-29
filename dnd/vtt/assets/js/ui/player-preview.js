@@ -1,17 +1,17 @@
-import { BASE_MAP_LEVEL_ID, normalizeMapLevelsState, resolveActiveLevelIdForUser } from '../state/normalize/map-levels.js';
+import { BASE_MAP_LEVEL_ID, baseLevelName, sceneLevelTitles, normalizeMapLevelsState, resolveActiveLevelIdForUser } from '../state/normalize/map-levels.js';
 import {createPlayerPreviewMap} from './player-preview-map.js';
 
 export function describePlayerPreview(preview) {
   const state = preview?.snapshot?.state ?? {};
   const sceneId = state.routing?.activeSceneId || null;
   const config = state.sceneConfig?.[sceneId] ?? {};
-  const levels = normalizeMapLevelsState(config.mapLevels, {sceneGrid:config.grid});
+  const levels = normalizeMapLevelsState(sceneLevelTitles(config), {sceneGrid:config.grid});
   const levelId = resolveActiveLevelIdForUser({sceneState:config,userId:preview.userId,
     validLevelIds:[BASE_MAP_LEVEL_ID,...levels.levels.map(level=>level.id)]});
   const primaryId = config.pcTokenAssociations?.[preview.userId] ?? null;
   return {
     sceneId, levelId,
-    floorName: levels.levels.find(level=>level.id===levelId)?.name || 'Level 0',
+    floorName: levels.levels.find(level=>level.id===levelId)?.name || baseLevelName(levels),
     following: config.userLevelState?.[preview.userId]?.followToken !== false,
     primary: primaryId ? state.placements?.[sceneId]?.[primaryId] ?? null : null,
     revision: preview.snapshot.revision,

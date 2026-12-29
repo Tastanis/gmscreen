@@ -1,4 +1,5 @@
-import {floorSupported,intersectsFloor,terrainFloorContact,resolveSupportSurfaces,walkFloorContact,createLineWalk,cubeStepDown,landingSurfaceHeight} from './floor-support.js';
+import {rampCatch} from './floor-support.js';
+import {floorSupported,groundSeamContact,sameFloorContact,intersectsFloor,terrainFloorContact,resolveSupportSurfaces,walkFloorContact,createLineWalk,cubeStepDown,landingSurfaceHeight} from './floor-support.js';
 import {sharedField,saveShared,acknowledgedRevision} from './environment-sync.mjs';
 import {rampAt,rampHeight,rampPick,rampGround,rampSupports,rampLanding,rampCarries} from './imported-ramps.mjs';
 import {onSurface} from './stacked-surfaces.mjs';
@@ -10,7 +11,7 @@ import {sample,paint,clamp,groundSquare,heightBand,effectiveHeight,routeSteps,sl
 import {floorElevations} from '../state/normalize/floor-elevation.js';
 import {terrainContact} from './terrain-contact.js';
 import {createRouteWalker,stepGhost,walksPlates,hasStairs,traceSurfaceLeg,commandSurfaceEnding,surfaceBelow,routeLedgeDrop} from './route-walker.mjs';
-import {nearStair} from './stair-walk.mjs';
+import {nearStair,stairStep} from './stair-walk.mjs';
 import {pickView,floorDrawn} from './pointer-pick.mjs';
 import {createRulerPass,passActorKey} from './ruler-pass.mjs';
 import {getCurrentMeasurementPoints,getDroppedMeasurementPoints,getCurrentMovementKind} from './drag-ruler.js';import {straightLine} from './forced-line.mjs';import {stairEnds,stairAssume} from './stair-assume.mjs';import {buildStairPerimeter,resolveSegmentColor} from './stairs-geometry.js';
@@ -126,7 +127,7 @@ function groundFor(placement,point=null){
  if(['fly','hover'].includes(placement.movementMode))return Math.max(base,flight.height(placement,(x,y)=>flightGround(x,y,placement)));
  // A token carried by a stair stands at the stair's height, even while the floor it came from still
  // lies under it (WallMovement::height has the same rule). Otherwise the plate it stands on decides.
- if(placement._floorTraversal&&importedDesign(placement)){const d=dimensions(),p={x:point?(point.x-(ctx.view.gridOffsets.left||0))/d.grid:placement.column+(placement.width||1)/2,y:point?(point.y-(ctx.view.gridOffsets.top||0))/d.grid:placement.row+(placement.height||1)/2},ramp=rampAt(importedDesign(placement).ramps||[],p);if(ramp&&rampCarries(ramp,placement))return rampHeight(ramp,p.x,p.y);}
+ if(placement._floorTraversal&&importedDesign(placement)){const d=dimensions(),p={x:point?(point.x-(ctx.view.gridOffsets.left||0))/d.grid:placement.column+(placement.width||1)/2,y:point?(point.y-(ctx.view.gridOffsets.top||0))/d.grid:placement.row+(placement.height||1)/2},ramp=(importedDesign(placement).ramps||[]).find(r=>r.id===placement._floorTraversal.stairId);if(ramp&&rampCarries(ramp,placement)&&rampHeight(ramp,p.x,p.y)!==null)return rampHeight(ramp,p.x,p.y);}
  if(placement._supportSurfaceId){const surface=designSurfaces(importedDesign(placement)||{}).find(s=>s.id===placement._supportSurfaceId);if(surface&&intersectsFloor(placement,surface,(levelConfig()?.levels||[]).find(l=>l.id===surface.levelId)?.cutouts||[]))return surface.height;}
  if(importedDesign(placement)){
   const d=dimensions(),x=point?(point.x-(ctx.view.gridOffsets.left||0))/d.grid:placement.column+(placement.width||1)/2,y=point?(point.y-(ctx.view.gridOffsets.top||0))/d.grid:placement.row+(placement.height||1)/2;
@@ -147,7 +148,8 @@ function groundFor(placement,point=null){
 function landingHeight(placement,altitude){
  const design=importedDesign(placement);if(!design||!Number.isFinite(altitude))return null;
  const caught=landingSurfaceHeight(placement,designSurfaces(design),levelConfig(),altitude,-Infinity);
- return Number.isFinite(caught)?caught:null;
+ const tread=rampCatch(placement,design.ramps,levelConfig(),altitude,Number.isFinite(caught)?caught:-Infinity);
+ return tread?tread.height:Number.isFinite(caught)?caught:null;
 }
 // `walked`: what the walk from `from` to `to` ends on, when it has been worked out already (movementGroundAlong).
 function movementPlacement(from,to,enter=true,walked=undefined){
@@ -222,11 +224,14 @@ function routeNow(start,end,options={}){
    const t=length?Math.max(Math.abs(column-start.column),Math.abs(row-start.row))/length:0;
    return trajectory.samples[Math.min(trajectory.samples.length-1,Math.round(t*(trajectory.samples.length-1)))].height;
   };
-  const zones=window.terrainZones,squareCost=zones?.stepMultiplier?(column,row,rawHeight)=>zones.stepMultiplier(actor,column,row,rawHeight):null;
+  let floorActor=actor;
+  const zones=window.terrainZones,squareCost=zones?.stepMultiplier?(column,row,rawHeight)=>zones.stepMultiplier(floorActor,column+dx,row+dy,rawHeight):null;
   const face=options.ignoreClimb&&!options.climbFree?null:(a,b)=>climbFace(actor,a,b),free={free:options.climbFree===true},walked=routeSteps(start,start,height,squareCost,face,free);
   let previous=start;
   for(let i=1;i<=count;i++){
    const p={column:start.column+(end.column-start.column)*i/count,row:start.row+(end.row-start.row)*i/count};
+   const sample=trajectory.samples[Math.round(i*(trajectory.samples.length-1)/count)];
+   floorActor=sample.placement.levelId===actor.levelId?actor:{...actor,levelId:sample.placement.levelId};
    const part=routeSteps(previous,p,height,squareCost,face,free);
    walked.points.push(...part.points.slice(1));walked.cost+=part.cost;walked.extra+=part.extra;walked.climbExtra+=part.climbExtra;walked.cliff||=part.cliff;previous=p;
   }
@@ -285,21 +290,33 @@ function nativeLedgeLeg(start,end){
 function ledgeDrop(placement,points){
  const design=importedDesign(placement);
  const trace=design&&(window.vtt3dActive||design.ramps?.length)?surfaceLeg:nativeLedgeLeg;
- return routeLedgeDrop(placement,points,trace,(x,y,level)=>window.terrainZones?.noClimb?.(x,y,level));
+ return routeLedgeDrop(placement,points,trace,(x,y,level)=>window.terrainZones?.noClimb?.(x,y,level),null,window.terrainZones?.stairStep);
 }
-function walkEnding(placement,points){
+function walkEnding(placement,points,inspect=false){
  if(window.vtt3dActive&&importedDesign(placement)&&placement&&!['fly','hover'].includes(placement.movementMode)){
-  let ghost={...placement,...points[0]},height=groundFor(ghost),stairExit=false;
+  let ghost={...placement,...points[0]},height=groundFor(ghost),stairExit=false,landingStairId=null;
+  const legs=inspect?[]:null;
   for(const point of points.slice(1)){
    if(point.column===ghost.column&&point.row===ghost.row)continue;
-   const leg=surfaceLeg(ghost,point);ghost=leg.placement;height=leg.height;stairExit=leg.stairExit;
+   const leg=surfaceLeg(ghost,point);legs?.push(leg);ghost=leg.placement;height=leg.height;stairExit||=leg.stairExit;
+   landingStairId=leg.landingStairId;
   }
   const d=dimensions(),expected=commandSurfaceEnding({actor:placement,points,surfaces:designSurfaces(importedDesign(placement)||{}),mapLevels:levelConfig(),standing:p=>groundFor(p),
    terrain:p=>heightAt((ctx.view.gridOffsets.left||0)+(p.column+(p.width||1)/2)*d.grid,(ctx.view.gridOffsets.top||0)+(p.row+(p.height||1)/2)*d.grid)});
   const canonicalCompatible=expected.known&&Math.abs(height-expected.height)<=.55&&(ghost.levelId||'level-0')===(expected.placement?.levelId||'level-0')
    &&(ghost._floorTraversal?.stairId||null)===(expected.placement?._floorTraversal?.stairId||null)
    &&(ghost._floorTraversal?.entry||null)===(expected.placement?._floorTraversal?.entry||null);
-  return {height,placement:ghost,stairExit,canonicalCompatible,expectedHeight:expected.height,how:[ghost.levelId||'level-0',ghost._supportSurfaceId||'',ghost._floorTraversal?.entry||''].join('|')};
+  // A 3D choice must use exactly the same support samples for its cost,
+  // preview, ledge question and subsequent acceptance check.
+  let events;
+  if(legs){
+   let cursor=0;events={};
+   const drop=routeLedgeDrop(placement,points,()=>legs[cursor++],
+    (x,y,level)=>window.terrainZones?.noClimb?.(x,y,level),events,window.terrainZones?.stairStep);
+   events.drop=drop;
+   events.interrupted=events.leftSupport&&!drop;
+  }
+  return {height,placement:ghost,stairExit,landingStairId,canonicalCompatible,events,commandPlacement:expected.placement,expectedHeight:expected.height,how:[ghost.levelId||'level-0',ghost._supportSurfaceId||'',ghost._floorTraversal?.entry||''].join('|')};
  }
 
  return nativeWalkEnding(placement,points);
@@ -396,13 +413,23 @@ function pickedSurfaceReached(ending,picked){
  if(!Number.isFinite(ending?.height)||Math.abs(ending.height-picked.surfaceElevation)>.55)return false;
  const ghost=ending.placement;
  if(picked.surfaceId&&ghost?._supportSurfaceId!==picked.surfaceId){
-  // stairStep leaves support acquisition to the accepted landing. Verify that
-  // exact native plate at the exit without changing the ghost's canonical data.
-  const surface=ending.stairExit&&!ghost?._floorTraversal?designSurfaces(importedDesign()).find(s=>s.id===picked.surfaceId):null;
-  const cuts=(levelConfig()?.levels||[]).find(l=>l.id===ghost?.levelId)?.cutouts||[];
+  // A wide footprint can stand on two adjoining pieces of one floor. Only
+  // accept an equivalent piece if the mover actually overlaps both of them.
+  if(!ghost||ghost._floorTraversal)return false;
+  const surfaces=designSurfaces(importedDesign()||{}),surface=surfaces.find(s=>s.id===picked.surfaceId);
+  const cuts=(levelConfig()?.levels||[]).find(l=>l.id===ghost.levelId)?.cutouts||[];
   if(!surface||surface.levelId!==ghost.levelId||!intersectsFloor(ghost,surface,cuts))return false;
+  if(!ending.stairExit){
+   const actual=surfaces.find(s=>s.id===ghost._supportSurfaceId);
+   if(!actual||!sameFloorContact(ghost,surface,actual,cuts))return false;
+  }
  }
  if(picked.levelId&&(ghost?.levelId||'level-0')!==picked.levelId){
+  if(picked.levelId==='level-0'&&!picked.surfaceId&&ghost?._supportSurfaceId&&(ghost.width>1||ghost.height>1)){
+   const floor=(levelConfig()?.levels||[]).find(l=>l.id===ghost.levelId);
+   const actual=designSurfaces(importedDesign()||{}).find(s=>s.id===ghost._supportSurfaceId);
+   return !!floor&&!floor.hidden&&groundSeamContact(ghost,picked,actual,floor.cutouts);
+  }
   // The native ghost retains its old floor after an unsupported ground fall.
   if(picked.levelId!=='level-0'||ghost?._supportSurfaceId||ghost?._floorTraversal)return false;
  }
@@ -533,7 +560,11 @@ function stairRoute(start,hover,explicitActor=null,kind=getCurrentMovementKind()
  const drag=window.vttDragTarget?.(),placement=explicitActor|| (drag?livePlacement(drag.id):null);if(!placement)return null;
  const dx=placement.column-start.column,dy=placement.row-start.row,column=hover.column+dx,row=hover.row+dy;
  let corners=stairCorners(placement,column,row,kind,Boolean(explicitActor));
- if(explicitActor)corners=connectedSurfaceCorners(placement,column,row,hover,kind,corners);
+ if(explicitActor){
+  corners=connectedSurfaceCorners(placement,column,row,hover,kind,corners);
+  // A geometric connection alone does not clear walls on either floor.
+  if(corners?.length&&window.wallPrototype?.question?.(placement,{column,row,path:corners})?.kind==='wall')return null;
+ }
  return corners?corners.map(c=>({column:c.column-dx,row:c.row-dy})):null;
 }
 // The squares a drag of this token to a square goes through: his own corners when he has dropped any, else the
@@ -639,15 +670,40 @@ window.addEventListener('storage',e=>{if(e.key===key&&!drawing){key='';}});
 function walkReaches(who,target){
  const placement=livePlacement(who);
  if(!placement||!importedDesign()||['fly','hover'].includes(placement.movementMode)||!target||!Number.isFinite(target.surfaceElevation))return null;
- const ending=walkEnding(placement,[{column:placement.column,row:placement.row},{column:target.column,row:target.row}]);
- return pickedSurfaceReached(ending,target)===true;
+ return walkPick(placement,target).reached;
+}
+function walkPick(placement,target){
+ const point={column:target.column,row:target.row};
+ const ending=walkEnding(placement,[{column:placement.column,row:placement.row},point]);
+ const z=target.rampId?rampTargetHeight(target.rampId,{...placement,...point}):null;
+ return {reached:pickedSurfaceReached(ending,Number.isFinite(z)?{...target,surfaceElevation:z}:target)===true,
+  landingStairId:ending.landingStairId,
+  connected:!!(ending.stairExit||ending.placement?._floorTraversal||placement._floorTraversal)};
+}
+// The wall and ledge tests need the same stair contacts as the ruler.
+// Keep the plain floor-contact probe for mid-step wall heights and pushes.
+function stairFooting(from,at){
+ if(!window.vtt3dActive||from._trajectoryStairTransition||!importedDesign()?.ramps?.length)return null;
+ const levels=levelConfig();
+ if(!from._floorTraversal&&!nearStair(from,at,levels))return null;
+ const step=stairStep(from,at,levels);
+ if(!step?.fired&&!step?.carried)return null;
+ const ramp=importedDesign().ramps.find(r=>r.id===(step.stairId??step.traversal?.stairId));
+ if(!ramp)return null;
+ if(step.fired)return groundFor({...from,column:at.column,row:at.row,levelId:step.levelId,_floorTraversal:null,_supportSurfaceId:null});
+ return rampHeight(ramp,at.column+(from.width||1)/2,at.row+(from.height||1)/2);
+}
+function walkWaypoint(from,to){
+ if(from.column===to.column&&from.row===to.row)return from;
+ if(!window.vtt3dActive||!importedDesign()||['fly','hover'].includes(from.movementMode))return movementPlacement(from,to);
+ return surfaceLeg(from,to).placement;
 }
 function heightShown(z){
  if(!active||!field||!importedDesign())return null;
  const height=Number(z)||0,view=pointerView();
  return height<=0||!view||floorDrawn(height,view);
 }
-window.terrainPrototype={heightShown,get flightRevision(){return flight.revision;},setTokenHeight:(token,z)=>{if(!Number.isFinite(z)||z<0||z>1000000)throw Error('Height must be between 0 and 1000000.');return window.submitFlightHeight(token,z);},setMarkersVisible,slopeMarks,get markersVisible(){return markersVisible;},stairRoute,walkEnding,ledgeDrop,pickedSurfaceReached,walkReaches,rampTargetHeight,heightAt,groundFor,landingHeight,movementGroundFor,movementGroundAlong,movementPlacement,highGround,isCliff,climbFace,walkerNear,get design(){return importedDesign();},route,rulerPass,movementPresentation,squarePresentation,get revision(){return terrainRevision;},get viewerHeight(){return viewerHeight;},refresh:()=>{dirty=true;},get field(){return field;},get fieldVersion(){return fieldVersion;},get brush3d(){return panel.hidden?null:brush3d;},get key(){return key;},get storageError(){return storageError;},get active(){return active;}};
+window.terrainPrototype={heightShown,get flightRevision(){return flight.revision;},setTokenHeight:(token,z)=>{if(!Number.isFinite(z)||z<0||z>1000000)throw Error('Height must be between 0 and 1000000.');return window.submitFlightHeight(token,z);},setMarkersVisible,slopeMarks,get markersVisible(){return markersVisible;},stairRoute,walkEnding,ledgeDrop,pickedSurfaceReached,walkReaches,walkPick,walkWaypoint,surfaceLeg,stairFooting,get supports(){return designSurfaces(importedDesign()||{});},get levels(){return levelConfig();},rampTargetHeight,heightAt,groundFor,landingHeight,movementGroundFor,movementGroundAlong,movementPlacement,highGround,isCliff,climbFace,walkerNear,get design(){return importedDesign();},route,rulerPass,movementPresentation,squarePresentation,get revision(){return terrainRevision;},get viewerHeight(){return viewerHeight;},refresh:()=>{dirty=true;},get field(){return field;},get fieldVersion(){return fieldVersion;},get brush3d(){return panel.hidden?null:brush3d;},get key(){return key;},get storageError(){return storageError;},get active(){return active;}};
 requestAnimationFrame(tick);
 
 import('./wall-prototype.js');

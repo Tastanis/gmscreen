@@ -27,6 +27,12 @@ function detailLevels(s){const levels=s.children.filter(c=>/_lod\d+$/.test(c.nam
 const sizeFactor=(entry,scale)=>Math.max(1,(entry.radius||0)*scale/HERO_RADIUS);
 function fitDetail(mini,k){if(mini.userData.detail===k)return;mini.userData.detail=k;mini.traverse(o=>{if(o.isLOD)o.levels.forEach((l,i)=>{l.distance=(LOD_STEPS[i]??i*10)*k;});});}
 
+// How much of the sky's soft light a mini takes: the map's own word (assets/scenes/index.json "light": {"minis": 0 to 1};
+// scene-view.mjs, setArtLight), or all of it. A gloomy map takes that light off its walls, and minis that kept it looked
+// lit from inside (Brandon, December 25, 2026: "its like glowing"). Set again when the mini fades: it changes materials.
+function lightMini(mini,sky,faded){const key=sky+(faded?'f':'');if(mini.userData.sky===key)return false;mini.userData.sky=key;
+ mini.traverse(o=>{if(o.isMesh)for(const m of [o.material].flat())if(m?.isMeshStandardMaterial)m.envMapIntensity=(m.userData.skyFull??=m.envMapIntensity)*sky;});return true;}
+
 // How tall a model stands, from its meshes only (particles and glows reach past it). Its detail levels are the same size.
 function modelBox(s){s.updateMatrixWorld(true);const box=new THREE.Box3();s.traverse(o=>{if(o.isMesh&&!/-glow|-fx|-ghost/.test(o.name))box.expandByObject(o);});return box;}
 const modelHeight=box=>box.isEmpty()?1:Math.max(.2,box.max.y);
@@ -59,18 +65,19 @@ export function createMinis(scene){
   if(config)for(const r of records){
    const who=profiles.get(r.id)||{},monster=monsterMini(config,who,r.id);
    const name=monster?.model||config.heroes?.[who.hero]||config.heroes?.[heroByName(who.name)];if(!name)continue;if(monster?.noBase)noBase.add(r.id);const entry=model(name);if(!entry.template)continue;
-   let mini=standing.get(r.id);if(!mini||mini.userData.model!==name){animated.get(r.id)?.dispose();animated.delete(r.id);if(mini){setMiniFaded(mini,false);root.remove(mini);}if(entry.animations?.length){const instance=createAnimatedMini(entry.template,entry.animations);mini=instance.root;animated.set(r.id,instance);}else mini=entry.template.clone();mini.userData={model:name,extras:entry.extras};standing.set(r.id,mini);root.add(mini);changed=true;}
-   const scale=monster?(monster.scale??1):(config.scale||1)*Math.max(r.width,r.height),x=r.x,z=r.y,y=r.z+(monster?.noBase?0:BASE_TOP),yaw=Math.atan2(camera.position.x-x,camera.position.z-z),show=visible(r)&&!r.gone;
+   let mini=standing.get(r.id);if(!mini||mini.userData.model!==name){animated.get(r.id)?.dispose();animated.delete(r.id);if(mini){setMiniFaded(mini,false);root.remove(mini);}if(entry.animations?.length){const instance=createAnimatedMini(entry.template,entry.animations);mini=instance.root;animated.set(r.id,instance);}else mini=entry.template.clone();mini.userData={model:name,extras:entry.extras,placementId:r.id};standing.set(r.id,mini);root.add(mini);changed=true;}
+   const scale=monster?(monster.scale??1)*(r.bodyScale??1):(config.scale||1)*Math.max(r.width,r.height),x=r.x,z=r.y,y=r.z+(monster?.noBase?0:BASE_TOP),yaw=Math.atan2(camera.position.x-x,camera.position.z-z),show=visible(r)&&!r.gone;
    if(mini.position.x!==x||mini.position.y!==y||mini.position.z!==z||mini.scale.x!==scale||mini.visible!==show||Number.isFinite(r.grow))changed=true;
    // A token coming back from a teleport grows out of nothing (r.grow, 0 to 1: token-motion.mjs).
-   mini.position.set(x,y,z);mini.scale.setScalar(Number.isFinite(r.grow)?scale*(.15+.85*r.grow):scale);mini.rotation.y=yaw;mini.visible=show;seen.add(r.id);tops.set(r.id,y+(entry.height||1)*scale);
+   mini.position.set(x,y,z);mini.scale.setScalar(Number.isFinite(r.grow)?scale*(.15+.85*r.grow):scale);mini.rotation.y=animated.get(r.id)?.facing(yaw)??yaw;mini.visible=show;seen.add(r.id);tops.set(r.id,y+(entry.height||1)*scale);
    // Faded on the board (hidden from the players, invisible, banished): see-through, and shown again as it was.
    if(setMiniFaded(mini,!!r.faded))changed=true;
+   if(lightMini(mini,scene.userData.miniSky??1,!!r.faded))changed=true;
    // A falling token's model shakes (r.shake, 1 at the start of the fall down to 0), as the flat token's picture did.
    const shake=Number(r.shake)||0;if(shake>0){mini.rotation.z=Math.sin(time*38)*.22*shake;mini.position.x+=Math.sin(time*31)*.05*shake;changed=true;}else if(mini.rotation.z){mini.rotation.z=0;changed=true;}
    const k=sizeFactor(entry,scale);fitDetail(mini,k);
    const instance=animated.get(r.id);if(instance&&show){const h=(entry.height||1)*scale;sphere.center.set(x,y+h/2,z);sphere.radius=Math.max(entry.radius||.5,(entry.height||1)/2)*scale*1.5;
-    if(frustum.intersectsSphere(sphere)&&camera.position.distanceTo(sphere.center)<ANIMATE_WITHIN*k){instance.update(dt,camera);if(dt>0)changed=true;}}
+    if(frustum.intersectsSphere(sphere)&&camera.position.distanceTo(sphere.center)<ANIMATE_WITHIN*k){instance.update(dt,camera,{x,z,scale,walk:!!r.walk});if(dt>0)changed=true;}}
    // Idle motion from the model's own hint: its glow and effects breathe and turn a little.
    mini.traverse(o=>{if(o.isMesh&&/-fx$/.test(o.name)){o.rotation.y=Math.sin(time*.8)*.25;o.material.opacity=(.75+.25*Math.sin(time*5.3+x))*(o.material.userData.fade??1);}});
   }

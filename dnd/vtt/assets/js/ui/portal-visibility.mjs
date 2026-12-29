@@ -7,7 +7,8 @@ export function portalVisible({a,b,base,top,viewer,ground,eye,sight}){
 }
 
 // Native sight samples both sides of the wall. Keep player markers hidden while sight initializes.
-export function portalAnchorVisible(isGM, sees, sightEnabled, x, y) {
+export function portalAnchorVisible(isGM, sees, sightEnabled, x, y, inCamera = true) {
+  if (!inCamera) return false;
   if (isGM) return true;
   if (typeof sees !== 'function') return false;
   const visible = sees(x, y);
@@ -60,18 +61,27 @@ export function portalFacePoints({ a, b, base, top }, offset = FACE_OFFSET) {
 }
 
 /**
- * The Director sees a door or window when the camera sees any of its spots (its button's own spot when its wall is
+ * A door or window is in view when the camera sees a patch of either face (its button's own spot when its wall is
  * not known). `seen` answers true, false, or null for a spot that is not on the picture: such a spot says nothing,
- * and a door with no spot on the picture is not hidden on a guess.
+ * and a player needs a confirmed sample. The GM can still edit with no sample.
  */
-export function directorSeesPortal(span, anchor, seen) {
+export function directorSeesPortal(span, anchor, seen, allowUnknown = true) {
   let judged = false;
+  // A narrow seam between closed leaves can expose the exact midpoint of
+  // the next door. Sample the same face to its left and right using the
+  // existing depth buffer. Two of three must agree, even with sight off.
+  const dx = span ? span.b.x - span.a.x : 0, dy = span ? span.b.y - span.a.y : 0;
+  const width = Math.hypot(dx,dy);
+  const shift = width ? Math.min(.23,.33/width) : 0;
   for (const point of span ? portalFacePoints(span) : [anchor]) {
-    const answer = seen(point);
-    if (answer === true) return true;
-    if (answer === false) judged = true;
+    let hits = 0;
+    for (const sign of shift ? [0,-1,1] : [0]) {
+      const answer = seen(sign ? {x:point.x+sign*dx*shift,y:point.y+sign*dy*shift,z:point.z} : point);
+      if (answer === true || answer === false) judged = true;
+      if (answer === true && ++hits >= (shift ? 2 : 1)) return true;
+    }
   }
-  return !judged;
+  return !!allowUnknown && !judged;
 }
 
 /**

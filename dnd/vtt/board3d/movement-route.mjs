@@ -6,8 +6,8 @@ import {prepareCollapse,collapsedRoute,collapseProgress} from './route-collapse.
 // terrain classification, distance, or movement-cost rules live here.
 export function createMovementRoute(scene,camera,canvas){
  const root=new THREE.Group();root.name='vtt-native-movement-route';scene.add(root);
- // Render after scenery, retaining its depth: clear spans are solid and
- // occluded spans remain readable at 32 percent opacity.
+ // The ruler retains a faint occluded pass. A walking preview and its
+ // labels use only the visible pass, so a roof can hide the room below.
  const ordinary=new THREE.MeshBasicMaterial({vertexColors:true,depthTest:true,depthWrite:false,transparent:true,toneMapped:false});
  const difficult=new THREE.MeshBasicMaterial({color:'#ef4444',depthTest:true,depthWrite:false,transparent:true,toneMapped:false});
  const halo=new THREE.MeshBasicMaterial({color:'#ffffff',depthTest:true,depthWrite:false,transparent:true,opacity:.65,toneMapped:false});
@@ -34,7 +34,7 @@ export function createMovementRoute(scene,camera,canvas){
  function mesh(target,material,name,order){
   if(!target.positions.length)return;const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(target.positions,3));
   if(target.colors.length)geometry.setAttribute('color',new THREE.Float32BufferAttribute(target.colors,3));
-  geometry.computeBoundingSphere();const result=new THREE.Mesh(geometry,material);result.name=name;result.renderOrder=order;root.add(result);const ghost=new THREE.Mesh(geometry,faded(material));ghost.name=name+'-occluded';ghost.renderOrder=order;root.add(ghost);
+  geometry.computeBoundingSphere();const result=new THREE.Mesh(geometry,material);result.name=name;result.renderOrder=order;root.add(result);if(root.userData.payload?.walkPlan)return;const ghost=new THREE.Mesh(geometry,faded(material));ghost.name=name+'-occluded';ghost.renderOrder=order;root.add(ghost);
  }
  function label(text,at,kind){
   if(!valid(at))return;const key=kind+':'+text;let asset=labelAssets.get(key);
@@ -42,7 +42,7 @@ export function createMovementRoute(scene,camera,canvas){
   const style={climb:['#fbbf24','#451a03'],difficult:['#ffffff','#7f1d1d'],leg:['#f8fafc','#1f2937'],total:['#ffffff','#111827']}[kind]||['#ffffff','#111827'];
   if(!asset){const image=document.createElement('canvas'),ctx=image.getContext('2d'),font='800 74px Inter, system-ui, sans-serif';ctx.font=font;const width=Math.max(256,Math.ceil(ctx.measureText(text).width+48));image.width=width;image.height=128;ctx.font=font;ctx.clearRect(0,0,width,128);ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';ctx.lineWidth=12;ctx.strokeStyle=style[1];ctx.fillStyle=style[0];ctx.strokeText(text,width/2,66);ctx.fillText(text,width/2,66);
    const texture=new THREE.CanvasTexture(image);texture.colorSpace=THREE.SRGBColorSpace;const material=new THREE.SpriteMaterial({map:texture,depthTest:true,depthWrite:false,toneMapped:false});asset={texture,material,aspect:width/128};labelAssets.set(key,asset);}
-  const lift=kind==='total'?2.15:kind==='leg'?.7:.46,sprite=new THREE.Sprite(asset.material);sprite.position.copy(point(at,lift));sprite.scale.set(1,.5,1);sprite.renderOrder=1003;sprite.name=`vtt-${kind}-label`;sprite.userData={text,at:{...at},kind,aspect:asset.aspect,size:kind==='total'?20:kind==='leg'?14:16};root.add(sprite);labels.push(sprite);const ghost=sprite.clone();ghost.material=faded(asset.material);ghost.name=sprite.name+'-occluded';root.add(ghost);labels.push(ghost);
+  const lift=kind==='total'?2.15:kind==='leg'?.7:.46,sprite=new THREE.Sprite(asset.material);sprite.position.copy(point(at,lift));sprite.scale.set(1,.5,1);sprite.renderOrder=1003;sprite.name=`vtt-${kind}-label`;sprite.userData={text,at:{...at},kind,aspect:asset.aspect,size:kind==='total'?20:kind==='leg'?14:16};root.add(sprite);labels.push(sprite);if(root.userData.payload?.walkPlan)return;const ghost=sprite.clone();ghost.material=faded(asset.material);ghost.name=sprite.name+'-occluded';root.add(ghost);labels.push(ghost);
  }
  function clear(){const geometries=new Set();for(const child of [...root.children]){root.remove(child);if(child.geometry)geometries.add(child.geometry);}for(const geometry of geometries)geometry.dispose();labels.length=0;}
  // A token just put down: its line shrinks from the start toward where it went (route-collapse.mjs). While it does,
@@ -61,8 +61,9 @@ export function createMovementRoute(scene,camera,canvas){
   clear();
   summary={pieces:0,difficult:0,climbs:0};root.userData={...summary,payload:payload||null};if(!payload){root.visible=false;return;}root.visible=true;
   const normal={positions:[],colors:[]},red={positions:[],colors:[]},outline={positions:[],colors:[]};let last=null;
-  for(const piece of payload.pieces||[]){const points=(piece.points||[]).filter(valid);if(points.length<2)continue;const color=new THREE.Color(piece.color||'#111111');stroke(normal,points,.32,color);stroke(outline,points,.48,null);last={points,color};summary.pieces++;}
-  if(last){const end=point(last.points.at(-1)),before=point(last.points.at(-2)),direction=end.clone().sub(before).normalize();if(direction.lengthSq()){rotation.setFromUnitVectors(up,direction);append(normal,cone,end.clone().addScaledVector(direction,-.192),new THREE.Vector3(.32,.64,.32),rotation,last.color);}}
+  const scale=payload.walkPlan ? .60 : 1;
+  for(const piece of payload.pieces||[]){const points=(piece.points||[]).filter(valid);if(points.length<2)continue;const color=new THREE.Color(piece.color||'#111111');stroke(normal,points,.32*scale,color);stroke(outline,points,.48*scale,null);last={points,color};summary.pieces++;}
+  if(last){const end=point(last.points.at(-1)),before=point(last.points.at(-2)),direction=end.clone().sub(before).normalize();if(direction.lengthSq()){rotation.setFromUnitVectors(up,direction);append(normal,cone,end.clone().addScaledVector(direction,-.192*scale),new THREE.Vector3(.32,.64,.32).multiplyScalar(scale),rotation,last.color);}}
   for(const step of payload.difficult||[]){const points=(step.points||[]).filter(valid);if(points.length<2)continue;stroke(red,points,.34,null,{caps:false,lift:.26});label(`×${step.multiplier}`,step.at,'difficult');summary.difficult++;}
   for(const climb of payload.climbs||[]){label(climb.label||'×2',climb.at,'climb');summary.climbs++;}
   // Corner dots (the arrowhead marks the end), leg lengths, and the total above

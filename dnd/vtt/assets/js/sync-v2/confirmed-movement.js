@@ -16,15 +16,22 @@ export function normalMovementDetail(sceneId, placementId, previous, placement, 
   const receipt = placement._movementUndo?.history?.at?.(-1);
   const began = receipt && event.operationId && receipt.operationId === event.operationId && receipt.from
     && Number.isFinite(Number(receipt.from.column)) && Number.isFinite(Number(receipt.from.row))
-    ? { ...previous, column: receipt.from.column, row: receipt.from.row, levelId: receipt.from.levelId || previous.levelId }
+    ? { ...previous, ...receipt.from, levelId: receipt.from.levelId || previous.levelId }
     : previous;
   const from = footprint(began), to = footprint(placement);
-  const corners = Array.isArray(event.payload?.path)
-    ? event.payload.path.filter((point) => Number.isFinite(Number(point?.column)) && Number.isFinite(Number(point?.row))).map((point) => ({ column: Number(point.column), row: Number(point.row) }))
+  const matches=!!event.operationId&&receipt?.operationId===event.operationId;
+  const path=event.payload?.path?.length?event.payload.path:(matches?receipt.path:null);
+  const corners = Array.isArray(path)
+    ? path.filter((point) => Number.isFinite(Number(point?.column)) && Number.isFinite(Number(point?.row))).map((point) => ({ column: Number(point.column), row: Number(point.row) }))
     : [];
+  // The endpoints include the creature's true size before and after.
+  // Only the intervening steps count as travel. Resizing never adds a
+  // diagonal step, trips a floor tile at the old width or deals move damage.
+  const travel=matches&&receipt.travelBody&&corners.length>=2
+    ? corners.map(point=>footprint({...from,...receipt.travelBody,...point})) : null;
   // Back where it began: a move all the same when it went somewhere on the way (left an enemy and came back).
   if (from.column === to.column && from.row === to.row && from.levelId === to.levelId && !corners.some((point) => point.column !== from.column || point.row !== from.row)) return null;
-  return { placementId, sceneId, from, to, kind: kind === 'walk' ? 'normal' : kind, ...(corners.length ? { path: corners } : {}),
+  return { placementId, sceneId, from, to, ...(travel?{travel}:{}), kind: kind === 'walk' ? 'normal' : kind, ...(corners.length ? { path: corners } : {}),
     undoGroup: event.localUndoGroup || event.operationId || '',
     movementOperationId:event.operationId ?? null,movementRevision:event.revision ?? null };
 }

@@ -1,13 +1,16 @@
+import {drawnFootprint,walking,followFooting,dragFooting,heldPosition,exactAim,inspectedLevel,onFlight,heightCue} from './walk-intent.mjs';
+import {routeLine,landingLine} from '../assets/js/ui/movement-options.mjs';
 import {portalAnchorVisible,parsePortalSpan,directorSeesPortal,portalFloorDrawn} from '../assets/js/ui/portal-visibility.mjs';
 import {createCameraCover} from './camera-cover.mjs';
 import {teleportCostBands,teleportCost,teleportCostLabel} from '../assets/js/ui/teleport-cost.js';
 import {createSceneView} from './scene-view.mjs';
 import {bindCameraInput} from './camera-controls.mjs';
 import {wheelNotches} from './wheel-notches.mjs';
-import {dragMovementKind,getCurrentPlannedRoute,getCurrentMeasurementPresentation,addExternalMeasurementNode,addMeasureToolNode,nudgeMeasureHeight,isMeasureToolMeasuring} from '../assets/js/ui/drag-ruler.js';
+import {dragMovementKind,getCurrentMeasurementPresentation,addExternalMeasurementNode,addMeasureToolNode,nudgeMeasureHeight,isMeasureToolMeasuring} from '../assets/js/ui/drag-ruler.js';
 import {createEffectOverlays} from './effect-overlays.mjs';
 import {createMinis} from './minis.mjs';
 import {sceneArtFor,loadSceneArt} from './scene-art.mjs';
+import {routeFrame} from './route-frame.mjs';
 import {createRoutePlanner} from './route-planner.mjs';
 import {tetherSupport} from '../assets/js/ui/height-tethers.mjs';
 import {roofSurfaces} from '../assets/js/ui/roof-geometry.mjs';
@@ -15,8 +18,11 @@ import {rampHeight} from '../assets/js/ui/imported-ramps.mjs';
 import {createWallOverlayLayer} from './wall-overlay.mjs';
 import {createTerrainBrushLayer} from './terrain-brush.mjs';
 import {buildAreaVolume} from './area-volume.mjs';
-import {chooseSurface,aimedSurface,nextSurfaceUp} from './surface-choice.mjs';
+import {chooseSurface,aimedSurface,nextSurfaceUp,nextSurfaceDown} from './surface-choice.mjs';
 import {withBrokenHoles} from '../assets/js/ui/floor-support.js';
+import {linkedSurfaces} from '../assets/js/ui/surface-links.mjs';
+import {aimStack,attachedChains,changedFloorPieces,slopeContinuation} from './aim-stack.mjs';
+import {addAccessChains} from './access-chains.mjs';
 import {hasArtPiece} from './breakable-art.mjs';
 import {tokenLookSettings,tokenScreenMetrics} from './token-looks.mjs';
 import {createTokenMotion} from './token-motion.mjs';
@@ -49,7 +55,7 @@ async function mount(){
   let found=0;for(const r of roofs)if(art.roofs.has(r.id))found++;return found>=art.roofs.size*.8;
  }
 
- let sceneArtParts=[],sceneArtPieces=null,piecesAt='';
+ let sceneArtParts=[],sceneArtPieces=null,piecesAt='',clearChains=null;
  let minis=null,miniIds='',profiles=new Map(),profilesFor=null;
  // Tokens are shown moving, not set down at once (token-motion.mjs; Brandon, December 3, 2026). `motion` says where a
  // moving token is drawn; `moveFx` draws the void of a teleport and the puff of a push that struck something.
@@ -58,13 +64,62 @@ async function mount(){
   const z=window.terrainPrototype?.groundFor?.({...p,column:x-(p.width||1)/2,row:y-(p.height||1)/2,_supportSurfaceId:null,_floorTraversal:null});return Number.isFinite(z)?z:null;}});
  // What is known of a token's newest move: the server's note on its receipt (MovementUndo::note), or, for a push or a
  // teleport this page has only just made, the page's own word for it (globalThis.vttMoveHint).
+ // Reconstruct from the accepted origin and path, never the new floor
+ // projected backwards. Fall back to ordinary animation on older receipts.
+ function walkLine(actor,path,climb,before,after,travel=null){
+  const terrain=window.terrainPrototype;
+  if(!terrain?.surfaceLeg||!terrain?.design||airborne(actor))return null;
+  const first=path[0],last=path.at(-1);
+  if(travel)actor={...actor,...travel};
+  const parity=travel ? .51 : .01;
+  if(!first||first.column!==actor.column||first.row!==actor.row||
+     Math.abs(last.column+(actor.width||1)/2-after.x)>parity||Math.abs(last.row+(actor.height||1)/2-after.y)>parity)return null;
+  // An arbitrary remote path must not cause unbounded geometry work.
+  let length=0;
+  for(let i=1;i<path.length;i++)length+=Math.max(Math.abs(path[i].column-path[i-1].column),Math.abs(path[i].row-path[i-1].row));
+  if(!Number.isFinite(length)||length>256)return null;
+  const line=routeLine(actor,path,terrain,climb);
+  if(after.clinging&&after.z<before.z)for(const p of line)p.z=Math.max(p.z,after.z);
+  if(line.length<2||Math.abs(line.at(-1).z-after.z)>.55)return null;
+  line[0]={x:before.x,y:before.y,z:before.z};line[line.length-1]={x:after.x,y:after.y,z:after.z};
+  return !climb&&!after.clinging&&(actor._supportSurfaceId||before.z-after.z>1.500001)
+    ?landingLine(line,line.at(-1)):line;
+ }
+ // Draw only the locally checked leg. This never changes game coordinates,
+ // sets a level, reveals fog or invokes a movement rule. The server still
+ // authenticates the move and supplies the receipt to the other viewers.
+ function playSubmittedWalk(sceneId,actor,move,choice,doorDistance){
+  if(!view||document.hidden||sceneId!==context.sceneId||!actor||!walking(move.movementKind)||
+     airborne(actor)||choice?.id==='place'||!choice)return null;
+  const id=actor.id,current=find(id);
+  if(!current||current.column!==actor.column||current.row!==actor.row)return null;
+  const from=world(current),travel=choice.travel,body=travel||actor;
+  const down=move.ledgeDescent;
+  const z=down?Math.max(down.bottom,down.top-down.squares):move.ledgeClimb?.height??
+    move.walkTarget?.height??choice.decision?.stop?.target?.surfaceElevation??choice.decision?.end?.height;
+  const to={x:move.column+(body.width||1)/2,y:move.row+(body.height||1)/2,z,
+    clinging:down&&z>down.bottom+.001};
+  const path=move.path?.length?move.path:choice.points;
+  if(!Array.isArray(path)||path.length<2)return null;
+  if(!Number.isFinite(to.z))to.z=window.terrainPrototype?.walkEnding?.(body,path,true)?.height;
+  if(!Number.isFinite(to.z))return null;
+  const line=walkLine(actor,path,move.ledgeClimb,from,to,travel);
+  if(!line)return null;
+  const normal=actor._squeeze||actor;
+  const compact=travel?{width:travel.width,height:travel.height,
+    bodyScale:Math.min(1,Math.max(travel.width,travel.height)/Math.max(normal.width||1,normal.height||1))}:drawnFootprint(actor);
+  return motion.startWalk(id,{kind:move.movementKind,points:line,body:compact,doorDistance},performance.now());
+ }
  function moveOf(id){const p=find(id);if(!p)return null;const hint=globalThis.vttMoveHint,list=p._movementUndo?.history,entry=Array.isArray(list)&&list.length?list[list.length-1]:null;
   const landed=entry&&Number(entry.to?.column)===Number(p.column)&&Number(entry.to?.row)===Number(p.row);
   if(!landed&&hint&&hint.id===id&&performance.now()-hint.at<1500){const verb=String(p.lastForcedMove?.verb||'').toLowerCase();
    return {key:'hint:'+hint.at,kind:hint.kind==='slide'?(verb.includes('pull')?'pull':verb.includes('push')?'push':'slide'):hint.kind,path:[],hit:false};}
   if(!entry)return null;
   return {key:String(entry.operationId||JSON.stringify([entry.from?.column,entry.from?.row,entry.to?.column,entry.to?.row])),kind:landed&&entry.kind?entry.kind:null,hit:landed&&entry.hit===true,broke:landed&&Array.isArray(entry.broke)?entry.broke:[],
-   path:landed&&Array.isArray(entry.path)?entry.path.map(c=>({x:Number(c.column)+(p.width||1)/2,y:Number(c.row)+(p.height||1)/2})):[]};}
+   climbed:!!entry.ledgeClimb||!!entry.to?.clinging,
+   line:landed&&['walk','shift'].includes(entry.kind)&&entry.from&&(entry.path?.length||entry.from?._floorTraversal||entry.to?._floorTraversal)?
+    (before,after)=>walkLine({...p,...entry.from},entry.path?.length?entry.path:[entry.from,entry.to],entry.ledgeClimb,before,{...after,clinging:!!entry.to?.clinging},entry.travelBody):null,
+   path:landed&&Array.isArray(entry.path)?entry.path.map(c=>({x:Number(c.column)+(entry.travelBody?.width||p.width||1)/2,y:Number(c.row)+(entry.travelBody?.height||p.height||1)/2})):[]};}
  // What the walls a push broke were made of, for the sound of each. A page that is not told (a player's copy of a
  // plate keeps no material) hears stone.
  function brokenMaterials(ids){const design=context.environment?.walls?.value,wanted=new Set(ids||[]),found=new Set();
@@ -82,7 +137,50 @@ async function mount(){
    else if(m.event==='appear'){playMoveSound('appear',{},now);moveFx?.burst('appear',m.plan.to,size);}}
   for(const b of begun||[])if(b.late){playMoveSound('hit',{},now);moveFx?.burst('puff',b.plan.to,Math.max(find(b.id)?.width||1,find(b.id)?.height||1));}}
  let context=bridge.getContext(),view=null,data=null,effects=null,canvas=null,builtKey='',building=null;
- let guideHeld=null,guideRoute=null;
+ let guideHeld=null,guideRoute=null,choiceRoute=null,choiceHeight=null;
+ let savedView=null;
+ function frameChoice(points){
+  const {camera,controls}=view,rect=canvas.getBoundingClientRect();
+  const panel=document.querySelector('dialog.vtt-route-choice[open]')?.getBoundingClientRect();
+  const narrow=panel&&panel.width>rect.width*.65;
+  const side=panel&&!narrow?Math.max(0,rect.right-panel.left):0;
+  const below=narrow?Math.max(0,rect.bottom-panel.top):0;
+  const axis=(x,y,z)=>camera.position.clone().set(x,y,z).applyQuaternion(camera.quaternion);
+  const right=axis(1,0,0),up=axis(0,1,0),back=axis(0,0,1);
+  const local=points.map(p=>{
+   const a=camera.position.clone().set(p.x,p.z,p.y).sub(controls.target);
+   return {x:a.dot(right),y:a.dot(up),z:a.dot(back)};
+  });
+  const fit=routeFrame(local,{width:rect.width,height:rect.height,fov:camera.fov,
+   distance:camera.position.distanceTo(controls.target),maxDistance:controls.maxDistance,side,below});
+  if(!fit)return;
+  savedView={view,camera:keptCamera(view)};
+  controls.target.addScaledVector(right,fit.x).addScaledVector(up,fit.y);
+  camera.position.copy(controls.target).addScaledVector(back,fit.distance);
+  controls.update();
+ }
+ function previewChoice(choice){
+  // Every option starts at the original zoom. Closing, cancelling or
+  // selecting a route restores the same framing the player was using.
+  if(savedView&&savedView.view===view)restoreCamera(view,savedView.camera);
+  savedView=null;
+  choiceRoute=null;choiceHeight=null;
+  if(!view)return;
+  if(!choice){clearGuides();return;}
+  const {actor,target,option}=choice,z=target.surfaceElevation;
+  const at={x:target.column+(actor.width||1)/2,y:target.row+(actor.height||1)/2,z};
+  const points=routeLine(actor,option.points,window.terrainPrototype,option.ledgeClimb);
+  choiceHeight=z;
+  const color=option.id==='fall'?'#f59e54':option.id==='climb'?'#f6cc68':'#56dfc4';
+  const total=Number.isFinite(option.cost)?{text:String(option.cost),at:{...at,z:z+1.4}}:null;
+  choiceRoute={pieces:[{points,color}],total};
+  if(!window.gmVision?.pinned)frameChoice(total?[...points,total.at]:points);
+  const cells=[];
+  for(let x=0;x<(actor.width||1);x++)for(let y=0;y<(actor.height||1);y++)
+   cells.push({x:target.column+x+.5,y:target.row+y+.5,z,level:-1});
+  reachSignature='';view.setReachable(cells);
+  view.setPath([]);
+ }
  let clickMoveTokenId=null,hoverPointer=null,held=null,drag=null,lastTime=performance.now(),lastTokenSignature='',hoverSignature='',reachSignature='',shownLevel=null,tokenLevel=null;
 
  function pictureRect(){
@@ -96,7 +194,7 @@ async function mount(){
  // A scene with no prepared art: its picture laid flat on the ground.
  function pictureScene(){
   const {columns,rows}=boardSize();
-  const levels=[{value:0,id:'level-0',height:0,name:'Ground'},...(context.levels||[]).map((l,i)=>({value:i+1,id:l.id,height:Number(l.elevationSquares)||i+1,name:l.name||''}))];
+  const levels=[{value:0,id:'level-0',height:0,name:context.baseName||'Ground'},...(context.levels||[]).map((l,i)=>({value:i+1,id:l.id,height:Number(l.elevationSquares)||i+1,name:l.name||''}))];
   return {format:'gmscreen-picture/v1',name:'',width:columns,height:rows,field:{n:2,m:2,h:[0,0,0,0]},walls:{nodes:[],segments:[],roofs:[]},floors:[],props:[],ramps:[],water:{triangles:[],pools:[]},
    levels,levelHeights:levels.map(l=>l.height),spots:[]};
  }
@@ -107,14 +205,15 @@ async function mount(){
   const walls=context.environment?.walls,revision=walls?.revision??null,key=(context.sceneId||'')+'|'+revision;if(key===structure.key)return structure;
   const v=walls?.value||{},nodes=new Map((v.nodes||[]).map(n=>[n.id,n]));
   // A breakable plate's broken squares are holes in its drawn and picked floor (floor-support.js).
-  const roofs=(v.roofs||[]).filter(r=>!r.boxTop).map(r=>withBrokenHoles({...r,points:r.points||(r.nodes||[]).map(id=>nodes.get(id)).filter(Boolean)})).filter(r=>r.points.length>=3&&Number.isFinite(r.height));
-  const ramps=(v.ramps||[]).map(r=>({...r})),text=JSON.stringify([roofs,ramps]);let hash=5381;for(let i=0;i<text.length;i++)hash=(hash*33^text.charCodeAt(i))>>>0;
-  structure={key,revision,roofs,ramps,hash:hash.toString(36)};return structure;
+  const roofs=linkedSurfaces(v.roofs||[]).filter(r=>!r.boxTop).map(r=>withBrokenHoles({...r,points:r.points||(r.nodes||[]).map(id=>nodes.get(id)).filter(Boolean)})).filter(r=>r.points.length>=3&&Number.isFinite(r.height));
+  const chains=attachedChains(roofs,v,context.levels);
+  const ramps=(v.ramps||[]).map(r=>({...r})),text=JSON.stringify([roofs,ramps,chains]);let hash=5381;for(let i=0;i<text.length;i++)hash=(hash*33^text.charCodeAt(i))>>>0;
+  structure={key,revision,roofs,ramps,chains,hash:hash.toString(36)};return structure;
  }
  function withStructure(sceneData){
   const live=liveStructure(),index=id=>Math.max(0,(sceneData.levels||[]).findIndex(l=>l.id===id));
   const roofs=live.roofs.map(r=>({...r,level:index(r.levelId)})),ramps=live.ramps.map(r=>({...r,fromLevelIndex:index(r.fromLevel),toLevelIndex:index(r.toLevel),kind:r.kind||(String(r.id).includes('-vine-')?'vine':'arch')}));
-  return {...sceneData,walls:{...sceneData.walls,roofs,ramps},ramps};
+  return {...sceneData,walls:{...sceneData.walls,roofs,ramps},ramps,chains:live.chains};
  }
  function sceneKey(){
   if(!context.sceneId||!context.view?.mapLoaded)return '';
@@ -168,7 +267,7 @@ async function mount(){
  function clearBoard(){
   buildGeneration++;clearTimeout(buildTimer);cancelDrag();
   if(view){stopLayers();effects?.dispose?.();effects=null;minis?.dispose();minis=null;for(const part of sceneArtParts)view.removeLevelArt(part);sceneArtParts=[];view.dispose();canvas?.remove();}
-  view=null;canvas=null;data=null;builtKey='';builtSceneId=null;lastTokenSignature='';recordsCache=null;lastPlaceKey='';lastAnchorKey='';miniIds='';held=null;
+  savedView=null;view=null;canvas=null;data=null;builtKey='';builtSceneId=null;lastTokenSignature='';recordsCache=null;lastPlaceKey='';lastAnchorKey='';miniIds='';held=null;
   showLoading(true);
   // No scene at all (the open one was deleted): said so, not left loading.
   if(!context.sceneId&&loadingNote)loadingNote.textContent='No scene open. Open one from Scenes.';}
@@ -179,7 +278,31 @@ async function mount(){
   // Shown again: place tokens and pinned controls afresh (they were measured against a hidden layer).
   if(!on){lastPlaceKey='';lastAnchorKey='';}
   if(!on&&loadingNote){loadingNote.remove();loadingNote=null;}}
- function scheduleBuild(){const key=sceneKey();if(!key||key===builtKey)return;const sameScene=builtKey&&key.split(':').slice(0,2).join(':')===builtKey.split(':').slice(0,2).join(':')&&key.startsWith('art:');clearTimeout(buildTimer);buildTimer=setTimeout(buildScene,sameScene?600:0);}
+ function updatePieceDamage(key){
+  if(!view||building||!sceneArtPieces||builtSceneId!==context.sceneId||
+     !builtKey.startsWith('["picture",')||!key.startsWith('["picture",')||
+     builtKey.slice(0,builtKey.lastIndexOf(','))!==key.slice(0,key.lastIndexOf(',')))return false;
+  const next=withStructure(pictureScene());
+  const changed=changedFloorPieces(data,next);
+  if(!changed||!view.updateFloorDamage(next.walls.roofs,changed))return false;
+  const chainsChanged=JSON.stringify(data.chains)!==JSON.stringify(next.chains);
+  if(chainsChanged){
+   clearChains?.();
+   data.chains=next.chains;
+   clearChains=addAccessChains(view,data.chains,data.levels);
+  }
+  if(held||drag||aim)cancelDrag();
+  sceneArtPieces.sync(context.environment.walls.value);
+  piecesAt='';builtKey=key;lastTokenSignature='';openSkyKey='';lastAnchorKey='';coverCut='';
+  view.renderer.shadowMap.needsUpdate=true;
+  return true;
+ }
+ function scheduleBuild(){
+  const key=sceneKey();if(!key||key===builtKey)return;
+  if(updatePieceDamage(key)){clearTimeout(buildTimer);return;}
+  const sameScene=builtKey&&key.split(':').slice(0,2).join(':')===builtKey.split(':').slice(0,2).join(':')&&key.startsWith('art:');
+  clearTimeout(buildTimer);buildTimer=setTimeout(buildScene,sameScene?600:0);
+ }
  async function buildScene(){
   const key=sceneKey();if(!key||key===builtKey||building)return;
   building=key;const generation=buildGeneration,sceneId=context.sceneId;
@@ -191,7 +314,7 @@ async function mount(){
    if(!nextView||!current()){nextView?.dispose();return;}
    // Built again for the same scene (a floor edited, a square broken or mended, Ctrl+Z): the camera stays where it was
    // (Brandon, November 12, 2026: "after each break it pops me out to the farthest map view").
-   const kept=view&&builtSceneId===sceneId?keptCamera(view):null;
+   const kept=view&&builtSceneId===sceneId?(savedView?.view===view?savedView.camera:keptCamera(view)):null;
    if(view){cancelDrag();stopLayers();effects?.dispose?.();minis?.dispose();minis=null;for(const part of sceneArtParts)view.removeLevelArt(part);sceneArtParts=[];view.dispose();canvas?.remove();}
    host.append(nextCanvas);canvas=nextCanvas;view=nextView;data=nextData;builtKey=key;builtSceneId=sceneId;shownLevel=null;tokenLevel=null;lastTokenSignature='';fieldShown=-1;fieldAt=0;
    view.setTokenBodiesVisible(false);view.setLevel(-1);view.setVision([],false);view.resize();
@@ -209,6 +332,7 @@ async function mount(){
    if(!current()||view!==nextView)return;
    // "Loading scene…" stays until the scene's own 3D art is in, so its plain floor shapes are never shown first.
    showLoading(false);
+   clearChains=addAccessChains(view,data.chains,data.levels);
    const own=!context.isGM&&(context.placements?.find(p=>p.visionOwners?.includes(String(context.user?.name||'').toLowerCase()))||context.placements?.find(p=>p.canMove));
    if(kept)restoreCamera(view,kept);else if(own)focus(own.id);else view.home();
    document.dispatchEvent(new CustomEvent('vtt3d:scene-built',{detail:{sceneId:context.sceneId,art:useArt}}));
@@ -250,7 +374,7 @@ async function mount(){
   get context(){return context;},
  };
  function startLayers(){for(const [name,factory] of layerFactories){try{layers.set(name,factory({view,scene:view.scene,guideScene:view.guideScene,signalScene:view.signalScene,overlayHost,bridge,helpers}));}catch(error){console.error('[VTT 3D] layer',name,error);}}}
- function stopLayers(){for(const [name,layer] of layers){try{layer?.dispose?.();}catch(error){console.error('[VTT 3D] layer',name,error);}}layers.clear();}
+ function stopLayers(){clearChains?.();clearChains=null;for(const [name,layer] of layers){try{layer?.dispose?.();}catch(error){console.error('[VTT 3D] layer',name,error);}}layers.clear();}
  function addLayer(name,factory){layerFactories.set(name,factory);if(layers.has(name)){layers.get(name)?.dispose?.();layers.delete(name);}if(view){try{layers.set(name,factory({view,scene:view.scene,guideScene:view.guideScene,signalScene:view.signalScene,overlayHost,bridge,helpers}));}catch(error){console.error('[VTT 3D] layer',name,error);}}}
  // Grid directions for the arrow keys: up is away from the viewer, right is to
  // the viewer's right, each snapped to the nearest row or column direction.
@@ -279,9 +403,19 @@ async function mount(){
   clearTimeout(flashTimer);flashTimer=setTimeout(()=>setOverlay('wall-flash',[]),1800);return true;}
  window.vtt3d={get active(){return !!view;},flashWall,get overlays(){return overlays;},get overlaysVersion(){return overlaysVersion;},setOverlay,get wallOverlay(){return overlays.get('walls')||[];},setWallOverlay(list){setOverlay('walls',list);},hasArtPiece:edge=>!!sceneArtPieces&&hasArtPiece(edge,sceneArtPieces.pieces),clientToMap,gridDirections,focusTokens,get view(){return view;},addLayer,helpers,overlayHost};
 
- const planner=createRoutePlanner({context:()=>bridge.getContext(),onProgress:()=>refreshHeld()});window.vtt3dPlanner=planner;
+ const planner=createRoutePlanner({context:()=>bridge.getContext(),onProgress:()=>{if(!routeLocked)refreshHeld(true);}});window.vtt3dPlanner=planner;
  const holding=()=>drag?.moved?drag.pointer:clickMoveTokenId?hoverPointer:null;
- function refreshHeld(){const pointer=holding();if(pointer){hoverSignature='';showHover(pointer,find(drag?.id??clickMoveTokenId));}}
+ function refreshHeld(preserve=false){
+  const pointer=holding(),id=drag?.id??clickMoveTokenId;
+  if(!pointer||!view||lift)return;
+  const actor=find(id);
+  hoverSignature='';
+  // A completed path search can repaint the line. Only new pointer or
+  // camera input picks a new surface. Never aim through a cut just made.
+  if(preserve&&actor&&heldPick?.id===id&&!context.busy&&!context.targetMode)
+   showMovementHover(pointer,actor,heldPick.hit);
+  else showHover(pointer,actor);
+ }
 
  function find(id){return context.placements?.find(p=>p.id===id);}
  function stackOrderOf(id){const value=Number(find(id)?.stackOrder);return Number.isFinite(value)?value:0;}
@@ -294,7 +428,7 @@ async function mount(){
  function standingLevel(p,z){let i=levelIndex(p.levelId);const heights=data?.levelHeights;
   if(i<=0||!Number.isFinite(z)||!Array.isArray(heights)||['fly','hover'].includes(p.movementMode)||p._floorTraversal)return i;
   while(i>0&&Number.isFinite(heights[i])&&z<heights[i]-.6)i--;return i;}
- function world(p){const z=bridge.heightFor(p.id);return {id:p.id,x:p.column+(p.width||1)/2,y:p.row+(p.height||1)/2,z:Number.isFinite(z)?z:0,width:p.width||1,height:p.height||1,color:p.color||p.borderColor||(p.team==='enemy'?'#d39184':'#a9d6c7'),level:standingLevel(p,z)};}
+ function world(p){const z=bridge.heightFor(p.id);return {id:p.id,x:p.column+(p.width||1)/2,y:p.row+(p.height||1)/2,z:Number.isFinite(z)?z:0,width:p.width||1,height:p.height||1,...drawnFootprint(p),color:p.color||p.borderColor||(p.team==='enemy'?'#d39184':'#a9d6c7'),level:standingLevel(p,z)};}
  function destination(hit,p){return {column:Math.max(0,Math.round(hit.x-(p.width||1)/2)),row:Math.max(0,Math.round(hit.y-(p.height||1)/2))};}
  const REFUSED={'movement-pending':'Still moving the last token.','not-permitted':'You cannot move that token.','ability-selection-pending':'Finish the ability first.'};
  function movementKind(e){return dragMovementKind(e||{});}
@@ -303,27 +437,62 @@ async function mount(){
  // grabbed and its middle: it moves under the hand, square by square over the ground below it, and never jumps to
  // the ground point behind the pointer (Brandon, October 2026). Anything else follows the surface under the pointer.
  const airborne=p=>!!p&&['fly','hover'].includes(p.movementMode);
- // A walker held over an overhang, or over a floor the Height control hides, is put down on the surface under the
- // pointer that its walk reaches, not on the first one the pointer meets (surface-choice.mjs). Each answer is kept
- // for the token's square, so moving the pointer asks only about squares not yet asked.
+ // Reachability is cached for explicit stack inspection, forced movement
+ // and narrow eave contacts. It never substitutes a lower walk target.
  let reachMemo=new Map(),reachKey='';
  // Z tapped while a token is held aims it at the next surface up under the pointer, and from the top round to the
  // lowest (surface-choice.mjs; Brandon, December 8, 2026). The aim is a height, kept until the token is put down:
  // over a square with a surface near that height the token is aimed there, anywhere else the board picks as usual.
  let aim=null;
  function reachesFor(p,kind){
-  if(!['walk','shift'].includes(kind))return null;
-  const key=[p.id,p.column,p.row,p.levelId||'',window.terrainPrototype?.revision,window.wallPrototype?.revision].join('|');if(key!==reachKey){reachKey=key;reachMemo=new Map();}
-  return hit=>{const to=destination(hit,p),target={...to,surfaceElevation:hit.z,levelId:hit.levelId??null,surfaceId:hit.surfaceId??null,rampId:hit.rampId??null};
-   const k=[to.column,to.row,hit.z.toFixed(2),target.levelId,target.surfaceId,target.rampId].join('|');if(!reachMemo.has(k)){if(reachMemo.size>256)reachMemo.clear();reachMemo.set(k,window.terrainPrototype?.walkReaches?.(p.id,target)??null);}return reachMemo.get(k);};}
+  const key=[context.sceneId,p.id,p.column,p.row,p.levelId,p.width,p.height,p._supportSurfaceId,p._floorTraversal?.stairId,p._floorTraversal?.entry,window.terrainPrototype?.revision,window.wallPrototype?.revision].join('|');
+  if(key!==reachKey){reachKey=key;reachMemo=new Map();}
+  const read=hit=>{
+   const to=destination(hit,p),target={...to,surfaceElevation:hit.z,levelId:hit.levelId??null,surfaceId:hit.surfaceId??null,rampId:hit.rampId??null};
+   const k=[to.column,to.row,hit.z.toFixed(2),target.levelId,target.surfaceId,target.rampId].join('|');
+   if(!reachMemo.has(k)){
+    if(reachMemo.size>256)reachMemo.clear();
+    const tp=window.terrainPrototype;
+    reachMemo.set(k,tp?.design&&tp.walkPick?tp.walkPick(p,target):{reached:tp?.walkReaches?.(p.id,target)??null});
+   }
+   return reachMemo.get(k);
+  };
+  const reaches=hit=>read(hit).reached;
+  reaches.connected=hit=>read(hit).connected;
+  reaches.landingOf=hit=>read(hit).landingStairId;
+  return reaches;
+ }
+ function explicitStack(x,y,p){
+  return aimStack(view.stackAt(x,y),x,y,p,window.terrainPrototype?.supports,context.levels);
+ }
  function walkerHit(e,p){
   const kind=movementKind(e);
-  if(p&&!airborne(p)&&aim?.id===p.id&&view?.pickAll){const meant=aimedSurface(view.pickAll({clientX:e.clientX,clientY:e.clientY}),{reaches:reachesFor(p,kind),z:aim.z,level:bridge.heightFor?.(p.id)});if(meant)return {...meant,aimed:true};}
-  if(!p||airborne(p)||!['walk','shift'].includes(kind)||!view?.pickAll)return pickAtClient(e.clientX,e.clientY,{tokens:false});
-  const key=[p.id,p.column,p.row,p.levelId||'',window.terrainPrototype?.revision,window.wallPrototype?.revision].join('|');if(key!==reachKey){reachKey=key;reachMemo=new Map();}
-  const reaches=hit=>{const to=destination(hit,p),target={...to,surfaceElevation:hit.z,levelId:hit.levelId??null,surfaceId:hit.surfaceId??null,rampId:hit.rampId??null};
-   const k=[to.column,to.row,hit.z.toFixed(2),target.levelId,target.surfaceId,target.rampId].join('|');if(!reachMemo.has(k)){if(reachMemo.size>256)reachMemo.clear();reachMemo.set(k,window.terrainPrototype?.walkReaches?.(p.id,target)??null);}return reachMemo.get(k);};
-  return chooseSurface(view.pickAll({clientX:e.clientX,clientY:e.clientY}),{reaches,level:bridge.heightFor?.(p.id)});
+  if(!p||airborne(p)||!view?.pickAll)return pickAtClient(e.clientX,e.clientY,{tokens:false});
+  if(aim?.id===p.id){
+   // Cycle a vertical stack at the chosen board column, even at a shallow
+   // camera angle. Moving the pointer afterwards tracks the selected plane.
+   const q=view.pointOnPlane(e.clientX,e.clientY,aim.z);
+   if(!q)return null;
+   const x=q.x+aim.dx,y=q.y+aim.dy;
+   const anchor=Math.abs(x-aim.x)<.001&&Math.abs(y-aim.y)<.001;
+   const meant=exactAim(explicitStack(x,y,p),aim,anchor);
+   return meant?{...meant,aimed:true}:null;
+  }
+  const hits=view.pickAll({clientX:e.clientX,clientY:e.clientY});
+  if(!walking(kind)&&kind!=='teleport'){
+   const reaches=reachesFor(p,kind);
+   return chooseSurface(hits,{reaches,connected:reaches.connected,level:bridge.heightFor?.(p.id)});
+  }
+  const level=bridge.heightFor?.(p.id);
+  const tracking=held?.id===p.id&&!heldDecision?(held.stairId||held.landingStairId):null;
+  const hit=followFooting(hits,{actor:p,tracking});
+  // A thin continuous eave can occupy only part of the square. Don't
+  // extend its snapping through a cutaway, a hole, or a visible deck.
+  if(walking(kind)&&hit&&!hit.surfaceId&&!hit.rampId&&!tracking&&!window.gmVision?.pinned&&!p._floorTraversal&&Number.isFinite(level)&&hit.z<level-1.500001){
+   const q=view.pointOnPlane(e.clientX,e.clientY,level);
+   return slopeContinuation(q,p,level,window.terrainPrototype?.supports,context.levels,reachesFor(p,kind))??hit;
+  }
+  return hit;
  }
  function dragHit(e,p,air=drag?.air&&drag.id===p?.id?drag.air:null){
   if(!air)return walkerHit(e,p);
@@ -331,12 +500,32 @@ async function mount(){
   const x=q.x+air.dx,y=q.y+air.dy;return {x,y,z:helpers.groundAt(x,y),levelId:null,surfaceId:null,rampId:null,air:air.z};}
  function clearGuides(){if(!view)return;(reachSignature='',view.setReachable([]));view.setPath([]);view.setMovementRoute(null);sayHeld(null);}
  // A short line by the pointer while a token is held over a square it cannot be put down on (or over no ground).
- let heldNote=null;
+ let heldRoute=null,cycleRoute=null,routeLocked=false,waitingRoute=null;
+ function pendingRoute(route,words){
+  const last=waitingRoute;
+  waitingRoute=route;
+  if(!words){
+   if(last)view?.collapseMovementRoute?.(last);
+   sayHeld(null);return;
+  }
+  const rect=overlayHost.getBoundingClientRect();
+  sayHeld(words,{clientX:rect.left+12,clientY:rect.top+28});
+ }
+ let heldNote=null,heldPick=null,heldDecision=false,hoverCheck=0,hoverTimer=0;
+ function stopHoverCheck(){
+  clearTimeout(hoverTimer);hoverCheck++;heldDecision=false;
+  heldRoute=null;cycleRoute=null;routeLocked=false;
+  document.getElementById('vtt-distance-ruler')?.removeAttribute('data-route-choice');
+ }
  function sayHeld(words,e=null){
   if(!words){heldNote?.remove();heldNote=null;return;}
   if(!heldNote){heldNote=document.createElement('div');heldNote.className='vtt3d-held-note';heldNote.setAttribute('role','status');overlayHost.append(heldNote);}
   if(heldNote.textContent!==words)heldNote.textContent=words;
-  if(e&&Number.isFinite(e.clientX)){const h=overlayHost.getBoundingClientRect();heldNote.style.left=`${e.clientX-h.left+18}px`;heldNote.style.top=`${e.clientY-h.top+18}px`;}
+  if(e&&Number.isFinite(e.clientX)){
+   const h=overlayHost.getBoundingClientRect(),x=e.clientX-h.left,y=e.clientY-h.top;
+   heldNote.style.left=Math.max(4,x+18+heldNote.offsetWidth>h.width?x-18-heldNote.offsetWidth:x+18)+'px';
+   heldNote.style.top=Math.max(4,Math.min(h.height-heldNote.offsetHeight-6,y+18))+'px';
+  }
  }
  // The held token's box goes with the pointer; while it is held it lets the pointer through to the square under it
  // (integration.css .vtt3d-held), so the click that puts it down lands on the board, not on the token itself.
@@ -347,54 +536,118 @@ async function mount(){
   const id=drag?.id??clickMoveTokenId,p=find(id),e=hoverPointer;
   if(!p||!e||!view?.pickAll||context.busy||context.targetMode||(drag&&!drag.moved&&clickMoveTokenId!==id))return false;
   if(airborne(p)){sayHeld('A flier keeps its own height. Hold Z and drag to raise or lower it.',e);return false;}
-  const current=dragHit(e,p),next=nextSurfaceUp(view.pickAll({clientX:e.clientX,clientY:e.clientY}),{reaches:reachesFor(p,movementKind(e)),current,level:bridge.heightFor?.(p.id)});
+  const current=dragHit(e,p)??aim;if(!current)return false;
+  const next=(zDescending?nextSurfaceDown:nextSurfaceUp)(explicitStack(current.x,current.y,p),{reaches:reachesFor(p,movementKind(e)),current,level:bridge.heightFor?.(p.id)});
   if(!next){sayHeld('Nothing else above or below here.',e);return false;}
-  aim={id,z:next.z};hoverSignature='';showHover(e,p);return true;}
- function cancelDrag(){aim=null;sayHeld(null);markHeld(null);clickMoveTokenId=null;hoverPointer=null;held=null;const previous=drag;drag=null;if(previous&&tokenLayer.hasPointerCapture(previous.pointerId))tokenLayer.releasePointerCapture(previous.pointerId);bridge.endMovementPreview?.();clearGuides();hoverSignature='';}
+  const q=view.pointOnPlane(e.clientX,e.clientY,next.z);if(!q)return false;
+  aim={...next,id,dx:next.x-q.x,dy:next.y-q.y};hoverSignature='';showHover(e,p);return true;}
+ function cancelDrag(){aim=null;heldPick=null;stopHoverCheck();sayHeld(null);markHeld(null);clickMoveTokenId=null;
+  if(zTap){clearTimeout(zTap);zTap=null;}
+  hoverPointer=null;held=null;const previous=drag;drag=null;if(previous&&tokenLayer.hasPointerCapture(previous.pointerId))tokenLayer.releasePointerCapture(previous.pointerId);bridge.endMovementPreview?.();clearGuides();hoverSignature='';}
  // A creature that is not the player's own is not moved, but it may be pushed (Ctrl held: a forced move).
  const mayMove=(p,e)=>p.canMove!==false||(movementKind(e)==='forced'&&p.canPush!==false);
  async function commit(hit,p,e,intent=null){if(!p||!mayMove(p,e)||context.busy){cancelDrag();return;}const to=destination(hit,p);intent=intent||bridge.captureMovementPreview?.();
   const matches=intent&&intent.placementId===p.id&&intent.column===to.column&&intent.row===to.row
    &&(intent.rampId??null)===(hit.rampId??null)&&(intent.levelId??null)===(hit.levelId??null)&&(intent.surfaceId??null)===(hit.surfaceId??null)
    &&(hit.rampId||Number.isFinite(intent.surfaceElevation)&&Math.abs(intent.surfaceElevation-hit.z)<.55);
-  if(!matches){bridge.previewMovement?.({placementId:p.id,...to,surfaceElevation:hit.z,levelId:hit.levelId??null,surfaceId:hit.surfaceId??null,rampId:hit.rampId??null,movementKind:movementKind(e)});intent=bridge.captureMovementPreview?.();}
-  // Let go of the aiming preview now. A door, wall, ledge or teleport can
-  // still change or cancel this move. Only motion.see plays the confirmed
-  // route, just as it does for the other people at the table.
-  const trail=getCurrentMeasurementPresentation();
-  cancelDrag();view?.collapseMovementRoute?.(trail?JSON.parse(JSON.stringify(trail)):null);
+  if(!matches){bridge.previewMovement?.({placementId:p.id,...to,surfaceElevation:hit.z,levelId:hit.levelId??null,surfaceId:hit.surfaceId??null,rampId:hit.rampId??null,movementKind:movementKind(e),straight:!!e.altKey});intent=bridge.captureMovementPreview?.();}
+  // End the drag separately from playback. A door or other decision can
+  // still cancel it. Playback starts at submission of each validated leg.
+  const trail=heldRoute||getCurrentMeasurementPresentation();
+  const priced=trail&&walking(movementKind(e))?{...trail,walkPlan:true}:trail;
+  cancelDrag();view?.collapseMovementRoute?.(!intent?.needsChoice&&priced?JSON.parse(JSON.stringify(priced)):null);
   // A drop that is refused says why where it can be seen (the board's own status line is read out, not shown).
   const status=document.querySelector('#active-scene-status'),said=status?.textContent;
-  try{const result=await bridge.move({...intent,placementId:p.id,...to,surfaceElevation:hit.z,levelId:hit.levelId??null,surfaceId:hit.surfaceId??null,rampId:hit.rampId??null,movementKind:movementKind(e),aimed:hit.aimed===true});
+  try{const result=await bridge.move({...intent,placementId:p.id,...to,surfaceElevation:hit.z,levelId:hit.levelId??null,surfaceId:hit.surfaceId??null,rampId:hit.rampId??null,movementKind:movementKind(e),aimed:hit.aimed===true,manual:!!(intent?.manual||e.altKey)});
    if(result?.accepted===false)view?.collapseMovementRoute?.(null);
    if(result?.accepted===false&&!['unchanged','said'].includes(result.reason)){const words=REFUSED[result.reason]||(typeof result.reason==='string'&&/\s/.test(result.reason)?result.reason:status&&status.textContent!==said?status.textContent:'The token was not moved there.');window.UIKit?.toast?.(words,'warning');}}
   catch(error){console.error('[VTT 3D] move',error);window.UIKit?.toast?.(error?.message||'The token was not moved there.','warning');view?.collapseMovementRoute?.(null);}
   context=bridge.getContext();}
- // Before a drop is sent, finish the route search for that square (bounded) so
- // the move carries the planned corners rather than a provisional straight line.
- function settleRoute(e,p){if(!p||getCurrentPlannedRoute()?.status!=='pending')return;const hit=dragHit(e,p);if(!hit)return;
-  const dest=destination(hit,p);let status='pending';for(let i=0;i<60&&status==='pending';i++)status=planner.plan(p,{...dest,surfaceElevation:hit.z,levelId:hit.levelId??null,surfaceId:hit.surfaceId??null,rampId:hit.rampId??null},movementKind(e)).status;
-  hoverSignature='';showHover(e,p);}
+ // Mouse-up freezes the visible contact and the currently drawn path.
+ // Pending searches are cancellable and cannot change the contact.
+ function settleRoute(e,p){
+  if(!p)return;
+  const current=heldPick?.id===p.id&&heldPick.kind===movementKind(e)&&
+    Math.hypot(e.clientX-heldPick.clientX,e.clientY-heldPick.clientY)<1;
+  if(!current)showHover(e,p);
+ }
  function showHover(e,p=selected()){
   if(!view||lift)return;
   if(Number.isFinite(e.clientX)&&Number.isFinite(e.clientY))hoverPointer={clientX:e.clientX,clientY:e.clientY,shiftKey:!!e.shiftKey,ctrlKey:!!e.ctrlKey,altKey:!!e.altKey,metaKey:!!e.metaKey};
   if(context.targetMode==='area'||context.targetMode==='move'){const hit=pickAtClient(e.clientX,e.clientY,{tokens:false});if(hit){const cell={column:Math.floor(hit.x),row:Math.floor(hit.y)},key=`ability:${context.targetMode}:${cell.column}:${cell.row}`;if(key!==hoverSignature){hoverSignature=key;bridge.previewAbility?.(cell);context=bridge.getContext();paintAbilityGuide();}}return;}
   if(!p||(!drag?.moved&&clickMoveTokenId!==p.id)||context.busy||context.targetMode){if(hoverSignature){(reachSignature='',view.setReachable([]));view.setPath([]);hoverSignature='';}return;}
-  const hit=dragHit(e,p);if(!hit){bridge.endMovementPreview?.();clearGuides();hoverSignature='';held=null;sayHeld('No ground here: let go to put it back.',e);return;}
-  const dest=destination(hit,p),key=[p.id,dest.column,dest.row,hit.rampId?'ramp':hit.z.toFixed(2),hit.levelId,hit.surfaceId,hit.rampId,movementKind(e),Boolean(drag?.moved)].join(':');if(key===hoverSignature)return;hoverSignature=key;
-  const preview=bridge.previewMovement?.({placementId:p.id,...dest,surfaceElevation:hit.z,levelId:hit.levelId??null,surfaceId:hit.surfaceId??null,rampId:hit.rampId??null,movementKind:movementKind(e)});
+  showMovementHover(e,p,dragHit(e,p));
+ }
+ function showMovementHover(e,p,hit){
+  const previousPick=heldPick;
+  heldPick=hit?{id:p.id,hit,clientX:e.clientX,clientY:e.clientY,kind:movementKind(e)}:null;
+  const follow=!!drag?.moved&&walking(movementKind(e))&&!airborne(p)&&!Number.isFinite(hit?.air);
+  if(!hit){
+   const z=held?.id===p.id?held.z:world(p).z;
+   const cursor=follow?view.pointOnPlane(e.clientX,e.clientY,z):null;
+   stopHoverCheck();bridge.endMovementPreview?.();clearGuides();hoverSignature='';
+   held=cursor?{id:p.id,x:cursor.x,y:cursor.y,z,inspect:null}:null;
+   sayHeld(aim?'Selected floor ends here. Tap Z to change floors or release to cancel.':'No ground here. Release to cancel.',e);return;
+  }
+  const dest=destination(hit,p),key=[p.id,dest.column,dest.row,hit.rampId?'ramp':hit.z.toFixed(2),hit.levelId,hit.surfaceId,hit.rampId,movementKind(e),!!hit.aimed,!!e.altKey,Boolean(drag?.moved)].join(':');
+  if(key===hoverSignature){
+   // Only the cursor moved. Keep the same snapped command and avoid
+   // running the pathfinder on every pixel within that square.
+   if(follow&&held?.id===p.id)held={...held,...heldPosition(hit,held,true)};
+   // Keep the height of the displayed route even on a shallow slope. A
+   // change of square, surface, level, ramp or elevation band gets a new key.
+   if(previousPick?.id===p.id&&walking(heldPick.kind)&&!hit.rampId)
+    heldPick.hit={...hit,z:previousPick.hit.z};
+   return;
+  }
+  hoverSignature=key;stopHoverCheck();
+  const preview=bridge.previewMovement?.({placementId:p.id,...dest,surfaceElevation:hit.z,levelId:hit.levelId??null,surfaceId:hit.surfaceId??null,rampId:hit.rampId??null,movementKind:movementKind(e),straight:!!e.altKey});
   // An aimed token says where it is aimed (how far above or below where it stands), unless there is a reason it cannot go.
-  const aimedNote=hit.aimed?(()=>{const by=Math.round(hit.z-(bridge.heightFor?.(p.id)??hit.z));return `Aimed ${by?`${Math.abs(by)} ${Math.abs(by)===1?'square':'squares'} ${by>0?'up':'down'}`:'at your own level'}. Tap Z for the next.`;})():null;
-  {const why=preview?.blocked||(!mayMove(p,e)&&p.canPush!==false?'Not yours to move. Hold Ctrl to push it.':null);sayHeld(why&&aimedNote?why+' '+aimedNote:why||aimedNote,e);}
-  const displayHeight=Number.isFinite(preview?.surfaceElevation)?preview.surfaceElevation:hit.z;
-  const cells=[];for(let x=0;x<(p.width||1);x++)for(let y=0;y<(p.height||1);y++)cells.push({x:dest.column+x+.5,y:dest.row+y+.5,z:displayHeight,level:hit.level});reachSignature='';view.setReachable(cells);
-  const source=world(p),airZ=Number.isFinite(hit.air)?hit.air:null;view.setMovementRoute(preview?.route??null);view.setPath(preview?.route?[]:[source,{x:dest.column+(p.width||1)/2,y:dest.row+(p.height||1)/2,z:airZ??displayHeight}]);
-  // The held token stands where the move would leave it, so it follows the pointer square by square; a raised one keeps its height.
-  // Aimed with Z at a surface the walk does not reach: it will be put there, so that is where it is shown, on a
-  // straight line, and not at the end of a walk underneath (Brandon, December 9, 2026).
-  const putThere=hit.aimed&&preview?.validSurface===false&&airZ===null;
-  if(putThere){view.setMovementRoute(null);view.setPath([source,{x:dest.column+(p.width||1)/2,y:dest.row+(p.height||1)/2,z:hit.z}]);}
-  const landing=airZ??(!putThere&&Number.isFinite(preview?.predictedLanding?.height)?preview.predictedLanding.height:putThere?hit.z:displayHeight);held={id:p.id,x:dest.column+(p.width||1)/2,y:dest.row+(p.height||1)/2,z:landing};
+  const aimedNote=heightCue({kind:movementKind(e),hit,from:bridge.heightFor?.(p.id),preview,
+    inspection:window.gmVision?.pinned?viewHeight():null});
+  {const why=preview?.blocked||preview?.fallWarning||(preview?.passThrough?'Pass through solid matter.':null)||(!mayMove(p,e)&&p.canPush!==false?'Not yours to move. Hold Ctrl to push it.':null);sayHeld(why&&aimedNote?aimedNote+'\n'+why:why||aimedNote,e);}
+  const source=world(p),airZ=Number.isFinite(hit.air)?hit.air:null;
+  const footing=dragFooting({kind:movementKind(e),airborne:airborne(p),airZ,preview,hit,source,aimed:!!hit.aimed});
+  heldDecision=footing.rejected;
+  if(heldDecision)document.getElementById('vtt-distance-ruler')?.setAttribute('data-route-choice','');
+  if(preview?.proposal){
+   const proposal=preview.proposal,request=hoverCheck;
+   const paint=picture=>{
+    if(hoverCheck!==request)return;
+    heldRoute=picture?.route??null;
+    cycleRoute=picture?.canCycle?()=>{
+     const next=proposal.change();
+     if(next){routeLocked=true;paint(next);}
+    }:null;
+    const note=picture?.note||proposal.note;
+    sayHeld(hit.aimed&&aimedNote?aimedNote+'\n'+note:note,e);
+    view.setPath([]);view.setMovementRoute(heldRoute);
+   };
+   paint(proposal.initial);
+   if(proposal.pending)hoverTimer=setTimeout(async()=>{
+    try{
+     if(hoverCheck!==request||routeLocked)return;
+     const ready=await proposal.pending();
+     if(hoverCheck!==request||routeLocked)return;
+     if(ready)paint(ready);
+     else if(!heldRoute)sayHeld(proposal.unavailable,e);
+    }catch(err){console.warn('[VTT 3D] Route search unavailable',err);}
+   },90);
+  }
+  const mark=preview?.previewStop||dest;
+  const displayHeight=preview?.previewStop?.surfaceElevation??footing.targetZ;
+  const cells=[];
+  for(let x=0;x<(p.width||1);x++)for(let y=0;y<(p.height||1);y++)
+   cells.push({x:mark.column+x+.5,y:mark.row+y+.5,z:displayHeight,level:preview?.previewStop?-1:hit.level});
+  reachSignature='';view.setReachable(cells);
+  const to={x:dest.column+(p.width||1)/2,y:dest.row+(p.height||1)/2,z:footing.z};
+  // The miniature follows the cursor across barriers, while the route,
+  // square, permissions and camera keep their own independent checks.
+  view.setMovementRoute(heldRoute||(heldDecision?null:preview?.route??null));
+  view.setPath(heldDecision||heldRoute||preview?.route?[]:[source,to]);
+  held={id:p.id,...heldPosition(hit,to,follow),
+   inspect:footing.inspect,stairId:heldDecision?null:preview?.predictedLanding?.placement?._floorTraversal?.stairId,
+   landingStairId:heldDecision?null:preview?.predictedLanding?.landingStairId};
  }
 
  // Board pointer routing. Hover and click-to-move run before the VTT's own
@@ -414,7 +667,7 @@ async function mount(){
   if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>5&&!clickMoveTokenId)return;
   const hit=pickAtClient(e.clientX,e.clientY,{tokens:false});if(!hit){if(clickMoveTokenId)cancelDrag();return;}
   if(context.targetMode==='area'||context.targetMode==='move'){bridge.pickAbility?.({column:Math.floor(hit.x),row:Math.floor(hit.y)});return;}
-  if(!clickMoveTokenId)return;const mover=find(clickMoveTokenId);showHover(e,mover);settleRoute(e,mover);const intent=bridge.captureMovementPreview?.();commit(dragHit(e,mover)||hit,mover,e,intent);},true);
+  if(!clickMoveTokenId)return;const mover=find(clickMoveTokenId);showHover(e,mover);settleRoute(e,mover);const intent=bridge.captureMovementPreview?.();const picked=heldPick?.id===mover.id?heldPick.hit:null;if(!picked){cancelDrag();return;}commit(picked,mover,e,intent);},true);
 
  // Tokens: select, drag or click-to-move, through the VTT bridge.
  tokenLayer.addEventListener('pointerdown',e=>{const node=e.target.closest('[data-placement-id]');if(!node||e.target.closest('[data-token-trigger-ready],[data-token-judgment-mark],[data-token-hidden-effect],button'))return;
@@ -436,7 +689,7 @@ async function mount(){
   // (it used to put the carried token on that token's square). Brandon, October 16, 2026.
   if(clickMoveTokenId&&e.shiftKey){cancelDrag();bridge.select(id,{additive:true});board.focus({preventScroll:true});return;}
   if(clickMoveTokenId){const mover=find(clickMoveTokenId);if(id===clickMoveTokenId||!mover){cancelDrag();return;}
-   const hit=dragHit(e,mover);if(!hit){cancelDrag();return;}showHover(e,mover);settleRoute(e,mover);commit(hit,mover,e,bridge.captureMovementPreview?.());return;}
+   showHover(e,mover);settleRoute(e,mover);const hit=heldPick?.id===mover.id?heldPick.hit:null;if(!hit){cancelDrag();return;}commit(hit,mover,e,bridge.captureMovementPreview?.());return;}
   // Shift is also the Draw Steel shift (a drag with it held shifts). So with Shift the choice waits for the release: a
   // click adds the token to (or takes it from) the selection; a drag moves this token alone, never the others selected
   // with it (Brandon, November 17, 2026: grabbing one minion made another one vanish, carried along with it).
@@ -453,9 +706,9 @@ async function mount(){
  // A tap of Z (down and up again within Z_TAP, the hand not yet lifting) is not a lift: it aims the held token at the
  // next surface up (aimHigher; Brandon, December 8, 2026). So the lift begins only once Z has been held that long, or
  // the wheel is turned.
- const Z_TAP=220;let zTap=null;
+ const Z_TAP=220;let zTap=null;let zDescending=false;
  const beginHeldLift=()=>{if(zTap){clearTimeout(zTap);zTap=null;}if(zHeld&&!lift&&(drag||clickMoveTokenId))liftHeld();};
- document.addEventListener('keydown',e=>{if((e.key==='z'||e.key==='Z')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!typing(e.target)){if(e.repeat&&zHeld)return;zHeld=true;if(!lift&&!zTap&&(drag||clickMoveTokenId))zTap=setTimeout(beginHeldLift,Z_TAP);}},true);
+ document.addEventListener('keydown',e=>{if((e.key==='z'||e.key==='Z')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!typing(e.target)){if(e.repeat&&zHeld)return;zDescending=e.shiftKey;zHeld=true;if(!lift&&!zTap&&(drag||clickMoveTokenId))zTap=setTimeout(beginHeldLift,Z_TAP);}},true);
  document.addEventListener('keyup',e=>{if(e.key==='z'||e.key==='Z'){zHeld=false;if(zTap){clearTimeout(zTap);zTap=null;aimHigher();}else if(lift?.from)endLift(true,true);}},true);
  window.addEventListener('blur',()=>{if(zTap){clearTimeout(zTap);zTap=null;}zHeld=false;const from=lift?.from;endLift(false);if(from)cancelDrag();});
  // What a token would stand on below the height it is at: a floor, a ramp or the ground (the tether's own rule).
@@ -516,17 +769,37 @@ async function mount(){
  // left button's release must still drop the token where it is held.
  window.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.pointerId||lift)return;e.stopPropagation();drag.pointer={clientX:e.clientX,clientY:e.clientY,shiftKey:e.shiftKey,ctrlKey:e.ctrlKey,altKey:e.altKey,metaKey:e.metaKey};if(!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>5){drag.moved=true;if(drag.addOnClick){drag.addOnClick=false;bridge.select(drag.id);}markHeld(drag.id);}if(drag.moved)showHover(e,find(drag.id));if(!(e.buttons&1))finishDrag(e);},true);
  window.addEventListener('pointerup',e=>{if(!drag||e.pointerId!==drag.pointerId||(e.buttons&1))return;e.preventDefault();e.stopPropagation();finishDrag(e);},true);
- function finishDrag(e){const released=drag;if(!released)return;if(released.moved)settleRoute(e,find(released.id));const intent=bridge.captureMovementPreview?.();const aimed=aim;cancelDrag();
+ function finishDrag(e){const released=drag;if(!released)return;
+  // Mouse-up can beat key-up by one frame. A pending short press still
+  // selects a floor before the final route is captured. A lift has its own handler.
+  if(released.moved&&zHeld&&zTap){clearTimeout(zTap);zTap=null;aimHigher();}
+  if(released.moved)settleRoute(e,find(released.id));
+  const intent=bridge.captureMovementPreview?.(),p=find(released.id);
+  // A temporary art cut or a late frame cannot replace the floor that
+  // was highlighted under a stationary pointer on the last preview.
+  const frozen=heldPick?.id===p?.id&&heldPick&&heldPick.kind===movementKind(e)&&
+   Math.hypot(e.clientX-heldPick.clientX,e.clientY-heldPick.clientY)<1;
+  const hit=released.moved&&p?(frozen?heldPick.hit:dragHit(e,p,released.air||null)):null;
   // A click (no drag) only selects the token, which the press already did; only a drag moves it, and letting go puts
   // it down. It used to pick the token up, and the next click on the map moved it (Brandon, October 16, 2026: "clicking
   // should select it. But you have to begin to drag it to move it").
   // The aim outlives the drag by this one look, so the drop lands on the surface that was aimed at.
-  if(released.moved){aim=aimed;const hit=dragHit(e,find(released.id),released.air||null);aim=null;if(hit)commit(hit,find(released.id),e,intent);}
-  else if(released.addOnClick)bridge.select(released.id,{additive:true});}
+  if(hit)commit(hit,p,e,intent);
+  else {cancelDrag();if(!released.moved&&released.addOnClick)bridge.select(released.id,{additive:true});}}
  window.addEventListener('pointercancel',e=>{if(drag&&e.pointerId===drag.pointerId)cancelDrag();},true);
  tokenLayer.addEventListener('contextmenu',e=>{const node=e.target.closest('[data-placement-id]');if(!node)return;e.preventDefault();e.stopImmediatePropagation();bridge.openSettings(node.dataset.placementId,{clientX:e.clientX,clientY:e.clientY});},true);
  window.addEventListener('blur',cancelDrag);document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelDrag();});
- const refreshDragKeys=e=>{if(lift&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();const from=lift.from;endLift(false);if(from)cancelDrag();return;}if(lift)return;if((!drag&&!clickMoveTokenId)||e.target?.closest?.('input,textarea,select,[contenteditable],button,dialog'))return;if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();cancelDrag();return;}if((drag?.moved||clickMoveTokenId)&&['Shift','Control',' '].includes(e.key)){const pointer=drag?.pointer??hoverPointer;if(pointer){hoverSignature='';showHover({...pointer,ctrlKey:e.ctrlKey,shiftKey:e.shiftKey},find(drag?.id??clickMoveTokenId));}}};
+ const refreshDragKeys=e=>{if(lift&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();const from=lift.from;endLift(false);if(from)cancelDrag();return;}if(lift)return;if((!drag&&!clickMoveTokenId)||e.target?.closest?.('input,textarea,select,[contenteditable],button,dialog'))return;if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();cancelDrag();return;}
+  if(e.type==='keydown'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&(drag?.moved||clickMoveTokenId)){
+   // Keep keyboard focus on a held piece. Only a second validated route
+   // can cycle, even while the planner is finishing its search.
+   if(e.key==='Tab'&&(drag?.moved||cycleRoute)){
+    e.preventDefault();e.stopImmediatePropagation();
+    if(!e.repeat)cycleRoute?.();
+    return;
+   }
+  }
+  if((drag?.moved||clickMoveTokenId)&&['Shift','Control',' ','Alt'].includes(e.key)){const pointer=drag?.pointer??hoverPointer;if(pointer){hoverSignature='';showHover({...pointer,ctrlKey:e.ctrlKey,shiftKey:e.shiftKey,altKey:e.altKey},find(drag?.id??clickMoveTokenId));}}};
  document.addEventListener('keydown',refreshDragKeys,true);document.addEventListener('keyup',refreshDragKeys,true);
  document.addEventListener('vtt3d:movement-preview-cancelled',cancelDrag);
 
@@ -655,8 +928,29 @@ async function mount(){
   const p=id&&find(id);if(!p)return false;const w=world(p),key=[p.id,Math.round(w.x*2),Math.round(w.y*2),Math.round(w.z*4),sceneArtParts.length,context.sceneId,window.wallPrototype?.revision].join('|');
   if(key!==openSkyKey){openSkyKey=key;openSky=!view.coveredAbove(w.x,w.y,w.z);}
   return openSky;}
+ let flightView=null;
  function syncLevels(){if(!view)return;const height=viewHeight();let level=-1;if(Number.isFinite(height)&&data?.levels?.length>1&&!viewerUnderOpenSky()){level=0;data.levels.forEach((l,i)=>{if(l.height<=height+.5)level=i;});if(level===data.levels.length-1)level=-1;}
-  if(level!==shownLevel){shownLevel=level;view.setLevel(level);lastTokenSignature='';}
+  // Temporarily cut the artwork to the chosen floor. Do not change the
+  // player's vision, the GM inspection setting or the visibility of other tokens.
+  let artLevel=level;
+  const vision=window.gmVision;
+  if((!vision?.pinned||aim)&&data?.levels?.length>1){
+   const actor=context.isGM?selected():find(vision?.playerStanding?.id);
+   let aimHeight=Number.isFinite(choiceHeight)?choiceHeight:(aim||held?.stairId||held?.landingStairId?held?.inspect:null);
+   const fp=window.vtt3dFirstPerson?.active;
+   const walk=fp?.walking&&!fp.flying&&Number.isFinite(fp.feet);
+   const stairId=walk?fp.stairId:(held?.stairId??actor?._floorTraversal?.stairId);
+   if(walk)aimHeight=fp.feet;
+   const ramp=stairId&&window.terrainPrototype?.design?.ramps?.find(r=>r.id===stairId);
+   flightView=onFlight(ramp,Number.isFinite(aimHeight)?aimHeight:height,flightView);
+   if(flightView&&!aim&&!Number.isFinite(choiceHeight))aimHeight=flightView.height;
+   if(Number.isFinite(aimHeight)&&(walk||flightView||aim||Number.isFinite(choiceHeight)||
+       Math.abs(aimHeight-(bridge.heightFor(held?.id)??aimHeight))>.55)){
+    const outside=walk&&!stairId&&fp.position&&!view.coveredAbove?.(fp.position[0],fp.position[2],fp.feet);
+    artLevel=outside?-1:inspectedLevel(data.levels,aimHeight);
+   }
+  }else flightView=null;
+  if(artLevel!==shownLevel){shownLevel=artLevel;view.setLevel(artLevel);lastTokenSignature='';}
   // Tokens: while the Director's height only follows the token selected (he has not set it himself), no token is hidden
   // (Brandon, November 17, 2026: "for some reason they dissapear. when i click off they come back ... height is set at 4").
   const tokens=context.isGM&&window.gmVision&&!window.gmVision.manual?-1:level;
@@ -695,14 +989,25 @@ async function mount(){
    // pull back, its fling and its sound start together on the same frame (Brandon, December 8, 2026).
    if(motion.busy)motion.settle(now,dt<.08&&!begun?.length);
    const moving=motion.busy;if(moving||begun?.length)sayMoments(now,begun);moveFx?.update(dt);
-   const records=moving?recordsCache.records.map(r=>{const m=motion.at(r.id,now);return m?{...r,x:m.x,y:m.y,z:m.z,...(m.shake?{shake:m.shake}:null),...(m.gone?{gone:true}:null),...(Number.isFinite(m.grow)?{grow:m.grow}:null)}:r;}):recordsCache.records;
+   // The ring, model and token controls must all use one display position.
+   // Keep the untouched records above for acknowledgement and collision.
+   const records=moving||held?recordsCache.records.map(r=>{
+    const m=moving?motion.at(r.id,now):null;
+    if(held?.id===r.id)return {...r,...held};
+    if(!m)return r;
+    const walk=motion.walking(r.id)&&!airborne(find(r.id));
+    const size=motion.body(r.id)??(walk?drawnFootprint(find(r.id),true):null);
+    return {...r,x:m.x,y:m.y,z:m.z,...size,...(walk?{walk:true}:null),
+     ...(m.shake?{shake:m.shake}:null),...(m.gone?{gone:true}:null),...(Number.isFinite(m.grow)?{grow:m.grow}:null)};
+   }):recordsCache.records;
    const signature=JSON.stringify([records,context.selectedIds]);if(signature!==lastTokenSignature){lastTokenSignature=signature;view.setTokens(moving?records.filter(r=>!r.gone):records,context.selectedIds?.[0]);}
    // The ruler on the board, whether it measures a held token or the Measure tool.
    // The line, dots and leg lengths are drawn in the 3D picture; the total is put on the page (placeRouteLabel).
-   const route=getCurrentMeasurementPresentation()||guideRoute,routeTotal=route?.total?.text?route.total:null;
-   view.setMovementRoute(routeTotal?{...route,total:null}:route);
+   const route=choiceRoute||waitingRoute||heldRoute||(!heldDecision&&getCurrentMeasurementPresentation())||guideRoute,routeTotal=route?.total?.text?route.total:null;
+   const path=route&&heldPick&&walking(heldPick.kind)?{...route,walkPlan:true}:route;
+   view.setMovementRoute(routeTotal?{...path,total:null}:path);
    effects?.update(context);for(const [name,layer] of layers){try{layer?.update?.(context,dt);}catch(error){console.error('[VTT 3D] layer',name,error);layers.delete(name);}}view.render(dt);
-   const recordById=new Map(records.map(p=>[p.id,p]));if(held&&recordById.has(held.id))recordById.set(held.id,{...recordById.get(held.id),...held});else if(guideHeld&&context.abilityGuide?.kind==='move'&&recordById.has(guideHeld.id))recordById.set(guideHeld.id,{...recordById.get(guideHeld.id),...guideHeld});
+   const recordById=new Map(records.map(p=>[p.id,p]));if(!held&&guideHeld&&context.abilityGuide?.kind==='move'&&recordById.has(guideHeld.id))recordById.set(guideHeld.id,{...recordById.get(guideHeld.id),...guideHeld});
    view.setTethers(tethers([...recordById.values()]));
    placeTurnGhost(recordById,canvasRect,hostRect);
    // Hero minis on their tokens' bases (minis.mjs); a token with a mini hides its portrait (class vtt3d-mini).
@@ -763,29 +1068,38 @@ async function mount(){
    // data-vtt3d-anchor="x,y,height" in squares; data-vtt3d-level hides them with their floor.
    // Players: a button in the parts vision leaves black is not shown (Brandon, October 27, 2026), so the key follows vision too.
    const sightHides=!context.isGM&&typeof window.vttSightSees==='function';
-   // The Director: a door or window button shows only where the camera sees its doorway (Brandon, December 4, 2026:
-   // "ones that I can see without a wall between me and the thing"). camera-cover.mjs takes a small picture of how far
-   // the nearest solid thing is from the camera; it is taken again when the camera, the floor shown, the walls or the
-   // map's art have changed (a few times a second at most while the camera moves), and every few seconds besides.
-   // With the walls panel open every door shows: they are being edited there.
-   const portalButtons=context.isGM&&document.querySelector('#wall-panel')?.hidden!==false?overlayHost.querySelectorAll('[data-portal-id][data-vtt3d-anchor]'):[];
+   // The camera hides doors behind walls and above the cutaway for both roles.
+   // Players also need their existing sight check. Only a GM editing walls
+   // bypasses camera cover. This reuses one depth pass, even for a whole manor.
+   const editingWalls=context.isGM&&document.querySelector('#wall-panel')?.hidden===false;
+   const portalButtons=editingWalls?[]:overlayHost.querySelectorAll('[data-portal-id][data-vtt3d-anchor]');
    if(portalButtons.length){
-    if(coverView!==view){cover?.dispose();cover=createCameraCover(view);coverView=view;coverKey='';}
-    const now=performance.now(),lens=view.camera,size=view.viewport(),key=[lens.matrixWorld.elements.join(','),lens.projectionMatrix.elements[0],size.width+'x'+size.height,shownLevel,window.wallPrototype?.revision,portalButtons.length,sceneArtParts.length,context.sceneId,Math.floor(now/COVER_AGAIN_MS)].join('|');
-    let fresh=false;for(const el of portalButtons)if(!portalSeen.has(el)){fresh=true;break;}   // buttons made again (a door opened, the walls panel closed) are judged before they are first shown
-    if(fresh||key!==coverKey&&now-coverAt>=COVER_EVERY_MS){coverKey=key;coverAt=now;cover.take();let changed=!coverOn;coverOn=true;
-     // A door on a floor the Height control has cut away is not shown either: its wall is not drawn, so nothing
-     // covered it and it floated in the air (Brandon, December 6, 2026: "look how many floating doors i see").
-     const floorOf=base=>{let level=0;(data?.levels||[]).forEach((l,i)=>{if(l.height<=base+.5)level=i;});return level;};
-     for(const el of portalButtons){const [x,y,z]=el.dataset.vtt3dAnchor.split(',').map(Number),span=parsePortalSpan(el.dataset.portalSpan),sees=portalFloorDrawn(floorOf(span?span.base:z),shownLevel)&&directorSeesPortal(span,{x,y,z},cover.seen);if(portalSeen.get(el)!==sees){portalSeen.set(el,sees);changed=true;}}
-     if(changed)lastAnchorKey='';}
-   }else if(coverOn){coverOn=false;coverKey='';lastAnchorKey='';}
+    if(coverView!==view){cover?.dispose();cover=createCameraCover(view);coverView=view;coverKey='';coverCut='';}
+    const now=performance.now(),lens=view.camera,size=view.viewport();
+    const cut=[context.sceneId,!!context.isGM,shownLevel,window.wallPrototype?.revision,sceneArtParts.length].join('|');
+    const key=[cut,lens.matrixWorld.elements.join(','),lens.projectionMatrix.elements[0],size.width+'x'+size.height,portalButtons.length,Math.floor(now/COVER_AGAIN_MS)].join('|');
+    let fresh=false;
+    for(const el of portalButtons)if(!portalSeen.has(el)){fresh=true;break;}
+    if(fresh||cut!==coverCut||(key!==coverKey&&now-coverAt>=COVER_EVERY_MS)){
+     coverKey=key;coverCut=cut;coverAt=now;
+     const sampled=cover.take();
+     let changed=!coverOn;coverOn=true;
+     const floorOf=base=>{let n=0;(data?.levels||[]).forEach((l,i)=>{if(l.height<=base+.5)n=i;});return n;};
+     for(const el of portalButtons){
+      const [x,y,z]=el.dataset.vtt3dAnchor.split(',').map(Number),span=parsePortalSpan(el.dataset.portalSpan);
+      const sees=portalFloorDrawn(floorOf(span?span.base:z),shownLevel)&&
+       (sampled?directorSeesPortal(span,{x,y,z},cover.seen,context.isGM):!!context.isGM);
+      if(portalSeen.get(el)!==sees){portalSeen.set(el,sees);changed=true;}
+     }
+     if(changed)lastAnchorKey='';
+    }
+   }else if(coverOn){coverOn=false;coverKey='';coverCut='';lastAnchorKey='';}
    const anchored=overlayHost.querySelectorAll('[data-vtt3d-anchor]');let anchorKey=lastPlaceKey+'|'+anchored.length+'|'+(sightHides?(window.vttSightVersion||0)+':'+JSON.stringify(window.vttSightTest||null):'');for(const el of anchored)anchorKey+='|'+el.dataset.vtt3dAnchor+(el.dataset.vtt3dLevel||'');
    let freshAnchor=false;for(const el of anchored)if(!placedElements.has(el)){freshAnchor=true;break;}
    if(anchorKey!==lastAnchorKey||freshAnchor){lastAnchorKey=anchorKey;
    const rect=canvasRect;
    for(const el of anchored){placedElements.add(el);const [x,y,z]=el.dataset.vtt3dAnchor.split(',').map(Number);if(![x,y,z].every(Number.isFinite)){el.style.visibility='hidden';continue;}
-    const q=view.project({x,y,z}),level=el.dataset.vtt3dLevel?levelIndex(el.dataset.vtt3dLevel):0,shown=q.visible&&(tokenLevel===null||tokenLevel<0||level<=tokenLevel)&&(el.hasAttribute('data-portal-id') ? (context.isGM ? !coverOn||portalSeen.get(el)!==false : portalAnchorVisible(false, window.vttSightSees, window.vttSightTest?.on, x, y)) : el.classList.contains('vtt-board__ping')||!(sightHides&&window.vttSightSees(x,y)===false));   // a ping's ring shows in the dark too, with its beam
+    const q=view.project({x,y,z}),level=el.dataset.vtt3dLevel?levelIndex(el.dataset.vtt3dLevel):0,shown=q.visible&&(tokenLevel===null||tokenLevel<0||level<=tokenLevel)&&(el.hasAttribute('data-portal-id') ? portalAnchorVisible(context.isGM,window.vttSightSees,window.vttSightTest?.on,x,y,editingWalls||(coverOn&&portalSeen.get(el)===true)) : el.classList.contains('vtt-board__ping')||!(sightHides&&window.vttSightSees(x,y)===false));   // a ping's ring shows in the dark too, with its beam
     el.style.left=`${rect.left-hostRect.left+q.x}px`;el.style.top=`${rect.top-hostRect.top+q.y}px`;el.style.visibility=shown?'':'hidden';}
    }
    // A broken object or wall shows its rubble in place of its piece of the map's art, on every screen at once.
@@ -794,11 +1108,11 @@ async function mount(){
    const portalKey=[window.wallPrototype?.revision,document.querySelector('#wall-panel')?.hidden,context.isGM,window.terrainPrototype?.revision,context.sceneId].join('|');if(portalKey!==portalsAt){portalsAt=portalKey;window.wallPrototype?.refreshPortals?.();}
   }
   requestAnimationFrame(frame);}
- // The Director's doors: the camera's small picture, when it was last taken and of what, and what it said of each button.
- const COVER_EVERY_MS=200,COVER_AGAIN_MS=3000;let cover=null,coverView=null,coverKey='',coverAt=0,coverOn=false;const portalSeen=new WeakMap();
+ // Doors and windows: the camera's small picture, when it was last taken and of what, and what it said of each button.
+ const COVER_EVERY_MS=200,COVER_AGAIN_MS=3000;let cover=null,coverView=null,coverKey='',coverCut='',coverAt=0,coverOn=false;const portalSeen=new WeakMap();
  let portalsAt='',recordsCache=null,lastPlaceKey='',lastAnchorKey='',miniStanding=new Set(),miniTops=new Map();const fallShakes=new Map();const placedElements=new WeakSet();
  function focus(point){if(!view)return;const goal=point&&typeof point==='object'?point:find(point)&&world(find(point));if(!goal)return;view.focus(goal);view.camera.position.copy(view.controls.target).add({x:13,y:17,z:16});view.controls.update();}
- const api={get ready(){return !!view;},
+ const api={get ready(){return !!view;},get shownLevel(){return shownLevel;},previewChoice,pendingRoute,playSubmittedWalk,get routePreview(){return heldRoute||waitingRoute||(!heldDecision&&getCurrentMeasurementPresentation())||null;},
   // The held token as drawn on its landing square ({id,x,y,z}), or null.
   get held(){return held?{...held}:null;},get brokenArt(){return sceneArtPieces?[...sceneArtPieces.broken]:null;},get openArt(){return sceneArtPieces?[...sceneArtPieces.open]:null;},get view(){return view;},get cameraCover(){return coverView===view?cover:null;},get moveFx(){return moveFx;},get motion(){return motion;},get scene(){return view?.scene;},get camera(){return view?.camera;},get canvas(){return canvas;},bridge,pickAtClient,clientToMap,pick:event=>view?.pick(event),project:point=>view?.project(point),getContext:()=>bridge.getContext(),
   getTokenPoint:id=>{const p=find(id);return p&&view?view.project(world(p)):null;},focus,

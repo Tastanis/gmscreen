@@ -182,6 +182,9 @@ export function normalizePlacementEntry(entry) {
   const normalized = {
     id,
     movementMode: ['fly', 'hover'].includes(entry.movementMode) ? entry.movementMode : 'ground',
+    ...(entry._floorTraversal && typeof entry._floorTraversal==='object' ? {_floorTraversal:clonePlainObject(entry._floorTraversal)} : {}),
+    ...(entry.canSqueeze===false||entry.movementRules?.canSqueeze===false ? {canSqueeze:false} : {}),
+    ...(entry._squeeze && typeof entry._squeeze==='object' ? {_squeeze:clonePlainObject(entry._squeeze)} : {}),
     _supportSurfaceId: typeof entry._supportSurfaceId === "string" ? entry._supportSurfaceId : null,
     flightHeight: Number.isFinite(entry.flightHeight) ? entry.flightHeight : null,
     primaryPc: entry.primaryPc === true,

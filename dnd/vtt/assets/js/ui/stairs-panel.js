@@ -16,7 +16,7 @@ import { claimActiveTool, publishActiveTool } from './active-tool.js';
  * stair list renders empty.
  */
 
-import { BASE_MAP_LEVEL_ID } from '../state/normalize/map-levels.js';
+import { BASE_MAP_LEVEL_ID, baseLevelName, sceneLevelTitles } from '../state/normalize/map-levels.js';
 
 let mounted = false;
 let boardApi = null;
@@ -290,12 +290,13 @@ function renderStairList() {
 function formatLinkedLabel(stair) {
   const linkedId = typeof stair.linkedLevelId === 'string' ? stair.linkedLevelId : '';
   if (!linkedId) return '';
-  if (linkedId === BASE_MAP_LEVEL_ID) return 'to Level 0';
   // Try to look up a friendly name for the linked level.
   const state = boardApi?.getState?.() ?? {};
   const sceneId = state?.boardState?.activeSceneId ?? null;
   const sceneState = sceneId ? state?.boardState?.sceneState?.[sceneId] : null;
-  const levels = sceneState?.mapLevels?.levels ?? [];
+  const map = sceneLevelTitles(sceneState);
+  if (linkedId === BASE_MAP_LEVEL_ID) return `to ${baseLevelName(map)}`;
+  const levels = map?.levels ?? [];
   const match = levels.find((lvl) => lvl?.id === linkedId);
   if (match?.name) return `to ${match.name}`;
   return 'to other level';

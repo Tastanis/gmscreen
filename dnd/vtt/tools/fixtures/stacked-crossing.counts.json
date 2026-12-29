@@ -1,0 +1,15 @@
+{
+  "imports": 1,
+  "standing": 6,
+  "floorPieces": 39,
+  "groups": 1,
+  "walkJoins": 2,
+  "diagonalJoins": 0,
+  "steepJoins": 2,
+  "overlappingApproaches": 0,
+  "up": 3,
+  "down": 3,
+  "disabled": 0,
+  "rampEnds": 4,
+  "doorsClosed": 0
+}

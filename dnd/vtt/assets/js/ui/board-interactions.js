@@ -27,6 +27,12 @@ import {mountFallReview, fallDamage} from './fall-review.js';
 import {createRoutingIntent, deriveRoutingCommands, createSerialQueue} from './scene-routing-commands.mjs';
 import {askClimb} from './climb-prompt.js';
 import {askMoveQuestion, askClimbDownSquares} from './move-question.js';
+import {passThroughWall} from './wall-properties.mjs';
+import {chooseWalk, reviewWalk, noWalkMessage} from './movement-options.mjs';
+import {proposeWalk,rankProposals,drawProposal,contactKey,targetKey,sameLeg} from './walk-proposal.mjs';
+import {checkedTarget,planStep,sameStep,stepAnchor} from './walk-resolution.mjs';
+import {findSqueeze,squeezeOptions,squeezeQuestion,squeezeRate} from './squeeze.mjs';
+import {chooseRoute as chooseTightPassage} from './route-choice.js';
 import {MOVEMENT_RULES} from './movement-rules.mjs';
 import {savePortal} from './environment-sync.mjs';
 import {offerBreakThrough} from './break-through-prompt.js';
@@ -71,6 +77,7 @@ import {
   updateExternalMeasurement,
   clearRulerSupplement,
   getCurrentMeasurementPoints,
+  getDroppedMeasurementPoints,
   getCurrentMeasurementPresentation,
   getCurrentMovementKind,
   flashShiftWarning,
@@ -125,6 +132,7 @@ import {
   KNOWN_LEVEL_USER_IDS,
   PLAYER_CHARACTER_USER_IDS,
   buildLevelViewModel,
+  sceneLevelTitles,
   normalizeMapLevelsState,
   resolveActiveLevelIdForUser,
   resolvePcTokenForUser,
@@ -555,7 +563,7 @@ const DEAD_MARK_SVG = '<svg viewBox="0 0 64 64" aria-hidden="true" focusable="fa
 export function mountBoardInteractions(store, routes = {}) {
   // 3D board adapter (board3d/integration.mjs): read-only context and coordinate intents.
   const coordinateListeners = new Set();
-  let coordinateNotifyQueued = false, coordinateMovePending = false, coordinateMovementRuler = null, coordinatePreview = null;
+  let coordinateNotifyQueued = false, coordinateMovePending = false, coordinateMovementRuler = null, coordinateCost = null, coordinatePreview = null;
   function notifyCoordinateView() {
     if (coordinateNotifyQueued || !coordinateListeners.size) return;
     coordinateNotifyQueued = true;
@@ -825,8 +833,8 @@ export function mountBoardInteractions(store, routes = {}) {
     if (!isGmUser() || !sceneId || sceneId !== getActiveSceneId() || !Array.isArray(names) || !names.length) return;
     const state = boardApi.getState?.() ?? {}, walls = state.boardState?.sceneState?.[sceneId]?.environment?.walls;
     const unreduced = walls?.unreducedFalls || [];
-    for (const { placement, height } of floorFallers(walls?.value || {}, names, getActiveScenePlacements(state))) {
-      const dropKey = `${sceneId}|${placement.id}|${placement._supportSurfaceId}`;
+    for (const { placement, height, surfaceId } of floorFallers(walls?.value || {}, names, getActiveScenePlacements(state), getActiveSceneTokenLevelState(state))) {
+      const dropKey = `${sceneId}|${placement.id}|${surfaceId}|${placement._entityRevision ?? 0}`;
       if (droppingThroughFloor.has(dropKey)) continue;
       droppingThroughFloor.add(dropKey);
       setTimeout(() => droppingThroughFloor.delete(dropKey), 8000);
@@ -874,6 +882,26 @@ export function mountBoardInteractions(store, routes = {}) {
   // found nothing in the way of getting there, and otherwise the last such square. A player must
   // not see round a wall by pressing into it.
   const keyboardAhead = new Map();
+  const pendingSteps = [];
+  let pendingBadge = null;
+  function awaitingFooting(id) {
+    const next=pendingSteps.at(-1)?.footing?.to;
+    return next?.id===id?next:null;
+  }
+  function showPendingSteps() {
+    const last=pendingSteps.at(-1)?.footing;
+    if(!last){pendingBadge?.remove();pendingBadge=null;return;}
+    if(!pendingBadge){
+      pendingBadge=document.createElement('div');
+      pendingBadge.className='vtt-queued-steps';
+      pendingBadge.setAttribute('role','status');
+      pendingBadge.style.cssText='position:fixed;bottom:18px;left:50%;transform:translateX(-50%);max-width:92vw;z-index:61;pointer-events:none;background:#19140ff0;color:#f3e6c8;border:1px solid #ae8549;border-radius:6px;padding:5px 10px;font:12px/1.35 system-ui';
+      document.body.append(pendingBadge);
+    }
+    const n=pendingSteps.length;
+    pendingBadge.textContent=(n===1?'1 step':n+' steps')+' · Height '+Math.round(last.target.height*10)/10+
+      (n>1?' · Esc stops queued steps':'');
+  }
   const sightSquareOf = (placementId) => keyboardAhead.get(placementId)?.see ?? null;
   window.terrainContext = () => {
     const state=store.getState(),userId=getCurrentUserId();
@@ -887,25 +915,27 @@ export function mountBoardInteractions(store, routes = {}) {
   // The squares an enemy of this creature stands in (Brandon, November 8, 2026: "an enemy's square +1, like difficult
   // terrain"): visible creatures of another side on its floor. The ruler, the route-finder and the reach outline price
   // them through terrainZones.stepMultiplier. Kept for one board state and one mover.
-  let enemySquaresCache = { state: null, id: null, squares: null };
+  let enemySquaresCache = { state: null, id: null, floors: new Map() };
   window.vttEnemySquares = (actor) => {
     const state = boardApi.getState?.() ?? null, id = actor?.id ?? null;
     if (!id) return null;
-    if (enemySquaresCache.state === state && enemySquaresCache.id === id) return enemySquaresCache.squares;
+    if (enemySquaresCache.state !== state || enemySquaresCache.id !== id) enemySquaresCache = {state,id,floors:new Map()};
+    const onLevel = actor.levelId || null;
+    if (enemySquaresCache.floors.has(onLevel)) return enemySquaresCache.floors.get(onLevel);
     const squares = new Set();
     try {
       const level = (placement) => resolveTokenLevelId(placement, getActiveSceneTokenLevelState(state ?? {})) || BASE_MAP_LEVEL_ID;
-      const mover = getPlacementFromStore(id) || actor, team = getCombatantTeam(id), floor = level(mover);
+      const mover = getPlacementFromStore(id) || actor, team = getCombatantTeam(id), floor = onLevel || level(mover);
       // "Moves through creatures" from a trait, a condition or an ability's JSON (movementRulesFor): no enemy surcharge.
       let rules = null;
       try { rules = typeof globalThis.vttMovementRulesFor === 'function' ? globalThis.vttMovementRulesFor(mover) : null; } catch (error) { rules = null; }
-      if (rules?.moveThroughCreatures) { enemySquaresCache = { state, id, squares }; return squares; }
+      if (rules?.moveThroughCreatures) { enemySquaresCache.floors.set(onLevel,squares); return squares; }
       for (const other of getActiveScenePlacements(state ?? {}) ?? []) {
         if (!other || other.id === id || other.hidden || other.isHidden || getCombatantTeam(other.id) === team || level(other) !== floor) continue;
         for (let dx = 0; dx < Math.max(1, Math.round(other.width || 1)); dx++) for (let dy = 0; dy < Math.max(1, Math.round(other.height || 1)); dy++) squares.add(`${Math.floor(other.column) + dx},${Math.floor(other.row) + dy}`);
       }
     } catch (error) { /* no board yet: no enemies */ }
-    enemySquaresCache = { state, id, squares };
+    enemySquaresCache.floors.set(onLevel,squares);
     return squares;
   };
   // Creatures whose next fall was chosen beforehand as a climb all the way down (the ledge question, ledgeDrop): the
@@ -918,7 +948,7 @@ export function mountBoardInteractions(store, routes = {}) {
     perSquare: (record) => Math.max(0, Math.round(Number(record.details?.squares) || 0)) * MOVEMENT_RULES.cost.climbDown,
     // A creature with a climb speed climbs at full speed: walking off an edge is not a fall for it.
     free: (record, faller) => window.terrainZones?.paysForClimb?.({ ...faller, movementMode: 'ground' }, 'walk') === false,
-    extra: (record, faller) => (fallClimbing.free(record, faller) ? 0 : climbSurcharge(record.details?.squares)),
+    extra: (record, faller) => (fallClimbing.free(record, faller) ? 0 : squeezeRate(faller)*climbSurcharge(record.details?.squares)),
     charge: (record, extra) => {
       const counted = extra > 0 && tokenMovementController?.addMovementCost?.(record.targetId, extra);
       updateStatus(extra > 0 ? `Climbed down ${Math.round(record.details?.squares || 0)}: ${extra} more movement${counted ? '' : ' (not counted: not this creature\u2019s turn)'}.` : 'Climbed down.');
@@ -1003,7 +1033,8 @@ export function mountBoardInteractions(store, routes = {}) {
     move: applyMovementDelta,
     show: showKeyboardStep,
     dropped: dropKeyboardSteps,
-    keepShown: step => step.sceneId === (boardApi.getState?.()?.boardState?.activeSceneId ?? null),
+    keepShown: step => step.sceneId === (boardApi.getState?.()?.boardState?.activeSceneId ?? null)
+      && (!step.footing || (selectedTokenIds.size===1&&selectedTokenIds.has(step.footing.to.id))),
     getContext: () => JSON.stringify([boardApi.getState?.()?.boardState?.activeSceneId, [...selectedTokenIds].sort()]),
     schedule: callback => (window.requestAnimationFrame?.bind(window) ?? (fn => window.setTimeout(fn, 16)))(callback),
     onError: error => reportSyncFailure(error, 'token movement'),
@@ -1085,6 +1116,10 @@ export function mountBoardInteractions(store, routes = {}) {
       target.flightHeight = placement.flightHeight ?? null;
       target._supportSurfaceId = placement._supportSurfaceId ?? null;
       target._floorTraversal = placement._floorTraversal ?? null;
+      if(placement._squeeze||target._squeeze||Object.hasOwn(context?.event?.payload||{},'_squeeze')){
+        target.width=placement.width;target.height=placement.height;
+        target._squeeze=placement._squeeze??null;
+      }
       target._movementUndo = placement._movementUndo ?? null;
       target._syncV2EntityRevision = Number(placement._entityRevision) || 0;
     });
@@ -1703,6 +1738,9 @@ export function mountBoardInteractions(store, routes = {}) {
     if (!zones?.routeCost || !from || !to) return null;
     const kind = movementKind || getCurrentMovementKind();
     if (kind === 'teleport') return null;
+    if (coordinateCost?.id===tokenId && coordinateCost.kind===kind && coordinateCost.column===to.column && coordinateCost.row===to.row) {
+      return coordinateCost.cost;
+    }
     const ruler = coordinateMovementRuler ?? getCurrentMeasurementPoints();
     const followsRuler = ruler.length > 0 && Math.abs(ruler[0].column - from.column) < 0.01 && Math.abs(ruler[0].row - from.row) < 0.01;
     const points = followsRuler ? ruler.map((point) => ({ column: point.column, row: point.row })) : [{ column: from.column, row: from.row }];
@@ -1798,6 +1836,68 @@ export function mountBoardInteractions(store, routes = {}) {
       })).finally(() => { if (waiting) releaseKeyboardAhead(sceneId, moves); });
     }
     const canonical = tokenMovementRuntime.getConfirmedSnapshot()?.state?.placements?.[sceneId] ?? {};
+    let keyboardCost;
+    // Keyboard movement resolves at the head of its queue, from the last
+    // acknowledged support. A queued square cannot inherit a stale flight.
+    if(source==='keyboard'&&moves.length===1&&!presetAnswers&&window.vtt3dActive&&
+       ['walk','shift'].includes(movementKind)&&window.terrainPrototype?.design){
+      const m=moves[0],actor=canonical[m.placementId],terrain=window.terrainPrototype;
+      if(m.footing&&(!actor||['fly','hover'].includes(actor.movementMode)||!terrain?.design))return false;
+      if(actor&&!['fly','hover'].includes(actor.movementMode)){
+        const points=[{column:actor.column,row:actor.row},{column:m.column,row:m.row}];
+        const end=terrain.walkEnding(actor,points,true);
+        const target={...points[1],levelId:end.placement.levelId,surfaceId:end.placement._supportSurfaceId,
+          rampId:end.placement._floorTraversal?.stairId,surfaceElevation:end.height};
+        const info={actor,target,points,kind:movementKind,terrain,walls:window.wallPrototype,
+          zones:window.terrainZones,dropFor:ledgeDrop};
+        const d=reviewWalk(info);
+        if(m.footing&&(!sameStep(m.footing,actor,end)||!d.reached||d.blocked)){
+          const note='The route changed. Stopped before the next step.';
+          updateStatus(note);window.UIKit?.toast?.(note,'warning');return false;
+        }
+        // Avoid a provisional pose at the old floor while an arrow step
+        // enters a flight, leaves a landing, or changes its footprint.
+        if(actor._floorTraversal||actor._squeeze||end.placement?._floorTraversal||
+           end.stairExit||d.blocked||end.placement?.levelId!==actor.levelId)m.unseen=true;
+        const tight=(d.solid||d.doors.length)&&findSqueeze(info);
+        if(tight){
+          const current=()=>getActiveSceneId()===sceneId&&tokenMovementRuntime.getConfirmedSnapshot()?.state
+            ?.placements?.[sceneId]?.[actor.id]?._entityRevision===actor._entityRevision;
+          const answer=await chooseTightPassage({title:'Squeeze through?',subtitle:squeezeQuestion(tight),
+            actions:squeezeOptions(tight),current,left:tokenMovementController?.getMovementLeft?.(actor.id)?.left??null,
+            preview:option=>window.vtt3dRenderer?.previewChoice?.(option&&{actor:tight.travel,target:tight.squeezeTarget,option})});
+          if(!answer||!current())return false;
+          Object.assign(m,answer.points.at(-1),{routeChoice:answer,unseen:true,
+            walkTarget:{...checkedTarget(answer.decision.end),squeeze:answer.squeeze}});
+        }else if(d.stop?.claim&&!d.blocked&&d.reached){
+          m.walkTarget=d.stop.claim;
+        }else if(d.stop?.claim&&d.drop){
+          const current=()=>getActiveSceneId()===sceneId&&tokenMovementRuntime.getConfirmedSnapshot()?.state
+            ?.placements?.[sceneId]?.[actor.id]?._entityRevision===actor._entityRevision;
+          const answer=await chooseWalk({...info,manual:true,current,planner:null,
+            left:tokenMovementController?.getMovementLeft?.(actor.id)?.left??null});
+          if(!answer||!current()||!['down','fall'].includes(answer.id))return false;
+          Object.assign(m,answer.points.at(-1),{routeChoice:answer,unseen:true,walkTarget:answer.walkTarget});
+          keyboardCost=window.terrainZones?.routeCost?.(answer.points,{actor,kind:movementKind})?.cost;
+        }else if(!end.canonicalCompatible||end.events?.interrupted){
+          const note='The step leaves your current support. Aim at a landing or choose another route.';
+          updateStatus(note);window.UIKit?.toast?.(note,'warning');return false;
+        }else if(d.reached&&!d.blocked){
+          m.walkTarget=checkedTarget(end);
+          if(actor._squeeze)keyboardCost=window.terrainZones?.routeCost?.(points,{actor,kind:movementKind})?.cost;
+        }
+      }
+    }
+    if(moves.length>1&&window.vtt3dActive&&['walk','shift'].includes(movementKind)&&window.terrainPrototype?.design){
+      for(const m of moves){
+        const actor=canonical[m.placementId];
+        if(!actor||['fly','hover'].includes(actor.movementMode))continue;
+        const via=ruler.slice(1,-1).map(q=>({column:q.column+actor.column-ruler[0].column,row:q.row+actor.row-ruler[0].row}));
+        if(window.terrainPrototype.walkEnding(actor,[actor,...via,m],true).events?.first){
+          updateStatus('Someone would cross a ledge. Choose that move separately.');return false;
+        }
+      }
+    }
     const hasMatchingOrigin = Array.isArray(ruler) && ruler.length > 1 && moves.some((move) => {
       const origin = canonical[move.placementId];
       return origin && Math.abs(origin.column - ruler[0].column) < 0.01 && Math.abs(origin.row - ruler[0].row) < 0.01;
@@ -1850,16 +1950,23 @@ export function mountBoardInteractions(store, routes = {}) {
     }
     // Walking up a cliff: ask first. "Don't climb" means the move is never sent.
     // One question for the whole drag: a yes here is also the yes to any low or climbable wall on the way.
-    let climbAnswered = false;
+    const chosen=moves.length===1?moves[0].routeChoice:null;
+    let doorAction=null;
+    // A priced, validated 3D route has already shown the climb cost.
+    let climbAnswered = chosen?.id==='over';
     if (movementKind === 'walk' || movementKind === 'shift') {
       const climbs = moves.map((move) => {
+        if(move.ledgeClimb||chosen?.travel||climbAnswered||chosen?.id==='anyway')return null;
         const origin = canonical[move.placementId];
         if (!origin || !window.terrainZones?.routeCost) return null;
         const through = hasMatchingOrigin ? ruler.slice(1, -1).map((point) => ({ column: point.column + origin.column - ruler[0].column, row: point.row + origin.row - ruler[0].row })) : [];
         const route = window.terrainZones.routeCost([{ column: origin.column, row: origin.row }, ...through, { column: move.column, row: move.row }], { kind: movementKind, actor: origin });
         return route.climbs?.length ? { move, origin, route } : null;
       }).filter(Boolean);
-      if (climbs.length) {
+      if(climbs.length&&source==='drag'&&chosen?.id==='walk'&&window.vtt3dActive&&coordinateCost?.cost===climbs[0].route.cost){
+        climbAnswered=true;
+      }
+      if (climbs.length&&!climbAnswered) {
         const { move, origin, route } = climbs[0];
         const left = tokenMovementController?.getMovementLeft?.(move.placementId)?.left ?? null;
         const anchor = [...tokenLayer.querySelectorAll('[data-placement-id]')].find((element) => element.dataset.placementId === move.placementId) ?? null;
@@ -1889,20 +1996,32 @@ export function mountBoardInteractions(store, routes = {}) {
         updateStatus(words);
       };
       const met = moves.map((move) => {
-        const origin = canonical[move.placementId];
+        const origin = chosen?.travel||canonical[move.placementId];
         if (!origin) return null;
-        const through = hasMatchingOrigin ? ruler.slice(1, -1).map((point) => ({ column: point.column + origin.column - ruler[0].column, row: point.row + origin.row - ruler[0].row })) : [];
+        const through = (hasMatchingOrigin||chosen?.travel) ? ruler.slice(1, -1).map((point) => ({ column: point.column + origin.column - ruler[0].column, row: point.row + origin.row - ruler[0].row })) : [];
         const to = { column: move.column, row: move.row, path: through };
         let question = null, head = null;
-        try { question = window.wallPrototype.question(origin, to); } catch (error) { question = null; }
+        const details=[];
+        try { question = window.wallPrototype.question(origin, to, details); } catch (error) { question = null; }
+        // The server separately checks the full climb column. A low-level
+        // crossing of that last square is not what this player chose.
+        if(move.ledgeClimb)question={kind:'none'};
         try { head = window.wallPrototype.headRoom?.(origin, to) ?? null; } catch (error) { head = null; }
-        return { move, origin, through, question, head };
+        const portals=details.filter(m=>m.kind==='door').map(m=>m.edge);
+        if(question?.kind==='door'&&!portals.length&&question.edge)portals.push(question.edge);
+        if(portals.some(edge=>edge.secret&&!edge.open))question={...question,kind:'wall'};
+        const firstDoor=details.find(m=>m.kind==='door');
+        const firstPoint=through[0]||move;
+        const approach=Math.max(.16,Math.min(1,firstDoor?.lo||0)*
+          Math.hypot(firstPoint.column-origin.column,firstPoint.row-origin.row));
+        return { move, origin, through, question, head, portals, approach };
       }).filter(Boolean);
       const heads = met.filter((entry) => entry.head);
       if (heads.length) { const words = `Not enough head room: ${heads.map((entry) => tokenLabel(entry.origin) || 'token').join(', ')}.`; window.UIKit?.toast?.(words, 'warning'); }
       // The cliff question above was the yes to climbing for the whole drag.
       if (climbAnswered) for (const entry of met) answer(entry.move.placementId, 'climbLow');
-      const climbers = met.filter((entry) => entry.question?.kind === 'climb');
+      const climbers = met.filter((entry) => entry.question?.kind === 'climb' && chosen?.id!=='anyway');
+      if(chosen?.id==='anyway')answer(moves[0].placementId,'moveAnyway');
       if (climbers.length && !climbAnswered) {
         const first = climbers[0], left = tokenMovementController?.getMovementLeft?.(first.move.placementId)?.left ?? null;
         const cost = window.terrainZones?.routeCost ? window.terrainZones.routeCost([{ column: first.origin.column, row: first.origin.row }, ...first.through, { column: first.move.column, row: first.move.row }], { kind: movementKind, actor: first.origin }).cost : null;
@@ -1911,24 +2030,40 @@ export function mountBoardInteractions(store, routes = {}) {
         if (!yes || sceneId !== getActiveSceneId()) { stay('Did not climb.'); return; }
         for (const entry of climbers) answer(entry.move.placementId, 'climbLow');
       }
-      const doors = met.filter((entry) => entry.question?.kind === 'door');
-      if (doors.length) {
-        const choice = await askMoveQuestion({ kind: 'door', locked: doors.every((entry) => entry.question.locked), names: doors.map((entry) => tokenLabel(entry.origin) || 'token') }, { anchor: anchorOf(doors[0].move.placementId) });
-        if (choice === 'cancel' || sceneId !== getActiveSceneId()) { stay('Did not move.'); return; }
-        if (choice === 'open') {
-          // Open each unlocked door met, then walk through; a locked one is gone through anyway.
-          const opened = new Set();
-          for (const entry of doors) {
-            const edge = entry.question.edge;
-            if (!edge || entry.question.locked) { answer(entry.move.placementId, 'moveAnyway'); continue; }
-            if (!opened.has(edge.id)) { try { await savePortal(edge.id, true, true); opened.add(edge.id); } catch (error) { answer(entry.move.placementId, 'moveAnyway'); } }
-          }
-        } else for (const entry of doors) answer(entry.move.placementId, 'moveAnyway');
+      const doors = met.filter(entry=>entry.question?.kind==='door');
+      if (doors.length && chosen?.id!=='anyway') {
+        const portals=new Map(doors.flatMap(entry=>entry.portals.map(edge=>[edge.id,edge])));
+        const locked=[...portals.values()].some(edge=>edge.locked);
+        const confirmed=Array.isArray(chosen?.doors)&&[...portals.keys()].every(id=>chosen.doors.includes(id));
+        const choice = confirmed ? 'open' : await askMoveQuestion({ kind: 'door', locked: locked, names: doors.map(entry=>tokenLabel(entry.origin)||'token') }, { anchor: anchorOf(doors[0].move.placementId) });
+        if(choice==='cancel'||sceneId!==getActiveSceneId()){stay('Did not move.');return false;}
+        if(choice==='open'){
+          const open=async()=>{
+            const opened=[];
+            try{
+              if(locked||!portals.size)throw Error('A door is locked or unavailable.');
+              for(const edge of portals.values()){
+                if(sceneId!==getActiveSceneId())throw Error('Scene changed.');
+                await savePortal(edge.id,true,true);
+                opened.push(edge.id);
+              }
+            }catch(error){
+              const note=opened.length?' Already opened '+opened.length+'.':'';
+              const words='Could not open the route. No movement.'+note;
+              stay(words);window.UIKit?.toast?.(words,'warning');return false;
+            }
+            return true;
+          };
+          if(confirmed&&!locked&&portals.size&&source==='drag'&&window.vtt3dActive){
+            // All further questions must finish before opening a door.
+            doorAction={open,approach:doors[0].approach};
+          }else if(!await open())return false;
+        }else for(const entry of doors)answer(entry.move.placementId,'moveAnyway');
       }
       const walled = met.filter((entry) => entry.question?.kind === 'wall');
-      if (walled.length) {
+      if (walled.length && chosen?.id!=='anyway') {
         const choice = await askMoveQuestion({ kind: 'wall', names: walled.map((entry) => tokenLabel(entry.origin) || 'token') }, { anchor: anchorOf(walled[0].move.placementId) });
-        if (choice !== 'anyway' || sceneId !== getActiveSceneId()) { stay('Did not move.'); return; }
+        if (choice !== 'anyway' || sceneId !== getActiveSceneId()) { stay('Did not move.'); return false; }
         for (const entry of walled) answer(entry.move.placementId, 'moveAnyway');
       }
     }
@@ -1940,18 +2075,29 @@ export function mountBoardInteractions(store, routes = {}) {
     if ((movementKind === 'walk' || movementKind === 'shift') && moves.length === 1 && !presetAnswers) {
       const move = moves[0], origin = canonical[move.placementId];
       const through = origin && hasMatchingOrigin ? ruler.slice(1, -1).map((point) => ({ column: point.column + origin.column - ruler[0].column, row: point.row + origin.row - ruler[0].row })) : [];
-      const drop = origin ? ledgeDrop(origin, [{ column: origin.column, row: origin.row }, ...through, { column: move.column, row: move.row }]) : null;
+      const drop = chosen?.decision&&['walk','route','squeeze','down','fall'].includes(chosen.id)
+        ? chosen.decision.drop
+        : origin&&!move.ledgeClimb ? ledgeDrop(origin, [{ column: origin.column, row: origin.row }, ...through, { column: move.column, row: move.row }]) : null;
       if (drop) {
         const anchor = [...tokenLayer.querySelectorAll('[data-placement-id]')].find((element) => element.dataset.placementId === move.placementId) ?? null;
         const back = (words) => { updatePlacementById(move.placementId, (placement) => Object.assign(placement, origin), { syncBoard: false }); renderTokens(boardApi.getState?.() ?? {}, tokenLayer, viewState); updateStatus(words); };
-        const choice = await askMoveQuestion({ kind: 'drop', squares: drop.squares }, { anchor });
+        const choice = chosen?.id==='down'?'climb':chosen?.id==='fall'?'fall':await askMoveQuestion({ kind: 'drop', squares: drop.squares }, { anchor });
         if (choice === 'cancel' || sceneId !== getActiveSceneId()) { back('Did not move.'); return; }
         if (choice === 'climb') {
-          const squares = await askClimbDownSquares({ max: drop.squares }, { anchor });
+          const price = n => (keyboardCost??coordinateCost?.cost??0) + (window.terrainZones?.paysForClimb?.(origin,movementKind)===false ? 0 : n * MOVEMENT_RULES.cost.climbDown * squeezeRate(origin,movementKind));
+          const squares = chosen?.automatic ? drop.squares : await askClimbDownSquares({ max: drop.squares, price:chosen&&(coordinateCost||keyboardCost!=null)?price:null }, { anchor });
           if (!squares || sceneId !== getActiveSceneId()) { back('Did not move.'); return; }
           climbDown = { id: move.placementId, squares, all: squares >= drop.squares, top: drop.top };
           // All the way down is told to the server too: a climb never breaks what it comes down onto (FallOutcome::plan).
-          if (climbDown.all) { climbDownChosen.add(move.placementId); wallAnswers.set(move.placementId, { ...(wallAnswers.get(move.placementId) || {}), climbDown: true }); }
+          if(chosen){
+            // Commit the descent, height and clinging flag together. Do not turn
+            // the walker into a flier before confirmation or leave it in the air
+            // if the route changes while the question is open.
+            move.ledgeDescent={squares,top:drop.top,bottom:drop.bottom};
+            if(keyboardCost!=null)keyboardCost=price(squares);
+            else if(coordinateCost)coordinateCost.cost=price(squares);
+            wallAnswers.set(move.placementId,{...(wallAnswers.get(move.placementId)||{}),climbDown:true});
+          }else if (climbDown.all) { wallAnswers.set(move.placementId, { ...(wallAnswers.get(move.placementId) || {}), climbDown: true }); }
           else {
             // Part-way: it goes over the edge at the height of the top, holding on, and is let down that many squares after.
             try { await tokenMovementRuntime.submitPlacementOps([{ type: 'placement.update', sceneId, placementId: move.placementId, patch: { movementMode: 'hover', flightHeight: drop.top, clinging: true } }]); }
@@ -1996,7 +2142,8 @@ export function mountBoardInteractions(store, routes = {}) {
     }
     const intendedMoves = moves.map((move) => {
       const origin = canonical[move.placementId];
-      const path = hasMatchingOrigin && origin ? ruler.map((point) => clampPlacementToBounds(
+      const path = chosen?.travel ? chosen.points.map(({column,row})=>({column,row})) :
+        hasMatchingOrigin && origin ? ruler.map((point) => clampPlacementToBounds(
         point.column + origin.column - ruler[0].column,
         point.row + origin.row - ruler[0].row, origin.width || 1, origin.height || 1
       )) : [];
@@ -2012,20 +2159,51 @@ export function mountBoardInteractions(store, routes = {}) {
         if (breakThrough) return {...move,...breakThrough.destination,movementKind,path:[],forcedDestination:{column:move.column,row:move.row,breakThrough:true,...beyond}};
         return {...collision.destination,movementKind,path:[],forcedDestination:{column:move.column,row:move.row,...beyond}};
       }
-      return { ...move, movementKind, path: movementKind === 'teleport' ? [] : path, ...(wallAnswers.get(move.placementId) || {}) };
+      const {routeChoice,footing,...intent}=move;
+      return { ...intent, movementKind, path: movementKind === 'teleport' ? [] : path,
+        ...(routeChoice ? {unseen:true} : {}), ...(wallAnswers.get(move.placementId) || {}) };
     });
     let movementAccepted = false;
     // Warning only: nothing blocks a shift through difficult terrain.
     const shiftCrossedDifficult = movementKind === 'shift' && intendedMoves.some((move) => {
-      const origin = canonical[move.placementId];
+      const origin = chosen?.travel||canonical[move.placementId];
       if (!origin || !window.terrainZones?.routeCost) return false;
       const points = [{ column: origin.column, row: origin.row }, ...(move.path || []).slice(1), { column: move.column, row: move.row }];
       return window.terrainZones.routeCost(points, { kind: 'shift', actor: origin }).shiftInDifficult;
     });
+    if(chosen){
+      const before=canonical[moves[0].placementId],now=tokenMovementRuntime.getConfirmedSnapshot()?.state?.placements?.[sceneId]?.[moves[0].placementId];
+      if(sceneId!==getActiveSceneId()||!now||now._entityRevision!==before?._entityRevision){
+        updateStatus('Token changed. Choose a new route.');return false;
+      }
+      intendedMoves[0].originRevision=now._entityRevision;
+    }
+    if(!chosen && climbDown?.all)climbDownChosen.add(climbDown.id);
+    // Start the sender's picture as the checked leg is sent, after any
+    // interaction decision. No placement preview enters the sync store.
+    // Peers play the ordinary receipt. A refusal cancels only this leg.
+    let finishWalk=null;
+    if(source==='drag'&&chosen&&window.vtt3dActive&&['walk','shift'].includes(movementKind)){
+      const m=intendedMoves[0];
+      try{finishWalk=window.vtt3dRenderer?.playSubmittedWalk?.(sceneId,canonical[m.placementId],m,chosen,doorAction?.approach);}
+      catch(error){console.warn('[VTT 3D] Local animation unavailable',error);}
+    }
+    if(doorAction){
+      const opened=await doorAction.open();
+      const m=intendedMoves[0];
+      const current=tokenMovementRuntime.getConfirmedSnapshot()?.state?.placements?.[sceneId]?.[m.placementId];
+      if(!opened||sceneId!==getActiveSceneId()||!current||current._entityRevision!==m.originRevision){
+        finishWalk?.(false);
+        if(opened)updateStatus('The token moved while the door was opening.');
+        return false;
+      }
+      finishWalk?.opened?.(performance.now());
+    }
     const beforeWalls = movementKind === 'forced' ? currentAbilityWalls(sceneId) : null;
     return tokenMovementRuntime.submitMoves(sceneId, intendedMoves, canonical)
       .then(async (results) => {
         movementAccepted = true;
+        finishWalk?.(true);
         if (source === 'drag' && ['teleport','forced'].includes(movementKind)) {
           for (let index=0;index<moves.length;index++) {
             const id=moves[index].placementId, result=results[index] || results[0];
@@ -2053,11 +2231,12 @@ export function mountBoardInteractions(store, routes = {}) {
         }
         clearSyncFailure();
         // Climbing down part-way: let down the squares chosen, and charged for them (climbing down costs as climbing).
-        if (climbDown && !climbDown.all) {
+        if (!chosen && climbDown && !climbDown.all) {
           try {
             const now = getPlacementFromStore(climbDown.id), ground = window.terrainPrototype?.groundFor?.({ ...now, movementMode: 'ground', flightHeight: null }) ?? 0;
             await tokenMovementRuntime.submitPlacementOps([{ type: 'placement.update', sceneId, placementId: climbDown.id, patch: { flightHeight: Math.max(ground, climbDown.top - climbDown.squares) } }]);
-            const extra = climbDown.squares * MOVEMENT_RULES.cost.climbDown, counted = tokenMovementController?.addMovementCost?.(climbDown.id, extra);
+            const extra = window.terrainZones?.paysForClimb?.(canonical[climbDown.id],movementKind)===false ? 0 : climbDown.squares * MOVEMENT_RULES.cost.climbDown * squeezeRate(canonical[climbDown.id],movementKind);
+            const counted = extra===0 || tokenMovementController?.addMovementCost?.(climbDown.id, extra);
             updateStatus(`Climbed down ${climbDown.squares}, clinging to the wall: ${extra} more movement${counted ? '' : ' (not counted: not this creature\u2019s turn)'}.`);
           } catch (error) { console.warn('[VTT] climb down failed', error); }
         }
@@ -2085,7 +2264,16 @@ export function mountBoardInteractions(store, routes = {}) {
           sceneId,
           movedIds,
           originalPositions: originalPositions ?? new Map(intendedMoves.map((move) => [move.placementId, canonical[move.placementId]])),
-          preview: new Map(intendedMoves.map((move) => [move.placementId, move])),
+          // A return to the full base can shift its top-left corner. The
+          // refund compares the actual saved endpoints, while the price
+          // belongs to the route walked before the base expanded.
+          preview: new Map(intendedMoves.map((move) => {
+            const id=move.placementId, resized=chosen?.travel||canonical[id]?._squeeze;
+            const actual=resized&&tokenMovementRuntime.getConfirmedSnapshot()?.state?.placements?.[sceneId]?.[id];
+            return [id, actual||move];
+          })),
+          measuredCost: chosen?.travel ? chosen.cost : keyboardCost??(chosen?.walkTarget?.edge?coordinateCost?.cost:null)??
+            (moves.length===1&&canonical[moves[0].placementId]?._squeeze?coordinateCost?.cost:undefined),
           movementKind,
           source,
         });
@@ -2096,6 +2284,12 @@ export function mountBoardInteractions(store, routes = {}) {
         return { accepted: true, operationIds: results.map(result => result?.event?.operationId).filter(Boolean) };
       })
       .catch(async (error) => {
+        if(!movementAccepted)finishWalk?.(false);
+        if(!movementAccepted && !chosen && climbDown?.all)climbDownChosen.delete(climbDown.id);
+        if(!movementAccepted && chosen && (error?.status===409 || error?.message==='Token changed. Choose a new route.')){
+          const words='The token or map changed. Choose the route again.';
+          updateStatus(words);window.UIKit?.toast?.(words,'warning');return false;
+        }
         if (!movementAccepted && (error?.moveCancelled || error?.status === 409)
           && (movementKind === 'walk' || movementKind === 'shift') && sceneId === getActiveSceneId()) {
           const currentPlacements = () => tokenMovementRuntime.getConfirmedSnapshot()?.state?.placements?.[sceneId] ?? {};
@@ -2130,7 +2324,7 @@ export function mountBoardInteractions(store, routes = {}) {
           markWallMet(intendedMoves[0], canonical);
           // This page saw nothing to ask about and the server did (Brandon, November 8, 2026: never block): ask now,
           // and send the move again with the answer. Asked once; a second refusal is shown as before.
-          if (!presetAnswers && (movementKind === 'walk' || movementKind === 'shift')) {
+          if (!presetAnswers && !chosen?.ledgeClimb && !intendedMoves[0]?.ledgeDescent && (movementKind === 'walk' || movementKind === 'shift')) {
             const kind = refusalKind(error?.message), anchor = [...tokenLayer.querySelectorAll('[data-placement-id]')].find((element) => element.dataset.placementId === moves[0]?.placementId) ?? null;
             const yes = kind === 'climb' ? await askClimb({ name: canonical[moves[0]?.placementId]?.name || 'Token', over: 0, tall: true }, { anchor })
               : (await askMoveQuestion({ kind: 'wall' }, { anchor })) === 'anyway';
@@ -2496,7 +2690,8 @@ export function mountBoardInteractions(store, routes = {}) {
       for (const step of steps) {
         const before = step.before, after = step.after;
         if (step.kind !== 'placement' || !before || !after || !Number.isFinite(Number(before.column)) || !Number.isFinite(Number(after.column))) continue;
-        if (Number(before.column) === Number(after.column) && Number(before.row) === Number(after.row)) continue;
+        if (Number(before.column) === Number(after.column) && Number(before.row) === Number(after.row)
+          && !before._squeeze && !after._squeeze) continue;
         try { tokenMovementController?.refundMove?.({ tokenId: step.entityId, from: { column: Number(before.column), row: Number(before.row) }, to: { column: Number(after.column), row: Number(after.row) } }); } catch (error) { /* the counter is a help, never a stop */ }
       }
       let lines = undoChatLines(steps, { nameOf: undoTokenName, actorNameOf: undoActorName, whole, whose, mine: fromStep === null ? undoActorName(getCurrentUserId()) : '' });
@@ -3051,7 +3246,7 @@ export function mountBoardInteractions(store, routes = {}) {
       if (payload.what === 'floor' && typeof payload.beforeFall === 'function') {
         const state = boardApi.getState?.() ?? {};
         const design = state.boardState?.sceneState?.[sceneId]?.environment?.walls?.value || {};
-        const fallers = floorFallers(design, ids, getActiveScenePlacements(state))
+        const fallers = floorFallers(design, ids, getActiveScenePlacements(state), getActiveSceneTokenLevelState(state))
           .filter(({ placement }) => !objectRulesFor(placement) && (isGmUser() || !isAutomationPlacementHidden(placement)));
         const rolls = await payload.beforeFall(fallers);
         if (!rolls || sceneId !== getActiveSceneId()) return { cancelled: true };
@@ -3162,7 +3357,7 @@ export function mountBoardInteractions(store, routes = {}) {
 
   // `entersSpace`: a creature came onto (or within N of) a token's squares by any movement. Fired once per move,
   // with how near it came to every other token.
-  function fireEntersSpace(movingId, from, to, { path = [], undoGroup = '', kind = 'walk', sceneId = getActiveSceneId(), collision, intent, exiting = false, beforeWalls } = {}) {
+  function fireEntersSpace(movingId, from, to, { path = [], travel = null, undoGroup = '', kind = 'walk', sceneId = getActiveSceneId(), collision, intent, exiting = false, beforeWalls } = {}) {
     if (!movingId || !from || !to) return;
     try { checkLinkedAreas(movingId, from, to, {path,kind,sceneId,collision,intent,exiting,beforeWalls}); }
     catch (error) { console.warn('[VTT] Check effects along this move', error); }
@@ -3170,7 +3365,7 @@ export function mountBoardInteractions(store, routes = {}) {
     for (const watcher of getPlacementsForActiveScene()) {
       if (!watcher?.id || watcher.id === movingId) continue;
       if ((watcher.levelId || BASE_MAP_LEVEL_ID) !== (to.levelId || from.levelId || BASE_MAP_LEVEL_ID)) continue;
-      perWatcher.set(watcher.id, entryGaps(watcher, from, path, to));
+      perWatcher.set(watcher.id, entryGaps(watcher, from, path, to, travel));
     }
     if (!perWatcher.size) return;
     try {
@@ -3194,7 +3389,8 @@ export function mountBoardInteractions(store, routes = {}) {
     if (names.has('grabbed')) { rule.limit = 0; rule.why.push('Grabbed: speed 0'); }
     if (names.has('restrained')) { rule.limit = 0; rule.why.push('Restrained: speed 0'); }
     if (names.has('slowed')) { rule.limit = Math.min(rule.limit ?? Infinity, 2); rule.why.push('Slowed: speed 2'); }
-    const size = (p) => Math.max(Number(p?.width) || 1, Number(p?.height) || 1);
+    // A narrow stance changes the space occupied, not the size class used for grabs.
+    const size = (p) => Math.max(Number(p?._squeeze?.width??p?.width) || 1, Number(p?._squeeze?.height??p?.height) || 1);
     const held = grabsOnScene().filter((grab) => grab.grabberId === tokenId).map((grab) => getPlacementFromStore(grab.grabbedId)).filter((p) => p && size(placement) <= size(p));
     if (held.length) { rule.halve = true; rule.why.push(`Grabbing ${held.map((p) => tokenLabel(p) || 'a creature').join(', ')}: speed halved`); }
     // A buff's "speed is 0" / "speed is halved" (buff-rules.js).
@@ -3970,7 +4166,7 @@ export function mountBoardInteractions(store, routes = {}) {
       if (!watcher || !watcher.id || watcher.id === movingId) continue;
       // A captive is not left by its own grabber: it comes along after this (grabsAfterMove), still on its old square now.
       if (grabsOnScene().some((grab) => grab.grabberId === movingId && grab.grabbedId === watcher.id)) continue;
-      const { leaves, enters } = movementAdjacencyChanges(from, to, watcher, getActiveSceneTokenLevelState(state), detail.path || []);
+      const { leaves, enters } = movementAdjacencyChanges(from, to, watcher, getActiveSceneTokenLevelState(state), detail.path || [], detail.travel);
       perWatcherMoveStates.set(watcher.id, { leaves, enters, startDistance: automationChebyshevDistance(from, watcher) });
 
       // Built-in opp-attack: opposing-team watchers whose adjacency the mover
@@ -3991,7 +4187,7 @@ export function mountBoardInteractions(store, routes = {}) {
     // each predicate decides whether it cares about this watcher's edge.
     try {
       // Every square of the move: along its corners when it had any, not the straight line between its ends.
-      const stops = [from, ...(Array.isArray(detail.path) ? detail.path.map((corner) => ({ ...from, column: corner.column, row: corner.row })) : []), to];
+      const stops = detail.travel || [from, ...(Array.isArray(detail.path) ? detail.path.map((corner) => ({ ...from, column: corner.column, row: corner.row })) : []), to];
       const walked = stops.slice(1).reduce((sum, stop, index) => sum + automationChebyshevDistance(stops[index], stop), 0);
       const movedDistance = distanceWithFloorHeight(walked, from, to, getActiveSceneTokenLevelState(state));
       if (triggerRegistry.byEvent.get('targeted')?.some(entry => entry.match?.filter?.approachMin)) {
@@ -4030,7 +4226,7 @@ export function mountBoardInteractions(store, routes = {}) {
     } catch (err) {
       console.warn('[VTT] automation-aura enter check failed', err);
     }
-    fireEntersSpace(movingId, from, to, { undoGroup: detail.undoGroup, path: Array.isArray(detail.path) ? detail.path : [], kind: detail.kind === 'normal' ? 'walk' : detail.kind, sceneId });
+    fireEntersSpace(movingId, from, to, { undoGroup: detail.undoGroup, travel: detail.travel, path: Array.isArray(detail.path) ? detail.path : [], kind: detail.kind === 'normal' ? 'walk' : detail.kind, sceneId });
   });
 
   function checkPersistentZoneEntries(movingId, from, to, movement = {}) {
@@ -9573,6 +9769,11 @@ export function mountBoardInteractions(store, routes = {}) {
       return;
     }
 
+    if(event.key==='Escape'&&pendingSteps.length&&!openQuestion()){
+      event.preventDefault();
+      keyboardMovementQueue.clear();
+      return;
+    }
     const movement = movementFromKey(event.key);
     if (!movement) {
       return;
@@ -11223,11 +11424,29 @@ export function mountBoardInteractions(store, routes = {}) {
     try {
       for (const move of step.moves) {
         const record = tokenMovementRuntime.getEffectivePlacement(step.sceneId, move.placementId);
-        const from = keyboardAhead.get(move.placementId) ?? record;
+        const prior=awaitingFooting(move.placementId);
+        const from = prior ?? keyboardAhead.get(move.placementId) ?? record;
         if (!record || !from) return null;
         // Even the Director gets the door/wall question. Do not put the
         // token (or its vision) on the far side while waiting for an answer.
-        const start = { ...record, column: Number(from.column), row: Number(from.row) };
+        const start = prior || { ...record, column: Number(from.column), row: Number(from.row) };
+        if(window.vtt3dActive&&window.terrainPrototype?.design&&!['fly','hover'].includes(record.movementMode)){
+          const points=[{column:start.column,row:start.row},{column:move.column,row:move.row}];
+          const ending=window.terrainPrototype.walkEnding(start,points,true);
+          if(!ending.canonicalCompatible||ending.events?.interrupted||ending.events?.drop)return null;
+          if(prior||start._squeeze||start._floorTraversal||ending.placement?._floorTraversal||
+            ending.stairExit||ending.placement?.levelId!==start.levelId){
+            // These steps have a floor or footprint of their own. Show the
+            // plan immediately so it stays in order, never a temporary
+            // position with a stale floor, and never a new sight origin.
+            if(step.moves.length!==1)return null;
+            const footing=planStep(start,move,ending,window.wallPrototype,window.terrainZones);
+            if(!footing)return null;
+            step.footing=footing;
+            pendingSteps.push(step);showPendingSteps();
+            return step;
+          }
+        }
         const question = window.wallPrototype?.question?.(start, move);
         if (question && question.kind !== 'none') return null;
         if (step.moves.length === 1 && ledgeDrop(start, [start, move])) return null;
@@ -11305,6 +11524,7 @@ export function mountBoardInteractions(store, routes = {}) {
   function dropKeyboardSteps() {
     const sceneId = getActiveSceneId(), ids = [...keyboardAhead.keys()];
     keyboardAhead.clear();
+    pendingSteps.length=0;showPendingSteps();
     for (const placementId of ids) {
       const record = tokenMovementRuntime?.getEffectivePlacement(sceneId, placementId);
       if (record) patchTokenMovementNode(sceneId, placementId, record);
@@ -11313,6 +11533,22 @@ export function mountBoardInteractions(store, routes = {}) {
 
   /** Sends one press that was drawn ahead: the very squares that were drawn. */
   async function commitKeyboardStep(step) {
+    if(step.footing){
+      const id=step.footing.to.id;
+      const lookup=()=>tokenMovementRuntime.getConfirmedSnapshot()?.state?.placements?.[step.sceneId]?.[id];
+      try {
+        if(!window.vtt3dActive||document.hidden||step.sceneId!==getActiveSceneId()||
+          selectedTokenIds.size!==1||!selectedTokenIds.has(id)||pendingSteps[0]!==step||
+          stepAnchor(lookup())!==step.footing.from)return false;
+        const moves=step.moves.map(m=>({...m,unseen:true,footing:step.footing}));
+        const result=await commitCanonicalTokenMoves({sceneId:step.sceneId,moves,source:'keyboard'});
+        if(result===false||stepAnchor(lookup())!==stepAnchor(step.footing.to))return false;
+        return;
+      } finally {
+        if(pendingSteps[0]===step)pendingSteps.shift();
+        showPendingSteps();
+      }
+    }
     try {
       if (step.sceneId !== getActiveSceneId()) return false;
       const result = await commitCanonicalTokenMoves({ sceneId: step.sceneId, moves: step.moves.map(move => ({ ...move })), source: 'keyboard' });
@@ -11394,7 +11630,7 @@ export function mountBoardInteractions(store, routes = {}) {
         const placement = scenePlacements.find((entry) => entry?.id === placementId);
         if (!placement || !canCurrentUserMovePlacement(placement)) continue;
         const effective =
-          (showOnly ? keyboardAhead.get(placementId) : null)
+          (showOnly ? awaitingFooting(placementId) ?? keyboardAhead.get(placementId) : null)
           ?? tokenMovementRuntime.getEffectivePlacement(activeSceneId, placementId)
           ?? placement;
         const width = Math.max(1, Number(placement.width) || 1);
@@ -12010,9 +12246,6 @@ export function mountBoardInteractions(store, routes = {}) {
     if (!sceneId || typeof viewerLevelId !== 'string' || !viewerLevelId) {
       return null;
     }
-    if (viewerLevelId === BASE_MAP_LEVEL_ID) {
-      return 'Level 0';
-    }
     const boardState = state?.boardState && typeof state.boardState === 'object'
       ? state.boardState
       : {};
@@ -12023,7 +12256,7 @@ export function mountBoardInteractions(store, routes = {}) {
       ? sceneStateEntries[sceneId]
       : null;
     const viewModel = buildLevelViewModel({
-      mapLevels: normalizeMapLevelsState(sceneEntry?.mapLevels ?? null, {
+      mapLevels: normalizeMapLevelsState(sceneLevelTitles(sceneEntry) ?? null, {
         sceneGrid: sceneEntry?.grid ?? null,
       }),
       sceneGrid: sceneEntry?.grid ?? null,
@@ -12038,7 +12271,7 @@ export function mountBoardInteractions(store, routes = {}) {
   function syncMapLevelsForState(state = {}, sceneId = null) {
     const following = document.querySelector('[data-floor-follow-mode]');
     if (following && !following.disabled) following.value = state.boardState?.sceneState?.[sceneId]?.userLevelState?.[getCurrentUserId()]?.followToken === false ? 'browse' : 'follow';
-    const mapLevels = state.boardState?.sceneState?.[sceneId]?.mapLevels ?? null;
+    const mapLevels = sceneLevelTitles(state.boardState?.sceneState?.[sceneId]) ?? null;
     const viewerLevelId = getViewerLevelIdForCurrentUser(state, sceneId);
     setDrawingContext({ sceneId: sceneId || DEFAULT_SCENE_ID, levelId: viewerLevelId || BASE_MAP_LEVEL_ID });
     // Levels v2 (§5.1): the level nav must include the virtual Level 0
@@ -24063,6 +24296,12 @@ export function mountBoardInteractions(store, routes = {}) {
   }
   if (typeof window !== 'undefined') window.vttStatBonusesFor = statBonusesFor;
 
+  function fallTraits(placement,sheet,inherited=null){
+    const traits=placement?.traits||{},monster=placement?.monster||placement?.automationTraits||{};
+    const agility=Number(inherited?.agility??sheet?.hero?.stats?.agility??traits.agility??monster.attributes?.agility??monster.characteristics?.agility??monster.stats?.agility??monster.agility??0)||0;
+    return {agility,...automationFallReduction(sheet,placement)};
+  }
+
   async function getAutomationTraitsForPlacement(placement) {
     const sheet = await getAutomationSheetForPlacement(placement?.id);
     const inherited = placement?.summonProfile ? await getAutomationStatsForPlacement(placement) : null;
@@ -24093,11 +24332,9 @@ export function mountBoardInteractions(store, routes = {}) {
         placement?.size,
         placement?.sizeOverride
       ),
-      agility:Number(inherited?.agility??sheet?.hero?.stats?.agility??traits.agility??monster.attributes?.agility??monster.characteristics?.agility??monster.stats?.agility??monster.agility??0)||0,
+      ...fallTraits(placement,sheet,inherited),
       might:Number(inherited?.might??sheet?.hero?.stats?.might??traits.might??monster.attributes?.might??monster.characteristics?.might??monster.stats?.might??monster.might??0)||0,
       stability: stabilityWithBonus,
-      // Squares a feature takes off every fall (passive { "kind": "fall", "reduce": 5 }: Inertial Sink).
-      ...automationFallReduction(sheet, placement),
       // Bigger for forced movement only (passive { "kind": "size", "bonus": "Intuition" }: Inertial Sink).
       ...automationSizeBonus(sheet, placement),
     };
@@ -31910,6 +32147,7 @@ function createTemplateTool() {
     const state = boardApi.getState?.() ?? {}, sceneId = getActiveSceneId();
     const confirmed = tokenMovementRuntime?.getConfirmedSnapshot?.();
     const sceneConfig = confirmed?.state?.sceneConfig?.[sceneId] ?? state.boardState?.sceneState?.[sceneId] ?? {};
+    const namedLevels = sceneLevelTitles(sceneConfig);
     const placements = getPlacementsForActiveScene().filter(p => (isGmUser() || (!isAutomationPlacementHidden(p) && !isInvisibleToViewer(p))) && !isOutOfSightForViewer(p)).map(p => {
       // A placement preview may still be refused or require another choice.
       // The 3D token, motion and line of sight share the confirmed position.
@@ -31920,7 +32158,7 @@ function createTemplateTool() {
     return {
       sceneId, placements, selectedIds: [...selectedTokenIds], user: { ...state.user }, isGM: isGmUser(),
       sceneConfig, environment: sceneConfig.environment ?? {}, mapLevels: sceneConfig.mapLevels ?? {},
-      levels: sceneConfig.mapLevels?.levels ?? [], grid: state.grid ?? {},
+      baseName: namedLevels?.baseName, levels: namedLevels?.levels ?? [], grid: state.grid ?? {},
       viewerLevelId: getViewerLevelIdForCurrentUser(state, sceneId) || BASE_MAP_LEVEL_ID,
       // The scene's own map picture, and the one the board has loaded (the 3D board waits until they are the same).
       mapUrl: state.boardState?.mapUrl ?? null,
@@ -31970,6 +32208,81 @@ function createTemplateTool() {
     tokenMovementController?.handleDragEnd({ commit: false });
   }
 
+  // A single-use ticket binds a 3D preview to its exact end and mover. It
+  // contains no capability to submit a placement or bypass collision rules.
+  const shownWalks=new WeakMap();
+  function walkStamp(id){
+    const state=tokenMovementRuntime?.getConfirmedSnapshot?.()?.state;
+    const scene=getActiveSceneId(),config=state?.sceneConfig?.[scene];
+    return JSON.stringify([scene,config?.environment?.walls?.revision,config?.environment?.terrain?.revision,
+      config?._revision,window.terrainZones?.movementKey?.(),state?.placements?.[scene]?.[id]?._entityRevision]);
+  }
+  function priceFall(actor){
+    const profile=sheetIdForPlacement(actor);
+    const sheet=profile&&characterSummaryCache.get(profile);
+    const stats=fallTraits(actor,sheet);
+    return squares=>{
+      const damage=fallDamage(squares,stats.agility,false,stats.fallReduction);
+      return {damage,uncertain:!!(profile&&isHeroSheetId(profile)&&!sheet&&squares>=3)};
+    };
+  }
+  function prepareWalk(input){
+    const {actor,target,kind}=input;
+    const data=proposeWalk(input),session=coordinatePreview;
+    const ticket=Object.freeze({}),stamp=walkStamp(actor.id);
+    let routes=data.plans,ranked=[],index=0,custom=false,locked=false,pending=null;
+    const record={stamp,kind,actor,target,plan:null,finish:null,unavailable:noWalkMessage(data.menu)};
+    shownWalks.set(ticket,record);
+    session.walkTicket=ticket;
+    const refresh=()=>{
+      if(!locked){
+        ranked=rankProposals(routes,priceFall(actor),tokenMovementController?.getMovementLeft?.(actor.id)?.left);
+        index=0;
+      }
+      const chosen=ranked[index];
+      record.plan=chosen||null;
+      session.needsChoice=!chosen||!!chosen.requiresChoice;
+      if(!chosen)return null;
+      const other=ranked.length>1?ranked[(index+1)%ranked.length]:null;
+      const picture=drawProposal(chosen,other,window.terrainPrototype);
+      return picture&&{...picture,canCycle:!!other,needsChoice:session.needsChoice,steps:chosen.legs.map(l=>l.action.id)};
+    };
+    const change=()=>{
+      if(ranked.length<2||coordinatePreview!==session||session.walkTicket!==ticket)return null;
+      index=(index+1)%ranked.length;locked=true;
+      return refresh();
+    };
+    const initial=refresh();
+    const find=async cancelled=>{
+      if(cancelled()||locked)return null;
+      if(ranked.some(route=>route.uncertain)){
+        await getAutomationSheetForPlacement(actor.id).catch(()=>null);
+      }
+      if(cancelled()||locked)return null;
+      if(!routes.length&&data.deeper){
+        const longer=await data.deeper(cancelled);
+        if(!cancelled()&&longer)routes=[longer];
+      }else if(data.nearby){
+        const risky=ranked.some(route=>route.damage>0||route.uncertain);
+        const safe=await data.nearby(()=>cancelled()||locked,risky);
+        if(safe&&!cancelled()&&!locked)routes=[...routes,safe];
+      }
+      if(cancelled()||locked)return null;
+      return refresh();
+    };
+    const pendingWork=!!(data.deeper||data.nearby)||ranked.some(route=>route.uncertain);
+    // A release can inherit a search in progress. No further cursor movement
+    // can redirect it, and a cancelled preview cannot paint a stale line.
+    const start=()=>pending??=find(()=>custom?custom():(coordinatePreview!==session||session.walkTicket!==ticket));
+    record.finish=async cancelled=>{
+      if(record.plan||!pendingWork)return null;
+      custom=cancelled;
+      return pending||find(cancelled);
+    };
+    const note=initial?.note||(data.deeper?'Finding route…':record.unavailable);
+    return {initial,change,note,unavailable:record.unavailable,pending:pendingWork?start:null};
+  }
+
   function captureCoordinateMovementPreview() {
     if (!coordinatePreview?.destination) return null;
     const original=coordinatePreview.original, start=measurementPointFromToken(original);
@@ -31979,10 +32292,11 @@ function createTemplateTool() {
     if(!points.length)points.push({column:original.column,row:original.row});
     const last=points[points.length-1];
     if(last.column!==destination.column||last.row!==destination.row)points.push({column:destination.column,row:destination.row});
-    return {placementId:coordinatePreview.id,...destination,waypoints:points.slice(1,-1)};
+    return {placementId:coordinatePreview.id,...destination,...(coordinatePreview.walkTicket?{walkTicket:coordinatePreview.walkTicket}:{}),waypoints:points.slice(1,-1),measured:true,
+      manual:getDroppedMeasurementPoints().length>1,needsChoice:coordinatePreview.needsChoice===true};
   }
 
-  function previewCoordinateMovement({ placementId, column, row, surfaceElevation, levelId=null, surfaceId=null, rampId=null, movementKind=null } = {}) {
+  function previewCoordinateMovement({ placementId, column, row, surfaceElevation, levelId=null, surfaceId=null, rampId=null, movementKind=null, straight=false } = {}) {
     if (coordinateMovePending || pendingAutomationTarget || pendingAutomationArea || pendingAutomationMove
       || !Number.isFinite(column) || !Number.isFinite(row)) { endCoordinateMovementPreview(); return false; }
     const original = coordinatePlacement(placementId), sceneId = getActiveSceneId();
@@ -32004,24 +32318,123 @@ function createTemplateTool() {
     if(point){point.levelId=coordinatePreview.destination.levelId;point.surfaceId=coordinatePreview.destination.surfaceId;point.rampId=coordinatePreview.destination.rampId;}
     updateExternalMeasurement(point);
     tokenMovementController?.handleDragMove({ preview: coordinatePreview.positions });
+    coordinatePreview.walkTicket=null;
     const intent=captureCoordinateMovementPreview();
-    const predictedLanding=['walk','shift'].includes(getCurrentMovementKind())?window.terrainPrototype?.walkEnding?.(original,[{column:original.column,row:original.row},...(intent?.waypoints||[]),{column:destination.column,row:destination.row}]):null;
-    const validSurface=predictedLanding&&Number.isFinite(intent?.surfaceElevation)?window.terrainPrototype?.pickedSurfaceReached?.(predictedLanding,intent):null;
-    // Said while the token is still held, so a refused drop is no surprise (Brandon, October 16, 2026): the walk does
-    // not reach the picked square, or a wall, a shut door or a window is in the way and cannot be climbed over.
-    let blocked=null;
-    if(['walk','shift'].includes(getCurrentMovementKind())&&!['fly','hover'].includes(original.movementMode)){
-      // Never a refusal (Brandon, November 10, 2026: "do not stop the GM from making this move ever"): the Director's
-      // token is put there; a player is asked.
-      if(validSurface===false)blocked=isGmUser()?'Can’t walk there: let go and it is put there.':'Can’t walk there: let go to be asked to put it there.';
-      else if(!isGmUser()){
-        const to={column:destination.column,row:destination.row,path:intent?.waypoints||[]};
-        const met=window.wallPrototype?.wallMet?.(original,to);
-        // "Can move through solid matter" (a buff): the wall is not in its way.
-        if(met&&!window.wallPrototype?.lowBarrier?.(original,to)&&!movementRulesFor(original).moveThroughWalls)blocked=blockedText(met.edge,true);
+    let proposal=null,predictedLanding=null,previewStop=null,validSurface=null,blocked=null,fallWarning=null,passThrough=false;
+    coordinatePreview.needsChoice=false;
+    const kind=movementKind||getCurrentMovementKind();
+    if(['walk','shift'].includes(kind)&&!['fly','hover'].includes(original.movementMode)&&window.terrainPrototype?.walkEnding){
+      const path=[{column:original.column,row:original.row},...(intent?.waypoints||[]),destination];
+      const decision=reviewWalk({actor:original,target:intent||destination,points:path,
+        terrain:window.terrainPrototype,walls:window.wallPrototype,dropFor:ledgeDrop});
+      predictedLanding=decision.end;
+      if(decision.reached&&decision.stop?.claim)previewStop=decision.stop.target;
+      validSurface=Number.isFinite(intent?.surfaceElevation)?decision.reached:null;
+      passThrough=!!intent&&validSurface!==false&&passThroughWall(original,{...intent,path:intent.waypoints},
+        kind,movementRulesFor(original),window.wallPrototype,window.terrainPrototype);
+      blocked=passThrough?null:decision.blocked;
+      if(!passThrough&&decision.lowFall)fallWarning='Fall of '+decision.lowFall.squares+
+        (decision.lowFall.squares===1?' square.':' squares.');
+      coordinatePreview.needsChoice=!!blocked;
+      if(intent&&!passThrough&&selectedTokenIds.size<=1&&
+         (blocked||decision.stop?.claim||decision.lowFall||intent.waypoints.length&&window.terrainPrototype.groundFor(original)-surfaceElevation>1.5)){
+        const points=[{column:original.column,row:original.row},...intent.waypoints,{column:destination.column,row:destination.row}];
+        proposal=prepareWalk({actor:original,target:intent,points,kind,dropFor:ledgeDrop,review:decision,
+          manual:!!(straight||intent.manual),inside:p=>{
+            const at=clampPlacementToBounds(p.column,p.row,original.width||1,original.height||1);
+            return at.column===p.column&&at.row===p.row;
+          }});
+        previewStop=null;
       }
     }
-    return { route: getCurrentMeasurementPresentation(),...intent,predictedLanding,validSurface,blocked };
+    return {route:proposal?proposal.initial?.route:getCurrentMeasurementPresentation(),...intent,predictedLanding,previewStop,
+      validSurface,blocked,fallWarning,passThrough,needsChoice:coordinatePreview.needsChoice,proposal};
+  }
+
+  const changedRoute=()=>({accepted:false,reason:'The route changed. Pick the landing again.'});
+  async function followWalk(options,record){
+    const id=options.placementId,sceneId=getActiveSceneId();
+    const invalid=()=>sceneId!==getActiveSceneId()||!coordinatePlacement(id)||
+      pendingAutomationTarget||pendingAutomationArea||pendingAutomationMove||
+      (selectedTokenIds.has(id)&&selectedTokenIds.size>1);
+    if(invalid()||record.stamp!==walkStamp(id)||record.actor.id!==id||record.kind!==options.movementKind||
+        targetKey(record.target)!==targetKey(options))return changedRoute();
+    let cancelled=false,result=null;
+    const escape=event=>{
+      if(event.key==='Escape'&&!event.target?.closest?.('dialog,input,textarea,select,[contenteditable]')){
+        cancelled=true;
+      }
+    };
+    const stop=()=>cancelled||invalid();
+    const halt=words=>{
+      if(words){updateStatus(words);window.UIKit?.toast?.(words,'info');}
+      return result?.accepted?{...result,interrupted:true}:{accepted:false,reason:'said'};
+    };
+    const operationIds=[];
+    document.addEventListener('keydown',escape,true);
+    try{
+      if(!record.plan){
+        const renderer=window.vtt3dRenderer;
+        try{
+          renderer?.pendingRoute?.(null,'Finding route… · Esc to cancel');
+          const found=await record.finish(stop);
+          if(stop())return halt();
+          if(found){
+            renderer?.pendingRoute?.(found.route,found.note);
+            // Paint a late result at the next frame and keep it as the
+            // moving trail. Never add a fixed pause to an approved walk.
+            if(!document.hidden)await new Promise(resolve=>requestAnimationFrame(resolve));
+          }
+        }finally{renderer?.pendingRoute?.(null,null);}
+      }
+      if(stop())return halt();
+      if(record.stamp!==walkStamp(id))return changedRoute();
+      const plan=record.plan;
+      if(!plan)return {accepted:false,reason:record.unavailable};
+      if(plan.requiresChoice)return resolveCoordinateMove(options);
+      const undoId=globalThis.vttUndoGroup?.id||newGroupId();
+      const startedProne=!!window.vttIsProne?.(record.actor);
+      for(const [i,leg] of plan.legs.entries()){
+        if(stop())return halt();
+        const actor=coordinatePlacement(id);
+        if(!startedProne&&window.vttIsProne?.(actor))return halt('Knocked prone. Movement stopped at the landing.');
+        const valid=sameLeg(leg,actor,{kind:record.kind,dropFor:ledgeDrop,inside:p=>{
+          const at=clampPlacementToBounds(p.column,p.row,actor.width||1,actor.height||1);
+          return at.column===p.column&&at.row===p.row;
+        }});
+        if(!valid)return result?halt('The route changed after landing. Stopped on the last confirmed square.'):changedRoute();
+        coordinateCost=null;
+        const move={...options,...leg.target,measured:true,waypoints:valid.points.slice(1,-1)};
+        // Share one undo id only while actually submitting each leg. A
+        // separate review or another player's action never inherits it.
+        result=await inUndoGroup('',()=>resolveCoordinateMove(move,valid),{reactionGroup:undoId});
+        if(!result?.accepted)return result;
+        operationIds.push(...result.movementOperationIds);
+        if(i===plan.legs.length-1)break;
+        if(valid.id==='fall'||valid.id!=='down'&&valid.walkTarget?.edge){
+          const status=await fallReview.waitForLanding({sceneId,targetId:id,operationId:result.movementOperationIds[0],cancelled:stop});
+          if(stop()||status==='cancelled')return halt();
+          if(status==='prone'&&!startedProne||!startedProne&&window.vttIsProne?.(coordinatePlacement(id)))
+            return halt('Knocked prone. Movement stopped at the landing.');
+          if(!['clear','prone'].includes(status))return halt('Check the landing before continuing.');
+        }
+        if(stop())return halt();
+        // Allow the confirmed descent or ascent to reach its landing before
+        // a fast local acknowledgement can replace its animation.
+        const motion=window.vtt3dRenderer?.motion;
+        if(motion?.walking&&!document.hidden){
+          const deadline=performance.now()+2100;
+          await new Promise(resolve=>setTimeout(resolve,32));
+          while(!stop()&&!document.hidden&&performance.now()<deadline&&motion.walking(id)){
+            await new Promise(resolve=>setTimeout(resolve,24));
+          }
+        }
+        if(stop())return halt();
+        if(contactKey(plan.legs[i+1].actor)!==contactKey(coordinatePlacement(id)))
+          return halt('The landing changed. Stopped at the actual point of impact.');
+      }
+      return {...result,movementOperationIds:operationIds};
+    }finally{document.removeEventListener('keydown',escape,true);}
   }
 
   async function moveFromCoordinates(options) {
@@ -32029,20 +32442,28 @@ function createTemplateTool() {
     coordinateMovePending = true;
     notifyCoordinateView();
     try {
+      const record=options?.walkTicket&&shownWalks.get(options.walkTicket);
+      if(options?.walkTicket&&!record)return changedRoute();
+      if(record){
+        shownWalks.delete(options.walkTicket);
+        return await followWalk(options,record);
+      }
       return await resolveCoordinateMove(options);
     } finally {
       coordinateMovementRuler = null;
+      coordinateCost = null;
       coordinateMovePending = false;
       notifyCoordinateView();
     }
   }
 
-  async function resolveCoordinateMove({ placementId, column, row, movementKind = 'walk', waypoints, surfaceElevation, levelId=null, surfaceId=null, rampId=null, aimed=false } = {}) {
+  async function resolveCoordinateMove({ placementId, column, row, movementKind = 'walk', waypoints, surfaceElevation, levelId=null, surfaceId=null, rampId=null, aimed=false, manual=false, measured=false } = {}, plannedLeg=null) {
     if(rampId){const original=coordinatePlacement(placementId);if(original){const z=window.terrainPrototype?.rampTargetHeight?.(rampId,{...original,column,row});if(Number.isFinite(z))surfaceElevation=z;}}
     const captured=captureCoordinateMovementPreview();
     if(captured?.placementId===placementId&&captured.column===column&&captured.row===row
       &&(!Number.isFinite(surfaceElevation)||Math.abs(surfaceElevation-captured.surfaceElevation)<.01)
       &&(!levelId||levelId===captured.levelId)&&(!surfaceId||surfaceId===captured.surfaceId)&&(!rampId||rampId===captured.rampId)){
+      if (!waypoints) { measured=true; manual||=captured.manual; }
       waypoints??=captured.waypoints;surfaceElevation??=captured.surfaceElevation;levelId??=captured.levelId;surfaceId??=captured.surfaceId;rampId??=captured.rampId;
     }
     endCoordinateMovementPreview();
@@ -32064,23 +32485,25 @@ function createTemplateTool() {
       if(!Number.isFinite(z))return {accepted:false,reason:'The picked ramp is unknown or does not contain the destination.'};
       surfaceElevation=z;
     }
-    const changingTeleportSurface=movementKind==='teleport'&&Number.isFinite(surfaceElevation)
+    const changingTeleportSurface=['walk','shift','teleport'].includes(movementKind)&&Number.isFinite(surfaceElevation)
       && (Math.abs(surfaceElevation-(window.terrainPrototype?.groundFor?.(original)??0))>.01 || (typeof levelId==='string'&&levelId!==(original.levelId||BASE_MAP_LEVEL_ID)));
     if (destination.column === original.column && destination.row === original.row&&!changingTeleportSurface) return { accepted: false, reason: 'unchanged' };
     // "Can move through solid matter" (No More Than a Breeze): with a wall on the straight line there, the creature
-    // goes through it and not round it. The move is then made as a put is (below), which walls do not stop.
-    const throughWalls=['walk','shift'].includes(movementKind)&&movementRulesFor(original).moveThroughWalls===true
-      &&Boolean(window.wallPrototype?.wallMet?.(original,{column:destination.column,row:destination.row,path:waypoints}));
-    if(!waypoints.length&&['walk','shift'].includes(movementKind)&&!throughWalls){
+    // goes through it. Use the wall answer on this actor only, retaining the
+    // ordinary walk or shift, movement cost, floor check and opportunity rules.
+    const throughWalls=passThroughWall(original,{...destination,path:waypoints,surfaceElevation,levelId,surfaceId,rampId},
+      movementKind,movementRulesFor(original),window.wallPrototype,window.terrainPrototype);
+    if(!measured&&!manual&&!waypoints.length&&['walk','shift'].includes(movementKind)&&!throughWalls){
       const start=measurementPointFromToken(original),end=measurementPointFromToken({...original,...destination});
       if(end){end.surfaceElevation=surfaceElevation;end.levelId=levelId;end.surfaceId=surfaceId;end.rampId=rampId;}
       // The 3D board's route planner already chose this route for the preview; a
       // straight planned route must not gain other corners at submission.
-      // A long route may still be searching: give it a bounded moment to finish.
-      let planned=null;
-      if(window.vtt3dActive&&window.vtt3dPlanner)for(let i=0;i<60&&(!planned||planned.status==='pending');i++)planned=window.vtt3dPlanner.plan(original,{...destination,surfaceElevation,levelId,surfaceId,rampId},movementKind);
+      // Spend one planner slice. If it needs more, the cancellable
+      // route dialog performs the remaining search between frames.
+      const planned=window.vtt3dActive&&window.vtt3dPlanner
+        ?window.vtt3dPlanner.plan(original,{...destination,surfaceElevation,levelId,surfaceId,rampId},movementKind):null;
       const corners=planned?.status==='found'?planned.corners.map(p=>({column:p.column-original.column+start.column,row:p.row-original.row+start.row}))
-        :start&&end?window.terrainPrototype?.stairRoute?.(start,end,original,movementKind):null;
+        :!planned&&start&&end?window.terrainPrototype?.stairRoute?.(start,end,original,movementKind):null;
       if(corners?.length)waypoints=corners.map(p=>({column:p.column+original.column-start.column,row:p.row+original.row-start.row}));
     }
     const members = selectedTokenIds.has(placementId) ? [...selectedTokenIds].map(coordinatePlacement).filter(p => p && mayMoveAs(p, movementKind)) : [original];
@@ -32088,31 +32511,71 @@ function createTemplateTool() {
     const deltaColumn = destination.column - original.column, deltaRow = destination.row - original.row;
     const moves = members.map(p => ({ placementId: p.id, ...clampPlacementToBounds(p.column + deltaColumn, p.row + deltaRow, p.width || 1, p.height || 1) }));
     const ruler = [{ column: original.column, row: original.row }, ...waypoints.map(p => clampPlacementToBounds(p.column, p.row, width, height)), destination];
-    if(['walk','shift'].includes(movementKind)&&!['fly','hover'].includes(original.movementMode)&&Number.isFinite(surfaceElevation)){
-      const ending=window.terrainPrototype?.walkEnding?.(original,ruler);
-      // Ending on top of an object on the picked square is reaching it (the 3D board picks the ground under an object); the
-      // move goes on and asks to climb onto it (terrain-prototype.js pickedSurfaceReached).
-      const ontoObject=window.terrainPrototype?.pickedSurfaceReached?.(ending,{surfaceElevation})===true&&String(ending?.placement?._supportSurfaceId||'').startsWith('box-top:');
-      const wrongHeight=!ontoObject&&Number.isFinite(ending?.height)&&Math.abs(ending.height-surfaceElevation)>.55;
-      // The native preview ghost retains its old floor when it steps off an
-      // unsupported edge; its computed height already describes the ground.
-      // Only a positively acquired support identifies a conflicting floor.
-      const wrongLevel=levelId&&ending?.placement?._supportSurfaceId&&!ending.placement._floorTraversal&&(ending.placement.levelId||BASE_MAP_LEVEL_ID)!==levelId;
-      const wrongRamp=rampId&&window.terrainPrototype?.pickedSurfaceReached?.(ending,{rampId,surfaceElevation})!==true;
-      if(wrongHeight||wrongLevel||wrongRamp||ending?.canonicalCompatible===false){
-        // The walk does not get there. Never refused (Brandon, November 10, 2026: "i need to see the monster there, so let
-        // me set it there"): it is put there as a teleport is, walls and all. The Director is not asked; a player is.
-        if(!isGmUser()){
-          const anchor=[...tokenLayer.querySelectorAll('[data-placement-id]')].find((element)=>element.dataset.placementId===placementId)??null;
-          const choice=await askMoveQuestion({kind:'place'},{anchor});
-          if(choice!=='place'||sceneId!==getActiveSceneId()){updateStatus('Did not move.');return {accepted:false,reason:'said',predictedLanding:ending};}
+    const primary=moves.find(p=>p.placementId===placementId);
+    if(!primary)return {accepted:false,reason:'not-permitted'};
+    const walking=['walk','shift'].includes(movementKind)&&!['fly','hover'].includes(original.movementMode);
+    const terrain=window.terrainPrototype;
+    if(walking&&Number.isFinite(surfaceElevation)&&terrain?.walkEnding){
+      const target={...destination,surfaceElevation,levelId,surfaceId,rampId};
+      const readSnapshot=()=>tokenMovementRuntime?.getConfirmedSnapshot?.()?.state;
+      const stamp=()=>{
+        const state=readSnapshot(),config=state?.sceneConfig?.[sceneId];
+        return JSON.stringify([config?.environment?.walls?.revision,config?.environment?.terrain?.revision,config?._revision,
+          window.terrainZones?.movementKey?.(),tokenMovementController?.getMovementLeft?.(placementId)?.left,
+          ...members.map(p=>state?.placements?.[sceneId]?.[p.id]?._entityRevision??null)]);
+      };
+      const revision=stamp();
+      const current=()=>getActiveSceneId()===sceneId&&stamp()===revision&&!pendingAutomationTarget&&!pendingAutomationMove&&!pendingAutomationArea;
+      const inside=p=>{
+        const c=clampPlacementToBounds(p.column,p.row,width,height);
+        return c.column===p.column&&c.row===p.row;
+      };
+      // Wall-walking is an ability on this mover, and its original
+      // command keeps the measured price. Never promote a saved route
+      // to a wall override if that ability or the geometry changed.
+      if(plannedLeg&&(moves.length!==1||throughWalls))return changedRoute();
+      let blockedReason=null;
+      const action=throughWalls&&moves.length===1
+          ? {id:'anyway',points:ruler,cost:window.terrainZones?.routeCost?.(ruler,{actor:original,kind:movementKind})?.cost}
+          : plannedLeg??await chooseWalk({actor:original,target,points:ruler,kind:movementKind,manual:manual||(!measured&&waypoints.length>0),
+          group:moves.length>1,current,inside,onBlocked:why=>{blockedReason=why;},dropFor:ledgeDrop,left:tokenMovementController?.getMovementLeft?.(placementId)?.left??null});
+      if(!current()||keyboardMovementQueue.busy()){
+        notifyCoordinateView();
+        return {accepted:false,reason:'The token or scene changed. Choose the route again.'};
+      }
+      if(!action){notifyCoordinateView();updateStatus(blockedReason||'Did not move.');return {accepted:false,reason:blockedReason||'said'};}
+      if(action.points!==ruler)ruler.splice(0,ruler.length,...action.points);
+      if(moves.length===1){
+        if(action.intermediate){
+          // Only an explicit stop changes the destination, including the first drop.
+          Object.assign(target,action.intermediate);
+          Object.assign(destination,{column:target.column,row:target.row});
+          Object.assign(primary,destination);
         }
-        movementKind='teleport';waypoints=[];ruler.splice(1,ruler.length-2);
-        updateStatus('Can’t walk there: put there instead.');
+        primary.routeChoice=action;
+        if(action.travel){
+          const to=action.points.at(-1);
+          Object.assign(primary,{column:to.column,row:to.row});
+          Object.assign(destination,{column:to.column,row:to.row});
+        }
+        if(action.walkTarget?.edge)primary.walkTarget=action.walkTarget;
+        else if(action.ledgeClimb)primary.ledgeClimb=action.ledgeClimb;
+        else if(terrain.design&&!['down','fall'].includes(action.id)){
+          const expected=action.decision?.end??terrain.walkEnding(original,ruler);
+          if(!terrain.pickedSurfaceReached(expected,action.squeezeTarget||target)){
+            notifyCoordinateView();return {accepted:false,reason:'The route changed. Pick the landing again.'};
+          }
+          primary.walkTarget=checkedTarget(expected);
+          if(action.travel)primary.walkTarget.squeeze=action.squeeze;
+        }
+        // The chosen route was measured from the original footing. At commit
+        // time a fresh lookup can already be on the destination floor.
+        if(Number.isFinite(action.cost))coordinateCost={id:placementId,...destination,kind:movementKind,
+          cost:action.id==='down'?window.terrainZones.routeCost(ruler,{actor:original,kind:movementKind}).cost:action.cost};
       }
     }
-    if(throughWalls&&['walk','shift'].includes(movementKind)){
-      movementKind='teleport';waypoints=[];ruler.splice(1,ruler.length-2);
+    if(throughWalls&&moves.length===1){
+      primary.routeChoice??={id:'anyway',points:ruler};
       updateStatus(`${tokenLabel(original)} passes through solid matter.`);
     }
     if(movementKind==='teleport'&&Number.isFinite(surfaceElevation))moves.find(p=>p.placementId===placementId).pickedSurface={surfaceElevation,levelId:typeof levelId==='string'?levelId:null,surfaceId:typeof surfaceId==='string'?surfaceId:null,direct:aimed===true};

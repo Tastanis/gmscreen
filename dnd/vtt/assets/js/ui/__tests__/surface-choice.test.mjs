@@ -105,7 +105,8 @@ test('a floor hidden by the Height control is taken only when his walk reaches i
     assert.match(page, /zTap=setTimeout\(beginHeldLift,Z_TAP\)/, 'the lift waits to see that it is not a tap');
     assert.match(page, /if\(zHeld&&zTap\)beginHeldLift\(\);/, 'the wheel with Z down lifts at once');
     assert.match(page, /function cancelDrag\(\)\{aim=null;/, 'put down or let go: the next drag starts fresh');
-    assert.match(page, /if\(p&&!airborne\(p\)&&aim\?\.id===p\.id&&view\?\.pickAll\)\{const meant=aimedSurface\(/, 'the aim is asked before the usual choice, for a walk, a push or a teleport');
+    assert.match(page, /function explicitStack\(x,y,p\)\{\s*return aimStack\(view\.stackAt\(x,y\),x,y,p,window\.terrainPrototype\?\.supports,context\.levels\);/, 'Z starts with the hit column and checks standable edges in that cell');
+    assert.match(page, /if\(aim\?\.id===p\.id\)[\s\S]*?exactAim\(explicitStack\(x,y,p\),aim,anchor\)/, 'Z is a specific vertical stack selection');
     assert.match(page, /if\(airborne\(p\)\)\{sayHeld\('A flier keeps its own height/);
     assert.match(page, /sayHeld\('Nothing else above or below here\.',e\)/);
   });
@@ -118,14 +119,18 @@ test('a floor hidden by the Height control is taken only when his walk reaches i
   const { readFileSync } = await import('node:fs');
   const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
-  test('an aimed surface the walk does not reach is shown there, and the drop goes there without asking the height', () => {
+  test('the aim is shown at the picked height and explicit placement skips the second height question', () => {
     const page = read('../../../../board3d/integration.mjs');
-    assert.match(page, /const putThere=hit\.aimed&&preview\?\.validSurface===false&&airZ===null;/);
-    assert.match(page, /if\(putThere\)\{view\.setMovementRoute\(null\);view\.setPath\(\[source,\{x:dest\.column\+\(p\.width\|\|1\)\/2,y:dest\.row\+\(p\.height\|\|1\)\/2,z:hit\.z\}\]\);\}/, 'a straight line up to it, not a walk underneath');
-    assert.match(page, /putThere\?hit\.z:displayHeight\);held=/, 'the held token stands on the aimed surface');
-    assert.match(page, /movementKind:movementKind\(e\),aimed:hit\.aimed===true\}\);/, 'the drop says it was aimed');
+    // Only the display follows a rejected route. Preserve the camera and permission checks.
+    assert.match(page, /heldDecision=footing\.rejected/);
+    assert.match(page, /heldPosition\(hit,to,follow\)/);
+    assert.match(page, /inspect:footing\.inspect/);
+    assert.match(page, /movementKind:movementKind\(e\),aimed:hit\.aimed===true,manual:!!\(intent\?\.manual\|\|e\.altKey\)\}\);/);
     const board = read('../board-interactions.js');
-    assert.match(board, /rampId=null, aimed=false \} = \{\}\) \{/);
+    // Only an internally revalidated step can occupy the second slot.
+    // Explicit targeting still enters through the ordinary options object.
+    assert.match(board, /rampId=null, aimed=false, manual=false, measured=false \} = \{\}, plannedLeg=null\) \{/);
+    assert.match(board, /const valid=sameLeg\(leg,actor,[\s\S]{1,900}if\(!valid\)return[\s\S]{1,520}resolveCoordinateMove\(move,valid\)/);
     assert.match(board, /surfaceId:typeof surfaceId==='string'\?surfaceId:null,direct:aimed===true\};/);
     const ask = read('../teleport-choice.js');
     assert.match(ask, /if\(picked&&preferredSurface\?\.direct\)return Promise\.resolve\(\{height:picked\.height,range,\.\.\.\(range===null\?\{\}:\{allowOutOfRange:true\}\)\}\);/, 'only when the aimed surface is a landing there; otherwise the choices are shown');
@@ -147,7 +152,26 @@ test('a floor hidden by the Height control is taken only when his walk reaches i
   const { readFileSync } = await import('node:fs');
   test('the drop itself lands on the aimed surface: the aim is still there when the drop reads the pointer', () => {
     const page = readFileSync(new URL('../../../../board3d/integration.mjs', import.meta.url), 'utf8');
-    assert.match(page, /const intent=bridge\.captureMovementPreview\?\.\(\);const aimed=aim;cancelDrag\(\);/);
-    assert.match(page, /if\(released\.moved\)\{aim=aimed;const hit=dragHit\(e,find\(released\.id\),released\.air\|\|null\);aim=null;if\(hit\)commit\(hit,find\(released\.id\),e,intent\);\}/);
+    const finish=page.slice(page.indexOf('function finishDrag(e)'),page.indexOf("window.addEventListener('pointercancel'",page.indexOf('function finishDrag(e)')));
+    assert.match(finish, /const intent=bridge\.captureMovementPreview\?\.\(\),p=find\(released\.id\);/);
+    assert.match(finish,/const hit=released\.moved&&p\?\(frozen\?heldPick\.hit:dragHit\(e,p,released\.air\|\|null\)\):null;/);
+    assert.ok(finish.indexOf('dragHit(')<finish.indexOf('cancelDrag()'));
+    assert.match(finish,/if\(hit\)commit\(hit,p,e,intent\);/);
   });
 }
+
+import {targetKey} from '../walk-proposal.mjs';
+test('one pixel on the gallery floor cannot invalidate the same landing',()=>{
+  const t={column:32,row:33,levelId:'ground',surfaceId:'marble',rampId:null,surfaceElevation:6};
+  for(const z of [5.999999999999998,6,6.000000000000002]){
+    const picked={...t,surfaceElevation:z};
+    assert.equal(targetKey(picked),targetKey(t));
+    assert.equal(picked.surfaceElevation,z);
+  }
+  for(const different of [{column:31},{row:32},{levelId:'second'},{surfaceId:'other'},
+    {rampId:'stair'},{surfaceElevation:undefined},{surfaceElevation:6.0001},{surfaceElevation:9}]){
+    assert.notEqual(targetKey({...t,...different}),targetKey(t));
+  }
+  const r={...t,rampId:'flight'};
+  assert.equal(targetKey(r),targetKey({...r,surfaceElevation:6.31}));
+});

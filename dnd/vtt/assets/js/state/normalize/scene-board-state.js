@@ -3,6 +3,7 @@ import { normalizeCombatStateEntry } from './combat.js';
 import { normalizeFogOfWarEntry } from './fog.js';
 import {
   normalizeMapLevelsState,
+  sceneLevelTitles,
   normalizeUserLevelStateMap,
 } from './map-levels.js';
 
@@ -25,7 +26,7 @@ export function normalizeSceneBoardState(raw = {}) {
 
     const grid = normalizeGridState(value.grid ?? value);
     const combat = normalizeCombatStateEntry(value.combat ?? value.combatState ?? null);
-    const mapLevels = normalizeMapLevelsState(value.mapLevels ?? null, { sceneGrid: grid });
+    const mapLevels = normalizeMapLevelsState(sceneLevelTitles(value) ?? null, { sceneGrid: grid });
     const fogOfWar = normalizeFogOfWarEntry(value.fogOfWar ?? null);
     const userLevelState = normalizeUserLevelStateMap(value.userLevelState ?? null);
     const entry = { grid, mapLevels, userLevelState };

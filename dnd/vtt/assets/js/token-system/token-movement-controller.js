@@ -154,13 +154,16 @@ export function createTokenMovementController({
     return Number.isFinite(measured) && measured >= 0 ? Math.trunc(measured) : measureChebyshevDistance(from, to);
   }
 
-  function recordCommittedMove(tokenId, sceneId, from, to, movementKind) {
+  function recordCommittedMove(tokenId, sceneId, from, to, movementKind, measuredCost) {
     // Being pushed, pulled or slid, or teleporting, is not the creature's own movement (Brandon, November 9, 2026:
     // "oops teleports should not count as movement").
     if (!from || !to || movementKind === 'forced' || movementKind === 'teleport') {
       return;
     }
-    const cost = moveCost(from, to, movementKind, tokenId);
+    // A change of footprint can shift the anchor by a cell without any
+    // walking. Charge the path travelled at its actual width exactly once.
+    const cost = Number.isFinite(measuredCost) && measuredCost>=0
+      ? Math.trunc(measuredCost) : moveCost(from, to, movementKind, tokenId);
     if (cost <= 0) {
       return;
     }
@@ -221,18 +224,18 @@ export function createTokenMovementController({
     return Boolean(movementState.addToLastMove(tokenId, amount, getTurnContext()));
   }
 
-  function handleDragCommitted({ sceneId, movedIds = [], originalPositions, preview, movementKind = null, source = null } = {}) {
+  function handleDragCommitted({ sceneId, movedIds = [], originalPositions, preview, movementKind = null, source = null, measuredCost } = {}) {
     if (!dragSession || !movedIds.includes(dragSession.tokenId)) {
       // Arrow-key moves have no drag session; charge them the same route cost.
       if (source === 'keyboard' && getTurnContext().active) {
-        movedIds.forEach((tokenId) => recordCommittedMove(tokenId, sceneId, originalPositions?.get?.(tokenId), preview?.get?.(tokenId), movementKind ?? 'walk'));
+        movedIds.forEach((tokenId) => recordCommittedMove(tokenId, sceneId, originalPositions?.get?.(tokenId), preview?.get?.(tokenId), movementKind ?? 'walk', measuredCost));
       }
       return;
     }
     const tokenId = dragSession.tokenId;
     const from = originalPositions?.get?.(tokenId) ?? dragSession.original;
     const to = preview?.get?.(tokenId);
-    recordCommittedMove(tokenId, sceneId, from, to, movementKind);
+    recordCommittedMove(tokenId, sceneId, from, to, movementKind, measuredCost);
 
     // `vtt:token-moved` is dispatched by the universal commit paths in
     // token-interactions.js (drag commit) and board-interactions.js

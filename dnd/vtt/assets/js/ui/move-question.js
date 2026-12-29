@@ -24,7 +24,7 @@ export function moveQuestionText({ kind = 'wall', names = [], locked = false, sq
 }
 
 /** "Climb down how many squares?": a number from 1 to `max`, the whole drop to begin with. Resolves the number, or null. */
-export function askClimbDownSquares({ max = 1 } = {}, { documentRef = typeof document === 'undefined' ? null : document, anchor = null } = {}) {
+export function askClimbDownSquares({ max = 1, price = null } = {}, { documentRef = typeof document === 'undefined' ? null : document, anchor = null } = {}) {
   if (!documentRef) return Promise.resolve(null);
   return inTurn(() => new Promise((resolve) => {
     const panel = documentRef.createElement('div');
@@ -47,6 +47,14 @@ export function askClimbDownSquares({ max = 1 } = {}, { documentRef = typeof doc
     cancel.type = go.type = 'button'; cancel.textContent = 'Cancel'; go.textContent = 'Climb down'; go.className = 'vtt-climb-prompt__yes';
     const finish = (value) => { documentRef.removeEventListener('keydown', onKey, true); panel.remove(); resolve(value); };
     const read = () => { const n = Math.round(Number(input.value)); return Number.isFinite(n) ? Math.max(1, Math.min(max, n)) : max; };
+    if(price){
+      const showPrice=()=>{
+        const n=read(),cost=Math.round(price(n)*10)/10;
+        note.textContent=cost+' movement. '+(n===max?'Climb all the way down.':'Stay clinging '+(max-n)+' square'+(max-n===1?'':'s')+' above the landing.');
+      };
+      input.addEventListener('input',showPrice);
+      showPrice();
+    }
     const onKey = (event) => {
       if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); finish(read()); }
       else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(null); }

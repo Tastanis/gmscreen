@@ -1,0 +1,702 @@
+{
+  "format": "gmscreen-map/v1",
+  "package": {
+    "format": "gmscreen-scene/v1",
+    "sourceRevision": 0,
+    "scene": {
+      "id": "scn-stacked-crossing",
+      "name": "Movement example - stacked crossing",
+      "folderId": null,
+      "mapUrl": "/dnd/vtt/storage/uploads/bundled-image-0.png",
+      "thumbnailUrl": null,
+      "grid": {
+        "size": 32,
+        "locked": true,
+        "visible": true,
+        "offsetX": 0,
+        "offsetY": 0
+      }
+    },
+    "folder": null,
+    "domains": {
+      "placements": {},
+      "drawings": {},
+      "templates": {},
+      "sceneConfig": {
+        "grid": {
+          "size": 32,
+          "locked": true,
+          "visible": true,
+          "offsetX": 0,
+          "offsetY": 0
+        },
+        "mapLevels": {
+          "baseName": "Cave floor",
+          "activeLevelId": "level-0",
+          "baseStairs": [],
+          "levels": [
+            {
+              "id": "bridge-low",
+              "name": "Lower crossing",
+              "elevationSquares": 4,
+              "zIndex": 1,
+              "cutouts": [],
+              "stairs": [],
+              "mapUrl": null,
+              "opacity": 1,
+              "hidden": false,
+              "displayMode": "auto",
+              "captionPrefixes": [
+                "ridge-"
+              ]
+            },
+            {
+              "id": "bridge-high",
+              "name": "Upper crossing",
+              "elevationSquares": 8,
+              "zIndex": 2,
+              "cutouts": [],
+              "stairs": [],
+              "mapUrl": null,
+              "opacity": 1,
+              "hidden": false,
+              "displayMode": "auto"
+            },
+            {
+              "id": "island",
+              "name": "Floating island",
+              "elevationSquares": 12,
+              "zIndex": 3,
+              "cutouts": [],
+              "stairs": [],
+              "mapUrl": null,
+              "opacity": 1,
+              "hidden": false,
+              "displayMode": "auto"
+            }
+          ]
+        },
+        "environment": {
+          "terrain": {
+            "revision": 1,
+            "value": {
+              "n": 19,
+              "m": 17,
+              "h": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ],
+              "bounds": {
+                "left": 0,
+                "top": 0,
+                "width": 18,
+                "height": 16
+              }
+            }
+          },
+          "walls": {
+            "revision": 1,
+            "value": {
+              "version": 1,
+              "labels": 1,
+              "nodes": [
+                {
+                  "id": "north",
+                  "x": 12,
+                  "y": 6
+                },
+                {
+                  "id": "south",
+                  "x": 12,
+                  "y": 7
+                }
+              ],
+              "segments": [
+                {
+                  "id": "cliff",
+                  "a": "north",
+                  "b": "south",
+                  "baseMode": "fixed",
+                  "base": 0,
+                  "height": 4,
+                  "movement": "block",
+                  "sight": "block",
+                  "interaction": "none",
+                  "climbable": true,
+                  "climbSide": "left",
+                  "label": "Cliff face"
+                }
+              ],
+              "roofs": [
+                {
+                  "id": "lower-deck",
+                  "kind": "floor",
+                  "levelId": "bridge-low",
+                  "height": 4,
+                  "points": [
+                    {
+                      "x": 5,
+                      "y": 7
+                    },
+                    {
+                      "x": 9,
+                      "y": 7
+                    },
+                    {
+                      "x": 9,
+                      "y": 10
+                    },
+                    {
+                      "x": 5,
+                      "y": 10
+                    }
+                  ],
+                  "nodes": [],
+                  "holes": [],
+                  "floating": true,
+                  "sideDepth": 0.14,
+                  "material": "stone",
+                  "climbEdges": [
+                    {
+                      "column": 8,
+                      "row": 7,
+                      "side": "east",
+                      "base": 0,
+                      "kind": "chain",
+                      "from": "@terrain",
+                      "draw": true
+                    }
+                  ]
+                },
+                {
+                  "id": "upper-deck",
+                  "kind": "floor",
+                  "levelId": "bridge-high",
+                  "height": 8,
+                  "points": [
+                    {
+                      "x": 6,
+                      "y": 3
+                    },
+                    {
+                      "x": 8,
+                      "y": 3
+                    },
+                    {
+                      "x": 8,
+                      "y": 12
+                    },
+                    {
+                      "x": 6,
+                      "y": 12
+                    }
+                  ],
+                  "nodes": [],
+                  "holes": [],
+                  "floating": true,
+                  "sideDepth": 0.14,
+                  "material": "wood",
+                  "climbEdges": [
+                    {
+                      "column": 6,
+                      "row": 8,
+                      "side": "west",
+                      "base": 4,
+                      "kind": "chain",
+                      "from": "lower-deck",
+                      "draw": true
+                    }
+                  ]
+                },
+                {
+                  "id": "free-island",
+                  "kind": "floor",
+                  "levelId": "island",
+                  "height": 12,
+                  "points": [
+                    {
+                      "x": 6,
+                      "y": 5
+                    },
+                    {
+                      "x": 9,
+                      "y": 5
+                    },
+                    {
+                      "x": 9,
+                      "y": 8
+                    },
+                    {
+                      "x": 6,
+                      "y": 8
+                    }
+                  ],
+                  "nodes": [],
+                  "holes": [],
+                  "floating": true,
+                  "sideDepth": 0.14,
+                  "material": "stone"
+                },
+                {
+                  "id": "ridge-low",
+                  "kind": "floor",
+                  "levelId": "bridge-low",
+                  "height": 4,
+                  "points": [
+                    {
+                      "x": 12,
+                      "y": 6
+                    },
+                    {
+                      "x": 13,
+                      "y": 6
+                    },
+                    {
+                      "x": 13,
+                      "y": 8
+                    },
+                    {
+                      "x": 12,
+                      "y": 8
+                    }
+                  ],
+                  "nodes": [],
+                  "holes": [],
+                  "floating": true,
+                  "sideDepth": 0.14,
+                  "walkGroup": "east-ridge",
+                  "climbEdges": [
+                    {
+                      "column": 12,
+                      "row": 6,
+                      "side": "west",
+                      "base": 0,
+                      "kind": "wall",
+                      "from": "@terrain",
+                      "anchor": "cliff"
+                    }
+                  ]
+                },
+                {
+                  "id": "ridge-step",
+                  "kind": "floor",
+                  "levelId": "bridge-low",
+                  "height": 5,
+                  "points": [
+                    {
+                      "x": 13,
+                      "y": 6
+                    },
+                    {
+                      "x": 14,
+                      "y": 6
+                    },
+                    {
+                      "x": 14,
+                      "y": 8
+                    },
+                    {
+                      "x": 13,
+                      "y": 8
+                    }
+                  ],
+                  "nodes": [],
+                  "holes": [],
+                  "floating": true,
+                  "sideDepth": 0.14,
+                  "walkGroup": "east-ridge"
+                },
+                {
+                  "id": "ridge-steep",
+                  "kind": "floor",
+                  "levelId": "bridge-low",
+                  "height": 7,
+                  "points": [
+                    {
+                      "x": 14,
+                      "y": 6
+                    },
+                    {
+                      "x": 15,
+                      "y": 6
+                    },
+                    {
+                      "x": 15,
+                      "y": 8
+                    },
+                    {
+                      "x": 14,
+                      "y": 8
+                    }
+                  ],
+                  "nodes": [],
+                  "holes": [],
+                  "floating": true,
+                  "sideDepth": 0.14,
+                  "walkGroup": "east-ridge"
+                }
+              ],
+              "ramps": [
+                {
+                  "id": "west-flight",
+                  "left": 2,
+                  "right": 5,
+                  "top": 8,
+                  "bottom": 10,
+                  "direction": "east",
+                  "base": 0,
+                  "height": 4,
+                  "fromLevel": "level-0",
+                  "toLevel": "bridge-low"
+                }
+              ],
+              "objects": []
+            }
+          },
+          "zones": {
+            "revision": 1,
+            "value": {
+              "version": 1,
+              "zones": []
+            }
+          }
+        },
+        "fogOfWar": {
+          "automaticEnabled": true
+        }
+      }
+    },
+    "assetReferences": [
+      "/dnd/vtt/storage/uploads/bundled-image-0.png"
+    ]
+  },
+  "assets": [
+    {
+      "reference": "/dnd/vtt/storage/uploads/bundled-image-0.png",
+      "mime": "image/png",
+      "sha256": "f930bff6585a65114ac9680df3bcef7f5e50f018a5e84e9cc279046eee07f42c",
+      "base64": "iVBORw0KGgoAAAANSUhEUgAAAkAAAAIACAAAAABPqYyGAAADe0lEQVR42u3SMQ0AAAzDsPJXQRfEvsmGECWFg0iAgTAQBsJAYCAMhIEwEBgIA2EgDAQGwkAYCAOBgTAQBsJAGAgMhIEwEAYCA2EgDISBwEAYCANhIDAQBsJAGAgDgYEwEAbCQGAgDISBMBAYCANhIAwEBsJAGAgDgYEwEAbCQBgIDISBMBAGAgNhIAyEgcBAGAgDYSAwEAbCQBgIA4GBMBAGwkBgIAyEgTAQGAgDYSAMBAbCQBgIA2EgMBAGwkAYCAyEgTAQBgIDYSAMhIHAQBgIA2EgMBAGwkAYCAOBgTAQBsJAYCAMhIEwEBgIA2EgDAQGwkAYCANhIDAQBsJAGAgMhIEwEAYCA2EgDISBwEAYCANhIAwEBsJAGAgDgYEwEAbCQGAgDISBMBAYCANhIAwEBsJAGAgDYSAwEAbCQBgIDISBMBAGAgNhIAyEgcBAGAgDYSAMBAbCQBgIA4GBMBAGwkBgIAyEgTAQGAgDYSAMhIHAQBgIA2EgMBAGwkAYCAyEgTAQBgIDYSAMhIHAQBgIA2EgDAQGwkAYCAOBgTAQBsJAYCAMhIEwEBgIA2EgDISBwEAYCANhIDAQBsJAGAgMhIEwEAYCA2EgDISBMJAEGAgDYSAMBAbCQBgIA4GBMBAGwkBgIAyEgTAQGAgDYSAMhIHAQBgIA2EgMBAGwkAYCAyEgTAQBgIDYSAMhIEwEBgIA2EgDAQGwkAYCAOBgTAQBsJAYCAMhIEwEBgIA2EgDISBwEAYCANhIDAQBsJAGAgMhIEwEAYCA2EgDISBMBAYCANhIAwEBsJAGAgDgYEwEAbCQGAgDISBMBAGAgNhIAyEgcBAGAgDYSAwEAbCQBgIDISBMBAGAgNhIAyEgTAQGAgDYSAMBAbCQBgIA4GBMBAGwkBgIAyEgTAQBgIDYSAMhIHAQBgIA2EgMBAGwkAYCAyEgTAQBsJAYCAMhIEwEBgIA2EgDAQGwkAYCAOBgTAQBsJAYCAMhIEwEAYCA2EgDISBwEAYCANhIDAQBsJAGAgMhIEwEAbCQGAgDISBMBAYCANhIAwEBsJAGAgDgYEwEAbCQBgIDISBMBAGAgNhIAyEgcBAGAgDYSAwEAbCQBgIDISBMBAGwkBgIAyEgTAQGAgDYSAMBAbCQBgIA4GBMBAGwkAYCAyEgTAQBgIDYSAMhIHAQBgIA/HPAMyEJOuO+JGoAAAAAElFTkSuQmCC"
+    }
+  ]
+}

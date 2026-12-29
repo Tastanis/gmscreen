@@ -604,3 +604,22 @@ test('a move the browser expects the server to refuse is sent, and the token is 
   assert.equal(allowed.previews.length, 0);
   assert.equal(allowed.patches.at(-1).placement.column, 4);
 });
+
+test('a reviewed walk or climb refreshes a conflict and never replays from a changed position', async () => {
+  for(const intent of [{walkTarget:{height:2}},{ledgeClimb:{height:2}},{climbDown:true}]){
+    let writes=0;
+    const snapshot=n=>({revision:n,state:{placements:{scene:{token:{id:'token',column:n,row:1,_entityRevision:n}}}}});
+    const runtime=createTokenMovementRuntime({
+      enabled:true,commandsEndpoint:'/commands',snapshotEndpoint:'/snapshot',eventsEndpoint:'/sync',windowRef:{},
+      fetchImpl:async url=>{
+        if(String(url).includes('snapshot'))return response(200,{success:true,snapshot:snapshot(1)});
+        writes++;return response(409,{success:false,error:'entity_revision_mismatch',snapshot:snapshot(2)});
+      }
+    });
+    const move={placementId:'token',originRevision:1,column:3,row:1,unseen:true,...intent};
+    await assert.rejects(runtime.submitMoves('scene',[move]),/entity_revision_mismatch/);
+    assert.equal(runtime.getConfirmedSnapshot().state.placements.scene.token.column,2);
+    await assert.rejects(runtime.submitMoves('scene',[move]),/Token changed/);
+    assert.equal(writes,1);
+  }
+});

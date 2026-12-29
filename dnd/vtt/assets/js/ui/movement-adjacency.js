@@ -12,7 +12,7 @@ export function adjacencyGap(a, b, levels) {
 // `path`: the corners the walk went round (the move's own route, November 9, 2026). Walked leg by leg, so an enemy met
 // only at a corner, or left and come back to, is seen, and a route drawn wide round an enemy is not taken for the
 // straight line between its ends.
-export function movementAdjacencyChanges(from, to, watcher, levels, path = []) {
+export function movementAdjacencyChanges(from, to, watcher, levels, path = [], travel = null) {
   const empty = { leaves: false, enters: false };
   if (!from || !to || !watcher || ![from.column, from.row, to.column, to.row, watcher.column, watcher.row].every(Number.isFinite)) return empty;
   const start = { ...from, levelId: from.levelId || 'level-0' };
@@ -23,6 +23,14 @@ export function movementAdjacencyChanges(from, to, watcher, levels, path = []) {
   const result = { leaves: fromAdjacent && !toAdjacent, enters: !fromAdjacent && toAdjacent };
   // A stairs/fall transition has no confirmed intermediate floor path.
   if (start.levelId !== end.levelId || result.leaves) return result;
+  if(travel?.length>=2){
+    const first=travel[0],last=travel.at(-1);
+    const lane=movementAdjacencyChanges(first,last,watcher,levels,travel.slice(1,-1));
+    return {
+      leaves:lane.leaves||(fromAdjacent&&!adjacent(first))||(adjacent(last)&&!toAdjacent),
+      enters:lane.enters||(!fromAdjacent&&adjacent(first))||(!adjacent(last)&&toAdjacent),
+    };
+  }
   const corners = (Array.isArray(path) ? path : []).filter((point) => Number.isFinite(point?.column) && Number.isFinite(point?.row));
   let current = { ...start };
   let previousAdjacent = fromAdjacent;

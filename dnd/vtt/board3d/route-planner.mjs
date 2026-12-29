@@ -1,3 +1,4 @@
+import {passThroughWall} from '../assets/js/ui/wall-properties.mjs';
 import {routeSteps,climbSurcharge} from '../assets/js/ui/terrain-math.mjs';
 import {MOVEMENT_RULES} from '../assets/js/ui/movement-rules.mjs';
 
@@ -10,11 +11,9 @@ import {MOVEMENT_RULES} from '../assets/js/ui/movement-rules.mjs';
 // route is checked once more with the whole-command endpoint rule.
 // Nothing here writes scene state; the server still accepts or refuses.
 const DIRS=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
-// A drop larger than a plain step (the rules table's stepUp) is a fall or a climb down. Brandon, November 8, 2026 (one
-// square off a ledge became a walk round the whole map): drops are steps the search may take. The way round is taken
-// only when it is at most detourLimit squares longer than going off the ledge; otherwise the route goes off it and
-// the ledge question (Fall / Climb down / Cancel) is asked when the move is made. Each drop weighs that much in the
-// search order (never in the cost shown).
+// A short walk can win over a drop by up to detourLimit squares. A
+// separate bounded search can compare the safe path with the predicted
+// damage and movement cost of the actual character before release.
 const DROP_WEIGHT=MOVEMENT_RULES.detourLimit+.5;
 const SLICE_MS=6,SYNC_MS=8,MAX_NODES=8000,MAX_SEARCHES=16,MAX_STEPS=120000;
 // A route may be at most half as long again as the straight distance, and never less than two squares more
@@ -23,7 +22,7 @@ const SLICE_MS=6,SYNC_MS=8,MAX_NODES=8000,MAX_SEARCHES=16,MAX_STEPS=120000;
 const DETOUR_SHARE=.5,DETOUR_MIN=2;
 export function detourLimit(straight){const d=Math.max(0,Math.round(Number(straight)||0));return d+Math.max(DETOUR_MIN,Math.ceil(d*DETOUR_SHARE));}
 // The walker's own fields; sheets, images and history are not carried in each searched square.
-const WALK_FIELDS=['id','column','row','width','height','size','levelId','movementMode','flightHeight','team','combatTeam','_floorTraversal','_supportSurfaceId'];
+const WALK_FIELDS=['id','column','row','width','height','size','levelId','movementMode','flightHeight','team','combatTeam','_floorTraversal','_supportSurfaceId','_trajectoryStairTransition'];
 const slim=a=>{const g={};for(const k of WALK_FIELDS)if(a[k]!==undefined)g[k]=a[k];return g;};
 
 class Heap{
@@ -38,7 +37,7 @@ export function createRoutePlanner({context,onProgress=()=>{}}){
  let geometry=null,timer=0;
  const stats={searches:0,expanded:0,nativeSteps:0,wallChecks:0,lastMs:0,fallbacks:0,lastResult:null};
 
- function geometryKey(){return [tp()?.revision,wp()?.revision,wp()?.key,tp()?.key].join('|');}
+ function geometryKey(){return [tp()?.revision,wp()?.revision,wp()?.key,tp()?.key,zones()?.movementKey?.()].join('|');}
  function buildGeometry(){
   const key=geometryKey();if(geometry?.key===key)return geometry;
   const c=context(),v=c.view||{},g=v.gridSize||64,o=v.gridOffsets||{};
@@ -59,6 +58,7 @@ export function createRoutePlanner({context,onProgress=()=>{}}){
   }
   for(const level of c.levels||[])for(const stair of level.stairs||[])for(const p of stair.corners||[])mark(p.column??p.x,p.row??p.y,p.column??p.x,p.row??p.y,2);
   for(const stair of c.mapLevels?.baseStairs||[])for(const p of stair.corners||[])mark(p.column??p.x,p.row??p.y,p.column??p.x,p.row??p.y,2);
+  searches.clear();
   geometry={key,columns,rows,special,buckets,grid:g,left:o.left||0,top:o.top||0,edgeCache:new Map()};
   return geometry;
  }
@@ -82,18 +82,19 @@ export function createRoutePlanner({context,onProgress=()=>{}}){
   const to={column:ghost.column+dx,row:ghost.row+dy};
   if(to.column<0||to.row<0||to.column>geo.columns-w||to.row>geo.rows-h)return null;
   // Steps depend on the walker's size and kind, not on where the move began.
-  const cacheKey=JSON.stringify([actor.id,w,h,actor.movementMode||'ground'])+'|'+stateKey(ghost,0)+'>'+dx+','+dy;
+  const cacheKey=s.actorKey+'|'+stateKey(ghost,0)+'>'+dx+','+dy;
   if(geo.edgeCache.size>MAX_STEPS)geo.edgeCache.clear();
   let edge=geo.edgeCache.get(cacheKey);
   if(edge===undefined){edge=evaluate(geo,actor,ghost,to,w,h);geo.edgeCache.set(cacheKey,edge);}
   return edge;
  }
  function evaluate(geo,actor,ghost,to,w,h){
-  const from={column:ghost.column,row:ghost.row};let next,cost,fromHeight,toHeight;
+  const from={column:ghost.column,row:ghost.row};let next,cost,fromHeight,toHeight,obstacle=null;
   let needsNative=!plain(ghost);
   if(!needsNative)for(let y=Math.min(from.row,to.row);y<Math.max(from.row,to.row)+h&&!needsNative;y++)for(let x=Math.min(from.column,to.column);x<Math.max(from.column,to.column)+w;x++)if(geo.special[y*geo.columns+x]){needsNative=true;break;}
   if(needsNative){
-   stats.nativeSteps++;const carry={ghost:{...ghost}},walked=tp().route(from,to,{actor,carry});
+   stats.nativeSteps++;const carry={ghost:{...ghost}};
+   const walked=tp().route(from,to,{actor,carry,climbFree:zones()?.paysForClimb?.(actor)===false});
    if(!walked?.points?.length)return null;
    next={...carry.ghost,column:to.column,row:to.row};cost=walked.cost;fromHeight=walked.points[0].rawHeight;toHeight=walked.points.at(-1).rawHeight;
   }else{
@@ -102,32 +103,38 @@ export function createRoutePlanner({context,onProgress=()=>{}}){
    next={...ghost,column:to.column,row:to.row};cost=walked.cost;fromHeight=walked.points[0].rawHeight;toHeight=walked.points.at(-1).rawHeight;
   }
   if(!Number.isFinite(cost)||!Number.isFinite(toHeight))return null;
-  // Walking off a plate, bridge or stair edge is a fall; the planner never
-  // routes through one. A chosen drop is still the player's to make.
+  // A fall is a candidate for a short walk. Safe alternatives cannot
+  // cross one, even when its landing would be cheaper.
   // Going down a stair or vine while it carries him is walking, and so is the
   // step on which it delivers him to its other floor (the native walker marks
   // that transition). Stepping off its side is a fall like any other edge.
   const delivered=!ghost._trajectoryStairTransition&&next._trajectoryStairTransition===true;
   const onStair=!!next._floorTraversal||delivered;
   // Ground the map marks no-climb is walked both ways: a step down out of it, under a cliff's height, is no drop.
-  const walkedDown=fromHeight-toHeight<MOVEMENT_RULES.climbGrade-1e-6&&zones()?.noClimb?.(from.column,from.row,ghost.levelId||'level-0')===true;
+  const walkedDown=(!ghost._supportSurfaceId&&fromHeight-toHeight<MOVEMENT_RULES.climbGrade-1e-6&&zones()?.noClimb?.(from.column,from.row,ghost.levelId||'level-0')===true)||
+    zones()?.stairStep?.(ghost,next,fromHeight-toHeight)===true;
   const drop=!onStair&&!walkedDown&&Number.isFinite(fromHeight)&&fromHeight-toHeight>MOVEMENT_RULES.stepUp+1e-6;
   // What is in the way, as the walk itself will be asked (wall-properties wallQuestion): a wall is gone round; a shut
   // door is walked through (the door question opens it); a climbable face is climbed, at a climb's price.
   if(wallNear(geo,from,to,w,h)){stats.wallChecks++;const ask=wp()?.question;
    if(typeof ask==='function'){const q=ask(ghost,{column:to.column,row:to.row,path:[]});if(q?.kind==='wall'||(q?.kind==='door'&&q.edge?.secret===true&&q.edge?.open!==true))return null;
-    if(q?.kind==='climb'&&!(actor.movementMode==='fly'||actor.movementMode==='hover')){const r=Math.round(q.rise||0);cost+=Math.max(1,r)-1+climbSurcharge(r);}}
+    if(q?.kind==='door'&&(q.locked||q.edge?.locked))return null;
+    obstacle=q?.kind;
+    if(q?.kind==='climb'&&!(actor.movementMode==='fly'||actor.movementMode==='hover')){const r=Math.round(q.rise||0);cost+=Math.max(1,r)-1+(zones()?.paysForClimb?.(actor)===false?0:climbSurcharge(r));}}
    else if(wp()?.wallMet?.(ghost,{column:to.column,row:to.row,path:[]}))return null;}
   delete next._viaStair; // Kept: _trajectoryStairTransition, which limits a command to one stair as the server does.
   // Prefer gentle ground: a steep drop on bare terrain is allowed but costs
   // a little in the search order so routes follow slopes when they can.
-  const steep=onStair?0:Math.max(0,fromHeight-toHeight-1);
+  // Break ties in favour of the floor beside furniture. Stepping onto a
+  // low object stays legal and costs exactly the ordinary square.
+  const box=String(next._supportSurfaceId||'').startsWith('box-top:');
+  const steep=onStair?0:Math.max(0,fromHeight-toHeight-1)+(box ? .25 : 0);
   const changedFloor=(next.levelId||'level-0')!==(ghost.levelId||'level-0');
   // Only a stair counts toward the server's one stair a command: stepping between a floor plate and the ground level
   // with it (a hall floor over a cellar beside its stair) is walking, not a change of floor (FloorGeometry::move).
-  return {ghost:next,cost,height:toHeight,changedFloor,stairHop:changedFloor&&(onStair||!!ghost._floorTraversal),steep,drop};
+  return {ghost:next,cost,obstacle,height:toHeight,changedFloor,stairHop:changedFloor&&(onStair||!!ghost._floorTraversal),steep,drop};
  }
- function actorKey(a,kind){return JSON.stringify([a.id,a.column,a.row,a.width||1,a.height||1,a.levelId||'level-0',a._supportSurfaceId||a.supportSurfaceId||null,a._floorTraversal||null,a.movementMode||'ground',kind]);}
+ function actorKey(a,kind){return JSON.stringify([a.id,a.column,a.row,a.width||1,a.height||1,a.levelId||'level-0',a._supportSurfaceId||a.supportSurfaceId||null,a._floorTraversal||null,a.movementMode||'ground',a.team,a.combatTeam,zones()?.actorMovementKey?.(a),kind]);}
  const targetKey=t=>JSON.stringify([t.column,t.row,Number.isFinite(t.surfaceElevation)?Math.round(t.surfaceElevation*20)/20:null,t.levelId||null,t.surfaceId||null,t.rampId||null]);
  const searches=new Map(); // recent searches, newest last
  // A* toward one target square. Chebyshev distance never overstates the cost
@@ -135,16 +142,52 @@ export function createRoutePlanner({context,onProgress=()=>{}}){
  // Equal costs prefer fewer steep drops (slopes over cliff faces), then
  // squares nearer the goal, then fewer turns.
  const order=(n,h)=>(n.cost+(n.drops||0)*DROP_WEIGHT)*1e7+Math.min(9999,Math.round(n.steep*100))*1e3+h*10+Math.min(9,n.turns);
- function start(actor,target,kind){
-  buildGeometry();const key=actorKey(actor,kind)+'#'+targetKey(target)+'#'+geometry.key;
+ function start(actor,target,kind,extended=false,budget=null){
+  buildGeometry();const key=actorKey(actor,kind)+'#'+targetKey(target)+'#'+geometry.key+'#'+extended+'#'+budget;
   let s=searches.get(key);if(s){searches.delete(key);searches.set(key,s);return s;}
   const ghost=slim(actor),root={ghost,cost:0,height:tp().groundFor(actor),hops:0,parent:null,key:stateKey(ghost,0),turns:0,steep:0,squares:0,drops:0};
-  s={key,actor,target,kind,actorKey:actorKey(actor,kind),open:new Heap(),closed:new Set(),best:new Map([[root.key,root]]),done:false,goal:null,expanded:0,limit:detourLimit(heuristic(ghost,target))};
+  s={key,actor,target,kind,extended,geometry,actorKey:actorKey(actor,kind),open:new Heap(),closed:new Set(),best:new Map([[root.key,root]]),done:false,goal:null,expanded:0,limit:detourLimit(heuristic(ghost,target))};
+  if(extended){
+   s.limit=Math.min(120,Math.max(48,heuristic(ghost,target)*2+28));
+   if(Number.isFinite(budget)){
+    // A pending comparison must never search an entire building just
+    // because the cliff has no nearby stairs. A square costs at least 1.
+    s.budget=budget;
+    s.limit=Math.min(s.limit,Math.floor(budget));
+   }else s.gates=stairGates(ghost,target,tp()?.design?.ramps||[]);
+  }
   s.open.push({key:order(root,heuristic(root.ghost,target)),node:root});stats.searches++;
   searches.set(key,s);while(searches.size>MAX_SEARCHES)searches.delete(searches.keys().next().value);
   return s;
  }
  const heuristic=(g,t)=>Math.max(Math.abs(g.column-t.column),Math.abs(g.row-t.row));
+ // Rank an optional walk by the distance to the entry, along the flight
+ // and on to the destination. The walker still has to make every step.
+ function stairGates(actor,target,ramps){
+  const gates=[];
+  for(const r of ramps){
+   const up=r.fromLevel===actor.levelId&&r.toLevel===target.levelId;
+   if(!up&&!(r.toLevel===actor.levelId&&r.fromLevel===target.levelId))continue;
+   const horizontal=r.direction==='east'||r.direction==='west';
+   const forward=(r.direction==='east'||r.direction==='south')===up;
+   const low=horizontal?r.left:r.top,high=horizontal?r.right:r.bottom;
+   const start=forward?low-1:high,end=forward?high:low-1;
+   const a=horizontal?r.top:r.left,b=horizontal?r.bottom:r.right;
+   if(![a,b,start,end].every(Number.isFinite))continue;
+   const point=(d,i)=>horizontal?{column:d,row:i}:{column:i,row:d};
+   for(let i=Math.floor(a);i<b&&i<a+128;i++){
+    const entry=point(start,i),exit=point(end,i);
+    gates.push({entry,exit,span:heuristic(entry,exit),after:heuristic(exit,target)});
+   }
+  }
+  return gates;
+ }
+ function estimate(s,n,h){
+  if(!s.gates?.length||n.hops)return h;
+  let best=Infinity;
+  for(const g of s.gates)best=Math.min(best,(n.ghost._floorTraversal?heuristic(n.ghost,g.exit):heuristic(n.ghost,g.entry)+g.span)+g.after);
+  return Math.max(h,best);
+ }
  function fits(n,target){
   if(n.ghost.column!==target.column||n.ghost.row!==target.row)return false;
   if(!Number.isFinite(target.surfaceElevation)&&!target.rampId)return true;
@@ -158,12 +201,15 @@ export function createRoutePlanner({context,onProgress=()=>{}}){
    if(s.expanded>=MAX_NODES){s.done=true;return;}
    for(const [dx,dy] of DIRS){
     const edge=step({actor:s.actor,actorKey:s.actorKey,ghost:node.ghost},dx,dy);if(!edge)continue;
+    if(s.extended&&(edge.drop||edge.obstacle==='climb'))continue;
     const hops=node.hops+(edge.stairHop?1:0);if(hops>1)continue; // The server takes one stair per command.
     const dir=dx+','+dy,child={ghost:edge.ghost,cost:node.cost+edge.cost,height:edge.height,hops,parent:node,dir,turns:node.turns+(node.dir&&node.dir!==dir?1:0),steep:node.steep+edge.steep,squares:(node.squares||0)+1,drops:(node.drops||0)+(edge.drop?1:0),key:stateKey(edge.ghost,hops)};
     if(s.closed.has(child.key))continue;const h=heuristic(child.ghost,s.target),prior=s.best.get(child.key);
+    if(Number.isFinite(s.budget)&&(edge.obstacle==='door'||child.cost+h>s.budget+1e-6))continue;
     if(child.squares+h>s.limit)continue; // a detour longer than the limit is not looked for
     if(prior&&order(prior,h)<=order(child,h))continue;
-    s.best.set(child.key,child);s.open.push({key:order(child,h),node:child});
+    const priority=s.extended?order(child,h)+estimate(s,child,h)*1e7:order(child,h);
+    s.best.set(child.key,child);s.open.push({key:priority,node:child});
    }
   }
   if(!s.open.size)s.done=true;
@@ -201,7 +247,7 @@ export function createRoutePlanner({context,onProgress=()=>{}}){
   return out;
  }
  function finish(s,target,node){
-  let path=straighten(cellsOf(node),s);
+  let path=s.extended?cellsOf(node):straighten(cellsOf(node),s);
   let points=corners(path);
   const actor=s.actor,tpi=tp(),all=[{column:actor.column,row:actor.row},...points,{column:target.column,row:target.row}];
   // The whole route must end where the move command will put him.
@@ -219,13 +265,14 @@ export function createRoutePlanner({context,onProgress=()=>{}}){
  let pending=null;
  function schedule(s){
   pending=s;if(timer)return;
-  timer=requestAnimationFrame(()=>{timer=0;const t=pending;if(!t||t.done)return;expand(t,performance.now()+SLICE_MS);if(t.done)onProgress();else schedule(t);});
+  timer=requestAnimationFrame(()=>{timer=0;const t=pending;if(!t||t.done||t.geometry!==geometry)return;expand(t,performance.now()+SLICE_MS);if(t.done)onProgress();else schedule(t);});
  }
  /** Corners for a walk to `target` ({column,row,surfaceElevation,levelId,surfaceId,rampId}). */
  function plan(actor,target,kind='walk'){
   const begin=performance.now();
   if(!actor||!tp()?.route||!['walk','shift'].includes(kind)||['fly','hover'].includes(actor.movementMode))return {status:'unsupported',corners:null};
-  if(actor.column===target.column&&actor.row===target.row&&!target.rampId)return {status:'found',corners:[],cost:0};
+  if(actor.column===target.column&&actor.row===target.row&&!target.rampId&&!Number.isFinite(target.surfaceElevation))return {status:'found',corners:[],cost:0};
+  if(passThroughWall(actor,target,kind,window.vttMovementRulesFor?.(actor),wp(),tp()))return {status:'through',corners:[]};
   const s=start(actor,target,kind);
   if(!s.done)expand(s,begin+SYNC_MS);
   let result;
@@ -234,6 +281,25 @@ export function createRoutePlanner({context,onProgress=()=>{}}){
   else{schedule(s);result={status:'pending',corners:null};}
   stats.lastMs=performance.now()-begin;stats.lastResult=result.status;return result;
  }
+ // A limited comparison excludes doors and drops. The longer search
+ // remains available for an unreachable destination or explicit options.
+ async function alternative(actor,target,kind='walk',cancelled=()=>false,budget=null){
+  if(!actor||!tp()?.route||!['walk','shift'].includes(kind)||['fly','hover'].includes(actor.movementMode))return null;
+  const s=start(actor,target,kind,true,budget),initial=geometry;
+  const end=performance.now()+8000;
+  while(!s.done){
+   if(cancelled()||initial!==geometry||geometryKey()!==initial.key||performance.now()>end)return null;
+   expand(s,performance.now()+(Number.isFinite(budget)?SLICE_MS:10));
+   if(!s.done)await new Promise(resolve=>setTimeout(resolve,0));
+  }
+  if(!s.goal||cancelled())return null;
+  const result=s.result||(s.result=finish(s,target,s.goal));
+  if(result.status!=='found')return null;
+  const details=[],q=wp()?.question?.(actor,{...target,path:result.corners},details);
+  if(q?.kind==='wall'||q?.kind==='climb'||q?.locked||details.some(m=>m.kind==='climb'||m.edge.secret||m.edge.locked))return null;
+  const doors=[...new Set(details.filter(m=>m.kind==='door').map(m=>m.edge.id))];
+  return {...result,doors,stairs:s.goal.hops>0};
+ }
  // Warm the step cache around a token in idle time (cheapest squares first),
  // so the first drag after picking it up rarely waits for the search.
  let warming=null;
@@ -241,14 +307,14 @@ export function createRoutePlanner({context,onProgress=()=>{}}){
  function warm(actor,radius=12,kind='walk'){
   if(!actor||!tp()?.route||['fly','hover'].includes(actor.movementMode))return;
   buildGeometry();const key=actorKey(actor,kind)+'#'+geometry.key;if(warming?.key===key)return;
-  const root={ghost:slim(actor),cost:0,hops:0};warming={key,actor,actorKey:actorKey(actor,kind),open:new Heap(),seen:new Set([stateKey(root.ghost,0)])};warming.open.push({key:0,node:root});
+  const root={ghost:slim(actor),cost:0,hops:0};warming={key,actor,geometry,actorKey:actorKey(actor,kind),open:new Heap(),seen:new Set([stateKey(root.ghost,0)])};warming.open.push({key:0,node:root});
   const job=warming;
-  const run=deadline=>{if(warming!==job||geometry.key!==job.key.split('#').at(-1))return;const until=performance.now()+Math.min(8,Math.max(2,deadline.timeRemaining()));
+  const run=deadline=>{if(warming!==job||geometry!==job.geometry)return;const until=performance.now()+Math.min(8,Math.max(2,deadline.timeRemaining()));
    while(job.open.size&&performance.now()<until){const {node}=job.open.pop();if(node.cost>=radius)continue;
     for(const [dx,dy] of DIRS){const edge=step({actor:job.actor,actorKey:job.actorKey,ghost:node.ghost},dx,dy);if(!edge)continue;const hops=node.hops+(edge.stairHop?1:0);if(hops>1)continue;const k=stateKey(edge.ghost,hops);if(job.seen.has(k))continue;job.seen.add(k);const child={ghost:edge.ghost,cost:node.cost+edge.cost,hops};job.open.push({key:child.cost,node:child});}}
    if(job.open.size)idle(run);};
   idle(run);
  }
  function reset(){searches.clear();pending=null;warming=null;if(timer)cancelAnimationFrame(timer);timer=0;}
- return {plan,warm,reset,stats:()=>{const last=[...searches.values()].at(-1);return {...stats,cachedSteps:geometry?.edgeCache.size||0,expandedThisSearch:last?.expanded||0,searchDone:!!last?.done};}};
+ return {plan,alternative,warm,reset,stats:()=>{const last=[...searches.values()].at(-1);return {...stats,cachedSteps:geometry?.edgeCache.size||0,expandedThisSearch:last?.expanded||0,searchDone:!!last?.done};}};
 }

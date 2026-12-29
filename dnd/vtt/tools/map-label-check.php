@@ -55,4 +55,5 @@ if (isset($argv[2])) {
     echo count($used) . ' breakable things have their piece in the art (' . count($pieces) . " pieces in the file).\n";
     if ($missing) echo 'Breakable with NO piece in the art (it will break, and its art will stay): ' . implode(', ', array_keys($missing)) . "\n";
     if ($unused) echo 'Pieces nothing on the map breaks: ' . implode(', ', $unused) . "\n";
+    if ($missing || $unused) exit(1);
 }

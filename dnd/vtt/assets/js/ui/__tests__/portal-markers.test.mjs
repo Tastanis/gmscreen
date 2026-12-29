@@ -123,7 +123,43 @@ test('the Director sees a door or window only where the camera sees its doorway'
   assert.equal(directorSeesPortal(null, { x: 1, y: 2, z: 3 }, (p) => p.x === 1), true, 'an old button with no wall written on it: its own spot');
 });
 
-test('each door button carries its wall, and the 3D board asks the camera for the Director', async () => {
+test('aligned closed double doors do not expose a second control through the central seam', async () => {
+  const { directorSeesPortal, parsePortalSpan } = await import('../portal-visibility.mjs');
+  for (const span of [parsePortalSpan('30,48,33,48,6,9'),parsePortalSpan('48,30,48,33,6,9')]) {
+    const axis = span.a.x===span.b.x?'y':'x';
+    const seam = p => Math.abs(p[axis]-31.5)<.02;
+    const half = p => p[axis]>=31.5;
+    for (const gm of [false,true]) {
+      assert.equal(directorSeesPortal(span,null,seam,gm),false);
+      assert.equal(directorSeesPortal(span,null,half,gm),true);
+      assert.equal(directorSeesPortal(span,null,p=>!seam(p),gm),true);
+    }
+  }
+});
+
+test('camera cover can veto a player control, never grant sight or bypass an unseen face', async () => {
+  const { directorSeesPortal, parsePortalSpan } = await import('../portal-visibility.mjs');
+  const span = parsePortalSpan('2,0,2,3,0,3');
+  const anchor = {x:2,y:1.5,z:1};
+  const blocked = directorSeesPortal(span,anchor,()=>false,false);
+  const unknown = directorSeesPortal(span,anchor,()=>null,false);
+  const visible = directorSeesPortal(span,anchor,()=>true,false);
+  assert.equal(unknown,false);
+  assert.equal(visible,true);
+  assert.equal(blocked,false);
+  for (const isGM of [true,false]) {
+    assert.equal(portalAnchorVisible(isGM,()=>true,true,2,1.5,blocked),false);
+    assert.equal(portalAnchorVisible(isGM,()=>true,true,2,1.5,visible),true);
+  }
+  assert.equal(portalAnchorVisible(false,()=>false,true,2,1.5,visible),false);
+  assert.equal(portalAnchorVisible(false,undefined,true,2,1.5,visible),false);
+  assert.equal(portalAnchorVisible(false,()=>null,true,2,1.5,visible),false);
+  assert.equal(portalAnchorVisible(false,()=>null,false,2,1.5,blocked),false);
+  assert.equal(portalAnchorVisible(false,()=>null,false,2,1.5,visible),true);
+  assert.equal(portalAnchorVisible(false,()=>true,true,2,1.5,unknown),false);
+});
+
+test('each door button carries its wall and both roles use the camera before showing a control', async () => {
   const { editor } = fixture(true);
   editor.portals();
   const { parsePortalSpan } = await import('../portal-visibility.mjs');
@@ -135,9 +171,11 @@ test('each door button carries its wall, and the 3D board asks the camera for th
     assert.ok(Math.abs((span.a.x + span.b.x) / 2 - x) < 1e-9 && Math.abs((span.a.y + span.b.y) / 2 - y) < 1e-9 && span.top > span.base);
   }
   const board = await readFile(new URL('../../../../board3d/integration.mjs', import.meta.url), 'utf8');
-  assert.match(board, /context\.isGM \? !coverOn\|\|portalSeen\.get\(el\)!==false : portalAnchorVisible\(false, window\.vttSightSees, window\.vttSightTest\?\.on, x, y\)/, 'the Director by the camera, a player by their hero\'s sight as before');
-  assert.match(board, /context\.isGM&&document\.querySelector\('#wall-panel'\)\?\.hidden!==false\?overlayHost\.querySelectorAll\('\[data-portal-id\]\[data-vtt3d-anchor\]'\):\[\]/, 'not while the walls panel is open: they are being edited');
-  assert.match(board, /if\(!portalSeen\.has\(el\)\)\{fresh=true;break;\}/, 'buttons made again are judged before they are first shown');
+  assert.ok(board.includes('portalAnchorVisible(context.isGM,window.vttSightSees,window.vttSightTest?.on,x,y,editingWalls||(coverOn&&portalSeen.get(el)===true))'));
+  assert.ok(board.includes("const editingWalls=context.isGM&&document.querySelector('#wall-panel')?.hidden===false;"));
+  assert.ok(board.includes("const portalButtons=editingWalls?[]:overlayHost.querySelectorAll('[data-portal-id][data-vtt3d-anchor]')"));
+  assert.match(board, /if\(!portalSeen\.has\(el\)\)\{fresh=true;break;\}/, 'new controls judged before they are shown');
+  assert.ok(board.includes('if(fresh||cut!==coverCut||'), 'level and role changes bypass the moving-camera throttle');
   const cover = await readFile(new URL('../../../../board3d/camera-cover.mjs', import.meta.url), 'utf8');
   assert.match(cover, /window\.vtt3dPlainPass = true;[\s\S]*?finally \{\s*window\.vtt3dPlainPass = false;/, 'the Vision test\'s own pass is stepped around, and always put back');
   assert.match(cover, /hidden\.forEach\(\(object\) => \{ object\.visible = true; \}\);\s*info\.calls = calls; info\.triangles = triangles;/, 'what was hidden for the picture is shown again, and the frame\'s counts are the board\'s');
@@ -155,7 +193,8 @@ test('a door on a floor the Height control has cut away is not shown, and a door
   assert.equal(portalFloorDrawn(2, 2), true);
   assert.equal(portalFloorDrawn(1, null), true, 'no cut known: not hidden');
   const board = await readFile(new URL('../../../../board3d/integration.mjs', import.meta.url), 'utf8');
-  assert.match(board, /sees=portalFloorDrawn\(floorOf\(span\?span\.base:z\),shownLevel\)&&directorSeesPortal\(span,\{x,y,z\},cover\.seen\)/);
+  assert.ok(board.includes('sees=portalFloorDrawn(floorOf(span?span.base:z),shownLevel)&&'));
+  assert.ok(board.includes('sampled?directorSeesPortal(span,{x,y,z},cover.seen,context.isGM):!!context.isGM'));
   const editor = await readFile(new URL('../wall-editor.mjs', import.meta.url), 'utf8');
   assert.match(editor, /\.wall-portal\{[^}]*cursor:pointer\}\.wall-portal:hover:not\(:disabled\)\{[^}]*\}\.wall-portal:disabled\{cursor:default\}/);
 });

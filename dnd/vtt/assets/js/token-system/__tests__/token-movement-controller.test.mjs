@@ -132,3 +132,22 @@ test('a shift dragged on the token\'s turn is counted against its Disengage, a w
   assert.match(shown.at(-1), /^Moved 3 \/ /);
   assert.equal(formatDisengageSummary({ dragCost: 0, squares: 1 }), 'Disengage: shift 0 / 1');
 });
+
+test('the chosen squeeze price is charged once and refunded against the accepted footprints',()=>{
+  const {controller}=harness({measureRoute:()=>99});
+  const from={column:2,row:2,width:3,height:3},inside={column:4,row:3,width:1,height:1},
+    outside={column:5,row:2,width:3,height:3};
+  const commit=(a,b,source,cost)=>{
+    if(source==='drag'){start(controller);controller.handleDragEnd({commit:true,moved:true});}
+    controller.handleDragCommitted({sceneId:'scene',movedIds:['hero'],source,movementKind:'walk',measuredCost:cost,
+      originalPositions:new Map([['hero',a]]),preview:new Map([['hero',b]])});
+  };
+  commit(from,inside,'drag',2);
+  assert.equal(controller.getMovementLeft('hero').left,4);
+  commit(inside,outside,'keyboard',4);
+  assert.equal(controller.getMovementLeft('hero').left,0);
+  assert.equal(controller.refundMove({tokenId:'hero',from:inside,to:outside}),true);
+  assert.equal(controller.getMovementLeft('hero').left,4);
+  assert.equal(controller.refundMove({tokenId:'hero',from,to:inside}),true);
+  assert.equal(controller.getMovementLeft('hero').left,6);
+});

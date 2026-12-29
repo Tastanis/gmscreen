@@ -48,7 +48,7 @@ final class WallMovement
                 if ($wall['kind']==='climb') $answer['rise']=max($answer['rise'],$wall['rise']);
                 if ($rank[$wall['kind']]>$rank[$answer['kind']]) $answer=[...$answer,'kind'=>$wall['kind'],'edge'=>$wall['edge'],'locked'=>($wall['edge']['locked']??false)===true];
             }
-            if ($i<$last) $previous=self::movementPlacement($previous,$next,$config);
+            if ($i<$last) $previous=self::walkWaypoint($previous,$next,$config);
         }
         return $answer;
     }
@@ -106,7 +106,8 @@ final class WallMovement
             } elseif (self::blocked($model,$previous,$next,$config,$kind,$previous===$from?$travel:null)) throw new InvalidArgumentException(self::MET_WALL);
             // Where he stands after this leg matters only to the leg after it. Working it out walks the leg again from
             // its start, and a push looking for where it stops asks about one leg some thirty times.
-            if ($i<$last) $previous=self::movementPlacement($previous,$next,$config);
+            if ($i<$last) $previous=in_array($kind,['walk','shift'],true)
+                ?self::walkWaypoint($previous,$next,$config):self::movementPlacement($previous,$next,$config);
         }
     }
 
@@ -138,6 +139,7 @@ final class WallMovement
         $x=$token['column']+($token['width']??1)/2;$y=$token['row']+($token['height']??1)/2;
         $model=$config['environment']['walls']['value']??[];
         foreach($model['ramps']??[] as $s){
+            if(isset($token['_floorTraversal']['stairId'])&&$s['id']!==$token['_floorTraversal']['stairId'])continue;
             if($x<$s['left']-1e-7||$x>$s['right']+1e-7||$y<$s['top']-1e-7||$y>$s['bottom']+1e-7)continue;
             $direction=$s['direction']??'north';
             $distance=match($direction){'west'=>$s['right']-$x,'east'=>$x-$s['left'],'south'=>$y-$s['top'],default=>$s['bottom']-$y};
@@ -172,11 +174,80 @@ $length=in_array($direction,['west','east'],true)?$s['right']-$s['left']:$s['bot
         return self::height(self::movementPlacement($from,$to,$config,false),$config);
     }
 
+    // A wall is tested at the feet on the stair, including the last step
+    // where the old floor can still lie underneath. Mirrors stairFooting.
+    private static function stairFooting(array $from, array $at, array $config): ?float
+    {
+        $ramps=$config['environment']['walls']['value']['ramps']??[];
+        if (!$ramps || !empty($from['_trajectoryStairTransition']) || FloorGeometry::isAirborne($from)) return null;
+        $levels=$config['mapLevels']??[];
+        $id=$from['levelId']??'level-0';
+        $byId=array_column(FloorGeometry::orderedLevels($levels),null,'id');
+        if (!isset($byId[$id]) || !empty($byId[$id]['hidden'])) return null;
+        $stairs=$id==='level-0'?($levels['baseStairs']??[]):($byId[$id]['stairs']??[]);
+        $w=max(1,(float)($from['width']??1)); $h=max(1,(float)($from['height']??1));
+        $x=$at['column']+$w/2; $y=$at['row']+$h/2;
+        $path=[['x'=>$from['column']+$w/2,'y'=>$from['row']+$h/2],['x'=>$x,'y'=>$y]];
+        foreach ($stairs as $stair) {
+            $target=$stair['linkedLevelId']??'';
+            if ($target===$id || !isset($byId[$target]) || !empty($byId[$target]['hidden'])) continue;
+            $prior=$from['_floorTraversal']??null;
+            $cross=FloorGeometry::crossing(FloorGeometry::stairLane($path,$stair,$w,$h),$stair,
+                ($prior['stairId']??null)===$stair['id']?($prior['entry']??null):null);
+            if (!$cross['fired'] && !$cross['endsInside']) continue;
+            foreach ($ramps as $r) {
+                if ($r['id']!==$stair['id']) continue;
+                if ($cross['fired']) return self::height([...$at,'levelId'=>$target,'_floorTraversal'=>null,'_supportSurfaceId'=>null],$config);
+                if ($cross['entry']!==($stair['direction']==='down'?'green':'red')) return null;
+                if ($x<$r['left']-1e-7 || $x>$r['right']+1e-7 || $y<$r['top']-1e-7 || $y>$r['bottom']+1e-7) return null;
+                $t=match($r['direction']??'north'){
+                    'west'=>($r['right']-$x)/($r['right']-$r['left']),
+                    'east'=>($x-$r['left'])/($r['right']-$r['left']),
+                    'south'=>($y-$r['top'])/($r['bottom']-$r['top']),
+                    default=>($r['bottom']-$y)/($r['bottom']-$r['top']),
+                };
+                return $r['base']+($r['height']-$r['base'])*$t;
+            }
+            break;
+        }
+        return null;
+    }
+
+    private static function walkWaypoint(array $from,array $to,array $config): array
+    {
+        if ($from['column']==$to['column'] && $from['row']==$to['row']) return $from;
+        $walls=$config['environment']['walls']['value']??[];
+        if (empty($walls['ramps']) || FloorGeometry::isAirborne($from)) return self::movementPlacement($from,$to,$config);
+        $levels=$config['mapLevels']??[];
+        if (!empty($from['_trajectoryStairTransition'])) return self::movementPlacement($from,$to,$config);
+        $floor=FloorGeometry::move($from,$to,$levels,'walk',[],FloorSupport::surfaces($walls),
+            fn($p)=>self::terrain($p['column']+($p['width']??1)/2,$p['row']+($p['height']??1)/2,$config));
+        return [...$to,'levelId'=>$floor['levelId'],'_floorTraversal'=>$floor['traversal'],
+            '_supportSurfaceId'=>$floor['supportSurfaceId']??null,'_trajectoryStairTransition'=>$floor['cause']==='stairs'];
+    }
+
     private static function movementPlacement(array $from,array $to,array $config,bool $enter=true): array
     {
         $surface=FloorSupport::walkContact($from,$to,[],FloorSupport::surfaces($config['environment']['walls']['value']??[]),$config['mapLevels']??[],fn($p)=>self::terrain($p['column']+($p['width']??1)/2,$p['row']+($p['height']??1)/2,$config),$enter);
          $surface??=FloorSupport::cubeStepDown($from,$to,FloorSupport::surfaces($config['environment']['walls']['value']??[]),$config['mapLevels']??[]);
         return $surface?[...$to,'levelId'=>$surface['levelId'],'_supportSurfaceId'=>$surface['id']??null]:$to;
+    }
+
+    // Expanding in place must test the final body, even though the
+    // ordinary swept-segment test intentionally ignores zero-length moves.
+    public static function fitsHere(array $token,array $config,float $feet): bool
+    {
+        $model=$config['environment']['walls']['value']??[];
+        $nodes=array_column($model['nodes']??[],null,'id');
+        $travel=null;$detail=null;
+        foreach($model['segments']??[] as $edge){
+            if(!isset($nodes[$edge['a']],$nodes[$edge['b']]))continue;
+            $a=$nodes[$edge['a']];$b=$nodes[$edge['b']];
+            if(max($a['x'],$b['x'])<=$token['column']||min($a['x'],$b['x'])>=$token['column']+$token['width']
+                ||max($a['y'],$b['y'])<=$token['row']||min($a['y'],$b['y'])>=$token['row']+$token['height'])continue;
+            if(self::entry($edge,$nodes,$token,$token,$config,'walk',$travel,null,false,$detail,null,$feet)!==null)return false;
+        }
+        return true;
     }
 
     public static function blocked(array $model,array $from,array $to,array $config,string $kind='walk',?TravelPath $travel=null,bool $climb=false): bool
@@ -210,6 +281,22 @@ $length=in_array($direction,['west','east'],true)?$s['right']-$s['left']:$s['bot
         return $met;
     }
 
+    /** Sweep the full vertical space used by a climb, including head room above a rail. */
+    public static function climbSpan(array $from,array $to,array $config,float $feet,float $top): array
+    {
+        $model=$config['environment']['walls']['value']??[];
+        $nodes=array_column($model['nodes']??[],null,'id');
+        $met=[];
+        $travel=null;
+        foreach($model['segments']??[] as $edge){
+            $detail=null;
+            if(self::entry($edge,$nodes,$from,$to,$config,'walk',$travel,null,true,$detail,$top-$feet,$feet)!==null){
+                $met[]=[...$detail,'edge'=>$edge];
+            }
+        }
+        return $met;
+    }
+
     /** Over a plain step or a climb the mover is at its top: a wall above it there (a window over a sill) still stops him. */
     private static function overLifts(array $model,array $nodes,array $from,array $to,array $config,string $kind,array $met,?TravelPath $travel=null): bool
     {
@@ -233,7 +320,7 @@ $length=in_array($direction,['west','east'],true)?$s['right']-$s['left']:$s['bot
             $next=[...$previous,'column'=>$point['column'],'row'=>$point['row']];
             $travel=null;
             foreach($model['segments'] as $edge){$detail=null;if(self::entry($edge,$nodes,$previous,$next,$config,'walk',$travel,null,true,$detail,$size)!==null&&$detail['kind']!=='step'&&self::entry($edge,$nodes,$previous,$next,$config,'walk',$travel)===null)return $edge;}
-            $previous=self::movementPlacement($previous,$next,$config);
+            $previous=self::walkWaypoint($previous,$next,$config);
         }
         return null;
     }
@@ -292,7 +379,7 @@ $length=in_array($direction,['west','east'],true)?$s['right']-$s['left']:$s['bot
      * it stands above the mover's feet (rise), and `low` when it is a low barrier all the way: a plain wall
      * along a square's edge or one of a low box's own (WallBoxes), standing on his floor, no more than LOW_BARRIER above his feet.
      */
-    private static function entry(array $edge,array $nodes,array $from,array $to,array $config,string $kind,?TravelPath &$travel,?array $lifts=null,bool $describe=false,?array &$detail=null,?float $body=null): ?float
+    private static function entry(array $edge,array $nodes,array $from,array $to,array $config,string $kind,?TravelPath &$travel,?array $lifts=null,bool $describe=false,?array &$detail=null,?float $body=null,?float $feet=null): ?float
     {
         $w=max(1,(float)($from['width']??1));$h=max(1,(float)($from['height']??1));
         $ox=$from['column']+$w/2;$oy=$from['row']+$h/2;$dx=$to['column']-$from['column'];$dy=$to['row']-$from['row'];
@@ -317,7 +404,7 @@ $length=in_array($direction,['west','east'],true)?$s['right']-$s['left']:$s['bot
         // How tall the mover is to this wall: its body (head room above that is a warning only, never a stop).
         $tall=$body??min(max($w,$h),self::BODY);
         // A summoned wall's cubes (WallCubes) are walls whatever their height: never a plain step.
-        $hit=false;$can=self::climbableFrom($e,$side);$step=$e['interaction']==='none'&&!str_starts_with((string)($edge['id']??''),'template-cube:');$highest=-INF;$rise=0.;
+        $hit=false;$can=self::climbableFrom($e,$side);$step=$e['interaction']==='none'&&!str_starts_with((string)($edge['id']??''),'template-cube:');$highest=-INF;$lowest=INF;$rise=0.;
         for($i=0;$i<=$steps;$i++){
             $t=$lo+($hi-$lo)*($i+.5)/($steps+1);
             $token=[...$from,'column'=>$from['column']+$dx*$t,'row'=>$from['row']+$dy*$t];
@@ -327,19 +414,22 @@ $length=in_array($direction,['west','east'],true)?$s['right']-$s['left']:$s['bot
             $top=$e['baseMode']==='fixed'||$e['topMode']==='follow'?$base+$e['height']:max(self::terrain($a['x'],$a['y'],$config),self::terrain($b['x'],$b['y'],$config))+$e['base']+$e['height'];
             // The height the mover is travelling at here, not the height of the ground under it:
             // a wall on the floor does not stop a creature going over it six squares up.
-            $travel??=new TravelPath($from,$config,$kind);
-            $z=$travel->heightAt($token);
+            $z=$feet;
+            if ($z===null) {
+                $travel??=new TravelPath($from,$config,$kind);
+                $z=(in_array($kind,['walk','shift'],true)?self::stairFooting($from,$token,$config):null)??$travel->heightAt($token);
+            }
             if($lifts)foreach($lifts as $lift)if($t>=$lift['lo']-1e-9&&$t<=$lift['hi']+1e-9&&$lift['top']>$z)$z=$lift['top'];
             if($z<$top-1e-7&&$z+$tall>$base+1e-7){
                 if(!$describe)return max(0.,$lo);
                 $hit=true;$foot=!empty($edge['boxWall'])||$can||isset($edge['object'])?min(self::BOX_FOOT,max(0.,$base-$z)):0.;
                 if($top-$z-$foot>self::LOW_BARRIER+1e-6||$base>$z+$foot+1e-6)$step=false;
-                $highest=max($highest,$top);$rise=max($rise,$top-$z);
+                $lowest=min($lowest,$base);$highest=max($highest,$top);$rise=max($rise,$top-$z);
             }
         }
         if($hit){
             $what=$e['interaction']!=='none'?'door':($step?'step':($can?'climb':'wall'));
-            $detail=['lo'=>max(0.,$lo),'hi'=>min(1.,$hi),'low'=>$what==='step'||$what==='climb','kind'=>$what,'top'=>$highest,'rise'=>$rise];return max(0.,$lo);
+            $detail=['lo'=>max(0.,$lo),'hi'=>min(1.,$hi),'low'=>$what==='step'||$what==='climb','kind'=>$what,'base'=>$lowest,'top'=>$highest,'rise'=>$rise];return max(0.,$lo);
         }
         return null;
     }

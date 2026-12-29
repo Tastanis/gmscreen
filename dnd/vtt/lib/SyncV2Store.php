@@ -4,6 +4,8 @@ require_once __DIR__ . '/FloorGeometry.php';
 require_once __DIR__ . '/SceneEnvironment.php';
 require_once __DIR__ . '/FlightHeight.php';
 require_once __DIR__ . '/WallMovement.php';
+require_once __DIR__ . '/Squeeze.php';
+require_once __DIR__ . '/LedgeClimb.php';
 require_once __DIR__ . '/WallCubes.php';
 require_once __DIR__ . '/ForcedMovement.php';
 require_once __DIR__ . '/CollisionEffects.php';
@@ -1738,8 +1740,9 @@ final class SyncV2Store
                     }
                 }
                 // A move goes back whole or not at all.
-                if (array_intersect(array_keys($left), UndoJournal::POSITION)) {
-                    foreach (UndoJournal::POSITION as $key) if (array_key_exists($key, $give)) { unset($give[$key]); $left[$key] = true; }
+                $positionKeys = UndoJournal::positionKeys($row['before'], $row['after']);
+                if (array_intersect(array_keys($left), $positionKeys)) {
+                    foreach ($positionKeys as $key) if (array_key_exists($key, $give)) { unset($give[$key]); $left[$key] = true; }
                 }
                 if ($left !== []) $skipped[] = [...$row, 'before' => array_intersect_key($row['before'], $left), 'after' => array_intersect_key($row['after'], $left), 'reason' => 'changed'];
                 if ($give === []) continue;
@@ -1809,7 +1812,7 @@ final class SyncV2Store
             // response back alone when the remainder of that action can no longer be restored.
             foreach ($skipped as $missed) {
                 if ($fromStep !== null || $undone || $missed['reason'] === 'gone'
-                    || $missed['kind'] !== 'placement' || array_diff(array_keys($missed['after']), UndoJournal::POSITION)) {
+                    || $missed['kind'] !== 'placement' || array_diff(array_keys($missed['after']), UndoJournal::positionKeys($missed['before'], $missed['after']))) {
                     throw new InvalidArgumentException('A later change prevents a complete undo. Nothing changed. Check History or undo the later action first.');
                 }
             }
@@ -2133,7 +2136,10 @@ final class SyncV2Store
                     if (($placement['movementMode'] ?? '') === 'fly' && FloorGeometry::flightInterrupted($placement)) throw new InvalidArgumentException('Prone or speed-zero conditions prevent ordinary flight.');
                     if(array_key_exists('flightHeight',$placement))FlightHeight::validate($placement['flightHeight']);
                     if(FloorGeometry::isAirborne($placement))$placement['flightHeight']=FlightHeight::resolve($placement,$placement,$movementConfig);
-                    unset($placement['_movementUndo'], $placement['_floorTraversal'], $placement['_supportSurfaceId']);
+                    unset($placement['_movementUndo']);
+                    // Only a server-owned undo can return a removed token
+                    // with its compact shape and its signed stair footing.
+                    if ($movementRestores === null) unset($placement['_floorTraversal'], $placement['_supportSurfaceId'], $placement['_squeeze']);
                     if (!$isGm && $this->placementIsHidden($placement)) {
                         throw new InvalidArgumentException('Players cannot add hidden placements.');
                     }
@@ -2208,7 +2214,9 @@ final class SyncV2Store
                 if (!$isGm && $restore === null) {
                     $this->assertPlayerPatchAllowed($patch);
                 }
-                unset($patch['id'], $patch['_entityRevision'], $patch['_movementUndo'], $patch['_floorTraversal'], $patch['_supportSurfaceId']);
+                unset($patch['id'], $patch['_entityRevision'], $patch['_movementUndo'], $patch['_floorTraversal'], $patch['_supportSurfaceId'], $patch['_squeeze']);
+                if(!empty($current['_squeeze'])&&((isset($patch['width'])&&$patch['width']!=$current['width'])||
+                    (isset($patch['height'])&&$patch['height']!=$current['height'])))$patch['_squeeze']=null;
                 $explicitFloorOnly = $isGm && $restore === null && array_key_exists('levelId', $patch)
                     && $patch['levelId'] !== ($current['levelId'] ?? 'level-0')
                     && !FloorGeometry::isAirborne($current)
@@ -2228,12 +2236,15 @@ final class SyncV2Store
                 }
                 if (array_key_exists('movementMode', $patch)) {
                     $floor = FloorGeometry::move($next, $next, $movementConfig['mapLevels'] ?? [], 'forced', [], FloorSupport::surfaces($movementConfig['environment']['walls']['value']??[]), fn($p)=>WallMovement::terrain($p['column']+($p['width']??1)/2,$p['row']+($p['height']??1)/2,$movementConfig));
+                    $tread=null;
                     if(FloorGeometry::isAirborne($current)&&!FloorGeometry::isAirborne($next)){
                         $config=$movementConfig;
                         $landing=FloorSupport::landing($next,FloorSupport::surfaces($config['environment']['walls']['value']??[]),$config['mapLevels']??[],WallMovement::height($current,$config),WallMovement::terrain($next['column']+($next['width']??1)/2,$next['row']+($next['height']??1)/2,$config));
-                        $floor=['levelId'=>$landing['levelId'],'traversal'=>null,'cause'=>'fall','supportSurfaceId'=>$landing['id']??null];
+                        $tread=FloorSupport::rampCatch($next,$config,WallMovement::height($current,$config),$landing['height']);
+                        $floor=$tread?['levelId'=>$tread['levelId'],'traversal'=>$tread['traversal'],'cause'=>'fall','supportSurfaceId'=>null]:
+                            ['levelId'=>$landing['levelId'],'traversal'=>null,'cause'=>'fall','supportSurfaceId'=>$landing['id']??null];
                     }
-                    $patch['levelId'] = $floor['levelId']; $patch['_floorTraversal'] = null;
+                    $patch['levelId'] = $floor['levelId']; $patch['_floorTraversal'] = $tread['traversal']??null;
                     if(array_key_exists('supportSurfaceId',$floor))$patch['_supportSurfaceId']=$floor['supportSurfaceId'];
                     $patch['_movementUndo'] = [];
                     $next = [...$next, ...$patch];
@@ -2250,7 +2261,9 @@ final class SyncV2Store
                 }
                 if (!array_key_exists('levelId', $patch)
                     && (array_key_exists('column', $patch) || array_key_exists('row', $patch))) {
-                    $floor = FloorGeometry::move($current, $next, $movementConfig['mapLevels'] ?? [], $action['movementKind'], $action['path'], FloorSupport::surfaces($movementConfig['environment']['walls']['value']??[]), fn($p)=>WallMovement::terrain($p['column']+($p['width']??1)/2,$p['row']+($p['height']??1)/2,$movementConfig));
+                    $edge=($restore===null && in_array($action['movementKind'],['walk','shift'],true) && !FloorGeometry::isAirborne($current))?[]:null;
+                    $floor = FloorGeometry::move($current, $next, $movementConfig['mapLevels'] ?? [], $action['movementKind'], $action['path'], FloorSupport::surfaces($movementConfig['environment']['walls']['value']??[]), fn($p)=>WallMovement::terrain($p['column']+($p['width']??1)/2,$p['row']+($p['height']??1)/2,$movementConfig),$edge);
+                    if ($edge) $floor=LedgeClimb::walkLanding($current,$next,$movementConfig,$action,$edge,$floor);
                     $patch['levelId'] = $floor['levelId'];
                     $patch['_floorTraversal'] = $floor['traversal'];
                     if(array_key_exists('supportSurfaceId',$floor))$patch['_supportSurfaceId']=$floor['supportSurfaceId'];
@@ -2286,9 +2299,9 @@ final class SyncV2Store
                 } elseif(!empty($next['_supportSurfaceId'])&&!TeleportLanding::retained($next,$movementConfig)){$next['_supportSurfaceId']=null;$patch['_supportSurfaceId']=null;}
                 if($restore===null){
                     if($action['movementKind']==='teleport')WallCubes::assertDestination($next,$movementConfig);
-                    $fall=$teleport['fall']??FallOutcome::plan($current,$next,$movementConfig,$explicitFloorOnly?'teleport':$action['movementKind'],$action['path'],$floor['cause']??'',($action['climbDown']??false)===true);
-                    if($fall&&!empty($fall['throughToGround'])){$next['_supportSurfaceId']=null;$next['_floorTraversal']=null;$patch['_supportSurfaceId']=null;$patch['_floorTraversal']=null;}
-                    if($fall&&!empty($fall['landsOn'])){$next=[...$next,'levelId'=>$fall['landsOn']['levelId'],'_supportSurfaceId'=>$fall['landsOn']['id'],'_floorTraversal'=>null];$patch['levelId']=$next['levelId'];$patch['_supportSurfaceId']=$next['_supportSurfaceId'];$patch['_floorTraversal']=null;}
+                    $fall=$teleport['fall']??FallOutcome::plan($current,$next,$movementConfig,$explicitFloorOnly?'teleport':$action['movementKind'],$action['path'],$floor['cause']??'',($action['climbDown']??false)===true,$floor['edgeTop']??null);
+                    if($fall&&!empty($fall['throughToGround'])){$patch['levelId']=$next['levelId']='level-0';$next['_supportSurfaceId']=null;$next['_floorTraversal']=null;$patch['_supportSurfaceId']=null;$patch['_floorTraversal']=null;}
+                    if($fall&&!empty($fall['landsOn'])){$next=[...$next,'levelId'=>$fall['landsOn']['levelId'],'_supportSurfaceId'=>$fall['landsOn']['id'],'_floorTraversal'=>$fall['landsOn']['traversal']??null];$patch['levelId']=$next['levelId'];$patch['_supportSurfaceId']=$next['_supportSurfaceId'];$patch['_floorTraversal']=$next['_floorTraversal'];}
                     if($fall){$landing=FallOutcome::landing($next,$state['placements'][$sceneId],$movementConfig);$next=$landing['placement'];$patch['column']=$next['column'];$patch['row']=$next['row'];unset($landing['placement']);$landing=FallOutcome::withBreaks($fall,$landing);(new CollisionEffects($this->pdo,$this->worldId))->recordFall($normalized['operationId'],$sceneId,$actorId,$placementId,[...$fall,...$landing,'movementKind'=>$action['movementKind']]);}
                 }
                 $next['id'] = $placementId;
@@ -2675,16 +2688,39 @@ final class SyncV2Store
             $mapLevels = $movementConfig['mapLevels'] ?? [];
             $restore = $normalized['undoRevision'] !== null
                 ? MovementUndo::restore($current, $actorId, $normalized['undoRevision'], $mapLevels) : null;
+            $descent=$normalized['ledgeDescent'];
+            if ($descent!==null && (!is_array($descent) || !$normalized['climbDown'] || $restore!==null ||
+                !in_array($normalized['movementKind'],['walk','shift'],true) || FloorGeometry::isAirborne($current) ||
+                $normalized['teleportChoice']!==null || $normalized['forcedDestination']!==null ||
+                $normalized['ledgeClimb']!==null || ($normalized['walkTarget']!==null && !isset($normalized['walkTarget']['edge'])))) {
+                throw new InvalidArgumentException('Invalid descent.');
+            }
+            $walkTarget=$normalized['walkTarget'];
+            if($walkTarget!==null && (!is_array($walkTarget) || $restore!==null ||
+                !in_array($normalized['movementKind'],['walk','shift'],true) ||
+                $normalized['teleportChoice']!==null || $normalized['forcedDestination']!==null ||
+                $normalized['ledgeClimb']!==null || !is_numeric($walkTarget['height']??null))) {
+                throw new InvalidArgumentException('Invalid walking destination.');
+            }
+            $squeezing=isset($walkTarget['squeeze']);
+            $walkingFrom=$squeezing?Squeeze::enter($current,$next,$movementConfig,$normalized):$current;
+            if($squeezing)$next=[...$next,...Squeeze::shape($walkingFrom)];
             $collisionPlan=null;
             if($restore===null && $normalized['forcedDestination']!==null){
                 $collisionPlan=ForcedMovement::plan($current,$next,$normalized['forcedDestination'],$normalized['movementKind'],$state['placements'][$sceneId],$movementConfig);
                 $next['column']=$collisionPlan['column'];$next['row']=$collisionPlan['row'];
             }
             if ($restore === null && $collisionPlan===null && $normalized['movementKind']==='forced') $next=ForcedMovement::clearSquare($current,$next,$state['placements'][$sceneId],$movementConfig);
-            if ($restore === null && $collisionPlan===null) WallMovement::assertAllowed($current,$next,$movementConfig,$normalized['movementKind'],$normalized['path'],$isGm,null,$normalized['climbLow'],$normalized['moveAnyway']);
-            $floor = $restore !== null
-                ? ['levelId'=>$restore['levelId'], 'traversal'=>$restore['_floorTraversal'], 'cause'=>'undo']
-                : FloorGeometry::move($current, $next, $mapLevels, $normalized['movementKind'], $normalized['path'], FloorSupport::surfaces($movementConfig['environment']['walls']['value']??[]), fn($p)=>WallMovement::terrain($p['column']+($p['width']??1)/2,$p['row']+($p['height']??1)/2,$movementConfig));
+            if ($normalized['ledgeClimb']!==null) {
+                $floor=LedgeClimb::resolve($current,$next,$movementConfig,$normalized);
+            } else {
+                if ($restore === null && $collisionPlan===null) WallMovement::assertAllowed($walkingFrom,$next,$movementConfig,$normalized['movementKind'],$normalized['path'],$isGm&&$walkTarget===null&&$descent===null,null,$normalized['climbLow'],$normalized['moveAnyway']);
+                $edge=($restore===null && in_array($normalized['movementKind'],['walk','shift'],true) && !FloorGeometry::isAirborne($walkingFrom))?[]:null;
+                $floor = $restore !== null
+                    ? ['levelId'=>$restore['levelId'], 'traversal'=>$restore['_floorTraversal'], 'cause'=>'undo']
+                    : FloorGeometry::move($walkingFrom, $next, $mapLevels, $normalized['movementKind'], $normalized['path'], FloorSupport::surfaces($movementConfig['environment']['walls']['value']??[]), fn($p)=>WallMovement::terrain($p['column']+($p['width']??1)/2,$p['row']+($p['height']??1)/2,$movementConfig),$edge);
+                if ($edge || isset($walkTarget['edge'])) $floor=LedgeClimb::walkLanding($walkingFrom,$next,$movementConfig,$normalized,$edge,$floor);
+            }
             if ($restore !== null) $next = [...$next, ...$restore];
             $next['levelId'] = $floor['levelId'];
             $next['_floorTraversal'] = $floor['traversal'];
@@ -2698,19 +2734,58 @@ final class SyncV2Store
                 if($normalized['movementKind']!=='teleport'||!is_array($normalized['teleportChoice']))throw new InvalidArgumentException('Invalid teleport choice.');
                 $teleport=TeleportLanding::resolve($current,$next,$movementConfig,$normalized['teleportChoice'],$isGm);$next=$teleport['placement'];$floor['levelId']=$next['levelId'];$floor['traversal']=null;$event['payload']['flightHeight']=$next['flightHeight']??null;
             } elseif(!empty($next['_supportSurfaceId'])&&!TeleportLanding::retained($next,$movementConfig))$next['_supportSurfaceId']=null;
+            // A 3D selection is a postcondition, never permission to change floors.
+            // Fail before recording a fall or notifying other clients if the
+            // current geometry no longer produces that landing.
+            if ($walkTarget!==null) {
+                $z=WallMovement::height($next,$movementConfig);
+                if (!is_finite((float)$walkTarget['height']) || abs($z-$walkTarget['height'])>.55 ||
+                    ($walkTarget['levelId']??null)!==$next['levelId'] ||
+                    ($walkTarget['rampId']??null)!==($next['_floorTraversal']['stairId']??null) ||
+                    (isset($walkTarget['surfaceId']) && $walkTarget['surfaceId']!==($next['_supportSurfaceId']??null))) {
+                    throw new InvalidArgumentException('The walk no longer reaches the selected floor. Choose a new route.');
+                }
+            }
             $event['payload']['_supportSurfaceId']=$next['_supportSurfaceId']??null;
             $fall=null;
             if($restore===null){
                 if($normalized['movementKind']==='teleport')WallCubes::assertDestination($next,$movementConfig);
-                $fall=$teleport['fall']??FallOutcome::plan($current,$next,$movementConfig,$normalized['movementKind'],$normalized['path'],$floor['cause'],$normalized['climbDown']);
-                if($fall&&!empty($fall['throughToGround'])){$next['_supportSurfaceId']=null;$next['_floorTraversal']=null;$event['payload']['_supportSurfaceId']=null;}
-                if($fall&&!empty($fall['landsOn'])){$next=[...$next,'levelId'=>$fall['landsOn']['levelId'],'_supportSurfaceId'=>$fall['landsOn']['id'],'_floorTraversal'=>null];$event['payload']['_supportSurfaceId']=$next['_supportSurfaceId'];$floor['levelId']=$next['levelId'];$floor['traversal']=null;}
+                $fall=$teleport['fall']??FallOutcome::plan($walkingFrom,$next,$movementConfig,$normalized['movementKind'],$normalized['path'],$floor['cause'],$normalized['climbDown'],$floor['edgeTop']??null);
+                if($squeezing&&($fall||!WallMovement::fitsHere($next,$movementConfig,WallMovement::height($next,$movementConfig))))
+                    throw new InvalidArgumentException('The passage has no safe exit at that square.');
+                if ($descent!==null) {
+                    $next=LedgeClimb::descend($next,$movementConfig,$fall,$descent);
+                    $floor['levelId']=$next['levelId'];
+                    $floor['traversal']=$next['_floorTraversal']??null;
+                    $floor['cause']='climbDown';
+                    $event['payload']['_supportSurfaceId']=$next['_supportSurfaceId']??null;
+                    // A controlled descent creates no collision or damage review.
+                    $fall=null;
+                }
+                if($fall&&!empty($fall['throughToGround'])){$floor['levelId']=$next['levelId']='level-0';$next['_supportSurfaceId']=null;$next['_floorTraversal']=null;$event['payload']['_supportSurfaceId']=null;}
+                if($fall&&!empty($fall['landsOn'])){$next=[...$next,'levelId'=>$fall['landsOn']['levelId'],'_supportSurfaceId'=>$fall['landsOn']['id'],'_floorTraversal'=>$fall['landsOn']['traversal']??null];$event['payload']['_supportSurfaceId']=$next['_supportSurfaceId'];$floor['levelId']=$next['levelId'];$floor['traversal']=$next['_floorTraversal'];}
                 if($fall){$landing=FallOutcome::landing($next,$state['placements'][$sceneId],$movementConfig);$next=$landing['placement'];unset($landing['placement']);$landing=FallOutcome::withBreaks($fall,$landing);(new CollisionEffects($this->pdo,$this->worldId))->recordFall($normalized['operationId'],$sceneId,$actorId,$placementId,[...$fall,...$landing,'movementKind'=>$normalized['movementKind']]);}
             }
             if($collisionPlan!==null)(new CollisionEffects($this->pdo,$this->worldId))->record($normalized['operationId'],$sceneId,$actorId,$placementId,$collisionPlan,'',$breakDamage);
+            $travelEnd=['column'=>$next['column'],'row'=>$next['row']];
+            if($restore===null&&!empty($next['_squeeze'])&&!$fall&&$normalized['movementKind']!=='forced'){
+                $next=Squeeze::relax($next,$movementConfig,$state['placements'][$sceneId]);
+            }
+            $changedShape=Squeeze::shape($current)!==Squeeze::shape($next);
             if ($restore === null) $next['_movementUndo'] = MovementUndo::note(MovementUndo::broke(MovementUndo::record($current, $next, $actorId, $mapLevels, $normalized['operationId']), $brokeWalls),
                 MovementUndo::kindOf($normalized['movementKind'], $normalized['forcedDestination'] ?? null, $normalized['teleportChoice'] !== null), $normalized['path'],
-                !empty($brokeWalls) || ($collisionPlan !== null && (!empty($collisionPlan['wall']) || !empty($collisionPlan['collidedIds']))));
+                !empty($brokeWalls) || ($collisionPlan !== null && (!empty($collisionPlan['wall']) || !empty($collisionPlan['collidedIds']))), $floor['climb']??null);
+            if($restore===null&&($squeezing||($changedShape&&!empty($current['_squeeze'])))){
+                $i=array_key_last($next['_movementUndo']['history']);
+                $next['_movementUndo']['history'][$i]['travelBody']=[
+                   'column'=>$walkingFrom['column'],'row'=>$walkingFrom['row'],
+                   'width'=>$walkingFrom['width']??1,'height'=>$walkingFrom['height']??1];
+                // Key presses have no ruler. Retain their true end before
+                // expansion so no extra distance is charged for resizing.
+                if(empty($normalized['path']))$next['_movementUndo']['history'][$i]['path']=[
+                    ['column'=>$walkingFrom['column'],'row'=>$walkingFrom['row']],$travelEnd
+                ];
+            }
             $state['placements'][$sceneId][$placementId] = $next;
             $event['payload']['column'] = $next['column'];
             $event['payload']['row'] = $next['row'];
@@ -2721,9 +2796,12 @@ final class SyncV2Store
             if ($restore === null && $normalized['path'] !== []) $event['payload']['path'] = $normalized['path'];
             $event['payload']['_floorTraversal'] = $floor['traversal'];
             $event['payload']['levelId'] = $floor['levelId'];
-            if ($this->placementLevelId($current) !== $floor['levelId']) {
+            $changedMode=($current['movementMode']??'ground')!==($next['movementMode']??'ground') ||
+                !empty($current['clinging'])!==!empty($next['clinging']);
+            $changedLevel=$this->placementLevelId($current) !== $floor['levelId'];
+            if ($changedLevel || $changedMode || $changedShape) {
                 $userLevelMutations = [];
-                $userId = $this->uniqueLinkedPlayerForPlacement($state['placements'][$sceneId], $placementId);
+                $userId = $changedLevel ? $this->uniqueLinkedPlayerForPlacement($state['placements'][$sceneId], $placementId) : null;
                 if ($userId !== null && ($state['sceneConfig'][$sceneId]['userLevelState'][$userId]['followToken'] ?? true) !== false) {
                     $config = $state['sceneConfig'][$sceneId] ?? [];
                     $config['_revision'] = max(0, (int) ($config['_revision'] ?? 0)) + 1;
@@ -2739,10 +2817,13 @@ final class SyncV2Store
                 $event['payload'] = [
                     'mutations'=>[['kind'=>'upsert','sceneId'=>$sceneId,'placementId'=>$placementId,
                         'placement'=>$next,'entityRevision'=>$entityRevision,
-                        'changedFields'=>['column','row','levelId','_floorTraversal'],
+                        'changedFields'=>['column','row','levelId','_floorTraversal','_supportSurfaceId',
+                             ...($changedShape?['width','height','_squeeze']:[]),
+                             ...($changedMode?['movementMode','flightHeight','clinging']:[])],
                         'wasPlayerVisible'=>!$this->placementIsHidden($current)]],
                     'userLevelMutations'=>$userLevelMutations,
                     'movementKind'=>$restore !== null ? 'undo' : $normalized['movementKind'],
+                    ...($restore===null&&$normalized['path']?['path'=>$normalized['path']]:[]),
                     'movementTransition'=>['kind'=>$floor['cause'],'fromLevelId'=>$this->placementLevelId($current),'toLevelId'=>$floor['levelId']],
                 ];
             }
@@ -2756,7 +2837,8 @@ final class SyncV2Store
 
             $this->insertEvent($event);
             if ($restore === null && is_array($state['placements'][$sceneId][$placementId] ?? null)
-                && ($moved = UndoJournal::diff($current, $state['placements'][$sceneId][$placementId], UndoJournal::POSITION)) !== null) {
+                && ($moved = UndoJournal::diff($current, $state['placements'][$sceneId][$placementId],
+                    UndoJournal::positionKeys($current, $state['placements'][$sceneId][$placementId]))) !== null) {
                 $this->journalUndoSteps($state, [[$sceneId, $placementId, $moved[0], $moved[1]]], $command, $actorId, $revision, $normalized['operationId']);
             }
             $this->updateWorldState($revision, $state, $serverTime);
@@ -3595,6 +3677,9 @@ final class SyncV2Store
             'path' => $this->normalizeMovementPath($command['payload']['path'] ?? []),
             'forcedDestination' => $command['payload']['forcedDestination'] ?? null,
             'teleportChoice' => $command['payload']['teleportChoice'] ?? null,
+            'ledgeClimb' => $command['payload']['ledgeClimb'] ?? null,
+            'ledgeDescent' => $command['payload']['ledgeDescent'] ?? null,
+            'walkTarget' => $command['payload']['walkTarget'] ?? null,
             'undoRevision' => isset($command['payload']['undoRevision']) ? (int) $command['payload']['undoRevision'] : null,
             // The mover said yes to climbing over a low barrier (a rail, a fence): WallMovement::LOW_BARRIER.
             'climbLow' => ($command['payload']['climbLow'] ?? false) === true,

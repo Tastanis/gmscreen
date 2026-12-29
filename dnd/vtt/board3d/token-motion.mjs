@@ -114,7 +114,7 @@ export function createTokenMotion({ heightAt = () => null } = {}) {
   function corners(id, from, to, path, kind) {
     const points = [{ ...from }];
     if (kind !== 'teleport' && !FLUNG.has(kind)) {
-      for (const corner of Array.isArray(path) ? path.slice(0, 24) : []) {
+      for (const corner of Array.isArray(path) ? path.slice(0, 256) : []) {
         if (!Number.isFinite(corner?.x) || !Number.isFinite(corner?.y)) continue;
         const last = points[points.length - 1];
         if (flat(last, corner) < 0.05 || flat(corner, to) < 0.05) continue;
@@ -151,7 +151,8 @@ export function createTokenMotion({ heightAt = () => null } = {}) {
     const start = shown && !shown.gone ? { x: shown.x, y: shown.y, z: shown.z } : from;
     if (!start || !(to || points)) return null;
     const line = points || corners(id, start, to, path, kind);
-    if (flat(line[0], line[line.length - 1]) < 0.02) return null;
+    const vertical = (kind === 'walk' || kind === 'shift') && points && Math.abs(line[0].z - line.at(-1).z) > 0.02;
+    if (!vertical && flat(line[0], line[line.length - 1]) < 0.02 && !(points && lineLength(points) > 0.02)) return null;
     const plan = planMotion({ kind, points: line, hit, broke });
     if (!plan) return null;
     // A push, pull or slide stands where it was until the page has caught its breath (`settle`), so the pull back,
@@ -162,6 +163,51 @@ export function createTokenMotion({ heightAt = () => null } = {}) {
     return plan;
   }
 
+  // This motion belongs to one submitted leg in this browser. Never write
+  // its position into the authoritative records, fog, triggers or history.
+  function startWalk(id, { kind, points, body = null, doorDistance }, now) {
+    if (!['walk', 'shift'].includes(kind) || !Array.isArray(points) || points.length < 2 ||
+        points.some(p => ![p?.x, p?.y, p?.z].every(Number.isFinite))) return null;
+    const start = seen.get(id);
+    if (!start || !samePlace(start, points[0])) return null;
+    const plan = begin(id, { kind, points, from: points[0] }, now);
+    if (!plan) return null;
+    const move = moving.get(id);
+    // The pending motion is tied to this submission, never the time-based
+    // suppression used by an unrelated shove or teleport.
+    lately.delete(id);
+    move.pending = true;
+    move.body = body;
+    if (Number.isFinite(doorDistance)) {
+      // Find the point on the same eased path just before the first door.
+      // This uses the collision query's distance, not a second wall scan.
+      let total = plan.length;
+      for (let i=1;i<points.length;i++) total += Math.abs(points[i].z-points[i-1].z)*0.5;
+      let lo=0,hi=1;
+      for (let i=0;i<16;i++){
+        const mid=(lo+hi)*.5;
+        if (smooth(mid)*total < doorDistance) lo=mid; else hi=mid;
+      }
+      move.gateMs = lo*plan.seconds*1000;
+    }
+    const finish = accepted => {
+      if (moving.get(id) !== move || !move.pending) return;
+      if (!accepted) moving.delete(id);
+      else move.accepted = true;
+    };
+    finish.opened = when => {
+      if (moving.get(id) !== move || move.gateMs == null) return;
+      move.began = Math.max(move.began, when - move.gateMs);
+      move.gateMs = null;
+      move.atDoor = false;
+    };
+    return finish;
+  }
+
+  function samePlace(a, b) {
+    return flat(a, b) < 0.02 && Math.abs((a.z || 0) - (b.z || 0)) < 0.001;
+  }
+
   function at(id, now) {
     const move = moving.get(id);
     if (!move) return null;
@@ -169,8 +215,18 @@ export function createTokenMotion({ heightAt = () => null } = {}) {
       if (now - move.asked <= HOLD_LIMIT) return move.plan.at(0);
       move.waiting = false; move.began = now; // nobody let it go: it goes anyway
     }
-    const t = (now - move.began) / 1000;
-    if (t >= move.plan.seconds) { moving.delete(id); return null; }
+    const elapsed = now - move.began;
+    if (move.gateMs != null && elapsed >= move.gateMs) {
+      move.atDoor = true;
+      return move.plan.at(move.gateMs / 1000);
+    }
+    const t = elapsed / 1000;
+    if (t >= move.plan.seconds) {
+      // A slow reply must never expose one frame back at the starting cell.
+      // Stop walking in place while waiting at the end of the leg.
+      if (move.pending) { move.arrived = true; return move.plan.to; }
+      moving.delete(id); return null;
+    }
     return move.plan.at(Math.max(0, t));
   }
 
@@ -225,8 +281,22 @@ export function createTokenMotion({ heightAt = () => null } = {}) {
       const known = moveOf(record.id) || null, before = seen.get(record.id);
       seen.set(record.id, { x: record.x, y: record.y, z: record.z, key: known?.key ?? null });
       if (!before || first) continue;
+      const local = moving.get(record.id);
+      if (local?.pending) {
+        // Unrelated UI refreshes can still report the origin while PHP works.
+        // A real correction, another move, or an undo supersedes this picture.
+        if (samePlace(local.plan.to, record)) {
+          local.pending = false;
+          if (local.arrived) moving.delete(record.id);
+          continue;
+        }
+        if (samePlace(before, record) && before.key === (known?.key ?? null) && !local.accepted) continue;
+        moving.delete(record.id);
+        if (local.accepted || samePlace(before, record)) continue;
+      }
       // A change of height alone (the ground raised under it, a lift, a fall straight down) is drawn at once, as before.
-      const moved = flat(before, record) > 0.02;
+      const moved = flat(before, record) > 0.02 ||
+        (known?.climbed && known.key !== before.key && Math.abs(before.z-record.z) > 0.02);
       const late = lately.get(record.id);
       const shownAlready = late && late.until > now && flat(late, record) < 0.02;
       if (!moved) {
@@ -241,7 +311,7 @@ export function createTokenMotion({ heightAt = () => null } = {}) {
       // that they were force moved or anything."
       const fresh = known && known.kind && known.key !== before.key;
       if (!fresh) { moving.delete(record.id); lately.delete(record.id); continue; }
-      const plan = begin(record.id, { kind: known.kind, from: before, to: { x: record.x, y: record.y, z: record.z }, path: known.path, hit: known.hit, broke: known.broke }, now);
+      const plan = begin(record.id, { kind: known.kind, from: before, to: { x: record.x, y: record.y, z: record.z }, points: known.line?.(before,record), path: known.path, hit: known.hit, broke: known.broke }, now);
       if (plan) begun.push({ id: record.id, plan });
     }
     for (const id of [...seen.keys()]) if (!here.has(id)) { seen.delete(id); moving.delete(id); lately.delete(id); }
@@ -249,5 +319,7 @@ export function createTokenMotion({ heightAt = () => null } = {}) {
     return begun;
   }
 
-  return { see, begin, at, moments, settle, stop(id) { moving.delete(id); lately.delete(id); }, get busy() { return moving.size > 0; }, forget() { seen.clear(); moving.clear(); lately.clear(); first = true; } };
+  /** Whether it is going somewhere on its own feet just now (a walk or a shift, not a push, a slide or a teleport). */
+  const walking = (id) => { const m = moving.get(id), kind = m?.plan.kind; return !m?.atDoor && !m?.arrived && !!kind && kind !== 'teleport' && !FLUNG.has(kind); };
+  return { see, begin, startWalk, at, walking, body: id => moving.get(id)?.body, moments, settle, stop(id) { moving.delete(id); lately.delete(id); }, get busy() { return moving.size > 0; }, forget() { seen.clear(); moving.clear(); lately.clear(); first = true; } };
 }

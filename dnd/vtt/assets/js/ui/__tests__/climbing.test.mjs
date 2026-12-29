@@ -185,6 +185,8 @@ test('the climb pop-up answers once: buttons, Enter and Escape; a second request
 
 test('the fall review offers Climbing only to a creature that walked or shifted off the edge', () => {
   assert.equal(fallAllowsClimbing({ squares: 3, movementKind: 'walk' }), true);
+  assert.equal(fallAllowsClimbing({ squares: 3, movementKind: 'walk', edgeResolved: true }), false);
+  assert.equal(fallAllowsClimbing({ squares: 3, movementKind: 'shift', edgeResolved: true }), false);
   assert.equal(fallAllowsClimbing({ squares: 3, movementKind: 'shift' }), true);
   assert.equal(fallAllowsClimbing({ squares: 3, movementKind: 'forced' }), false, 'pushed, pulled or slid over the edge');
   assert.equal(fallAllowsClimbing({ squares: 3, movementKind: 'teleport' }), false);

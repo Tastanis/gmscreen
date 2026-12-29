@@ -5,6 +5,50 @@ API. The ignored terrain prototype is historical/test input, not deployable sour
 Read [map preparation](dungeon-alchemist-map-import.md) before map work and
 [Sync V2 authority](vtt-sync-v2/README.md) before persistence changes.
 
+## 3D routes and map authoring (1.20.40, build 697)
+
+Height inspects a cut of the scene. Click the label to resume following a
+creature. A visible roof or bridge can be the target while the creature stays
+on the ground. Test inspection as both Director and player. Keep sight, fog
+and the authoritative support independent of the chosen view.
+
+- While dragging, point at the exposed surface you want. The line shows the
+  primary route, its cost and any expected fall. Tab cycles genuine alternatives
+  to that landing. An unreachable destination leaves the token in place.
+  Hold Space through release for teleport. Ctrl still selects forced movement.
+- Opening a door and choosing the price of a squeeze require a decision.
+  The sender may start the walking animation on release while a checked move
+  is pending. Confirmed movement remains authoritative for all clients.
+  A refused move cancels that playback. Test an obstructed doorway and a
+  changed token revision in addition to success.
+- Check harmless drops, a fall that applies Prone, a dismissed review and
+  an occupied landing. The next leg waits for the relevant fall receipt.
+  Check a broken panel under a freshly placed creature and under a larger
+  footprint with partial support. A full-height fall still honors its
+  no-reduction flag and cannot be changed into a climb.
+
+### Builder check
+
+Agree on public level titles and uncertain openings with the GM using a
+plan and a player view. Keep private room notes out of public fields.
+Use `mapLevels.baseName` and `levels[].name` for display. A level's optional
+`captionPrefixes` can identify sloped panels at different physical heights.
+Keep surface IDs stable, close doors by default, and author the ends of
+stairs, terrain contacts, connected plates and climb edges explicitly.
+
+The [stacked crossing](../dnd/vtt/tools/fixtures/stacked-crossing.vttmap)
+is an offline example with a cave floor, two bridges, a ridge and an island.
+Run the following from the repository root.
+
+```sh
+php dnd/vtt/tools/map-movement-check.php dnd/vtt/tools/fixtures/stacked-crossing.vttmap dnd/vtt/tools/fixtures/stacked-crossing.counts.json
+```
+
+Use the map's own independently reviewed counts for other packages. Then
+verify both stair lanes and directions, underpasses, the first supporting
+surface below a hole, and an inaccessible landing in a disposable Table.
+The structural check cannot verify player sight or replace the walk test.
+
 ## Local testing and packaging
 
 `python dnd/vtt/tools/build-map-runtime-package.py --output <archive.zip>` creates

@@ -62,11 +62,29 @@ final class MapLabels
      * up, November 10): a step down out of a no-climb square, lower than a cliff, is a walk and never a fall.
      * `$upper` and `$lower` are the creature before and after the step; `$standing` gives the height it stands at.
      */
-    public static function walkedBump(array $upper, array $lower, callable $standing, array $noClimb): bool
+    public static function walkedBump(array $upper, array $lower, callable $standing, array $noClimb, array $config=[]): bool
     {
         if (!$noClimb) return false;
         $key = ($upper['levelId'] ?? 'level-0') . '|' . (int) floor($upper['column'] + ($upper['width'] ?? 1) / 2 + 1e-9) . ',' . (int) floor($upper['row'] + ($upper['height'] ?? 1) / 2 + 1e-9);
-        return isset($noClimb[$key]) && $standing($upper) - $standing($lower) < MovementRules::get('climbGrade') - 1e-6;
+        if (!isset($noClimb[$key])) return false;
+        $drop=$standing($upper)-$standing($lower);
+        if ($drop < MovementRules::get('climbGrade') - 1e-6) return true;
+        // Some existing curved stairs are carved into the terrain. A
+        // two-square tread is safe only within a single marked run.
+        if ($drop>MovementRules::get('climbGrade')+1e-6 || !empty($upper['_supportSurfaceId']) ||
+            !empty($lower['_supportSurfaceId']) || ($upper['levelId']??'level-0')!=='level-0' ||
+            ($lower['levelId']??'level-0')!=='level-0') return false;
+        $cell=static fn($p)=>[(int)floor($p['column']+($p['width']??1)/2+1e-9),
+                              (int)floor($p['row']+($p['height']??1)/2+1e-9)];
+        $a=$cell($upper);$b=$cell($lower);
+        if (abs($a[0]-$b[0])+abs($a[1]-$b[1])!==1) return false;
+        foreach ($config['environment']['zones']['value']['zones']??[] as $zone) {
+            if (($zone['levelId']??'level-0')!=='level-0' || ($zone['kind']??null)!=='no-climb' ||
+                ($zone['tag']??null)!=='stair') continue;
+            $grid=$zone['squares']??[];
+            if(in_array($a,$grid,true)&&in_array($b,$grid,true))return true;
+        }
+        return false;
     }
 
     /** A whole scene config with its objects' walls and, on a labelled map, its stairs worked out from its ramps. */
@@ -213,6 +231,8 @@ final class MapLabels
         $nodes = array_column($walls['nodes'] ?? [], null, 'id');
         if (self::labelled($walls)) {
             foreach ($roofs as $roof) if (!in_array($roof['kind'] ?? null, ['floor', 'roof'], true)) $add('Plate ' . ($roof['id'] ?? '?') . ' says neither floor nor roof; it is treated as a roof.');
+            SurfaceLinks::validate($walls['roofs']??[]);
+            foreach (SurfaceLinks::check($roofs,$walls,$config['mapLevels']??[]) as $warning) $add($warning);
             // An object that holds up floor squares: the plate must be a breakable floor, and the squares on it.
             $plates = array_column(array_filter($walls['roofs'] ?? [], static fn ($r) => is_string($r['id'] ?? null)), null, 'id');
             $cutsOf = []; foreach ($config['mapLevels']['levels'] ?? [] as $level) $cutsOf[$level['id'] ?? ''] = $level['cutouts'] ?? [];
@@ -251,16 +271,19 @@ final class MapLabels
                 break;
             }
         }
-        // Objects: overlapping outlines.
+        // Overlap requires shared volume. A statue standing exactly on
+        // its plinth has a shared footprint but no material in common.
         $objects = is_array($walls['objects'] ?? null) ? $walls['objects'] : [];
         // An object set climbable that cannot be stood on (a tree trunk, a pointed rock) is not climbed (self::climbable).
         // Found on Thornbriar's trees, November 9, 2026; Brandon's rule November 10.
         foreach ($objects as $object) if (($object['climbable'] ?? false) === true && ($object['standOn'] ?? false) !== true)
             $add('Object ' . ($object['label'] ?? $object['id']) . ' is climbable but cannot be stood on, so it is not climbed. To climb it, give it a top to stand on (standOn).');
+        $bases = array_map(static fn ($o) => self::base($o, $config), $objects);
         $span = static function (array $o) { $r = self::ring($o['points']); return [min(array_column($r, 'x')), min(array_column($r, 'y')), max(array_column($r, 'x')), max(array_column($r, 'y')), $r]; };
         for ($i = 0; $i < count($objects); $i++) for ($j = $i + 1; $j < count($objects); $j++) {
             [$l1, $t1, $r1, $b1, $p1] = $span($objects[$i]); [$l2, $t2, $r2, $b2, $p2] = $span($objects[$j]);
             if (($objects[$i]['levelId'] ?? 'level-0') !== ($objects[$j]['levelId'] ?? 'level-0') || $l1 >= $r2 - 1e-6 || $l2 >= $r1 - 1e-6 || $t1 >= $b2 - 1e-6 || $t2 >= $b1 - 1e-6) continue;
+            if ($objects[$i]['top'] <= $bases[$j]+1e-6 || $objects[$j]['top'] <= $bases[$i]+1e-6) continue;
             $inside = false;
             foreach ($p1 as $p) if (FloorSupport::contains($p2, $p['x'], $p['y'])) { $inside = true; break; }
             if (!$inside) foreach ($p2 as $p) if (FloorSupport::contains($p1, $p['x'], $p['y'])) { $inside = true; break; }
@@ -301,14 +324,41 @@ final class MapLabels
         if (is_array($terrain) && isset($terrain['bounds'])) {
             $smooth = [];
             foreach ($config['environment']['zones']['value']['zones'] ?? [] as $zone) if (($zone['kind'] ?? null) === 'no-climb') foreach ($zone['squares'] as [$c, $r]) $smooth[$c . ',' . $r] = true;
+            // An elevation difference across a solid retaining wall is not
+            // a walkable slope. Only skip complete, fixed, full-height edges
+            // blocking both directions. Doors, gaps and rails still count.
+            $barriers = [];
+            foreach ($walls['segments'] ?? [] as $wall) {
+                if (($wall['baseMode']??null)!=='fixed' || ($wall['movement']??null)!=='block' ||
+                    ($wall['interaction']??'none')!=='none' || ($wall['movementDirection']??'both')!=='both' ||
+                    !empty($wall['broken']) || !empty($wall['climbable']) || !isset($wall['base'],$wall['height'])) continue;
+                $a=$nodes[$wall['a']]??null; $b=$nodes[$wall['b']]??null;
+                if (!$a || !$b) continue;
+                foreach (['x'=>'y','y'=>'x'] as $axis=>$along) {
+                    $gridLine=(int)round($a[$axis]);
+                    if (abs($a[$axis]-$gridLine)>1e-6 || abs($b[$axis]-$gridLine)>1e-6) continue;
+                    $barriers[$axis][$gridLine][]=[
+                        min($a[$along],$b[$along]),max($a[$along],$b[$along]),
+                        $wall['base'],$wall['base']+$wall['height']
+                    ];
+                }
+            }
             $bounds = $terrain['bounds']; $bumps = 0; $first = null;
             for ($c = (int) floor($bounds['left']); $c < $bounds['left'] + $bounds['width'] - 1; $c++) for ($r = (int) floor($bounds['top']); $r < $bounds['top'] + $bounds['height'] - 1; $r++) {
                 if (isset($smooth[$c . ',' . $r])) continue;
                 $here = $ground($c + .5, $r + .5);
                 foreach ([[1, 0], [0, 1]] as [$dx, $dy]) {
                     if (isset($smooth[($c + $dx) . ',' . ($r + $dy)])) continue;
-                    $rise = abs($ground($c + $dx + .5, $r + $dy + .5) - $here);
-                    if ($rise > $step + 1e-6 && $rise < MovementRules::get('climbGrade') - 1e-6) { $bumps++; $first ??= '(' . $c . ',' . $r . ')'; }
+                    $there = $ground($c + $dx + .5, $r + $dy + .5);
+                    $rise = abs($there-$here);
+                    if ($rise <= $step+1e-6 || $rise >= MovementRules::get('climbGrade')-1e-6) continue;
+                    $along = $dx ? $r : $c;
+                    $edges = $dx ? ($barriers['x'][$c+1]??[]) : ($barriers['y'][$r+1]??[]);
+                    foreach ($edges as [$lo,$hi,$base,$top]) {
+                        if ($lo<=$along+1e-6 && $hi>=$along+1-1e-6 &&
+                            $base<=min($there,$here)+1e-6 && $top>=max($there,$here)+$body-1e-6) continue 2;
+                    }
+                    $bumps++; $first ??= '(' . $c . ',' . $r . ')';
                 }
             }
             if ($bumps) $add($bumps . ' ground bump' . ($bumps === 1 ? '' : 's') . ' between ' . $step . ' and ' . MovementRules::get('climbGrade') . ' high with no label, first at ' . $first . '. They ask to climb; mark them no-climb if they should be walked.');

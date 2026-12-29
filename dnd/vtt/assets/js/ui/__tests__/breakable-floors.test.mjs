@@ -73,7 +73,7 @@ test('the art: a broken square shows its piece\'s rubble, and the check names sq
 test('a break keeps the 3D camera where it was (Brandon, November 12: "after each break it pops me out to the farthest map view")', () => {
   const board = readFileSync(new URL('../../../../board3d/integration.mjs', import.meta.url), 'utf8');
   // A broken square changes the floors, so the board is built again: for the same scene the camera is carried over.
-  assert.match(board, /const kept=view&&builtSceneId===sceneId\?keptCamera\(view\):null;\s*if\(view\)\{/, 'read from the old view before it goes');
+  assert.match(board, /const kept=view&&builtSceneId===sceneId\?\(savedView\?\.view===view\?savedView\.camera:keptCamera\(view\)\):null;\s*if\(view\)\{cancelDrag\(\);/, 'read from the old view before it goes');
   assert.match(board, /if\(kept\)restoreCamera\(view,kept\);else if\(own\)focus\(own\.id\);else view\.home\(\);/, 'home only on a new scene');
   assert.match(board, /function restoreCamera\(v,kept\)\{v\.camera\.position\.copy\(kept\.position\);v\.controls\.target\.copy\(kept\.target\);/);
   // And the rebuilt board has the hole: drawn plates and 3D picks leave the broken square open.

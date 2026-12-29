@@ -283,11 +283,18 @@ export function createTokenMovementRuntime({
     if (!confirmed) {
       throw new Error(`Unknown Sync V2 placement: ${placementId}`);
     }
+    // A route is valid only for the position it was measured from, including
+    // while waiting in the local command queue.
+    if (move.originRevision != null && move.originRevision !== confirmed._entityRevision) {
+      pendingPreview.delete(`${sceneId}:${placementId}`);
+      applyConfirmedPlacement(sceneId, placementId, confirmed, {source:'rejected'});
+      throw new Error('Token changed. Choose a new route.');
+    }
     let path = move.path || [];
     if (originChanged(origin, confirmed)) {
       pendingPreview.delete(`${sceneId}:${placementId}`);
       applyConfirmedPlacement(sceneId, placementId, confirmed, { source: 'conflict' });
-      if (move.teleportChoice || move.forcedDestination || move.undoRevision !== undefined ||
+      if (move.walkTarget || move.ledgeClimb || move.ledgeDescent || move.teleportChoice || move.forcedDestination || move.undoRevision !== undefined ||
           !await confirmChangedMove({ sceneId, placementId, origin, confirmed, move })) {
         const cancelled = new Error('The token moved elsewhere. Its latest position was kept.');
         cancelled.moveCancelled = true;
@@ -316,6 +323,9 @@ export function createTokenMovementRuntime({
           movementKind: move.movementKind || 'walk',
           path,
           ...(move.teleportChoice ? {teleportChoice:move.teleportChoice} : {}),
+          ...(move.ledgeClimb ? {ledgeClimb:move.ledgeClimb} : {}),
+          ...(move.ledgeDescent ? {ledgeDescent:move.ledgeDescent} : {}),
+          ...(move.walkTarget ? {walkTarget:move.walkTarget} : {}),
           ...(move.forcedDestination ? {forcedDestination:move.forcedDestination} : {}),
           ...(move.climbLow === true ? {climbLow:true} : {}),
           ...(move.moveAnyway === true ? {moveAnyway:true} : {}),
@@ -335,7 +345,8 @@ export function createTokenMovementRuntime({
         store.replaceSnapshot(conflictSnapshot, { authoritative: true, source: 'conflict' });
         reconcileSnapshot(store.getConfirmedSnapshot(), { source: 'conflict' });
         pendingPreview.delete(`${sceneId}:${placementId}`);
-        if (retry && !move.teleportChoice && !move.forcedDestination && move.undoRevision === undefined &&
+        if (retry && move.originRevision == null && !move.ledgeClimb && !move.ledgeDescent &&
+            !move.walkTarget && !move.teleportChoice && !move.forcedDestination && move.undoRevision === undefined &&
             (!error.response.error || error.response.error === 'entity_revision_mismatch')) {
           onDiagnostic('commandState', { operationId: error.operationId, type: 'token.move', status: 'superseded' });
           return sendOne(sceneId, move, confirmed, false);

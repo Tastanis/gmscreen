@@ -1,3 +1,4 @@
+import {priceSqueeze,squeezeRate} from './squeeze.mjs';
 // Draws tagged terrain zones on the board and answers "which zones is this
 // token in". Reads the canonical scene environment; display choice is local.
 import {sceneZones, abilityTerrainZones, buildZoneIndex, zonesForFootprint, zoneTags, squareCostMultiplier, summarizeRoute, zonesHiddenFromPlayers, BASE_LEVEL_ID, placeCornerControl, hasMovementType, standsOnPlate, movementWaiver, zoneCostFor, movementText, zonesAtSquare} from './terrain-zones.mjs';
@@ -109,7 +110,7 @@ function routeCost(points, {kind = 'walk', actor = undefined} = {}) {
   summary.startsInDifficult = !ignoreZones && !!start && stepMultiplier(mover, start.column, start.row, active ? active.heightAt((c.view.gridOffsets?.left || 0) + (start.column + .5) * (c.view.gridSize || 64), (c.view.gridOffsets?.top || 0) + (start.row + .5) * (c.view.gridSize || 64)) : undefined) > plain;
   // The rules do not allow shifting into or within difficult terrain.
   summary.shiftInDifficult = kind === 'shift' && (summary.difficult.some((step) => !(step.multiplier <= plain)) || summary.startsInDifficult);
-  return summary;
+  return priceSqueeze(summary,mover,kind);
 }
 // True when the last leg of a forced move runs into a wall, a rail or rising ground: the push stops there, so the ruler
 // says so and does not promise the fall beyond it (Brandon, October 16, 2026: the ruler said "Fall 3" for a push into
@@ -176,7 +177,7 @@ function cellInfoFor(target) {
   if (!active && !state.zones.length && typeof walls?.question !== 'function') return null;
   const airborne = ['fly', 'hover'].includes(actor?.movementMode);
   return {
-    key: [state.key, active?.revision ?? 0, active?.key ?? '', actor?.levelId || '', actor?.width || 1, airborne ? actor.flightHeight ?? 'air' : 'ground', paysForClimb(actor) ? 'climbs' : 'climber', movementText(actor), walls?.revision ?? 0, walls?.key ?? ''].join('|'),
+    key: [state.key, squeezeRate(actor), active?.revision ?? 0, active?.key ?? '', actor?.levelId || '', actor?.width || 1, airborne ? actor.flightHeight ?? 'air' : 'ground', paysForClimb(actor) ? 'climbs' : 'climber', movementText(actor), walls?.revision ?? 0, walls?.key ?? ''].join('|'),
     // The walls, as the walk will be asked (wall-properties wallQuestion): a wall stops the outline, a shut door does
     // not (it is opened), a climbable face is climbed at a climb's price (Brandon, November 8, 2026).
     wall: typeof walls?.question === 'function' && !airborne ? (from, column, row) => {
@@ -212,7 +213,7 @@ function cellInfoFor(target) {
       const rise = Number.isFinite(from.rawHeight) && Number.isFinite(to.rawHeight) ? stepRise(from.rawHeight, to.rawHeight) : to.height - from.height;
       const raw = Number.isFinite(from.rawHeight) && Number.isFinite(to.rawHeight) ? to.rawHeight - from.rawHeight : rise, free = !paysForClimb(actor);
       const climb = !!active && rise > 0 && climbSurcharge(rise) > 0 && !['fly', 'hover'].includes(actor?.movementMode) && isClimb(raw, 1, raw < MOVEMENT_RULES.climbGrade - 1e-6 && active.climbFace(actor, from, to));
-      return stepCost({horizontal: 1, rise, multiplier: to.multiplier, climb, free});
+      return squeezeRate(actor)*stepCost({horizontal: 1, rise, multiplier: to.multiplier, climb, free});
     },
   };
 }
@@ -293,7 +294,9 @@ function panelRoot(element) {
 }
 /** Keeps the control at the bottom left of the board, stepping aside from any panel that opens over that corner. */
 function placeControl() {
-  if (control.hidden || !board) return;
+  // A modal's backdrop reports the dialog itself at every tested point.
+  // Leave the switch anchored while the board behind it is inert.
+  if (control.hidden || !board || document.querySelector('dialog.vtt-route-choice[open]')) return;
   const width = control.offsetWidth || 60, height = control.offsetHeight || 22;
   const place = placeCornerControl({
     frame: board.getBoundingClientRect(),
@@ -339,11 +342,35 @@ function draw() {
 
 window.terrainZones = {
   get zones() { return current().zones; },
+  // Movement can change without a wall or terrain edit. Include tokens that
+  // affect occupancy and costs, even on a different floor after a stair.
+  movementKey() {
+    const c=context(),board=c?.state.boardState;
+    const tokens=board?.placements?.[board.activeSceneId]||{};
+    return JSON.stringify([current(c).key,Object.values(tokens).filter(Boolean).map(p=>[
+      p.id,p.column,p.row,p.levelId,p.width,p.height,p.team,p.combatTeam,p.hidden,p.isHidden,p._entityRevision
+    ])]);
+  },
+  actorMovementKey(actor) {
+    return [movementText(actor),crawls(actor),paysForClimb(actor)].join('|');
+  },
   zonesForPlacement,
   tagsForPlacement: (target, options) => zoneTags(zonesForPlacement(target, options)),
   costAt: (column, row, levelId = BASE_LEVEL_ID) => squareCostMultiplier(current().index, column, row, levelId),
   // A square the map labels no-climb (bumpy ground that is always a plain walk; MapLabels::KINDS).
   noClimb: (column, row, levelId = BASE_LEVEL_ID) => zonesAtSquare(current().index, column, row, levelId).some((zone) => zone.kind === 'no-climb'),
+  // The legacy terrain spiral has a two-square descent inside a marked
+  // run. Never use this exception at its outside edge or on a plate.
+  stairStep: (from,to,drop) => {
+    if(!from||!to||drop>MOVEMENT_RULES.climbGrade+1e-6||from._supportSurfaceId||to._supportSurfaceId||
+       (from.levelId||BASE_LEVEL_ID)!==BASE_LEVEL_ID||(to.levelId||BASE_LEVEL_ID)!==BASE_LEVEL_ID)return false;
+    const cell=p=>[Math.floor(p.column+(p.width||1)/2+1e-9),Math.floor(p.row+(p.height||1)/2+1e-9)];
+    const [x,y]=cell(from),[c,r]=cell(to);
+    if(Math.abs(x-c)+Math.abs(y-r)!==1)return false;
+    const index=current().index;
+    const dest=zonesAtSquare(index,c,r,BASE_LEVEL_ID);
+    return zonesAtSquare(index,x,y,BASE_LEVEL_ID).some(z=>z.kind==='no-climb'&&z.tag==='stair'&&dest.includes(z));
+  },
   stepMultiplier,
   routeCost,
   forcedFall,

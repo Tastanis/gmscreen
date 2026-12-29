@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {createCameraControls} from './camera-controls.mjs';
 import {loadSurfaceTextures,surfaceMaterial} from './materials.mjs';
 import {rampHeight} from '../assets/js/ui/imported-ramps.mjs';
+import {terrainCrossings,hiddenBacking} from './walk-intent.mjs';
 import {createMovementRoute} from './movement-route.mjs';
 import {loadArtKit} from './art-kit.mjs';
 import {buildVines,buildHanging,buildGroundCover} from './vine-art.mjs';
@@ -158,6 +159,7 @@ export async function createSceneView({canvas,sceneData:d,groundPicture=null,isC
  function setArtLight(light){const key=JSON.stringify(light);if(!light||key===artLight)return;artLight=key;
   if(light.hemi){hemi.color.set(light.hemi[0]);hemi.groundColor.set(light.hemi[1]);hemi.intensity=light.hemi[2];}
   if(light.sun){sun.color.set(light.sun[0]);sun.intensity=light.sun[1];}
+  scene.userData.miniSky=Number.isFinite(light.minis)?Math.max(0,Math.min(1,light.minis)):1; // how much of the sky the minis take (minis.mjs)
   if(Number.isFinite(light.rim))rim.intensity=light.rim;if(Number.isFinite(light.exposure))renderer.toneMappingExposure=light.exposure;
   renderer.shadowMap.needsUpdate=true;}
  const stoneTex=texture('stone'),woodTex=texture('wood');stoneTex.repeat.set(.8,.8);woodTex.repeat.set(.33,.33);
@@ -317,7 +319,7 @@ export async function createSceneView({canvas,sceneData:d,groundPicture=null,isC
  for(const s of d.walls.roofs){
   const level=s.level??levelAt(s.height),floating=s.floating!==false&&s.height>0;
   // A floating plate: grass on its top, rock on its sides (not a grass-sided slab).
-  const mesh=new THREE.Mesh(polygon(s,s.kind==='roof'?.18:.25),s.kind==='roof'?materials.roof:floating&&s.kind==='floor'?[materials.island,materials.mossRock]:floating?materials.island:materials.stone);mesh.castShadow=true;mesh.receiveShadow=true;mesh.userData={level,levelId:s.levelId,surfaceId:s.id,isRoof:s.kind==='roof'};mesh.visible=s.kind!=='roof';root.add(mesh);floors.push(mesh);if(s.kind!=='roof')pickSurfaces.push(mesh);
+  const mesh=new THREE.Mesh(polygon(s,s.kind==='roof'?.18:.25),s.kind==='roof'?materials.roof:floating&&s.kind==='floor'?[materials.island,materials.mossRock]:floating?materials.island:materials.stone);mesh.castShadow=true;mesh.receiveShadow=true;mesh.userData={level,levelId:s.levelId,surfaceId:s.id,missing:new Set(s.broken||[]),isRoof:s.kind==='roof'};mesh.visible=s.kind!=='roof';root.add(mesh);floors.push(mesh);pickSurfaces.push(mesh);
   if(floating&&s.kind==='floor'){
    const ring=s.points,cx=ring.reduce((v,p)=>v+p.x,0)/ring.length,cy=ring.reduce((v,p)=>v+p.y,0)/ring.length;
    // The island's edge: short grass along the rim just inside it, and moss hanging under the lip now and then.
@@ -727,8 +729,8 @@ export async function createSceneView({canvas,sceneData:d,groundPicture=null,isC
     const pts=new THREE.Points(g,moteMat);pts.frustumCulled=false;pts.userData={level,category:'glow'};pts.renderOrder=4;root.add(pts);props.push(pts);}}
   propReport.glows=glows.length;}
  // Sparse terrain contour/grid and floor grids, batched into three line calls.
- const grids=[];for(let level=0;level<levelHeights.length;level++){
-  const vertices=[],plates=d.walls.roofs.filter(s=>s.kind==='floor'&&Math.abs(s.height-levelHeights[level])<.1);
+ function gridGeometry(level,roofs){
+  const vertices=[],plates=roofs.filter(s=>s.kind==='floor'&&Math.abs(s.height-levelHeights[level])<.1);
   for(let y=0;y<depth;y++)for(let x=0;x<w;x++){
    if(level>0&&!plates.some(s=>contained(x+.5,y+.5,s)))continue;
    for(const [a,b] of [[{x,y},{x:x+1,y}],[{x,y},{x,y:y+1}]]){
@@ -736,7 +738,10 @@ export async function createSceneView({canvas,sceneData:d,groundPicture=null,isC
     const za=sample(a),zb=sample(b);if(Math.abs(za-zb)>1)continue;vertices.push(a.x,za,a.y,b.x,zb,b.y);
    }
   }
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));const lines=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:level?'#e0cca9':'#d5d4bc',transparent:true,opacity:level?.17:.13,depthWrite:false}));lines.userData.level=level;root.add(lines);grids.push(lines);
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));return g;
+ }
+ const grids=[];for(let level=0;level<levelHeights.length;level++){
+  const g=gridGeometry(level,d.walls.roofs);const lines=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:level?'#e0cca9':'#d5d4bc',transparent:true,opacity:level?.17:.13,depthWrite:false}));lines.userData.level=level;root.add(lines);grids.push(lines);
  }
  let activeLevel=-1,tokenLevel=null,roofsOn=false,gridOn=true,doorsOpen=false;
  function updateLevels(){
@@ -762,6 +767,7 @@ export async function createSceneView({canvas,sceneData:d,groundPicture=null,isC
  // standing above it, it read as a second base (Brandon, November 8, 2026: "they don't need two bases like that").
  const tokenRings=new THREE.InstancedMesh(new THREE.TorusGeometry(.425,.014,6,48),new THREE.MeshBasicMaterial({color:'#ffffff'}),tokenCapacity);
  for(const mesh of [tokenBodies,tokenHeads,tokenBases,tokenRings]){mesh.count=0;mesh.castShadow=true;mesh.frustumCulled=false;mesh.boundingSphere=new THREE.Sphere(new THREE.Vector3(w/2,2,depth/2),w+depth);scene.add(mesh);}tokenBodies.userData.token=true;tokenBases.userData.token=true;tokenHeads.userData.token=true;
+ let customArt=false;
  let disposed=false; // set by dispose(): art that finishes loading for a board already gone is not added
  let tokenRecords=[],selectedId=null,visibleTokens=[],noBaseIds=new Set(),noBaseKey='';
  function belongsToLevel(p){
@@ -816,23 +822,29 @@ export async function createSceneView({canvas,sceneData:d,groundPicture=null,isC
  // The terrain is a height field, so a pointer ray is walked along it rather
  // than tested against its 400,000 triangles (about 15 ms per test before).
  let terrainTop=h.reduce((a,b)=>Math.max(a,b),-Infinity)+.01;const terrainPoint=new THREE.Vector3();
- function terrainCast(ray){
-  if(!terrain.visible)return null;const o=ray.origin,dir=ray.direction;let t0=0,t1=Infinity;
+ function terrainHits(ray,all=false){
+  if(!terrain.visible)return [];const o=ray.origin,dir=ray.direction;let t0=0,t1=Infinity;
   for(const [oc,dc,lo,hi] of [[o.x,dir.x,0,w],[o.y,dir.y,bottom,terrainTop],[o.z,dir.z,0,depth]]){
-   if(Math.abs(dc)<1e-12){if(oc<lo||oc>hi)return null;continue;}let a=(lo-oc)/dc,b=(hi-oc)/dc;if(a>b)[a,b]=[b,a];t0=Math.max(t0,a);t1=Math.min(t1,b);if(t0>t1)return null;
+   if(Math.abs(dc)<1e-12){if(oc<lo||oc>hi)return [];continue;}let a=(lo-oc)/dc,b=(hi-oc)/dc;if(a>b)[a,b]=[b,a];t0=Math.max(t0,a);t1=Math.min(t1,b);if(t0>t1)return [];
   }
-  if(!Number.isFinite(t0)||!Number.isFinite(t1)||t1-t0>4000)return null;
+  if(!Number.isFinite(t0)||!Number.isFinite(t1)||t1-t0>4000)return [];
   const above=t=>o.y+dir.y*t-(heightAt(o.x+dir.x*t,o.z+dir.z*t)-.025);
-  // A ray that starts inside the ground (a camera low by the rim) counts the
-  // ground only where it comes down onto it from above, as a triangle test does.
-  let previous=t0;while(above(previous)<=0){previous+=.08;if(previous>=t1)return null;}
-  for(let t=previous+.08;;t+=.08){const at=Math.min(t,t1);if(above(at)<=0){let lo=previous,hi=at;for(let i=0;i<14;i++){const mid=(lo+hi)/2;if(above(mid)>0)lo=mid;else hi=mid;}
-    terrainPoint.copy(o).addScaledVector(dir,hi);return {distance:hi,point:terrainPoint.clone(),object:terrain,face:{normal:{y:1}}};}
-   previous=at;if(at>=t1)return null;}
+  const cut=customArt&&activeLevel>=0;
+  const hits=terrainCrossings(t0,t1,above,all||cut).map(distance=>{
+    const point=terrainPoint.copy(o).addScaledVector(dir,distance).clone();
+    const hidden=cut&&hiddenBacking(point,activeLevel,d.walls.roofs,contained,levelAt);
+    return {distance,point,object:terrain,face:{normal:{y:1}},hidden};
+  });
+  return all?hits:hits.filter(h=>!h.hidden);
  }
+ const terrainCast=ray=>terrainHits(ray)[0]??null;
  // Nearest walkable surface on a ray: plates, tiles, water and ramps by triangles, the terrain by its height field.
+ // Exact broken-cell check also covers polygon holes that touch the
+ // outer edge or another hole and can triangulate across the opening.
+ const intactTop=h=>!h.object.userData.surfaceId||(h.face?.normal.y>.5&&
+   !h.object.userData.missing?.has(Math.floor(h.point.x)+','+Math.floor(h.point.z)));
  function castSurfaces(ray,extra=[]){
-  const hit=ray.intersectObjects([...extra,...pickSurfaces.filter(v=>v.visible&&v!==terrain)],false).find(h=>h.object.userData.token||!h.object.userData.surfaceId||h.face?.normal.y>.5)||null;
+  const hit=ray.intersectObjects([...extra,...pickSurfaces.filter(v=>v.visible&&v!==terrain)],false).find(h=>h.object.userData.token||intactTop(h))||null;
   const ground=terrainCast(ray.ray);return ground&&(!hit||ground.distance<hit.distance)?ground:hit;
  }
  const pick=(e,{tokens=true}={})=>{
@@ -841,16 +853,29 @@ export async function createSceneView({canvas,sceneData:d,groundPicture=null,isC
   if(hit.object.userData.token){const t=visibleTokens[hit.instanceId];return t?{...t,tokenId:t.id,level:belongsToLevel(t)}:null;}
   return surfacePoint(hit);
  };
- const surfacePoint=hit=>({x:hit.point.x,y:hit.point.z,z:hit.point.y,level:hit.object.userData.level??0,levelId:hit.object.userData.ramp?null:(hit.object.userData.levelId??d.levels?.[hit.object.userData.level??0]?.id??null),surfaceId:hit.object.userData.surfaceId??null,rampId:hit.object.userData.rampId??null});
+ const surfacePoint=hit=>({...(hit.object.userData.isRoof?{decorativeRoof:true}:{}),x:hit.point.x,y:hit.point.z,z:hit.point.y,level:hit.object.userData.level??0,levelId:hit.object.userData.ramp?null:(hit.object.userData.levelId??d.levels?.[hit.object.userData.level??0]?.id??null),surfaceId:hit.object.userData.surfaceId??null,rampId:hit.object.userData.rampId??null});
  // Every surface a token could be put down on along the pointer's ray, nearest first: the one `pick` gives, what lies
  // under it (the hall floor under the gallery that overhangs it), and the floors the Height control hides (`hidden`).
- // A dragged walker is put down on the one its walk reaches (surface-choice.mjs; Medpilis, October 25, 2026).
+ // Ordinary movement picks the first displayed one. A cut or broken tile exposes whatever lies below.
+ // Z cycles vertically through one board column, independent of the orbit
+ // angle. Reuse pick geometry, including real cutouts and destroyed squares.
+ const stackRay=new THREE.Raycaster();
+ function stackAt(x,y){
+  if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||y<0||x>w||y>depth)return [];
+  const z=Math.max(terrainTop, ...d.levels.map(l=>l.height),camera.position.y,0)+256;
+  stackRay.set(new THREE.Vector3(x,z,y),coverDown);
+  const hits=stackRay.intersectObjects(pickSurfaces.filter(v=>v!==terrain&&(v.visible||!v.userData.isRoof)),false)
+    .filter(intactTop);
+  hits.push(...terrainHits(stackRay.ray,true));
+  return hits.sort((a,b)=>a.distance-b.distance).map(h=>({...surfacePoint(h),hidden:!!h.hidden||!h.object.visible}));
+ }
  const pickAll=e=>{
   const rect=canvas.getBoundingClientRect();mouse.set((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1);raycaster.setFromCamera(mouse,camera);
   const shown=pickSurfaces.filter(v=>v.visible&&v!==terrain),cut=pickSurfaces.filter(v=>!v.visible&&v!==terrain&&!v.userData.isRoof);
-  const hits=raycaster.intersectObjects([...shown,...cut],false).filter(h=>!h.object.userData.surfaceId||h.face?.normal.y>.5);
-  const ground=terrainCast(raycaster.ray);if(ground)hits.push(ground);
-  return hits.sort((a,b)=>a.distance-b.distance).map(h=>({...surfacePoint(h),hidden:!h.object.visible}));
+  const hits=raycaster.intersectObjects([...shown,...cut],false).filter(intactTop);
+  // Retain deeper contacts for explicit inspection only.
+  for(const hit of terrainHits(raycaster.ray,true))hits.push(hit);
+  return hits.sort((a,b)=>a.distance-b.distance).map(h=>({...surfacePoint(h),hidden:!!h.hidden||!h.object.visible}));
  };
 
  // Wheel zoom travels toward the point under the pointer and keeps that point
@@ -894,7 +919,7 @@ export async function createSceneView({canvas,sceneData:d,groundPicture=null,isC
  const planeRay=new THREE.Raycaster(),planeNdc=new THREE.Vector2();
  function pointOnPlane(clientX,clientY,y){const rect=canvas.getBoundingClientRect();planeNdc.set((clientX-rect.left)/rect.width*2-1,-(clientY-rect.top)/rect.height*2+1);planeRay.setFromCamera(planeNdc,camera);
   const o=planeRay.ray.origin,dir=planeRay.ray.direction;if(Math.abs(dir.y)<1e-6)return null;const t=(y-o.y)/dir.y;if(t<=0)return null;return {x:o.x+dir.x*t,y:o.z+dir.z*t};}
- return {renderer,scene,guideScene,signalScene,camera,controls,pick,pickAll,zoomAt,pointOnPlane,viewport:()=>({width:viewSize.width,height:viewSize.height}),setField,groundHeightAt:heightAt,grabStart,grabMove,orbit:(dx,dy)=>controls.orbit(dx,dy),castRay:castSurfaces,
+ return {renderer,scene,guideScene,signalScene,camera,controls,pick,pickAll,stackAt,zoomAt,pointOnPlane,viewport:()=>({width:viewSize.width,height:viewSize.height}),setField,groundHeightAt:heightAt,grabStart,grabMove,orbit:(dx,dy)=>controls.orbit(dx,dy),castRay:castSurfaces,
   setTokenBodiesVisible(value){tokenBodies.visible=tokenHeads.visible=!!value;},
   setTokens(tokens,id){tokenRecords=tokens;selectedId=id;updateTokenMatrices();},
   // Tokens whose mini floats with no base (minis.json noBase): no base or ring is drawn under them.
@@ -902,9 +927,38 @@ export async function createSceneView({canvas,sceneData:d,groundPicture=null,isC
   setArtLight,
   // A map's own 3D art (a .glb: scene-art.mjs) in place of the board's drawn ground, floors and sides. The ground and
   // floors stay as unseen surfaces for picking and height; the grid stays. Each art part is hidden with its level.
-  useArtModel(){if(disposed)return false;const keep=new Set([...pickSurfaces,...grids]),hidden=new THREE.MeshBasicMaterial({visible:false});
+  useArtModel(){if(disposed)return false;customArt=true;const keep=new Set([...pickSurfaces,...grids]),hidden=new THREE.MeshBasicMaterial({visible:false});
    for(const o of [...root.children])if(!keep.has(o))root.remove(o);props.length=0;
    for(const o of pickSurfaces){o.material=hidden;o.castShadow=false;}renderer.shadowMap.needsUpdate=true;},
+  // This path is restricted to custom art whose GLB pieces provide the visible
+  // board. Keep the camera, orbit, first-person view and WebGL context intact.
+  updateFloorDamage(roofs,changed){
+   if(disposed||!customArt||roofs.length!==d.walls.roofs.length)return false;
+   if(!changed.length)return true;
+   const replace=[],refresh=new Set();
+   const byId=new Map(floors.filter(m=>m.userData.surfaceId).map(m=>[m.userData.surfaceId,m]));
+   for(const index of changed){
+    const next=roofs[index],mesh=byId.get(next?.id);
+    if(!mesh||next.kind==='roof'||mesh.userData.levelId!==next.levelId)return false;
+    replace.push([mesh,next]);
+    if(next.kind==='floor')levelHeights.forEach((height,i)=>{if(i>0&&Math.abs(height-next.height)<.1)refresh.add(i);});
+   }
+   const prepared=[];
+   try{
+    for(const [mesh,next] of replace)prepared.push([mesh,polygon(next,.25),next.broken]);
+    for(const i of refresh)prepared.push([grids[i],gridGeometry(i,roofs)]);
+   }catch(error){
+    for(const [,geometry] of prepared)geometry.dispose();
+    console.warn('[VTT 3D] Rebuilding after floor update',error);return false;
+   }
+   for(const [mesh,next,broken] of prepared){
+    const old=mesh.geometry;mesh.geometry=next;
+    if(mesh.userData.surfaceId)mesh.userData.missing=new Set(broken||[]);
+    old.dispose();
+   }
+   d.walls.roofs=roofs;
+   return true;
+  },
   addLevelArt(object,level,{always=false}={}){if(disposed)return false;if(object.userData.sceneLight)setArtLight(object.userData.sceneLight);object.userData.level=always?0:level;object.userData.always=!!always;object.userData.category='art';root.add(object);props.push(object);updateLevels();},
   removeLevelArt(object){root.remove(object);const i=props.indexOf(object);if(i>=0)props.splice(i,1);},
   setTokensWithoutBase(ids){const key=[...(ids||[])].sort().join(',');if(key===noBaseKey)return;noBaseKey=key;noBaseIds=new Set(ids||[]);if(tokenRecords.length)updateTokenMatrices();},

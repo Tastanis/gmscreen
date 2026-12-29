@@ -182,8 +182,9 @@ final class FloorGeometry
         return $inside;
     }
 
-    public static function crossing(array $path, array $stair, ?string $priorEntry = null): array
+    public static function crossing(array $path, array $stair, ?string $priorEntry = null, ?array &$passage=null): array
     {
+        $passage=[];
         $edges = self::perimeter($stair['corners'] ?? []);
         $result = ['fired' => false, 'entry' => null, 'endsInside' => false];
         if (!$edges || count($path) < 2) return $result;
@@ -225,12 +226,16 @@ final class FloorGeometry
                 $endsInside = $after;
                 if (!$before) {
                     // Don't count a completed prior entrance twice at a shared endpoint.
-                    if ($t > self::EPSILON || $entry === null || ($i === 1 && $priorEntry === null)) $entry = $hit['color'];
+                    if ($t > self::EPSILON || $entry === null || ($i === 1 && $priorEntry === null)) {
+                        $entry = $hit['color'];
+                        $passage['enter']=[$i,$t];
+                    }
                     continue;
                 }
                 $up = ($stair['direction'] ?? '') === 'up';
                 if (($up && $entry === 'red' && $hit['color'] === 'green')
                     || (!$up && ($stair['direction'] ?? '') === 'down' && $entry === 'green' && $hit['color'] === 'red')) {
+                    $passage['exit']=[$i,$t];
                     return ['fired'=>true, 'entry'=>null, 'endsInside'=>false];
                 }
                 $entry = null;
@@ -318,8 +323,83 @@ final class FloorGeometry
         return $path;
     }
 
+    /** Resizing in a narrow lane keeps the stair the walker actually
+     * entered. A stale or unrelated stair must be picked again. */
+    public static function resizedStair(array $before,array $after,array $levels): array
+    {
+        $prior=$before['_floorTraversal']??[];
+        $level=$before['levelId']??self::BASE;
+        $map=array_column(self::orderedLevels($levels),null,'id');
+        $stairs=$level===self::BASE?($levels['baseStairs']??[]):($map[$level]['stairs']??[]);
+        foreach($stairs as $s){
+            if(($s['id']??null)!==($prior['stairId']??null))continue;
+            $signature=static fn($p)=>hash('sha256',json_encode([$level,max(1,(float)($p['width']??1)),max(1,(float)($p['height']??1)),$s]));
+            if(($prior['signature']??null)!==$signature($before))break;
+            return [...$prior,'signature'=>$signature($after)];
+        }
+        throw new InvalidArgumentException('The stairs changed. Choose the passage again.');
+    }
+
+    /**
+     * Check the actual approach and the run beyond the exit separately.
+     * The stair carries the token between those events. A long drag may
+     * still meet a hole on either side. Do not inherit the starting height
+     * when a fall begins at the far landing.
+     */
+    private static function stairLoss(array $from, array $path, array $passage, ?array $fired,
+        array $map, array $surfaces, callable $ground): array
+    {
+        $w=$from['width']??1; $h=$from['height']??1;
+        $points=array_map(static fn($p)=>['column'=>$p['x']-$w/2,'row'=>$p['y']-$h/2],$path);
+        $split=static function($hit) use ($points){
+            [$i,$t]=$hit;
+            $a=$points[$i-1]; $b=$points[$i];
+            $at=[];
+            foreach(['column','row'] as $key)$at[$key]=$a[$key]+($b[$key]-$a[$key])*$t;
+            return [$at,array_slice($points,1,$i-1),array_slice($points,$i)];
+        };
+        $distance=static function($a,$tail){
+            $d=0;
+            foreach($tail as $b){
+                $d+=max(abs($a['column']-$b['column']),abs($a['row']-$b['row']));
+                $a=$b;
+            }
+            return $d;
+        };
+        $lost=[];
+        if (isset($passage['enter'])&&empty($from['_floorTraversal'])) {
+            [$at,$before,$tail]=$split($passage['enter']);
+            FloorSupport::walkContact($from,[...$from,...$at],$before,$surfaces,$map,$ground,true,$lost);
+            if ($lost) {
+                $lost['remaining']+=$distance($at,$tail);
+                return $lost;
+            }
+        }
+        if (!$fired||!isset($passage['exit'])) return [];
+        [$at,,$tail]=$split($passage['exit']);
+        $level=$fired['linkedLevelId'];
+        $feet=[...$from,...$at,'levelId'=>$level,'_floorTraversal'=>null,'_supportSurfaceId'=>null];
+        $panels=array_values(array_filter($surfaces,static fn($s)=>($s['kind']??'')==='floor'&&empty($s['boxTop'])&&empty($s['templateCube'])));
+        $p=FloorSupport::stairLanding($feet,$panels,$map);
+        if (!$p) {
+            // Empty legacy levels still have their implicit plane. Authored
+            // levels with a missing exit square have an actual hole.
+            if ($level===self::BASE||FloorSupport::supported($feet,$panels)===null) return [];
+            $top=self::elevations($map)[$level]??0;
+            $below=FloorSupport::landing($feet,$surfaces,$map,$top,$ground($feet),true);
+            if ($top-$below['height']<=FloorSupport::BOX_REACH+self::EPSILON) return [];
+            return ['top'=>$top,'bottom'=>$below['height'],'source'=>'@stair:'.$fired['id'],
+                    'surfaceId'=>$below['id']??null,'levelId'=>$below['levelId']??self::BASE,'at'=>$feet,
+                    'remaining'=>$distance($at,$tail),'leg'=>$passage['exit'][0]-1];
+        }
+        $feet['_supportSurfaceId']=$p['id'];
+        $to=array_pop($tail);
+        FloorSupport::walkContact($feet,[...$feet,...$to],$tail,$panels,$map,$ground,true,$lost);
+        return $lost;
+    }
+
     /** Derive floor and resumable stair progress from canonical geometry only. */
-    public static function move(array $current, array $destination, array $mapLevels, string $kind = 'walk', array $waypoints = [], array $surfaces = [], ?callable $terrainAt = null): array
+    public static function move(array $current, array $destination, array $mapLevels, string $kind = 'walk', array $waypoints = [], array $surfaces = [], ?callable $terrainAt = null, ?array &$edge = null): array
     {
         $levelId = (string) ($current['levelId'] ?? self::BASE);
         $levels = self::orderedLevels($mapLevels);
@@ -327,6 +407,7 @@ final class FloorGeometry
         $result = ['levelId'=>$levelId, 'traversal'=>null, 'cause'=>null];
         $supportedStair = false;
         $firedStair = null;
+        $passage=[];
         $width = max(1, (float) ($current['width'] ?? 1));
         $height = max(1, (float) ($current['height'] ?? 1));
         $path = [];
@@ -352,7 +433,7 @@ final class FloorGeometry
                 if ($kind === 'forced' && self::stairGrade($stair, $levelId, $mapLevels) >= self::CLIMB_GRADE - self::EPSILON) continue;
                 $signature = hash('sha256', json_encode([$levelId, $width, $height, $stair]));
                 $prior = $current['_floorTraversal'] ?? [];
-                $crossing = self::crossing(self::stairLane($path, $stair, $width, $height), $stair, ($prior['signature'] ?? '') === $signature ? ($prior['entry'] ?? null) : null);
+                $crossing = self::crossing(self::stairLane($path, $stair, $width, $height), $stair, ($prior['signature'] ?? '') === $signature ? ($prior['entry'] ?? null) : null,$passage);
                 if ($crossing['fired']) { $result['levelId']=$target; $result['cause']='stairs'; $firedStair=$stair; break; }
                 if ($crossing['endsInside']) {
                     $result['traversal']=['stairId'=>$stair['id'], 'signature'=>$signature, 'entry'=>$crossing['entry']];
@@ -373,7 +454,7 @@ final class FloorGeometry
                     if (!isset($byId[$target]) || $target === self::BASE || ($byId[$target]['hidden'] ?? false) === true) continue;
                     $foot = self::stairEndHeight($stair, ($stair['direction'] ?? 'up') === 'down' ? 'green' : 'red', $terrainAt);
                     if ($foot === null || abs($foot - (float) ($plate['height'] ?? 0)) > .55) continue;
-                    $crossing = self::crossing(self::stairLane($path, $stair, $width, $height), $stair, null);
+                    $crossing = self::crossing(self::stairLane($path, $stair, $width, $height), $stair, null,$passage);
                     if ($crossing['fired']) { $result['levelId']=$target; $result['cause']='stairs'; $firedStair=$stair; break; }
                     if ($crossing['endsInside']) {
                         $result['levelId']=self::BASE;
@@ -383,6 +464,17 @@ final class FloorGeometry
                     }
                 }
             }
+        }
+        if ($edge===[] && $terrainAt && $surfaces && ($firedStair || $supportedStair)) {
+            $edge=self::stairLoss($current,$path,$passage,$firedStair,$mapLevels,$surfaces,$terrainAt);
+            if ($edge) return $result;
+        }
+        // Leaving through the entry returns a walker to the original floor.
+        // Record a real supporting plate there, just as for a full crossing.
+        if ($result['cause']===null && $result['traversal']===null && in_array($kind,['walk','shift'],true)
+            && self::carriedByStair($current,$mapLevels)) {
+            $contact=FloorSupport::stairLanding([...$current,...$destination,'levelId'=>$levelId],$surfaces,$mapLevels);
+            if ($contact) return [...$result,'cause'=>'surface','supportSurfaceId'=>$contact['id']];
         }
         if($result['cause']==='stairs'){
             $p=[...$current,...$destination,'levelId'=>$result['levelId']];
@@ -403,7 +495,7 @@ final class FloorGeometry
             }
         }
         if($terrainAt!==null && $surfaces && $kind!=='teleport' && !$supportedStair && $result['traversal']===null && $result['cause']!=='stairs'){
-            $contact=FloorSupport::walkContact($current,[...$current,...$destination],$waypoints,$surfaces,$mapLevels,$terrainAt);
+            $contact=FloorSupport::walkContact($current,[...$current,...$destination],$waypoints,$surfaces,$mapLevels,$terrainAt,true,$edge);
              $contact??=FloorSupport::cubeStepDown($current,[...$current,...$destination],$surfaces,$mapLevels);
             if($contact){
                 $prior=FloorSupport::retained($current,$surfaces,$mapLevels);

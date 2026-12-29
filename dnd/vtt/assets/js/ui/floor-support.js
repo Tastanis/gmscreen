@@ -1,8 +1,11 @@
+import {rampHeight} from './imported-ramps.mjs';
+import {floorElevations} from '../state/normalize/floor-elevation.js';
+import {diagonalSheet,joinedSheet,linkedSurfaces} from './surface-links.mjs';
 export const FLOOR_GROUND_CLEARANCE = .125;
 
 // Shared by the power roll before a floor breaks and the confirmed drop
 // afterwards. A creature must lose its entire footprint's support.
-export function floorFallers(design, names, placements) {
+export function floorFallers(design, names, placements, levels = null) {
   const byPlate = new Map();
   for (const name of names) {
     const at = String(name).lastIndexOf('@');
@@ -13,21 +16,12 @@ export function floorFallers(design, names, placements) {
   }
   const result = [];
   for (const placement of placements) {
-    const squares = byPlate.get(placement?._supportSurfaceId);
-    if (!squares || ['fly', 'hover'].includes(placement.movementMode)) continue;
-    const roof = design.roofs?.find(item => item.id === placement._supportSurfaceId);
-    const height = Number(roof?.height);
-    if (!roof || !Number.isFinite(height)) continue;
-    const left = Number(placement.column) || 0, top = Number(placement.row) || 0;
-    const w = Math.max(1, Number(placement.width) || 1), h = Math.max(1, Number(placement.height) || 1);
-    let on = false;
-    for (let r = Math.floor(top + 1e-7); r < Math.ceil(top + h - 1e-7) && !on; r++)
-      for (let c = Math.floor(left + 1e-7); c < Math.ceil(left + w - 1e-7); c++) if (squares.has(c + ',' + r)) { on = true; break; }
-    if (!on) continue;
-    const broken = [...new Set([...(roof.broken || []), ...squares])];
-    const surface = resolveSupportSurfaces({ nodes: design.nodes, roofs: [{ ...roof, broken }] })[0];
-    if (surface && intersectsFloor(placement, surface)) continue;
-    result.push({ placement, height, holes: broken.map(key => {
+    // Use the same contact before a break and when the confirmed holes arrive.
+    const lost = brokenFooting(placement, byPlate, design, levels);
+    if (!lost || !Number.isFinite(lost.height)) continue;
+    const plate = design.roofs.find(item => item.id === lost.id);
+    const broken = [...new Set([...(plate.broken || []), ...byPlate.get(lost.id)])];
+    result.push({ placement, height: lost.height, surfaceId: lost.id, holes: broken.map(key => {
       const [column, row] = key.split(',').map(Number);
       return { column, row, width: 1, height: 1 };
     }) });
@@ -171,6 +165,42 @@ export function platesNear(surfaces,p){
  if(index.asked.size>4096)index.asked.clear();
  index.asked.set(key,near);return near;
 }
+// A freshly placed token can have an assigned level but no saved panel.
+// Use only a unique real contact at its current height and on its own
+// visible level. Do not use a display name to infer ground or a route.
+export function viewFooting(actor,z,surfaces,levels) {
+ if(!actor||!surfaces?.length||!Number.isFinite(z)||actor._floorTraversal||
+    actor.movementMode==='fly'||actor.movementMode==='hover')return null;
+ const id=actor.levelId||'level-0',level=levels?.find(l=>l.id===id);
+ if(id!=='level-0'&&(!level||level.hidden||level.visible===false))return null;
+ if(!actor._supportSurfaceId&&id==='level-0')return null;
+ let result=null;
+ for(const s of platesNear(surfaces,actor)){
+  if(s.levelId!==id||s.kind!=='floor'||s.boxTop||s.templateCube||
+     (actor._supportSurfaceId&&actor._supportSurfaceId!==s.id)||
+     Math.abs(s.height-z)>.0001||!intersectsFloor(actor,s,level?.cutouts||[]))continue;
+  if(result)return null;
+  result=s;
+ }
+ return result;
+}
+
+// Two different native plates can both support a mover straddling a seam.
+// Do not conflate object tops, stairs, holes, or close but distinct heights.
+export function sameFloorContact(placement,a,b,cuts=[]){
+ return !!a&&!!b&&a.levelId===b.levelId&&a.levelId===placement.levelId&&Math.abs(a.height-b.height)<.01
+  &&[a,b].every(s=>s.kind==='floor'&&!s.boxTop&&!s.templateCube&&intersectsFloor(placement,s,cuts));
+}
+// A wide mover may straddle a gap in a ground-level floor. The ray can
+// hit terrain in that gap while the footprint stands on a real floor.
+export function groundSeamContact(p,picked,s,cuts=[]){
+ return !!p && !p._floorTraversal && (p.width>1||p.height>1)
+  && picked.levelId==='level-0' && !picked.rampId && !picked.surfaceId
+  && !!s && s.kind==='floor' && !s.templateCube && !s.boxTop
+  && s.id===p._supportSurfaceId && s.levelId===p.levelId
+  && Math.abs(s.height-picked.surfaceElevation)<=FLOOR_GROUND_CLEARANCE
+  && intersectsFloor(p,s,cuts);
+}
 export function floorSupported(p,surfaces,cuts=[]){
  // Which kind holds this floor up is asked of every plate; which plate is under the square, of the near ones.
  const level=p.levelId||'level-0',index=nearIndex(surfaces);
@@ -200,7 +230,7 @@ export function terrainFloorContact(p,surfaces,mapLevels,ground,below=0){
 }
 
 export function resolveSupportSurfaces(model={}){
- const surfaces=model.roofs||[];if(surfaces.every(s=>s.points&&!s.broken?.length))return surfaces;
+ const surfaces=linkedSurfaces(model.roofs||[]);if(surfaces.every(s=>s.points&&!s.broken?.length))return surfaces;
  const nodes=new Map((model.nodes||[]).map(n=>[n.id,n]));
  return surfaces.map(s=>withBrokenHoles(s.points?s:{...s,points:(s.nodes||[]).map(id=>nodes.get(id)).filter(Boolean)}));
 }
@@ -244,7 +274,7 @@ export const BOX_FOOT=.5;
 // is on its top, never inside it. Paired with FloorSupport::CLIMB_FOOT.
 export const CLIMB_FOOT=1;
 // Paired with FloorSupport::walkContact.
-export function createFloorContactWalker(from,surfaces,mapLevels,terrain,enter=true){
+export function createFloorContactWalker(from,surfaces,mapLevels,terrain,enter=true,catchStep=false){
  if(['fly','hover'].includes(from.movementMode)||from._floorTraversal)return null;
  const levels=supportLevels(mapLevels);
  // Which plates are floors of a level in play is the same for every walk over the same list while the same levels
@@ -259,9 +289,15 @@ export function createFloorContactWalker(from,surfaces,mapLevels,terrain,enter=t
  const isFloor=s=>(s.kind==='floor'||s.templateCube)&&levels.has(s.levelId)&&!levels.get(s.levelId).hidden;
  const floorsNear=p=>{const near=platesNear(surfaces,p);return near===surfaces?floors:near.filter(isFloor);};
  const under=floorsNear(from);
- let support=under.find(s=>from._supportSurfaceId&&from._supportSurfaceId===s.id&&overlap(from,s))
-  ||under.find(s=>!s.templateCube&&!s.boxTop&&(from.levelId||'level-0')!=='level-0'&&from.levelId===s.levelId&&overlap(from,s))
-  ||terrainFloorContact(from,under,mapLevels,terrain(from),.1),previous=from;
+ let support=under.find(s=>from._supportSurfaceId&&from._supportSurfaceId===s.id&&overlap(from,s));
+ if(!support&&(from.levelId||'level-0')!=='level-0'){
+  const z=floorElevations(mapLevels).get(from.levelId)??0;
+  let delta=Infinity;
+  for(const s of under)if(!s.templateCube&&!s.boxTop&&s.kind==='floor'&&from.levelId===s.levelId&&
+      Math.abs(s.height-z)<delta&&overlap(from,s)){support=s;delta=Math.abs(s.height-z);}
+ }
+ support??=terrainFloorContact(from,under,mapLevels,terrain(from),.1);
+ let previous=from;
  return {
   step(p){
    const height=support?.height??terrain(previous);
@@ -274,12 +310,30 @@ export function createFloorContactWalker(from,surfaces,mapLevels,terrain,enter=t
     // The same test as ever, cheapest part first: a plate at another height is ruled out by its
     // number before its outline is laid over the token's square. Paired with FloorSupport::walkContact.
     let ground=null;
-    for(const s of floorsNear(p)){
+    const near=floorsNear(p);
+    if(prior?.walkGroup)for(const s of near){
+     if(s.walkGroup!==prior.walkGroup||Math.abs(s.height-height)>BOX_REACH+1e-6||
+        s.height<(ground??=terrain(p))-.1-1e-6||!overlap(p,s))continue;
+     if(joinedSheet(prior,s,previous,p,overlap)||
+        diagonalSheet(prior,s,previous,p,overlap,floorsNear,BOX_REACH)){support=s;break;}
+    }
+    if(!support)for(const s of near){
      const cube=Boolean(s.templateCube||prior?.templateCube);
      const down=BOX_REACH;
      if((s.boxTop?(s.height>height?(s.climbable?s.base-height>CLIMB_FOOT+1e-6:s.height-height>BOX_REACH+1e-6):height-s.height>down+1e-6):prior?.boxTop?s.height-height>PLATE_REACH+1e-6||height-s.height>down+1e-6:Math.abs(s.height-height)>(cube?.1:PLATE_REACH)+1e-6)||(support&&s.height<=support.height)||(!enter&&s.boxTop&&s.height>height+1e-6))continue;
      if(s.height<(ground??=terrain(p))-.1-1e-6||!overlap(p,s))continue;
      if(!cube||!overlap(previous,s)||(prior&&touchingSurfaces(prior,s)))support=s;
+    }
+    // A shallow step down can end on a real lower roof panel, including
+    // one reached diagonally. This is a downward landing only. Never
+    // borrow another storey or enlarge the normal reach upward.
+    if(!support&&catchStep&&prior?.kind==='floor'&&!prior.templateCube&&
+        height-(ground??=terrain(p))>BOX_REACH+1e-6){
+     for(const s of near){
+      if(s.height>height+1e-6||height-s.height>BOX_REACH+1e-6||s.height<ground-1e-6||
+         (support&&s.height<=support.height)||!overlap(p,s))continue;
+      support=s;
+     }
     }
    }
    previous=p;return support;
@@ -311,8 +365,8 @@ export function createLineWalk(from,surfaces,mapLevels,terrain,enter=true){
   return walker.support;
  };
 }
-export function walkFloorContact(from,to,path,surfaces,mapLevels,terrain,enter=true){
- const walker=createFloorContactWalker(from,surfaces,mapLevels,terrain,enter);
+export function walkFloorContact(from,to,path,surfaces,mapLevels,terrain,enter=true,catchStep=false){
+ const walker=createFloorContactWalker(from,surfaces,mapLevels,terrain,enter,catchStep);
  if(!walker)return null;
  let previous=from;
  for(const end of [...path,to]){
@@ -353,4 +407,60 @@ export function cubeStepDown(from,to,surfaces,mapLevels){
   if(!best||s.height>best.height)best=s;
  }
  return best;
+}
+
+// A newly placed creature may not have taken its first step yet. Recover
+// the old plate only at the actual height of its own level. A creature
+// under a damaged bridge, on stairs, or still on solid flooring stays put.
+// The editor and the confirmed update can arrive in either order.
+export function brokenFooting(actor,byPlate,model,levels){
+ if(!actor||actor._floorTraversal||['fly','hover'].includes(actor.movementMode))return null;
+ const held=actor._supportSurfaceId,level=actor.levelId||'level-0';
+ if(held&&!byPlate.has(held)||!held&&level==='level-0')return null;
+ const config=(levels?.levels||[]).find(l=>l.id===level);
+ if(config?.hidden)return null;
+ const z=held?null:floorElevations(levels).get(level);
+ if(!held&&!Number.isFinite(z))return null;
+ const l=actor.column,t=actor.row,w=actor.width||1,h=actor.height||1;
+ for(const [id,squares] of byPlate){
+  if(held&&held!==id)continue;
+  const plate=model.roofs?.find(s=>s.id===id&&(s.kind==='floor'||(held&&!s.kind)));
+  if(!plate||(!held&&(level!==plate.levelId||Math.abs(plate.height-z)>.125001)))continue;
+  let affected=false;
+  for(let r=Math.floor(t+1e-7);r<Math.ceil(t+h-1e-7)&&!affected;r++)
+   for(let c=Math.floor(l+1e-7);c<Math.ceil(l+w-1e-7);c++)
+    if(squares.has(c+','+r)){affected=true;break;}
+  if(!affected)continue;
+  const old=(plate.broken||[]).filter(key=>!squares.has(key));
+  const forState=broken=>resolveSupportSurfaces({nodes:model.nodes,roofs:[{...plate,broken}]})[0];
+  const cuts=(levels?.levels||[]).find(f=>f.id===plate.levelId)?.cutouts||[];
+  if(!intersectsFloor(actor,forState(old),cuts)||intersectsFloor(actor,forState([...old,...squares]),cuts))continue;
+  // If the retained panel vanished, let the server acquire any neighboring
+  // support at the same elevation before resolving damage.
+  return {id,height:plate.height};
+ }
+ return null;
+}
+
+// The same active stair run as FloorSupport::rampCatch. A painted
+// stair, disabled level or climb-only ladder provides no horizontal tread.
+export function rampCatch(p,ramps,map,altitude,below) {
+ if(!ramps?.length)return null;
+ const levels=new Map([['level-0',{stairs:map?.baseStairs||[]}],...(map?.levels||[]).map(l=>[l.id,l])]);
+ const x=p.column+(p.width||1)/2,y=p.row+(p.height||1)/2;
+ let hit=null;
+ for(const r of ramps){
+   const a=levels.get(r.fromLevel),b=levels.get(r.toLevel);
+   if(!a||!b||a===b||a.hidden||b.hidden||!r.id)continue;
+   if(x<=r.left+1e-7||x>=r.right-1e-7||y<=r.top+1e-7||y>=r.bottom-1e-7)continue;
+   const run=r.direction==='east'||r.direction==='west'?r.right-r.left:r.bottom-r.top;
+   if(!(run>0&&r.height>r.base&&(r.height-r.base)/run<1.5-1e-6))continue;
+   const z=rampHeight(r,x,y);
+   if(!Number.isFinite(z)||z>altitude+1e-6||z<=below+1e-6)continue;
+   if(!a.stairs?.some(s=>s.id===r.id&&s.direction==='up'&&s.linkedLevelId===r.toLevel)||
+      !b.stairs?.some(s=>s.id===r.id&&s.direction==='down'&&s.linkedLevelId===r.fromLevel))continue;
+   hit={levelId:r.fromLevel,rampId:r.id,height:z,traversal:{stairId:r.id,entry:'red'}};
+   below=z;
+ }
+ return hit;
 }

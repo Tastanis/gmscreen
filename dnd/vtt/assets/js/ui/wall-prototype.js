@@ -7,7 +7,7 @@ import {rampAt,rampHeight,rampPick,rampGround,rampSupports,rampLanding} from './
 import './edit-tools.js';
 import {connectedWallPath} from './wall-selection.mjs';
 import {breakableThings,breakThingsAtHeight,thingAt,toggleBreak,syncHeldSquares,newlyBrokenSquares} from './break-tool.mjs';
-import {properties,movementPathBlocked,movementBlocked,lowBarrierOnPath,firstWallMet,wallHeights,liveWalls,isBreakable,isBroken,wallQuestion,headRoomOnPath} from './wall-properties.mjs';
+import {properties,movementPathBlocked,movementBlocked,lowBarrierOnPath,firstWallMet,wallHeights,liveWalls,isBreakable,isBroken,wallQuestion,fitsHere,headRoomOnPath,wallsMet} from './wall-properties.mjs';
 import {createWallEditor} from './wall-editor.mjs';
 import {gmVision} from './gm-vision.js';
 import {sliceWallModel,wallHeightIntervals,inspectionPlanePoint} from './wall-height-slice.mjs';
@@ -158,7 +158,7 @@ board.addEventListener('contextmenu',e=>{if(!panel.hidden)consume(e);},true);
 document.addEventListener('keydown',e=>{
  // Keys typed into a field belong to the field. One exception: Ctrl+Z in a tick box or a list of this
  // panel. Nothing is typed there, so it undoes the wall edit, as it does anywhere else on the board.
- const field=e.target.closest('input,textarea,select,[contenteditable=true]'),undoKey=(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z';
+ const field=e.target?.closest?.('input,textarea,select,[contenteditable=true]'),undoKey=(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z';
  if(panel.hidden||!context?.isGM||(field&&!(undoKey&&panel.contains(field)&&(field.type==='checkbox'||field.tagName==='SELECT'))))return;
  if(synchronizeInspectionHeight())render(true);
  if(e.key==='Shift'&&!e.repeat&&!drag&&!anchor&&selection?.kind==='node'){consume(e);anchor=selection.id;hover={p:{...pointNode(anchor)}};propertiesOpen=false;render();return;}
@@ -254,18 +254,25 @@ window.wallPrototype={refreshPortals:()=>editor.portals(),get selectedTopHeight(
  return wallHeights(edge,a,b,{x:(a.x+b.x)/2,y:(a.y+b.y)/2},groundAt).top;
 },forcedBlockedMove:(from,to)=>!!context&&(forcedTerrainBlocked(from,to,groundAt,t=>moverHeight(from,t,'forced',true))||pathFor(from,'forced').slams(to)||movementBlocked(activeModel(from),from,to,(t,origin)=>moverHeight(origin,t,'forced'),groundAt)),moverHeight:(from,at,kind='forced')=>moverHeight(from,at,kind),blockedMove:(from,to)=>!!context&&!context.isGM&&(window.vtt3dActive||(from.levelId||'level-0')===(context.levelId||'level-0'))&&movementPathBlocked(activeModel(from),from,to,(t,origin)=>moverHeight(origin,t,'walk'),groundAt,(a,b)=>terrainPrototype.movementPlacement(a,b)),
 // The wall piece this walk meets first ({a,b,base,top} in squares), for showing a refused walker which it was. Null when none.
-wallMet:(from,to)=>!context?null:firstWallMet(activeModel(from),from,to,(t,origin)=>moverHeight(origin,t,'walk'),groundAt,(a,b)=>terrainPrototype.movementPlacement(a,b)),
+wallMet:(from,to)=>!context?null:firstWallMet(activeModel(from),from,to,(t,origin)=>moverHeight(origin,t,'walk'),groundAt,(a,b)=>terrainPrototype.walkWaypoint(a,b)),
 // When low barriers (a rail, a fence) are all that stop this walk: {rise}, how high the tallest stands above the walker's feet. Null otherwise.
 // What a walk meets, to ask (wall-properties wallQuestion), and head room, to warn: for the Director too (Brandon,
 // November 8, 2026: the same rules for everyone). On the 2D board only on the viewer's own floor, as the walls drawn are.
-question:(from,to)=>!context||(!window.vtt3dActive&&(from.levelId||'level-0')!==(context.levelId||'level-0'))?{kind:'none',rise:0,edge:null,locked:false}:wallQuestion(activeModel(from),from,to,(t,origin)=>moverHeight(origin,t,'walk'),groundAt,(a,b)=>terrainPrototype.movementPlacement(a,b)),
-headRoom:(from,to)=>!context||(!window.vtt3dActive&&(from.levelId||'level-0')!==(context.levelId||'level-0'))?null:headRoomOnPath(activeModel(from),from,to,(t,origin)=>moverHeight(origin,t,'walk'),groundAt,(a,b)=>terrainPrototype.movementPlacement(a,b)),
-lowBarrier:(from,to)=>!context||context.isGM||(!window.vtt3dActive&&(from.levelId||'level-0')!==(context.levelId||'level-0'))?null:lowBarrierOnPath(activeModel(from),from,to,(t,origin)=>moverHeight(origin,t,'walk'),groundAt,(a,b)=>terrainPrototype.movementPlacement(a,b)),get saving(){return savingShared;},get revision(){return revision;},modelFor:activeModel,get model(){return activeModel();},get key(){return key;},blocksSight:(a,b)=>blocksSight(activeModel(),a,b)};
+climbSpan:(from,to,feet,top)=>wallsMet(activeModel(from),from,to,()=>feet,groundAt,{tall:top-feet}),
+fitsHere:(body,z)=>!!context&&fitsHere(activeModel(body),body,z,groundAt),
+question:(from,to,details=null)=>!context||(!window.vtt3dActive&&(from.levelId||'level-0')!==(context.levelId||'level-0'))?{kind:'none',rise:0,edge:null,locked:false}:wallQuestion(activeModel(from),from,to,(t,origin)=>moverHeight(origin,t,'walk'),groundAt,(a,b)=>terrainPrototype.walkWaypoint(a,b),details),
+headRoom:(from,to)=>!context||(!window.vtt3dActive&&(from.levelId||'level-0')!==(context.levelId||'level-0'))?null:headRoomOnPath(activeModel(from),from,to,(t,origin)=>moverHeight(origin,t,'walk'),groundAt,(a,b)=>terrainPrototype.walkWaypoint(a,b)),
+lowBarrier:(from,to)=>!context||context.isGM||(!window.vtt3dActive&&(from.levelId||'level-0')!==(context.levelId||'level-0'))?null:lowBarrierOnPath(activeModel(from),from,to,(t,origin)=>moverHeight(origin,t,'walk'),groundAt,(a,b)=>terrainPrototype.walkWaypoint(a,b)),get saving(){return savingShared;},get revision(){return revision;},modelFor:activeModel,get model(){return activeModel();},get key(){return key;},blocksSight:(a,b)=>blocksSight(activeModel(),a,b)};
 // The height a mover is at part-way through a move (travel-height.mjs): the height of its footing
 // while it has one, and the height it left from once it has gone over an edge. Walls, slopes and
 // other creatures are tested against this, so what stands on the ground far below a push is not in
 // its way. `plain` reads the footing without looking for a plate to step onto on the way.
-function moverHeight(from,at,kind,plain=false){const own=moverFor(from,kind);return own.path.heightAt(at,plain?undefined:own.stepped(at));}
+function moverHeight(from,at,kind,plain=false){
+ if(kind==='walk'||kind==='shift'){
+  const height=terrainPrototype.stairFooting?.(from,at);
+  if(Number.isFinite(height))return height;
+ }
+ const own=moverFor(from,kind);return own.path.heightAt(at,plain?undefined:own.stepped(at));}
 // One path per mover for as long as the board cannot change under it: until this turn of the page's
 // work is over. A push looking for where it stops asks about the same line some forty times.
 // With the path go the footings already read along it, by place (TravelPath has the same): the same

@@ -13,13 +13,22 @@
 // below him that he did not point at. When there is none, the first shown stands, and the board says why it cannot go
 // there, as it did. A floor that is hidden is never taken unless reached.
 export const NEAR_LEVEL = 1.5;
-export function chooseSurface(hits, { reaches = null, level = null } = {}) {
+export function chooseSurface(hits, { reaches = null, level = null, connected = null } = {}) {
   const list = Array.isArray(hits) ? hits.filter(Boolean) : [];
   const top = list.find((hit) => !hit.hidden) ?? null;
   if (typeof reaches !== 'function' || !list.length) return top;
   if (top && reaches(top) !== false) return top;
   const near = (hit) => !Number.isFinite(level) || !Number.isFinite(hit.z) || Math.abs(hit.z - level) <= NEAR_LEVEL + 1e-6;
+  // A roof can be first along the ray even while walking straight up a
+  // flight. A proven stair exit takes precedence over the room below it.
+  if (connected) for (const hit of list) if (hit !== top && connected(hit) && reaches(hit) === true) return hit;
   for (const hit of list) if (hit !== top && near(hit) && reaches(hit) === true) return hit;
+  // Only infer a drop when an overhead storey obscures a genuine gap
+  // at our feet. Pointing at our own gallery must never select the drop.
+  if (Number.isFinite(level) && top?.z > level + NEAR_LEVEL && !list.some(near)) {
+    const below = list.find(hit => !hit.hidden && hit.surfaceId && hit.z < level && reaches(hit) === true);
+    if (below) return below;
+  }
   return top;
 }
 
@@ -74,4 +83,13 @@ export function nextSurfaceUp(hits, { reaches = null, current = null, level = nu
   const higher = rungs.find((rung) => rung.z > at + SAME_FLOOR - 1e-6);
   if (higher) return higher;
   return Math.abs(rungs[0].z - at) < SAME_FLOOR ? null : rungs[0];
+}
+
+/** Shift+Z descends through the same deduplicated set of surfaces as Z. */
+export function nextSurfaceDown(hits, { reaches = null, current = null, level = null } = {}) {
+  const rungs = surfaceLadder(hits, { reaches, level });
+  if (rungs.length < 2) return null;
+  const at = Number.isFinite(current?.z) ? current.z : Infinity;
+  return rungs.reverse().find(rung => rung.z < at - SAME_FLOOR + 1e-6)
+    ?? (Math.abs(rungs[0].z - at) < SAME_FLOOR ? null : rungs[0]);
 }

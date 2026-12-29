@@ -841,22 +841,27 @@ function assumedCorners(state) {
   if (planner) {
     try {
       const actor = state.measurementActor, dx = actor.column - start.column, dy = actor.row - start.row, ends = [...state.points.slice(1), state.hoverPoint];
-      const out = [];let from = start, status = 'found', cost = 0, last = null;
+      const out = [];let from = start, status = 'found', cost = 0, last = null, mover = actor;
       for (const [index, end] of ends.entries()) {
-        const mover = index ? { ...actor, column: from.column + dx, row: from.row + dy, _floorTraversal: null, _supportSurfaceId: null } : actor;
         const planned = planner.plan(mover, { column: end.column + dx, row: end.row + dy, surfaceElevation: end.surfaceElevation, levelId: end.levelId ?? null, surfaceId: end.surfaceId ?? null, rampId: end.rampId ?? null }, movementKindOf(state));
         last = planned;
         if (planned?.status === 'found') { out.push(...planned.corners.map((p) => ({ column: p.column - dx, row: p.row - dy }))); cost += Number(planned.cost) || 0; }
         else if (planned?.status === 'pending') status = 'pending';
         else if (status !== 'pending') { status = planned?.status || 'none'; state.noRoute = planned?.status === 'unreachable'; }
-        if (index < ends.length - 1) out.push({ column: end.column, row: end.row });
+        if (index < ends.length - 1) {
+          out.push({column:end.column,row:end.row});
+          const path=[{column:from.column+dx,row:from.row+dy},...(planned?.corners||[]),{column:end.column+dx,row:end.row+dy}];
+          const walked=window.terrainPrototype?.walkEnding?.(mover,path);
+          mover=walked?.placement || {...mover,...path.at(-1)};
+        }
         from = end;
       }
       state.plannedRoute = ends.length === 1 ? last : { ...(last || {}), status, cost };
       if (status === 'found' || out.length) return out.length ? out.map(at) : null;
     } catch (error) { console.error('[VTT 3D] route planner', error); state.plannedRoute = null; }
   }
-  if (state.points.length !== 1) return null;
+  // A failed short search cannot silently become a cross-map stair trip.
+  if (state.points.length !== 1 || (planner && ['walk','shift'].includes(movementKindOf(state)))) return null;
   let corners = null;
   if (state.plannedRoute?.status !== 'found') {
     try { corners = window.terrainPrototype?.stairRoute?.(state.points[0], state.hoverPoint, state.measurementActor) || null; } catch (error) { corners = null; }

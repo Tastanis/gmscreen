@@ -96,6 +96,24 @@ labelCheck($has('Water at (20,20) is under deck deck'), 'Water under a deck is l
 labelCheck($has('neither floor nor roof'), 'A plate that says neither floor nor roof is listed');
 labelCheck($has('ground bump'), 'Unlabelled bumps that will ask to climb are listed');
 labelCheck($has('Ramp stair-1 foot'), 'A ramp end that meets no floor is listed');
+$tiers=$scene;
+$tiers['environment']['walls']['value']['objects'][1]['base']=1;
+$tiers['environment']['walls']['value']['objects'][1]['top']=2;
+$warnings=static fn ($cfg,$part) => array_filter(MapLabels::check($cfg), static fn ($s) => str_contains($s,$part));
+labelCheck(!$warnings($tiers,'overlap'), 'Stacked objects touching at one height are not embedded in each other');
+$tiers['environment']['walls']['value']['objects'][1]['base']=.8;
+labelCheck((bool)$warnings($tiers,'overlap'), 'A statue embedded in its support is an overlap');
+$cheek=$scene;
+$edge=['id'=>'bank','a'=>'n','b'=>'s','baseMode'=>'fixed','base'=>0,'height'=>2.7,'movement'=>'block'];
+$cheek['environment']['walls']['value']=['nodes'=>[['id'=>'n','x'=>2,'y'=>0],['id'=>'s','x'=>2,'y'=>4]],'segments'=>[$edge]];
+labelCheck(!$warnings($cheek,'ground bump'), 'A full retaining wall separates the two heights');
+foreach ([['height'=>2.6],['broken'=>true],['climbable'=>true],['interaction'=>'door'],['movement'=>'pass'],['movementDirection'=>'left']] as $diff) {
+    $cheek['environment']['walls']['value']['segments']=[[...$edge,...$diff]];
+    labelCheck((bool)$warnings($cheek,'ground bump'), 'A reachable bump must still be reported');
+}
+$cheek['environment']['walls']['value']['segments']=[$edge];
+$cheek['environment']['walls']['value']['nodes'][1]['y']=2.9;
+labelCheck((bool)$warnings($cheek,'ground bump'), 'A gap in the wall exposes the bump');
 echo "PASS the load check lists what will behave oddly\n";
 
 // ---- players: never what breaks, never the check

@@ -187,7 +187,7 @@
 
   // ---------------------------------------------------------------- the top bar: height, the fight, the tokens
   const top = doc.createElement('div'); top.id = 'te-top';
-  top.innerHTML = `<span class="te-scene" data-scene></span><div class="te-height" data-h><button data-l="down" title="Lower viewing height">▼</button><span data-l="name">Height 0</span><button data-l="up" title="Raise viewing height">▲</button></div>${gm ? '<button class="te-show-scene" data-show-scene title="Show this scene to the players">Show players</button>' : ''}<div class="te-fight" data-fight hidden></div><div class="te-tokens"></div>`;
+  top.innerHTML = `<span class="te-scene" data-scene></span><div class="te-height" data-h><button data-l="down" title="Lower viewing height">▼</button><span data-l="name" role="button" tabindex="0" aria-label="Follow token height">Height 0</span><button data-l="up" title="Raise viewing height">▲</button></div>${gm ? '<button class="te-show-scene" data-show-scene title="Show this scene to the players">Show players</button>' : ''}<div class="te-fight" data-fight hidden></div><div class="te-tokens"></div>`;
   // The fight's buttons (Director: start/end, end round, malice; everyone: undo). Each presses the board's own button.
   const fightBar = doc.createElement('div'); fightBar.className = 'te-combat';
   fightBar.innerHTML = (gm ? '<button data-c="start" title="Start or end the fight">Start combat</button><button data-c="round" title="End the current round early" hidden>End round</button><button data-c="malice" title="Malice" hidden>Malice</button>' : '')
@@ -201,9 +201,16 @@
     else if (c === 'undo') key('z', e.shiftKey);
     setTimeout(paintTop, 120);
   }));
+  const heightName = top.querySelector('[data-l="name"]');
+  heightName.style.cursor = 'pointer';
+  heightName.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault(); e.stopPropagation(); heightName.click();
+  });
   top.querySelectorAll('[data-l]').forEach((b) => b.addEventListener('click', () => {
-    const l = b.dataset.l; if (l === 'name') return;
-    press(`[data-action="view-map-level-${l}"]`); setTimeout(paintTop, 80);
+    const l = b.dataset.l;
+    if (l === 'name') { window.gmVision?.follow?.(); paintTop(); return; }
+    press(`[data-action="view-map-level-${l}"]`); paintTop();
   }));
   // Show players: the scene open here goes to the players, as the Scenes list's own button does (Brandon, November 17,
   // 2026: the top one "doesnt work"; it was the old show-this-floor switch). On every scene, with or without heights.
@@ -215,7 +222,25 @@
   function paintTop() {
     const nav = $('[data-map-level-nav]'), levels = nav && !nav.hidden;
     const h = top.querySelector('[data-h]'); h.style.display = levels ? '' : 'none';
-    if (levels) top.querySelector('[data-l="name"]').textContent = levelName() || 'Height 0';
+    if (levels) {
+      const label = nav.querySelector('[data-map-level-nav-name]');
+      const pinned = label?.dataset.pinned === 'true', text = levelName() || 'Height 0';
+      if (heightName.textContent !== text) {
+        heightName.textContent = text;
+        heightName.setAttribute('aria-label', text + '. Follow token height.');
+      }
+      if (heightName.dataset.pinned !== String(pinned)) {
+        heightName.dataset.pinned = String(pinned);
+        heightName.style.textDecoration = pinned ? 'underline dotted' : 'none';
+        heightName.style.color = pinned ? '#ffda80' : '';
+      }
+      if (label && heightName.title !== label.title) heightName.title = label.title;
+      for (const dir of ['up','down']) {
+        const command = nav.querySelector('[data-action="view-map-level-' + dir + '"]');
+        const arrow = top.querySelector('[data-l="' + dir + '"]');
+        if (arrow.disabled !== !!command?.disabled) arrow.disabled = !!command?.disabled;
+      }
+    }
     const st = status(), fight = top.querySelector('[data-fight]');
     const sn = top.querySelector('[data-scene]'); if (sn && sn.textContent !== st.scene) sn.textContent = st.scene;
     const showBtn = top.querySelector('[data-show-scene]');

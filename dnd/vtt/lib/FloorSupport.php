@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/SurfaceLinks.php';
 /** Positive-area footprint support on floor polygons minus holes and cutouts. */
 final class FloorSupport {
  public const GROUND_CLEARANCE = .125;
@@ -101,7 +102,7 @@ final class FloorSupport {
  }
  /** Resolve both imported polygon plates and node-authored roofs. A plate's broken squares are holes in it. */
  public static function surfaces(array $model):array {
-  $surfaces=$model['roofs']??[];
+  $surfaces=SurfaceLinks::legacy($model['roofs']??[]);
   if(!array_filter($surfaces,fn($s)=>!isset($s['points'])||!empty($s['broken'])))return $surfaces;
   $nodes=array_column($model['nodes']??[],null,'id');
   return array_map(static function($surface)use($nodes){
@@ -218,7 +219,7 @@ final class FloorSupport {
  public const BOX_FOOT=.5;
  /** A climbable thing is got up onto when its base is no higher above his feet than his body (the rules table's bodyHeight): once he has said yes to the climb he is on its top, never inside it. */
  public const CLIMB_FOOT=1.0;
- public static function walkContact(array $from,array $to,array $path,array $surfaces,array $mapLevels,callable $terrain,bool $enter=true):?array {
+ public static function walkContact(array $from,array $to,array $path,array $surfaces,array $mapLevels,callable $terrain,bool $enter=true,?array &$edge=null):?array {
   if(FloorGeometry::isAirborne($from)||!empty($from['_floorTraversal']))return null;
   $levels=self::levels($mapLevels);
   $floors=array_values(array_filter($surfaces,fn($s)=>(($s['kind']??'')==='floor'||!empty($s['templateCube']))&&isset($levels[$s['levelId']??''])&&!($levels[$s['levelId']]['hidden']??false)));
@@ -226,15 +227,26 @@ final class FloorSupport {
   $overlap=fn($p,$s)=>self::intersects($p,$s,$levels[$s['levelId']]['cutouts']??[]);
   $support=null;
   foreach($floors as $s)if(($from['_supportSurfaceId']??null)===($s['id']??null)&&$overlap($from,$s)){$support=$s;break;}
-  if(!$support)foreach($floors as $s)if(($s['kind']??'')==='floor'&&empty($s['boxTop'])&&($from['levelId']??'level-0')!=='level-0'&&$from['levelId']===$s['levelId']&&$overlap($from,$s)){$support=$s;break;}
+  if(!$support&&($from['levelId']??'level-0')!=='level-0'){
+   // A newly placed token may have a display level but no plate id.
+   // Prefer the panel nearest that level, regardless of export order.
+   $z=FloorGeometry::elevations($mapLevels)[$from['levelId']]??0;
+   $delta=INF;
+   foreach($floors as $s)if(($s['kind']??'')==='floor'&&empty($s['boxTop'])&&empty($s['templateCube'])&&
+      $from['levelId']===$s['levelId']&&abs($s['height']-$z)<$delta&&$overlap($from,$s)){
+       $support=$s;$delta=abs($s['height']-$z);
+   }
+  }
   $boxes=array_values(array_filter($floors,fn($s)=>!empty($s['boxTop'])));
   $support??=self::terrainContact($from,$floors,$mapLevels,$terrain($from),.1);
+  $origin=$support;
   $previous=$from;
   // Gone over an edge (off a top more than a plain step above the ground beside it): until he lands on something he is
   // up at the height he left, so he climbs onto nothing on the way down (Thornbriar, November 10, 2026: off the north
   // snag at 7 he was put up onto the climbable leg step at 4 from the ground under it, and no fall was counted).
   $air=null;
-  foreach([...$path,$to] as $end){
+  $legs=[...$path,$to];
+  foreach($legs as $index=>$end){
    $start=$previous;$dx=$end['column']-$start['column'];$dy=$end['row']-$start['row'];
    $steps=max(1,min(8192,(int)ceil(max(abs($dx),abs($dy))*8)));
    for($i=1;$i<=$steps;$i++){
@@ -249,8 +261,16 @@ final class FloorSupport {
      // number, before its outline (and every cut-out of its floor) is laid over the token's square.
      // On a map of many plates that outline work, done for every plate at every step, was nearly
      // all the time a push took.
+     // Choose the connected sheet before any coincident, unrelated surface.
+     // Joining is local to a supported walker and never widens PLATE_REACH.
      $ground=null;
-     foreach($floors as $s){
+     if(!empty($priorSupport['walkGroup']))foreach($floors as $s){
+      if(($s['walkGroup']??null)!==$priorSupport['walkGroup']||abs($s['height']-$height)>self::BOX_REACH+1e-6
+        ||$s['height']<($ground??=$terrain($p))-.1-1e-6||!$overlap($p,$s))continue;
+      if(SurfaceLinks::joined($priorSupport,$s,$previous,$p,$overlap)||
+         SurfaceLinks::diagonal($priorSupport,$s,$previous,$p,$overlap,$floors,self::BOX_REACH)){$support=$s;break;}
+     }
+     if(!$support)foreach($floors as $s){
       $cube=!empty($s['templateCube'])||!empty($priorSupport['templateCube']);
       $down=self::BOX_REACH;
       if((!empty($s['boxTop'])?($s['height']>$height?(!empty($s['climbable'])?$s['base']-$height>self::CLIMB_FOOT+1e-6:$s['height']-$height>self::BOX_REACH+1e-6):$height-$s['height']>$down+1e-6):(!empty($priorSupport['boxTop'])?$s['height']-$height>self::PLATE_REACH+1e-6||$height-$s['height']>$down+1e-6:abs($s['height']-$height)>($cube?.1:self::PLATE_REACH)+1e-6))||($support&&$s['height']<=$support['height'])||(!$enter&&!empty($s['boxTop'])&&$s['height']>$height+1e-6))continue;
@@ -258,6 +278,35 @@ final class FloorSupport {
       if(!$cube||!$overlap($previous,$s)||($priorSupport&&self::cubeTouches($priorSupport,$s)))$support=$s;
      }
      if($support)$air=null;
+     elseif($edge===[] && $priorSupport && ($priorSupport['kind']??'')==='floor' && empty($priorSupport['templateCube']) &&
+            $height-($ground??=$terrain($p))>self::BOX_REACH+1e-6){
+      // No horizontal contact remains. The first solid deck directly
+      // underneath wins, even within the same display level.
+      $below=null;
+      foreach($floors as $r){
+       if($r['height']>$height+1e-6||$r['height']<$ground-1e-6||
+          ($below&&$r['height']<=$below['height'])||!$overlap($p,$r))continue;
+       $below=$r;
+      }
+      $bottom=$below['height']??$ground;
+      if($height-$bottom>self::BOX_REACH+1e-6){
+       $remaining=max(abs($dx),abs($dy))*(1-$i/$steps);
+       for($j=$index+1;$j<count($legs);$j++)$remaining+=max(abs($legs[$j]['column']-$legs[$j-1]['column']),abs($legs[$j]['row']-$legs[$j-1]['row']));
+       // Crossing a low rock on the rim in one move uses the lip
+       // below it. Starting a later move on the rock uses its own top.
+       $top=$height;
+       if(!empty($priorSupport['boxTop']) && $origin && $origin['id']!==$priorSupport['id'] &&
+          $height-$priorSupport['base']<1-1e-6 && abs($origin['height']-$priorSupport['base'])<=.125 &&
+          $priorSupport['base']-$bottom>self::BOX_REACH+1e-6)$top=$priorSupport['base'];
+       $edge=['top'=>$top,'bottom'=>$bottom,'source'=>$priorSupport['id'],'surfaceId'=>$below['id']??null,
+              'levelId'=>$below['levelId']??'level-0','at'=>$p,'remaining'=>$remaining,'leg'=>$index];
+      }elseif($below){
+       // The descending footprint came to rest within a normal step.
+       // Preserve the actual tile. Otherwise the display level takes its
+       // place and a shallow diagonal roof step can cause fall damage.
+       $support=$below;$air=null;
+      }
+     }
     }
     $previous=$p;
    }
@@ -285,15 +334,54 @@ final class FloorSupport {
   return $best;
  }
 
+ /** A vertical fall can land partway along a real stair. Return the
+  * same resumable entry record that walking in from its lower floor
+  * creates. Only an active two-ended slope can carry a falling token.
+  * The @stair key identifies the impact in reports, never a floor id. */
+ public static function rampCatch(array $p,array $config,float $altitude,float $below):?array {
+  $ramps=$config['environment']['walls']['value']['ramps']??[];
+  if(!$ramps)return null;
+  $map=$config['mapLevels']??[];$levels=self::levels($map);
+  $width=max(1,(float)($p['width']??1));$height=max(1,(float)($p['height']??1));
+  $x=$p['column']+$width/2;$y=$p['row']+$height/2;$answer=null;
+  foreach($ramps as $r){
+   if(!isset($r['id'],$r['fromLevel'],$r['toLevel'],$r['base'],$r['height'],$r['left'],$r['right'],$r['top'],$r['bottom']))continue;
+   $start=$r['fromLevel'];$end=$r['toLevel'];
+   if($start===$end||!isset($levels[$start],$levels[$end])||!empty($levels[$start]['hidden'])||!empty($levels[$end]['hidden']))continue;
+   if($x<=$r['left']+1e-7||$x>=$r['right']-1e-7||$y<=$r['top']+1e-7||$y>=$r['bottom']-1e-7)continue;
+   $dir=$r['direction']??'north';
+   $run=in_array($dir,['west','east'],true)?$r['right']-$r['left']:$r['bottom']-$r['top'];
+   $rise=$r['height']-$r['base'];
+   if($run<=0||$rise<=0||$rise/$run>=FloorGeometry::CLIMB_GRADE-1e-6)continue;
+   $along=match($dir){'west'=>$r['right']-$x,'east'=>$x-$r['left'],'south'=>$y-$r['top'],default=>$r['bottom']-$y};
+   $z=$r['base']+$rise*$along/$run;
+   if($z>$altitude+1e-6||$z<=$below+1e-6)continue;
+   $up=$start==='level-0'?($map['baseStairs']??[]):($levels[$start]['stairs']??[]);
+   $down=$end==='level-0'?($map['baseStairs']??[]):($levels[$end]['stairs']??[]);
+   $a=array_column($up,null,'id')[$r['id']]??null;$b=array_column($down,null,'id')[$r['id']]??null;
+   if(($a['direction']??'')!=='up'||($a['linkedLevelId']??null)!==$end||
+      ($b['direction']??'')!=='down'||($b['linkedLevelId']??null)!==$start)continue;
+   $record=['stairId'=>$r['id'],'signature'=>hash('sha256',json_encode([$start,$width,$height,$a])),'entry'=>'red'];
+   $answer=['id'=>'@stair:'.$r['id'],'height'=>$z,'levelId'=>$start,'rampId'=>$r['id'],'traversal'=>$record];
+   $below=$z;
+  }
+  return $answer;
+ }
+
  /** Highest supported visible surface below a descending flier. */
- public static function landing(array $p,array $surfaces,array $mapLevels,float $altitude,float $ground):array {
+ public static function landing(array $p,array $surfaces,array $mapLevels,float $altitude,float $ground,bool $physicalOnly=false):array {
   $levels=self::levels($mapLevels);
   $best=['levelId'=>'level-0','height'=>$ground,'id'=>null];
   foreach($surfaces as $s){
+   if($physicalOnly&&($s['kind']??'')!=='floor'&&empty($s['templateCube']))continue;
    $id=$s['levelId']??'level-0';$level=$levels[$id]??null;
    if(($id!=='level-0'&&!$level)||($level['hidden']??false)||$s['height']>$altitude+1e-6||$s['height']<$best['height']-1e-6)continue;
+   // On equal-height neighbors, use the same first contact as the walker
+   // and the renderer. Prefer actual decking over unlabelled terrain.
+   if(($best['id']??null)!==null&&$s['height']<=$best['height'])continue;
    if(self::intersects($p,$s,$level['cutouts']??[]))$best=$s;
   }
+  if($physicalOnly)return $best;
   foreach(FloorGeometry::elevations($mapLevels) as $id=>$height){
    if($id==='level-0'||($levels[$id]['hidden']??false)||$height>$altitude+1e-6||$height<=$best['height'])continue;
    if(self::supported([...$p,'levelId'=>$id],$surfaces)===null&&!FloorGeometry::fullyUnsupported($p,$levels[$id]))$best=['levelId'=>$id,'height'=>$height,'id'=>null];

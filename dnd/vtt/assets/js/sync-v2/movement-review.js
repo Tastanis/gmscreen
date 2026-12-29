@@ -4,6 +4,14 @@ export function moveOriginChanged(before, now) {
   if (!before || !now) return false;
   return Number(before.column) !== Number(now.column) || Number(before.row) !== Number(now.row)
     || (before.levelId || 'level-0') !== (now.levelId || 'level-0')
+    || Number(before.width||1)!==Number(now.width||1) || Number(before.height||1)!==Number(now.height||1)
+    || Number(before._squeeze?.width||0)!==Number(now._squeeze?.width||0)
+    || Number(before._squeeze?.height||0)!==Number(now._squeeze?.height||0)
+    || (before._squeeze?.costMultiplier||1)!==(now._squeeze?.costMultiplier||1)
+    || (before.movementMode||'ground')!==(now.movementMode||'ground')
+    || (before._floorTraversal?.stairId??null)!==(now._floorTraversal?.stairId??null)
+    || (before._floorTraversal?.entry??null)!==(now._floorTraversal?.entry??null)
+    || (before._floorTraversal?.signature??null)!==(now._floorTraversal?.signature??null)
     || Number(before.flightHeight ?? 0) !== Number(now.flightHeight ?? 0)
     || (before._supportSurfaceId ?? null) !== (now._supportSurfaceId ?? null);
 }

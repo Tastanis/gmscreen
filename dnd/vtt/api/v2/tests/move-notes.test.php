@@ -57,8 +57,10 @@ try {
     // The words themselves.
     checkNote(MovementUndo::kindOf('forced', ['by' => ['id' => 'x', 'verb' => 'pull']]) === 'pull' && MovementUndo::kindOf('forced', null, false, ['verb' => 'verticalPush']) === 'push'
         && MovementUndo::kindOf('walk', null, true) === 'teleport' && MovementUndo::kindOf('shift', null) === 'shift', 'kindOf');
-    $many = MovementUndo::note(['history' => [['from' => [], 'to' => []]]], 'nonsense', array_fill(0, 60, ['column' => 1, 'row' => 2]), false);
-    checkNote($many['history'][0]['kind'] === 'walk' && count($many['history'][0]['path']) === 24, 'An unknown kind is a walk, and never more than 24 corners are kept');
+    $many = MovementUndo::note(['history' => [['from' => [], 'to' => []]]], 'nonsense', array_map(fn($i)=>['column'=>$i,'row'=>$i%2], range(0,299)), false);
+    checkNote($many['history'][0]['kind'] === 'walk' && count($many['history'][0]['path']) === 256
+        && $many['history'][0]['path'][255] === ['column'=>255.0,'row'=>1.0],
+        'An unknown kind is a walk and the complete path up to the command limit is retained');
 
     echo "Move notes: a walk with its corners, a push that hit, a pull, a slide and a teleport are each noted on the token's receipt.\n";
 } finally {

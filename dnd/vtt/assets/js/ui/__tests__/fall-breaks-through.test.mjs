@@ -25,7 +25,9 @@ test('the limits are rows of the rules table', () => {
 
 test('"Climb down" all the way travels with the move, so the server breaks nothing', () => {
   const board = readFileSync(new URL('../board-interactions.js', import.meta.url), 'utf8');
-  assert.match(board, /if \(climbDown\.all\) \{ climbDownChosen\.add\(move\.placementId\); wallAnswers\.set\(move\.placementId, \{ \.\.\.\(wallAnswers\.get\(move\.placementId\) \|\| \{\}\), climbDown: true \}\); \}/);
+  assert.match(board, /if \(climbDown\.all\) \{ wallAnswers\.set\(move\.placementId, \{ \.\.\.\(wallAnswers\.get\(move\.placementId\) \|\| \{\}\), climbDown: true \}\); \}/);
+  assert.match(board,/if\(!chosen && climbDown\?\.all\)climbDownChosen\.add\(climbDown\.id\);/);
+  assert.match(board,/move\.ledgeDescent=\{squares,top:drop\.top,bottom:drop\.bottom\};/);
   const runtime = readFileSync(new URL('../../sync-v2/token-movement-runtime.js', import.meta.url), 'utf8');
   assert.equal(runtime.match(/climbDown === true \? \{climbDown:true\} : \{\}/g)?.length, 3, 'on every way a move is sent');
 });

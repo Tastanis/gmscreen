@@ -5,11 +5,17 @@ require_once __DIR__.'/WallObjects.php';
 require_once __DIR__.'/MapLabels.php';
 /** Server-owned fall geometry; damage remains an explicitly reviewed outcome. */
 final class FallOutcome {
- public static function plan(array $from,array $to,array $config,string $kind,array $path=[],?string $cause=null,bool $climbedDown=false):?array {
+ public static function plan(array $from,array $to,array $config,string $kind,array $path=[],?string $cause=null,bool $climbedDown=false,?float $edgeTop=null):?array {
   if(!isset($from['column'],$from['row'],$to['column'],$to['row']))return null;
   if(in_array($kind,['undo','teleport'],true)||FloorGeometry::isAirborne($to))return null;
   $landing=WallMovement::height($to,$config);$top=null;
-  if(FloorGeometry::isAirborne($from))$top=(float)($from['flightHeight']??WallMovement::height($from,$config));
+  // With a checked edge, the first struck plate has already been selected.
+  // Start at terrain so its material can still break and reveal a lower deck.
+  if($edgeTop!==null && in_array($kind,['walk','shift'],true)){
+   $top=$edgeTop;
+   $landing=WallMovement::terrain($to['column']+($to['width']??1)/2,$to['row']+($to['height']??1)/2,$config);
+  }
+  elseif(FloorGeometry::isAirborne($from))$top=(float)($from['flightHeight']??WallMovement::height($from,$config));
   // A creature that changed floors by walking the length of a stair, ramp or vine walked down it.
   // Without this, coming down one that ends on the ground (no plate at its foot) in a single move
   // was a fall of its whole height: 12 squares for the Orchard's vine from the ground to a mid island.
@@ -40,7 +46,7 @@ final class FallOutcome {
   // The nearest whole square, as a climb up the same face is counted (stepRise in terrain-math.mjs):
   // a 3.75-high face is 4 squares both ways. A drop of less than one square is still no fall.
   $full=($from['fullHeightDrop']??false)===true&&($from['movementMode']??'')==='hover'&&empty($to['fullHeightDrop']);
-  return ['squares'=>max(1,(int)floor($top-$landing+.5+1e-6)),'fromHeight'=>$top,'landingHeight'=>$landing,'forcedDown'=>false,...($full?['unreduced'=>true]:[]),...($onto?['landsOn'=>['id'=>$onto['id'],'levelId'=>$onto['levelId']]]:[]),
+  return ['squares'=>max(1,(int)floor($top-$landing+.5+1e-6)),'fromHeight'=>$top,'landingHeight'=>$landing,'forcedDown'=>false,...($full?['unreduced'=>true]:[]),...($edgeTop!==null&&!$climbedDown?['edgeResolved'=>true]:[]),...($onto?['landsOn'=>isset($onto['traversal'])?['id'=>null,'levelId'=>$onto['levelId'],'traversal'=>$onto['traversal']]:['id'=>$onto['id'],'levelId'=>$onto['levelId']]]:[]),
    ...($through?['breaks'=>$through['breaks'],'breakThrough'=>$through['pieces'],...($onto?[]:['throughToGround'=>true])]:[])];
  }
  /**
@@ -80,7 +86,9 @@ final class FallOutcome {
    else break;
    $landing=$ground;
    $surfaces=array_values(array_filter(FloorSupport::surfaces($model),fn($s)=>(($s['kind']??'')==='floor'||!empty($s['templateCube']))&&isset($s['id'])&&!isset($skip[$s['id']])));
-   $best=$surfaces?FloorSupport::landing($to,$surfaces,$config['mapLevels']??[],(float)$onto['height']-1e-6,-INF):null;
+   $best=$surfaces?FloorSupport::landing($to,$surfaces,$config['mapLevels']??[],(float)$onto['height']-1e-6,-INF,true):null;
+   $best=FloorSupport::rampCatch($to,$config,(float)$onto['height']-1e-6,max($ground,(float)($best['height']??$ground)))??$best;
+   if(isset($best['traversal'])){$landing=$best['height'];$onto=$best;break;}
    $landing=max($ground,(float)($best['height']??$ground));
    $onto=($best['id']??null)!==null&&(float)$best['height']>$ground+1e-6?['id'=>$best['id'],'levelId'=>$best['levelId']??'level-0','height'=>(float)$best['height']]:null;
   }
@@ -89,8 +97,9 @@ final class FallOutcome {
  /** The highest floor (a plate, a box top, a summoned cube) under a creature at or below a height, or null. */
  public static function surfaceBelow(array $at,float $top,array $config):?array {
   $surfaces=array_values(array_filter(FloorSupport::surfaces($config['environment']['walls']['value']??[]),fn($s)=>(($s['kind']??'')==='floor'||!empty($s['templateCube']))&&isset($s['id'])));
-  if(!$surfaces)return null;
-  $best=FloorSupport::landing($at,$surfaces,$config['mapLevels']??[],$top+1e-6,-INF);
+  $best=FloorSupport::landing($at,$surfaces,$config['mapLevels']??[],$top+1e-6,-INF,true);
+  $stair=FloorSupport::rampCatch($at,$config,$top,(float)$best['height']);
+  if($stair)return $stair;
   return ($best['id']??null)!==null?['id'=>$best['id'],'levelId'=>$best['levelId']??'level-0','height'=>(float)$best['height']]:null;
  }
  /** The height a move over ground falls from: the top of the sharpest drop it crosses, or null when it crosses none. */
@@ -106,7 +115,7 @@ final class FallOutcome {
    while($d>1e-7&&$skip<$d-1e-7){
     $hit=TerrainContact::first($at($skip),$point,$terrain,$standing,-1);if($hit===null)break;
     $step=$skip+floor($hit+1e-6);
-    if(!MapLabels::walkedBump($at($step),$at(min($d,$step+1)),$standing,$smooth)){$contact=$step;break;}
+    if(!MapLabels::walkedBump($at($step),$at(min($d,$step+1)),$standing,$smooth,$config)){$contact=$step;break;}
     $skip=$step+1;
    }
    // The top of a fall is the middle of the square the creature left, the same place a climb up
@@ -117,7 +126,7 @@ final class FallOutcome {
    elseif($d>1e-7){
     for($i=0;$i<ceil($d-1e-6);$i++){
      $upper=$at($i);$lower=$at(min($d,$i+1));$high=$standing($upper);
-     if($high-$standing($lower)>=1.5-1e-6&&!MapLabels::walkedBump($upper,$lower,$standing,$smooth)&&TerrainContact::first($lower,$upper,$terrain,$standing)!==null){$top=max($top??-INF,$high);break;}
+     if($high-$standing($lower)>=1.5-1e-6&&!MapLabels::walkedBump($upper,$lower,$standing,$smooth,$config)&&TerrainContact::first($lower,$upper,$terrain,$standing)!==null){$top=max($top??-INF,$high);break;}
     }
    }
    $previous=[...$previous,...$point];
@@ -181,7 +190,11 @@ final class FallOutcome {
     $p=[...$to,'column'=>round($to['column'])+$x,'row'=>round($to['row'])+$y];
     if($p['column']<0||$p['row']<0||array_filter($others,fn($other)=>self::overlaps($p,$other)))continue;
     if(FloorGeometry::fallingDestination($p,$config['mapLevels']??[],FloorSupport::surfaces($config['environment']['walls']['value']??[]))!==null)continue;
-    if(abs(WallMovement::height($p,$config)-WallMovement::height($to,$config))>=self::LANDING_STEP)continue;
+    if(FloorGeometry::carriedByStair($to,$config['mapLevels']??[])){
+    $stair=FloorSupport::rampCatch($p,$config,WallMovement::height($to,$config)+self::LANDING_STEP,-INF);
+    if(!$stair||$stair['rampId']!==$to['_floorTraversal']['stairId'])continue;
+   }
+   if(abs(WallMovement::height($p,$config)-WallMovement::height($to,$config))>=self::LANDING_STEP)continue;
     if(WallObjects::under($p,$config))continue;
     if(!empty($model['segments'])&&WallMovement::blocked($model,$to,$p,$config))continue;
     return ['placement'=>$p,'collidedIds'=>array_column($hit,'id'),'relocated'=>true];

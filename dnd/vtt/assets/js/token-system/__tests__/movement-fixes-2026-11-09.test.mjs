@@ -108,7 +108,7 @@ test('C: a forced drag does not show as movement spent', () => {
 
 test('E: moves through creatures switches the enemy surcharge off; a closed secret door stops the outline and the route', () => {
   const board = readFileSync(new URL('../../ui/board-interactions.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  assert.match(board, /if \(rules\?\.moveThroughCreatures\) \{ enemySquaresCache = \{ state, id, squares \}; return squares; \}/);
+  assert.match(board, /if \(rules\?\.moveThroughCreatures\) \{ enemySquaresCache\.floors\.set\(onLevel,squares\); return squares; \}/);
   const zones = readFileSync(new URL('../../ui/terrain-zones-overlay.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   assert.match(zones, /q\?\.kind === 'door' && q\.edge\?\.secret === true && q\.edge\?\.open !== true\)\) return null;/);
   const planner = readFileSync(new URL('../../../../board3d/route-planner.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n');

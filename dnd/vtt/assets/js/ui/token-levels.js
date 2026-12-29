@@ -1,6 +1,8 @@
 import { verticalFloorDistance } from '../state/normalize/floor-elevation.js';
 import {
   BASE_MAP_LEVEL_ID,
+  baseLevelName,
+  mapLevelTitles,
   normalizeMapLevelsState,
   normalizeMapLevelCutout,
   resolvePlacementLevelId,
@@ -36,10 +38,10 @@ export function getOrderedTokenMapLevels(levels = []) {
 // level. Callers that opt into `includeBaseLevel` get this entry prepended
 // to the ordered list so up/down navigation and token-settings move
 // controls can target it.
-function buildVirtualBaseLevelEntry() {
+function buildVirtualBaseLevelEntry(map) {
   return {
     id: BASE_MAP_LEVEL_ID,
-    name: 'Level 0',
+    name: baseLevelName(map),
     visible: true,
     opacity: 1,
     zIndex: -Infinity,
@@ -51,12 +53,13 @@ function buildVirtualBaseLevelEntry() {
   };
 }
 
-function getOrderedTokenMapLevelsWithBase(rawLevels = [], options = {}) {
-  const stored = getOrderedTokenMapLevels(rawLevels);
+function getOrderedTokenMapLevelsWithBase(map, options = {}) {
+  const titled = mapLevelTitles(map);
+  const stored = getOrderedTokenMapLevels(titled?.levels ?? []);
   if (!options || !options.includeBaseLevel) {
     return stored;
   }
-  return [buildVirtualBaseLevelEntry(), ...stored];
+  return [buildVirtualBaseLevelEntry(titled), ...stored];
 }
 
 export function resolveSceneTokenLevelState(state = {}, sceneId = null) {
@@ -134,7 +137,7 @@ export function getPlayerTokenMapLevelVisibility(placement = {}, mapLevelsState 
       hasLevels: false,
     });
   }
-  const levels = getOrderedTokenMapLevelsWithBase(mapLevelsState?.levels ?? [], {
+  const levels = getOrderedTokenMapLevelsWithBase(mapLevelsState, {
     includeBaseLevel: true,
   });
 
@@ -250,7 +253,7 @@ export function getAdjacentTokenLevel(
   // `includeBaseLevel: true` so up/down navigation can step into and out
   // of the virtual Level 0 entry. Callers that only browse stored
   // Level 1+ keep the prior behavior.
-  const levels = getOrderedTokenMapLevelsWithBase(mapLevelsState?.levels ?? [], options);
+  const levels = getOrderedTokenMapLevelsWithBase(mapLevelsState, options);
   if (levels.length < 2) {
     return null;
   }
@@ -278,7 +281,7 @@ export function getAdjacentTokenLevel(
 }
 
 export function getTokenLevelControlState(mapLevelsState = null, placement = {}, options = {}) {
-  const levels = getOrderedTokenMapLevelsWithBase(mapLevelsState?.levels ?? [], options);
+  const levels = getOrderedTokenMapLevelsWithBase(mapLevelsState, options);
   // Levels v2: when Level 0 is in the navigation set, resolve a
   // placement's level via `resolvePlacementLevelId` so a token with
   // `levelId === BASE_MAP_LEVEL_ID` (or missing/blank) is recognized as
@@ -301,7 +304,7 @@ export function getTokenLevelControlState(mapLevelsState = null, placement = {},
 }
 
 export function getMapLevelNavigationControlState(mapLevelsState = null, options = {}) {
-  const levels = getOrderedTokenMapLevelsWithBase(mapLevelsState?.levels ?? [], options);
+  const levels = getOrderedTokenMapLevelsWithBase(mapLevelsState, options);
   // Levels v2: callers (e.g. the GM nav) may pass an explicit
   // `currentLevelId` resolved from the per-user `userLevelState` so the
   // nav reflects the GM's per-user level instead of the legacy
@@ -451,7 +454,7 @@ function isCellOpenThroughHigherMapLevels(levels, startIndex, endIndex, cell, mo
 // Levels v2 §5.5.4: scale below-level tokens by 10% per level of distance,
 // floored at 50%. Same-level and above-level tokens render at 100%.
 export function hasOpenFloorPath(a = {}, b = {}, mapLevelsState = null) {
-  const levels = getOrderedLevelsWithBase(mapLevelsState?.levels ?? []);
+  const levels = getOrderedLevelsWithBase(mapLevelsState);
   const aIndex = levels.findIndex(level => level.id === resolvePlacementLevelId(a));
   const bIndex = levels.findIndex(level => level.id === resolvePlacementLevelId(b));
   if (aIndex < 0 || bIndex < 0 || levels[aIndex].hidden || levels[bIndex].hidden) return false;
@@ -475,8 +478,8 @@ export function getMapLevelDistanceScale(direction, distance) {
 
 // Build the level list used by the v2 presentation pipeline:
 // `[Level 0, ...stored Level 1+]` ordered by zIndex.
-function getOrderedLevelsWithBase(rawLevels = []) {
-  return [buildVirtualBaseLevelEntry(), ...getOrderedTokenMapLevels(rawLevels)];
+function getOrderedLevelsWithBase(map) {
+  return getOrderedTokenMapLevelsWithBase(map, { includeBaseLevel: true });
 }
 
 // Levels v2 §5.5.4 step 5: expanded cutout cells are the raw cutout cells
@@ -523,7 +526,7 @@ function buildExpandedCutoutCellSet(level) {
 // applies (legacy partial-mask behavior). Cross-level visibility is binary
 // per §5.5.4.
 export function getTokenLevelPresentation(placement = {}, mapLevelsState = null, options = {}) {
-  const levels = getOrderedLevelsWithBase(mapLevelsState?.levels ?? []);
+  const levels = getOrderedLevelsWithBase(mapLevelsState);
   const placementLevelId = resolvePlacementLevelId(placement);
   const placementLevelIndex = levels.findIndex((level) => level.id === placementLevelId);
 
@@ -729,7 +732,7 @@ export function isPlacementFullyInsideRawCutouts(placement = {}, level = null) {
 // from scene state); the helper builds the full ordered list with Level 0
 // prepended internally.
 export function getFallingDestinationLevelId(placement = {}, mapLevelsState = null) {
-  const levels = getOrderedLevelsWithBase(mapLevelsState?.levels ?? []);
+  const levels = getOrderedLevelsWithBase(mapLevelsState);
   if (levels.length <= 1) {
     return null;
   }

@@ -18,7 +18,9 @@ export function nextReviewableFall(records,user,scene,placement){
   [record.targetId,...(record.details?.collidedIds||[])].every(id=>!!placement(id)));
 }
 /** The Climbing choice is offered only when the creature walked or shifted off the edge itself. */
-export function fallAllowsClimbing(details){return !details?.unreduced&&['walk','shift'].includes(details?.movementKind);}
+// A checked ledge already offered every legal route. A climb speed only
+// changes its price, and cannot undo a confirmed fall or create a rope.
+export function fallAllowsClimbing(details){return !details?.unreduced&&!details?.edgeResolved&&['walk','shift'].includes(details?.movementKind);}
 /**
  * What a fall breaks by landing on it, in words for the review: "stone", "wood and glass", or ''.
  * The walls themselves are broken by the server when the fall is confirmed (FallOutcome::landing).
@@ -41,7 +43,36 @@ export function fallBreakThrough(details){
 // `climbing` is optional: {extra(record,faller)} gives the movement a climb down costs,
 // {charge(record,extra)} adds it to the turn, and {free(record,faller)} says the creature climbs
 // at full speed, so a walk off an edge is no fall for it. Without `climbing` the review is as before.
-export function mountFallReview({context,placement,traits,damage,prone,climbing=null,api=collisionRequest,fallReaction=null}){
+// A movement receipt may have several effects, even for the same token.
+// Wait only for this mover's fall, never a different scene, turn or actor.
+// There is no effect to apply here. The existing review remains its owner.
+export function landingState(records,sceneId,targetId,operationId){
+ if(!Array.isArray(records)||!operationId)return 'uncertain';
+ const receipt=records.find(r=>r.kind==='fall'&&r.targetId===targetId&&r.sceneId===sceneId&&
+   (r.operationId===operationId+':fall:'+targetId||r.operationId===operationId));
+ if(!receipt)return 'clear';
+ if(receipt.status==='completed'||receipt.status==='dismissed')
+   return receipt.details?.needsPlacementReview?'placement':'clear';
+ return ['pending','executing'].includes(receipt.status)?'waiting':'uncertain';
+}
+export function mountFallReview({context,placement,traits,damage,prone,climbing=null,api:request=collisionRequest,fallReaction=null}){
+ const listeners=new Set(),outcomes=new Map(),manual=new Set();
+ const remember=(id,result)=>{
+   outcomes.set(id,result);
+   if(outcomes.size>64)outcomes.delete(outcomes.keys().next().value);
+   for(const wake of listeners)wake();
+ };
+ // Publish after persistence, never at the instant a button was clicked.
+ const api=async(change,op)=>{
+   const result=await request(change,op);
+   if(change?.action==='finish'){
+     const id=change.operationId;
+     if(change.status==='dismissed')remember(id,manual.has(id)?'placement':'clear');
+     if(change.status==='needs_review')remember(id,'uncertain');
+     manual.delete(id);
+   }
+   return result;
+ };
  let busy=false,popup=null,disposed=false,timer=null,wakePending=false;
  let undock=null;
  const animated=new Set(),uncertainDismissals=new Set();
@@ -57,6 +88,8 @@ export function mountFallReview({context,placement,traits,damage,prone,climbing=
    const records=await api(),record=nextReviewableFall(records,c.userId,c.sceneId,placement);if(!record)return;
    const faller=placement(record.targetId);if(!faller)return;
    const details=record.details||{};
+   if(details.needsPlacementReview)manual.add(record.operationId);
+   remember(record.operationId,'waiting');
    // A creature with a climb speed that walked itself off the edge climbed down. No pop-up, no damage.
    const breaks=fallBreaks(details);
    // Asked before the walk and answered "Climb down" all the way (board-interactions.js, the ledge question): taken as a climb, no pop-up.
@@ -137,7 +170,9 @@ export function mountFallReview({context,placement,traits,damage,prone,climbing=
       if(amount)await damage(target.id,amount,'',reaction?.track(target.id)?{strike:reaction.receipt}:undefined);
       if(target.prone)await prone(target.id);
      }
-     await api({...key,action:'finish',status:'completed'});close();
+     await api({...key,action:'finish',status:'completed'});
+     remember(record.operationId,details.needsPlacementReview?'placement':targets[0].prone?'prone':'clear');
+     close();
     }catch(e){try{await api({...key,action:'finish',status:'needs_review'});}catch{}status.textContent='Outcome uncertain. Check stamina and conditions in GM recovery; do not apply again.';}
    };
    if(dismissalUnconfirmed){apply.disabled=dismiss.disabled=input.disabled=true;if(climb)climb.disabled=true;status.textContent='Dismissal unconfirmed. Reload to check the outcome.';}
@@ -162,5 +197,34 @@ export function mountFallReview({context,placement,traits,damage,prone,climbing=
  schedule(0);
  const dispose=()=>{disposed=true;clearTimeout(timer);document.removeEventListener('visibilitychange',visible);globalThis.removeEventListener?.('online',visible);undock?.();popup?.remove();};
  dispose.wake=wake;
+ dispose.waitForLanding=async({sceneId,operationId,targetId,cancelled=()=>false})=>{
+   if(!operationId)return 'uncertain';
+   const receipt=operationId+':fall:'+targetId;
+   const owner=context()?.userId;
+   let nextCheck=Date.now()+550,inFlight=false,observed='waiting';
+   wake();
+   while(!disposed&&!cancelled()&&context()?.sceneId===sceneId&&owner&&context()?.userId===owner){
+     const local=outcomes.get(receipt);
+     if(local&&local!=='waiting')return local;
+     if(observed!=='waiting')return observed;
+     if(document.hidden||globalThis.navigator?.onLine===false)return 'uncertain';
+     // Normally this tab's review completes the receipt. Only look up the
+     // operation separately if no review arrived, or a different tab owns it.
+     if(!inFlight&&Date.now()>=nextCheck&&(!local||!popup&&!busy)){
+       inFlight=true;
+       api(null,operationId).then(records=>{
+         observed=landingState(records,sceneId,targetId,operationId);
+       }).catch(()=>{observed='uncertain';}).finally(()=>{
+         nextCheck=Date.now()+3000;inFlight=false;
+         for(const notify of listeners)notify();
+       });
+     }
+     await new Promise(resolve=>{
+       const done=()=>{clearTimeout(timer);listeners.delete(done);resolve();};
+       const timer=setTimeout(done,180);listeners.add(done);
+     });
+   }
+   return 'cancelled';
+ };
  return dispose;
 }

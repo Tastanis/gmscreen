@@ -25,6 +25,8 @@ final class MovementUndo
         $to = is_array($history) && $history ? ($history[array_key_last($history)]['to'] ?? null) : null;
         if (!is_array($to) || !is_numeric($to['column'] ?? null) || !is_numeric($to['row'] ?? null)
             || !is_numeric($placement['column'] ?? null) || !is_numeric($placement['row'] ?? null)) return false;
+        if(isset($to['width'])&&(($placement['width']??1)!=$to['width']||($placement['height']??1)!=$to['height']
+            ||($placement['_squeeze']??null)!==($to['_squeeze']??null)))return false;
         return (float) $to['column'] === (float) $placement['column'] && (float) $to['row'] === (float) $placement['row']
             && ($to['levelId'] ?? FloorGeometry::BASE) === ($placement['levelId'] ?? FloorGeometry::BASE);
     }
@@ -38,6 +40,24 @@ final class MovementUndo
             'geometry'=>hash('sha256', json_encode($mapLevels)),
             ...($operationId !== null ? ['operationId'=>$operationId] : []),
             ...($groupMove ? ['groupMove'=>true] : [])];
+        // Only shape-changing moves may undo a footprint change. Store both
+        // sides so a later resize never gets silently overwritten.
+        if(($current['_squeeze']??null)!==($next['_squeeze']??null)||
+            ((!empty($current['_squeeze'])||!empty($next['_squeeze']))&&
+            (($current['width']??1)!=($next['width']??1)||($current['height']??1)!=($next['height']??1)))){
+            $i=array_key_last($history);
+            foreach(['from'=>$current,'to'=>$next] as $side=>$p){
+                $history[$i][$side]+=['width'=>$p['width']??1,'height'=>$p['height']??1,'_squeeze'=>$p['_squeeze']??null];
+            }
+        }
+        // Only a move that actually changed these flags may restore them.
+        if (!empty($next['clinging']) && empty($current['clinging'])) {
+            $index=array_key_last($history);
+            $history[$index]['from']['clinging']=false;
+            $history[$index]['from']['movementMode']=$current['movementMode']??'ground';
+            $history[$index]['to']['clinging']=true;
+            $history[$index]['to']['movementMode']='hover';
+        }
         return ['actorId'=>$actorId, 'revision'=>$next['_entityRevision'], 'history'=>array_slice($history, -20)];
     }
 
@@ -54,17 +74,20 @@ final class MovementUndo
      * forced move was stopped by a wall or a creature. Only the newest entry keeps any of it: an older entry that
      * becomes the newest again (the move after it was undone) says nothing, and the token is set down without moving.
      */
-    public static function note(array $receipt, string $kind, array $path = [], bool $hit = false): array
+    public static function note(array $receipt, string $kind, array $path = [], bool $hit = false, ?array $ledgeClimb = null): array
     {
         if (empty($receipt['history'])) return $receipt;
-        foreach ($receipt['history'] as $i => $entry) unset($receipt['history'][$i]['kind'], $receipt['history'][$i]['path'], $receipt['history'][$i]['hit']);
+        foreach ($receipt['history'] as $i => $entry) unset($receipt['history'][$i]['kind'], $receipt['history'][$i]['path'], $receipt['history'][$i]['hit'], $receipt['history'][$i]['ledgeClimb'], $receipt['history'][$i]['travelBody']);
         $last = array_key_last($receipt['history']);
         $receipt['history'][$last]['kind'] = in_array($kind, ['walk', 'shift', 'slide', 'push', 'pull', 'teleport'], true) ? $kind : 'walk';
         $corners = [];
-        foreach (array_slice($path, 0, 24) as $point) {
+        // Match SyncV2Store::normalizeMovementPath. Only the newest
+        // receipt carries geometry, including the last turn before arrival.
+        foreach (array_slice($path, 0, 256) as $point) {
             if (is_array($point) && is_numeric($point['column'] ?? null) && is_numeric($point['row'] ?? null)) $corners[] = ['column' => (float) $point['column'], 'row' => (float) $point['row']];
         }
         if ($corners) $receipt['history'][$last]['path'] = $corners;
+        if ($ledgeClimb!==null) $receipt['history'][$last]['ledgeClimb']=$ledgeClimb;
         if ($hit) $receipt['history'][$last]['hit'] = true;
         return $receipt;
     }

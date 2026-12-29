@@ -90,7 +90,7 @@ test('FAULT 1: every square counts, however the move is made', () => {
   const cornered = normalMovementDetail('scene', 'gintaras', { ...drawnAhead, column: 10, row: 10 }, moved([10, 10], [12, 10], 'drag-1'),
     { source: 'acknowledgement', event: event('drag-1', { path: [{ column: 10, row: 13 }, { column: 12, row: 13 }, { nonsense: true }] }) });
   assert.deepEqual(cornered.path, [{ column: 10, row: 13 }, { column: 12, row: 13 }]);
-  assert.match(board, /const stops = \[from, \.\.\.\(Array\.isArray\(detail\.path\) \? detail\.path\.map\(\(corner\) => \(\{ \.\.\.from, column: corner\.column, row: corner\.row \}\)\) : \[\]\), to\];\s*const walked = stops\.slice\(1\)\.reduce\(\(sum, stop, index\) => sum \+ automationChebyshevDistance\(stops\[index\], stop\), 0\);/,
+  assert.match(board, /const stops = detail\.travel \|\| \[from, \.\.\.\(Array\.isArray\(detail\.path\) \? detail\.path\.map\(\(corner\) => \(\{ \.\.\.from, column: corner\.column, row: corner\.row \}\)\) : \[\]\), to\];\s*const walked = stops\.slice\(1\)\.reduce\(\(sum, stop, index\) => sum \+ automationChebyshevDistance\(stops\[index\], stop\), 0\);/,
     '3 down, 2 across, 3 up is 8 squares, not the 2 between its ends');
   const server = readFileSync(new URL('../../../../lib/SyncV2Store.php', import.meta.url), 'utf8');
   assert.match(server, /if \(\$restore === null && \$normalized\['path'\] !== \[\]\) \$event\['payload'\]\['path'\] = \$normalized\['path'\];/, 'the server sends the corners with the move');

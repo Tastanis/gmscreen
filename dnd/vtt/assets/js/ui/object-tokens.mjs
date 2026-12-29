@@ -34,7 +34,12 @@ export function moveSquares(from, path = [], to) {
  * For a watcher: how far the mover was at the start (`startGap`) and how close it came on the way or at the end
  * (`nearestGap`): -1 = on its squares, 0 = next to it, N = N empty squares between. Used by the `entersSpace` trigger.
  */
-export function entryGaps(watcher, from, path, to) {
+export function entryGaps(watcher, from, path, to, travel=null) {
+  if(travel?.length>=2){
+    const lane=entryGaps(watcher,travel[0],travel.slice(1,-1),travel.at(-1));
+    return {startGap:entryGaps(watcher,from,[],from).startGap,
+      nearestGap:Math.min(lane.startGap,lane.nearestGap,entryGaps(watcher,to,[],to).startGap)};
+  }
   const width = size(from, 'width'), height = size(from, 'height');
   const inside = (at) => at.column < watcher.column + size(watcher, 'width') && watcher.column < at.column + width
     && at.row < watcher.row + size(watcher, 'height') && watcher.row < at.row + height;

@@ -5,7 +5,7 @@ import { createAbilityAutomationHarness } from './support/automation-harness.mjs
 
 // "Until the start of your next turn, the target can move through solid matter, they ignore difficult terrain, and
 // their movement can't provoke opportunity attacks" (No More Than a Breeze). November 26, 2026: the first of the
-// three had no word in the format. A walk a wall is in the way of now goes straight through, made as a put is.
+// three had no word in the format. A walk a wall is in the way of now goes straight through, retaining its movement kind.
 
 const ally = { id: 'sharon', name: 'Sharon', placement: { id: 'sharon', name: 'Sharon' } };
 
@@ -34,8 +34,12 @@ test('a buff can let its bearer move through solid matter, with the other two, u
 test('the board reads it as a movement rule and sends a blocked walk straight through', () => {
   const board = readFileSync(new URL('../../../vtt/assets/js/ui/board-interactions.js', import.meta.url), 'utf8');
   assert.match(board, /\['ignoreDifficultTerrain', 'noOpportunityAttacks', 'moveThroughCreatures', 'moveThroughWalls'\]\.forEach\(\(flag\) => \{ if \(source\[flag\] === true\) rules\[flag\] = true; \}\);/);
-  assert.match(board, /const throughWalls=\['walk','shift'\]\.includes\(movementKind\)&&movementRulesFor\(original\)\.moveThroughWalls===true\s*&&Boolean\(window\.wallPrototype\?\.wallMet\?\.\(original,/, 'only when a wall is on the straight line there');
-  assert.match(board, /if\(throughWalls&&\['walk','shift'\]\.includes\(movementKind\)\)\{\s*movementKind='teleport';waypoints=\[\];/, 'made as a put is, which walls do not stop');
-  assert.match(board, /&&!movementRulesFor\(original\)\.moveThroughWalls\)blocked=blockedText\(met\.edge,true\);/, 'and the preview does not call it blocked');
-  assert.match(board, /if\(!waypoints\.length&&\['walk','shift'\]\.includes\(movementKind\)&&!throughWalls\)\{/, 'no route round the wall is planned');
+  const walls = readFileSync(new URL('../../../vtt/assets/js/ui/wall-properties.mjs', import.meta.url), 'utf8');
+  assert.match(walls, /!\['walk','shift'\]\.includes\(kind\)\|\|rules\?\.moveThroughWalls!==true\|\|!walls\?\.wallMet\?\.\(actor,target\)/, 'only when the ability is active and there is a wall');
+  assert.match(board, /const throughWalls=passThroughWall\(original,\{\.\.\.destination,path:waypoints,[^}]+\},\s*movementKind,movementRulesFor\(original\)/, 'commit checks the actual path and the current movement rules');
+  assert.match(board, /action=throughWalls&&moves\.length===1\s*\? \{id:'anyway',points:ruler,cost:window\.terrainZones/, 'only the affected mover crosses with the cost of the walk');
+  assert.match(board, /if\(chosen\?\.id==='anyway'\)answer\(moves\[0\]\.placementId,'moveAnyway'\)/, 'the ordinary movement command carries the wall answer');
+  assert.doesNotMatch(board, /if\(throughWalls[^{]*\)\{\s*movementKind='teleport'/, 'this feature does not open the teleport picker');
+  assert.match(board, /passThrough=!!intent&&validSurface!==false&&passThroughWall\(original,[\s\S]{0,350}blocked=passThrough\?null:decision\.blocked/, 'the same preview check suppresses the wall warning');
+  assert.match(board, /if\(!measured&&!manual&&!waypoints\.length&&\['walk','shift'\]\.includes\(movementKind\)&&!throughWalls\)\{/, 'no route round the wall is planned');
 });

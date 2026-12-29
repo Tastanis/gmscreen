@@ -498,6 +498,13 @@
   align-self: flex-start;
 }
 
+/* With the GM test button and map edits there are nine actions in a
+   two-column slot. Keep Undo under Start combat, out of the turn tracker. */
+.vtt-board__actions:has([data-ask-test-open]) [data-action="undo-token-move"] {
+  grid-column: 1;
+  grid-row: 5;
+}
+
 .vtt-board__actions .btn {
   min-height: 1.55rem;
   padding: 0.2rem 0.44rem;

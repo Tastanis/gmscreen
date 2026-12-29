@@ -68,3 +68,40 @@ test('Wall choice retains selectable out-of-range warning and canonical height p
   wall.click();assert.deepEqual(await choicePromise,{height:3,range:1,allowOutOfRange:true});
  }finally{globalThis.setTimeout=oldTimeout;globalThis.clearTimeout=oldClear;dom.window.close();}
 });
+
+test('3D Teleport uses the same named heights as inspection and keeps exact support on a slope',async()=>{
+ const dom=new JSDOM('<html><body></body></html>');
+ const originals=Object.fromEntries(['window','document','innerWidth','innerHeight','setTimeout','clearTimeout'].map(k=>[k,globalThis[k]]));
+ let arm;
+ try{
+  Object.assign(globalThis,{window:dom.window,document:dom.window.document,innerWidth:1280,innerHeight:720,
+   setTimeout(fn,ms){assert.equal(ms,500);arm=fn;return 1;},clearTimeout(){}});
+  window.vtt3dActive=true;
+  window.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
+  window.HTMLDialogElement.prototype.close=function(){this.open=false;};
+  const roof={id:'slate-4',kind:'floor',height:15.64,levelId:'level-0',points:[{x:3,y:2},{x:4,y:2},{x:4,y:3},{x:3,y:3}]};
+  const f=cubeFixture([], [roof]),map=f.context.state.boardState.sceneState.scene.mapLevels;
+  map.baseName='Basement';map.levels=[{id:'sky',name:'Roof',elevationSquares:18,captionPrefixes:['slate-']}];
+  const choose=()=>chooseTeleportHeight({...f,startHeight:6,range:9,preferredSurface:{surfaceId:roof.id,surfaceElevation:roof.height}});
+  const el=s=>document.querySelector(s);
+  const a=choose();arm();
+  assert.match(el('.vtt-teleport-choice__info').textContent,/Current height 6/);
+  assert.equal(el('.vtt-teleport-choice__location').textContent,'Basement0');
+  const picked=el('[data-picked-surface]');
+  assert.equal(picked.textContent,'Roof15.6');
+  assert.match(picked.getAttribute('aria-label'),/Roof, height 15.6/);
+  assert.ok(picked.classList.contains('is-out-of-range'));
+  assert.equal(el('input').value,'15.6');
+  el('.vtt-teleport-choice__custom button').click();
+  assert.deepEqual(await a,{height:15.64,range:9,allowOutOfRange:true});
+  map.levels[0].hidden=true;
+  const b=choose();arm();
+  assert.doesNotMatch(el('[data-picked-surface]').textContent,/Roof/);
+  const input=el('input'),go=el('.vtt-teleport-choice__custom button');
+  input.value='12.2';input.oninput();assert.ok(go.disabled);
+  input.value='12';input.oninput();assert.ok(!go.disabled);go.click();
+  assert.deepEqual(await b,{height:12,range:9,allowOutOfRange:false});
+ }finally{
+  Object.assign(globalThis,originals);dom.window.close();
+ }
+});

@@ -49,6 +49,19 @@ test('a push winds up the other way, flings, and shakes where it struck', () => 
   assert.equal(clear.at(clear.marks[1][0] + 0.05).shake, 0);
 });
 
+test('observers follow a late bend beyond the former 24-corner cutoff', () => {
+  const motion = createTokenMotion({ heightAt: () => 0 });
+  const path = Array.from({length:28}, (_,i) => at(i+1, i%2));
+  path.push(at(28,12), at(30,12));
+  const plan = motion.begin('cal', {kind:'walk', from:at(0,0), to:at(30,0), path}, 0);
+  assert.ok(plan && plan.seconds <= 2);
+  let maxY = 0;
+  for (let i=0;i<200;i++) maxY = Math.max(maxY,plan.at(plan.seconds*i/200).y);
+  assert.ok(near(maxY,12));
+  assert.equal(plan.to.x,30);
+  assert.equal(plan.to.y,0);
+});
+
 test('a teleport shakes, is gone, and is back on its new square', () => {
   const plan = planMotion({ kind: 'teleport', points: [at(1, 1), at(9, 9)] });
   const early = plan.at(0.2);
@@ -109,7 +122,7 @@ test('a local animation already in progress is never replayed when the board cat
   assert.equal(motion.at('a', 810), null);
 });
 
-test('a dropped token clears its preview before a question and animates only the confirmed route', async () => {
+test('releasing the cursor alone cannot play a walk before its checks or a forced move before its receipt', async () => {
   const source = readFileSync(new URL('../../../../board3d/integration.mjs', import.meta.url), 'utf8');
   const body = source.slice(source.indexOf('async function commit(hit,'), source.indexOf('function settleRoute('));
   const make = new Function('deps', `with(deps){ ${body} return commit; }`);
@@ -119,15 +132,20 @@ test('a dropped token clears its preview before a question and animates only the
     const goal = {column:4, row:0};
     let release, held = dest;
     const pending = new Promise(resolve => { release = resolve; });
+    const displayed={pieces:[{points:[start,dest]}]},collapse=[];
+    const ask=kind==='walk'&&!accepted;
     const commit = make({
       context:{busy:false}, mayMove:()=>true, movementKind:()=>kind, destination:()=>goal,
+      heldRoute:kind==='walk'?displayed:null,walking:k=>k==='walk',
       getCurrentMeasurementPresentation:()=>null, cancelDrag(){ held = null; },
-      view:{}, document:{querySelector:()=>null}, motion,
-      bridge:{ move(){ assert.equal(held, null); return pending; }, getContext:()=>({}) },
+      view:{collapseMovementRoute(route){collapse.push(route);}}, document:{querySelector:()=>null}, motion,
+      bridge:{ move(input){ assert.equal(held, null); assert.equal(input.routeOptions,undefined); return pending; }, getContext:()=>({}) },
     });
     motion.see([start], () => ({key:'before'}), 0);
-    const result = commit({z:0}, {id:'a'}, {}, {placementId:'a', ...goal, surfaceElevation:0});
+    const result = commit({z:0}, {id:'a'}, {}, {placementId:'a', ...goal, surfaceElevation:0,needsChoice:ask});
     assert.equal(held, null);
+    assert.deepEqual(collapse,[kind==='walk'&&!ask?{...displayed,walkPlan:true}:null]);
+    if(collapse[0])assert.notEqual(collapse[0].pieces,displayed.pieces);
     assert.equal(motion.busy, false);
     assert.deepEqual(motion.see([start], () => ({key:'before'}), 9000), []);
     release({accepted, reason:'said'});
@@ -204,9 +222,11 @@ test('it is wired to the board, costs nothing while nothing moves, and has a sou
   const board = readFileSync(new URL('../../../../board3d/integration.mjs', import.meta.url), 'utf8');
   // Looked for only when the board's tokens change; the drawn tokens are only made over while one is moving.
   assert.match(board, /if\(motionFor!==recordsCache\)\{motionFor=recordsCache;begun=motion\.see\(recordsCache\.records,moveOf,now\);\}/);
-  assert.match(board, /const records=moving\?recordsCache\.records\.map\(/);
+  assert.match(board, /const records=moving\|\|held\?recordsCache\.records\.map\(/);
   assert.match(board, /:recordsCache\.records;/);
-  // While a drop is being reviewed, even the page that initiated it waits for the confirmed route.
+  // The display starts only on submission of an approved walk leg.
+  assert.match(board, /motion\.startWalk\(id,/);
+  assert.match(board, /if\(held\?\.id===r\.id\)return \{\.\.\.r,\.\.\.held\}/);
   assert.match(board, /cancelDrag\(\);view\?\.collapseMovementRoute/);
   assert.doesNotMatch(board, /recordById\.set\(landing\.id/);
   assert.match(board, /if\(!guide\|\|guide\.committing\)/);
@@ -277,4 +297,82 @@ test('a forced move draws back half a second and half a square, and a broken wal
   assert.ok(through.marks[1][0] > through.marks[0][0] && through.marks[1][0] < through.marks[2][0], 'the break is heard as it passes through');
   assert.deepEqual(planMotion({ kind: 'push', points }).marks.map(([, event]) => event), ['fling', 'land']);
   assert.deepEqual(Object.keys(BREAKS).sort(), ['glass', 'metal', 'stone', 'wood']);
+});
+
+test('an approved local leg starts immediately and a late receipt cannot replay it',()=>{
+  for(const kind of ['walk','shift'])for(const delay of [85,1100,16500]){
+    const motion=createTokenMotion(), id='walker';
+    const start={id,x:.5,y:.5,z:9}, bend={x:1.5,y:.5,z:9}, end={id,x:1.5,y:2.5,z:6};
+    const see=(p,key,t)=>motion.see([p],()=>({key,kind}),t);
+    see(start,'before',0);
+    const finish=motion.startWalk(id,{kind,points:[start,bend,end]},50);
+    assert.ok(finish);
+    assert.ok(motion.at(id,72).x>start.x);
+    assert.equal(motion.at(id,72).y,start.y);
+    assert.deepEqual(motion.moments(75).map(m=>m.event),['step']);
+    assert.deepEqual(see(start,'before',80),[]);
+    const pos=motion.at(id,50+delay);
+    if(delay>2000){assert.equal(pos.x,end.x);assert.equal(pos.z,6);assert.equal(motion.walking(id),false);}
+    finish(true);
+    assert.deepEqual(see(end,'receipt',51+delay),[]);
+    if(delay<300)assert.ok(motion.at(id,60+delay).x<1.5);
+    assert.deepEqual(motion.moments(56+delay),[]);
+    assert.equal(motion.at(id,3000+delay),null);
+    assert.equal(motion.busy,false);
+  }
+});
+test('a refusal restores the actual position and an old result cannot cancel a newer walk',()=>{
+  const m=createTokenMotion(), id='a', start={id,x:1,y:2,z:3}, end={id,x:5,y:2,z:3};
+  const preview=()=>m.startWalk(id,{kind:'walk',points:[start,end]},10);
+  m.see([start],()=>null,0);
+  const reject=preview(); assert.ok(m.at(id,140)); reject(false);
+  assert.equal(m.at(id,145),null);
+  const finish=preview(); reject(false); assert.ok(m.at(id,150));
+  assert.deepEqual(m.see([end],()=>({key:'first',kind:'walk'}),175),[]);
+  finish(true); assert.ok(m.walking(id));
+  m.see([start],()=>null,185); assert.equal(m.busy,false);
+  assert.ok(preview()); m.see([],()=>null,195); assert.equal(m.busy,false);
+});
+test('a vertical climb and a compact footprint have local playback, a push and a teleport do not',()=>{
+  const m=createTokenMotion(),id='body', start={id,x:.5,y:.5,z:3}, end={...start,z:6};
+  m.see([start],()=>null,0);
+  for(const kind of ['forced','teleport','slide'])assert.equal(m.startWalk(id,{kind,points:[start,end]},10),null);
+  assert.equal(m.startWalk(id,{kind:'walk',points:[start,{...end,z:NaN}]},20),null);
+  assert.equal(m.startWalk(id,{kind:'walk',points:[{...start,z:6},start]},25),null);
+  const body={width:1,height:1,bodyScale:1/3};
+  const finish=m.startWalk(id,{kind:'walk',points:[start,end],body},30);
+  assert.ok(m.at(id,500).z>3&&m.at(id,500).z<6);
+  assert.deepEqual(m.body(id),body);
+  finish(false); assert.equal(m.body(id),undefined);
+});
+test('a different confirmed destination supersedes pending playback, even with a late callback',()=>{
+  const m=createTokenMotion(), id='x', start={id,x:.5,y:.5,z:6};
+  const elsewhere={...start,x:4.5},target={...start,y:3.5};
+  m.see([start],()=>({key:'first'}),0);
+  const finish=m.startWalk(id,{kind:'walk',points:[start,target]},1);
+  assert.equal(m.see([elsewhere],()=>({key:'peer',kind:'walk'}),100).length,1);
+  finish(false);
+  assert.ok(m.at(id,400).x>.5);
+  assert.equal(m.at(id,400).y,.5);
+  m.forget(); assert.equal(m.busy,false);
+});
+
+test('Open and go begins at approval, waits on the near side, then continues once',()=>{
+  const m=createTokenMotion(),id='walk',start={id,x:.5,y:.5,z:6},end={...start,y:4.5};
+  m.see([start],()=>null,0);
+  const approve=()=>m.startWalk(id,{kind:'walk',points:[start,end],doorDistance:1},20);
+  const finish=approve();
+  assert.ok(m.at(id,62).y>.5);
+  const hold=m.at(id,3500).y;
+  assert.ok(hold>1.49&&hold<=1.5);
+  assert.equal(m.walking(id),false);
+  finish.opened(4000);
+  assert.ok(m.walking(id));
+  assert.equal(m.at(id,4000).y,hold);
+  assert.ok(m.at(id,4300).y>hold);
+  finish(false);
+  assert.equal(m.at(id,4350),null);
+  const reject=approve();
+  assert.ok(m.at(id,5000).y<=1.5);
+  reject(false); assert.equal(m.busy,false);
 });

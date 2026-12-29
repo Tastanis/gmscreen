@@ -2,14 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { breakableThings, breakThingsAtHeight, thingAt, toggleBreak } from '../break-tool.mjs';
-import { moveQuestionText } from '../move-question.js';
 
-// Brandon, November 10, 2026, two things:
-// 1. "Dont ever ... tell me i cant go somewhere ... do not stop the gm from making this move ever! i need to se the
-//    monster there, so let me set it there." A walk that does not reach the picked spot is put there as a teleport:
-//    the Director is not asked, a player is asked "Put it there / Cancel".
-// 2. "in the map edits tools, i need a new button ... that allows me to break or unbreak a square. So i can see
-//    breakable squares outlined, and i can click to break one or unbreak one."
+// A blocked walk stays a walk. Use the explicit teleport control to change
+// elevations without a route. The Break tool remains independent of both.
 
 const ring = (id, x, y, material, extra = {}) => {
   const nodes = [[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1]].map(([a, b], i) => ({ id: `${id}:p${i}`, x: a, y: b }));
@@ -94,11 +89,16 @@ test('the Break button is in the Edits panel, for the Director, and draws in 2D 
   assert.match(panel, /const breakTool=\$\('\[data-action="map-break"\]'\);if\(breakTool\)\{breakTool\.hidden=false;tools\.append\(breakTool\);/);
 });
 
-test('a walk that does not get there is never refused: the Director\'s token is put there; a player is asked', () => {
-  assert.deepEqual(moveQuestionText({ kind: 'place' }), { title: "Can't walk there.", lines: [], answers: [['place', 'Put it there'], ['cancel', 'Cancel']] });
-  const board = readFileSync(new URL('../board-interactions.js', import.meta.url), 'utf8');
-  assert.doesNotMatch(board, /const reason='The walking route does not reach the picked surface\. Follow its stairs or vine, or choose teleport\.';/);
-  assert.match(board, /if\(!isGmUser\(\)\)\{[\s\S]{0,300}askMoveQuestion\(\{kind:'place'\},\{anchor\}\);/);
-  assert.match(board, /movementKind='teleport';waypoints=\[\];ruler\.splice\(1,ruler\.length-2\);/);
-  assert.match(board, /blocked=isGmUser\(\)\?'Can’t walk there: let go and it is put there\.'/);
+test('the 3D walk flow has no placement override and keeps deliberate Teleport separate for both roles', () => {
+  const ui = file => readFileSync(new URL('../'+file, import.meta.url), 'utf8');
+  const board = ui('board-interactions.js');
+  const options = ui('movement-options.mjs');
+  const integration = ui('../../../board3d/integration.mjs');
+  assert.doesNotMatch(options, /id:'place'|Place anyway|id:'anyway'|isGmUser/);
+  assert.doesNotMatch(board, /if\(action\.id==='place'\)|movementKind='teleport';\s*aimed=true;/);
+  assert.match(board, /if\(movementKind==='teleport'&&Number\.isFinite\(surfaceElevation\)\).*pickedSurface/);
+  assert.match(board, /blocked=passThrough\?null:decision\.blocked/);
+  assert.match(integration, /e\.key==='Tab'/);
+  assert.doesNotMatch([ui('walk-resolution.mjs'),options,board,integration].join('\n'),
+    /O for options|press O during the drag|Release for options|routeOptions/);
 });

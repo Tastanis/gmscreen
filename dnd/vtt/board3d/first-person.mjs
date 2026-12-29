@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {cameraOrigin,walkCamera} from './camera-footing.mjs';
 import {roofSurfaces} from '../assets/js/ui/roof-geometry.mjs';
 import {supportAt} from '../assets/js/ui/stacked-surfaces.mjs';
 import {rampHeight} from '../assets/js/ui/imported-ramps.mjs';
@@ -64,13 +65,15 @@ async function start(){
    ||list.find(p=>words(p).includes(me))
    ||null;
  }
+ // Different floors may have miniatures in the same column.
+ const miniOf=(view,id)=>view?.scene.getObjectByName('vtt-hero-minis')?.children.find(m=>m.userData.placementId===id);
  // Where the model stands and how tall it is: its mini's top when it has one, else a standing token's height.
  function body(id){
   const p=find(id),view=api.view;if(!p||!view)return null;
   const w=p.width||1,h=p.height||1,x=p.column+w/2,y=p.row+h/2,z=bridge.heightFor(id)??0;
-  let top=null;const root=view.scene.getObjectByName('vtt-hero-minis');
-  if(root)for(const mini of root.children){if(!mini.visible||Math.abs(mini.position.x-x)>.05||Math.abs(mini.position.z-y)>.05)continue;
-   const box=new THREE.Box3().setFromObject(mini);if(Number.isFinite(box.max.y))top=box.max.y;break;}
+  let top=null;const mini=miniOf(view,id);
+  if(mini?.visible){
+   const box=new THREE.Box3().setFromObject(mini);if(Number.isFinite(box.max.y))top=box.max.y;}
   const tall=top!==null?Math.max(.4,top-z):1.1*Math.max(w,h);
   return {x,y,z,eye:z+eyeHeightFor(tall,settings),size:Math.max(w,h)};
  }
@@ -92,10 +95,35 @@ async function start(){
  }
  function showHint(){
   if(!on){hint?.remove();hint=null;return;}
-  if(!hint){hint=document.createElement('div');hint.className='vtt3d-first-person-hint';hint.setAttribute('aria-live','polite');document.body.append(hint);}
+  if(!hint){hint=document.createElement('div');hint.className='vtt3d-first-person-hint';hint.setAttribute('aria-live','off');document.body.append(hint);}
   const caught=document.pointerLockElement===lockTarget();
-  hint.textContent=`1st person · ${on.flying?'Flying: W where you look, Space/Q up, C/E down':'Walking: W A S D'} · Shift faster · F ${on.flying?'walk':'fly'} · `+
+  // In a detached walk the sheet and the Height control still refer to
+  // the original token. Show both elevations without changing its vision.
+  const label=z=>Math.round(z*10)/10;
+  const z=on.id?bridge.heightFor(on.id):null;
+  const where=on.free?'Camera '+label(on.feet)+(Number.isFinite(z)?' · Token '+label(z):'')+' · ':'';
+  const text=`1st person · ${where}${on.flying?'Flying: W where you look, Space/Q up, C/E down':'Walking: W A S D'} · Shift faster · F ${on.flying?'walk':'fly'} · `+
    `${caught?'mouse aims':'click the board to aim'} · Esc leaves`;
+  if(hint.textContent!==text)hint.textContent=text;
+ }
+ // Camera support stays local to this viewer. Re-anchor only on a new
+ // pose or design so a door opening or floor breaking invalidates old feet.
+ function cameraContext(){
+  const terrain=window.terrainPrototype;
+  return terrain?.design&&terrain.surfaceLeg?{terrain,walls:window.wallPrototype,stepUp:settings.stepUp}:null;
+ }
+ function modelPose(b){
+  const pos=besideModel(b,on.yaw),ctx=cameraContext();
+  if(!ctx||on.flying)return pos;
+  const actor=find(on.id);
+  const key=[b.x,b.y,b.z,b.size,on.yaw,actor?.levelId,actor?._floorTraversal?.stairId,
+    ctx.walls?.revision,ctx.terrain.revision,settings.ahead].join('|');
+  if(key!==on.poseKey){
+   const start=cameraOrigin(b.x,b.y,b.z,actor,ctx.terrain);
+   on.walk=walkCamera(start,pos.x,pos.z,ctx);on.poseKey=key;on.design=ctx.terrain.design;
+  }
+  pos.x=on.walk.body.column+.5;pos.z=on.walk.body.row+.5;
+  return pos;
  }
  function apply(dt){
   if(!on)return;const view=api.view;
@@ -105,20 +133,46 @@ async function start(){
   if(!on.free&&on.id){
    // Until the first step, the view stays on the model (it follows the token if the token moves).
    const b=body(on.id);if(!b){stop('That token is gone: 1st person ended.');return;}
-   on.pos=besideModel(b,on.yaw);on.eyeHeight=b.eye-b.z;on.feet=b.z;
-   if(on.flyChosen===null&&on.flying!==flies(find(on.id))){on.flying=flies(find(on.id));showHint();}
+   on.eyeHeight=b.eye-b.z;on.feet=b.z;
+   if(on.flyChosen===null&&on.flying!==flies(find(on.id))){
+    on.flying=flies(find(on.id));on.poseKey=null;on.walk=null;showHint();
+   }
+   on.pos=modelPose(b);
   }
   const moving=!!(intent.forward||intent.strafe||(on.flying&&intent.rise));
-  if(moving&&!on.free){on.free=true;on.hidden?.classList.remove('vtt3d-first-person-self');on.hidden=null;}
-  if(moving){const next=stepCamera(on.pos,on,intent,step,settings,{flying:on.flying});on.pos.set(next.x,next.y,next.z);}
+  if(moving&&!on.free)on.free=true;
   if(on.free){
-   if(on.flying){on.pos.y=flyFloor(on.pos.y,terrainAt(on.pos.x,on.pos.z),settings.flyClearance);on.feet=on.pos.y-on.eyeHeight;}
-   else{on.feet=followGround(on.feet,standAt(on.pos.x,on.pos.z,on.feet+settings.stepUp),step,settings.followRate);on.pos.y=on.feet+on.eyeHeight;}
+   const next=moving?stepCamera(on.pos,on,intent,step,settings,{flying:on.flying}):on.pos;
+   const ctx=!on.flying&&cameraContext();
+   if(ctx){
+    if(!on.walk||on.design!==ctx.terrain.design){
+     const z=standAt(on.pos.x,on.pos.z,on.walk?.z??on.feet+settings.stepUp);
+     on.walk=cameraOrigin(on.pos.x,on.pos.z,z,null,ctx.terrain);
+     on.design=ctx.terrain.design;
+    }
+    if(moving)on.walk=walkCamera(on.walk,next.x,next.z,ctx);
+    on.feet=followGround(on.feet,on.walk.z,step,settings.followRate);
+    on.pos.set(on.walk.body.column+.5,on.feet+on.eyeHeight,on.walk.body.row+.5);
+   }else{
+    if(moving)on.pos.set(next.x,next.y,next.z);
+    if(on.flying){on.pos.y=flyFloor(on.pos.y,terrainAt(on.pos.x,on.pos.z),settings.flyClearance);on.feet=on.pos.y-on.eyeHeight;}
+    else{on.feet=followGround(on.feet,standAt(on.pos.x,on.pos.z,on.feet+settings.stepUp),step,settings.followRate);on.pos.y=on.feet+on.eyeHeight;}
+   }
   }
   const dir=lookVector(on.yaw,on.pitch);
   view.camera.position.copy(on.pos);view.controls.target.set(on.pos.x+dir.x*LOOK,on.pos.y+dir.y*LOOK,on.pos.z+dir.z*LOOK);
   view.camera.lookAt(view.controls.target);view.camera.updateMatrixWorld();
-  if(!on.free&&on.id){const el=bridge.getTokenElement?.(on.id);if(el!==on.hidden){on.hidden?.classList.remove('vtt3d-first-person-self');el?.classList.add('vtt3d-first-person-self');on.hidden=el||null;}}
+  const p=on.id&&find(on.id);
+  let near=false;
+  if(p){
+   const w=p.width||1,h=p.height||1,z=bridge.heightFor(on.id)??0;
+   near=!on.free||(Math.abs(on.pos.x-p.column-w/2)<w*.69&&Math.abs(on.pos.z-p.row-h/2)<h*.69&&
+     on.pos.y>=z-.1&&on.pos.y<=z+Math.max(w,h,on.eyeHeight)*1.3+.1);
+  }
+  on.hideSelf=near;
+  const el=near?bridge.getTokenElement?.(on.id)||null:null;
+  if(el!==on.hidden){on.hidden?.classList.remove('vtt3d-first-person-self');el?.classList.add('vtt3d-first-person-self');on.hidden=el;}
+  showHint();
  }
  function begin(id){
   const view=api.view;if(!view)return;
@@ -137,7 +191,16 @@ async function start(){
   // Level and upward looks need the board's tilt limits opened while the view is on.
   c.minDistance=.05;c.minPolarAngle=.02;c.maxPolarAngle=Math.PI-.02;globalThis.vtt3dWheelHook=wheel;
   // Wrap the board's draw so the camera is placed just before every frame is drawn.
-  on.render=view.render;view.render=dt=>{apply(dt);return on?.render?.call(view,dt);};
+  const render=on.render=view.render;
+  view.render=dt=>{
+   apply(dt);
+   // A closed door can keep the eye inside its own model. Exclude that
+   // one mini only for the draw. Restore it even if the renderer throws.
+   const self=on?.hideSelf&&miniOf(view,on.id);
+   if(!self?.visible)return render.call(view,dt);
+   self.visible=false;
+   try{return render.call(view,dt);}finally{self.visible=true;}
+  };
   apply(0);button.setAttribute('aria-pressed','true');showHint();
   say(`1st person: ${b?find(id)?.name||'token':'the middle of the view'}. W A S D to walk; click the board so the mouse aims; Escape to leave.`);
  }
@@ -157,7 +220,7 @@ async function start(){
  }
  button.addEventListener('click',toggle);
  // Selecting another token while the view is on moves the view to it (and to its way of moving).
- bridge.subscribe?.(ctx=>{const picked=ctx?.selectedIds?.[0];if(on&&picked&&picked!==on.id&&find(picked)){on.id=picked;on.free=false;on.flyChosen=null;on.flying=flies(find(picked));on.hidden?.classList.remove('vtt3d-first-person-self');on.hidden=null;showHint();say(`1st person: ${find(picked)?.name||'token'}.`);}});
+ bridge.subscribe?.(ctx=>{const picked=ctx?.selectedIds?.[0];if(on&&picked&&picked!==on.id&&find(picked)){on.id=picked;on.free=false;on.walk=null;on.poseKey=null;on.flyChosen=null;on.flying=flies(find(picked));on.hidden?.classList.remove('vtt3d-first-person-self');on.hidden=null;showHint();say(`1st person: ${find(picked)?.name||'token'}.`);}});
  // Aiming. Caught mouse (pointer lock, after a click on the board): every movement aims. Otherwise a drag with any
  // button on the board aims. A press on a token still reaches the token.
  const lockTarget=()=>api.view?.renderer?.domElement||document.querySelector('#vtt-board-canvas');
@@ -193,14 +256,16 @@ async function start(){
   if(e.key==='Escape'){stop('1st person off.');return;}   // still reaches the page: menus close as usual
   if(e.code==='KeyV'){e.preventDefault();e.stopPropagation();if(!e.repeat)stop('1st person off.');return;}
   if(e.code==='KeyF'){e.preventDefault();e.stopPropagation();if(e.repeat)return;
-   on.flying=!on.flying;on.flyChosen=on.flying;if(on.flying&&!on.free&&on.id){on.free=true;on.hidden?.classList.remove('vtt3d-first-person-self');on.hidden=null;}
+   on.flying=!on.flying;on.flyChosen=on.flying;on.walk=null;on.poseKey=null;if(on.flying&&!on.free&&on.id){on.free=true;on.hidden?.classList.remove('vtt3d-first-person-self');on.hidden=null;}
    showHint();say(on.flying?'1st person: flying (the camera only).':'1st person: walking.');return;}
   if(MOVE_KEYS[e.code]){held.add(e.code);e.preventDefault();e.stopPropagation();}
  },true);
  window.addEventListener('keyup',e=>{held.delete(e.code);if(e.key==='Shift'){held.delete('ShiftLeft');held.delete('ShiftRight');}},true);
  window.addEventListener('blur',()=>held.clear());document.addEventListener('visibilitychange',()=>{if(document.hidden)held.clear();});
  document.addEventListener('vtt3d:scene-built',()=>{if(on&&api.view!==on.view)stop('The scene changed: 1st person ended.');});
- window.vtt3dFirstPerson={get active(){return on?{id:on.id,yaw:on.yaw,pitch:on.pitch,walking:on.free,flying:on.flying,position:on.pos?.toArray()}:null;},
+ window.vtt3dFirstPerson={get active(){return on?{id:on.id,yaw:on.yaw,pitch:on.pitch,walking:on.free,flying:on.flying,position:on.pos?.toArray(),
+    feet:on.walk?.z??on.feet,stairId:on.walk?.body?._floorTraversal?.stairId??null,
+    levelId:on.walk?.body?.levelId??null}:null;},
   // The eye point Vision (test) looks from for a model: the camera itself while 1st person sits on that model, else the
   // model's own eyes. A camera that has walked away never lends its spot to Vision, so walking shows nothing more.
   eyeOf:id=>{if(on&&on.id===id&&!on.free&&api.view)return api.view.camera.position.clone();const b=body(id);return b?new THREE.Vector3(b.x,b.eye,b.y):null;},

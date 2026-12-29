@@ -74,7 +74,7 @@ test('the questions: a drop asks Climb down / Fall / Cancel; flying while prone 
   assert.deepEqual(moveQuestionText({ kind: 'drop', squares: 4 }), { title: 'Drop of 4 squares.', lines: [], answers: [['climb', 'Climb down'], ['fall', 'Fall'], ['cancel', 'Cancel']] });
   assert.deepEqual(moveQuestionText({ kind: 'fly', why: 'Cal is prone.' }).answers.map(([key]) => key), ['anyway', 'cancel']);
   const board = readFileSync(new URL('../board-interactions.js', import.meta.url), 'utf8');
-  assert.match(board, /const choice = await askMoveQuestion\(\{ kind: 'drop', squares: drop\.squares \}, \{ anchor \}\);/);
+  assert.match(board, /const choice = chosen\?\.id==='down'\?'climb':chosen\?\.id==='fall'\?'fall':await askMoveQuestion\(\{ kind: 'drop', squares: drop\.squares \}, \{ anchor \}\);/);
   assert.match(board, /patch: \{ movementMode: 'hover', flightHeight: drop\.top, clinging: true \}/, 'part-way down it clings to the wall');
   assert.match(board, /if \(movementKind === 'forced' && moves\.length > 1\) \{/, 'several tokens pushed together are pushed in turn, never refused');
   const planner = readFileSync(new URL('../../../../board3d/route-planner.mjs', import.meta.url), 'utf8');
