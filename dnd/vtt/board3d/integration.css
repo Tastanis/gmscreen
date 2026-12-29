@@ -10,6 +10,9 @@
 .vtt3d-on #vtt-token-layer{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;transform:none!important;opacity:1!important;pointer-events:none!important;visibility:visible!important}
 .vtt3d-on #vtt-token-layer>.vtt-token{left:0!important;top:0!important;width:var(--vtt3d-size,36px)!important;height:var(--vtt3d-size,36px)!important;transform:translate3d(var(--vtt3d-x,0px),var(--vtt3d-y,0px),0)!important;translate:none!important;scale:1!important;transition:none!important;pointer-events:auto!important;visibility:var(--vtt3d-visible,hidden)!important;z-index:var(--vtt3d-order,1)!important;cursor:grab;filter:drop-shadow(0 3px 3px #0008)}
 .vtt3d-on #vtt-token-layer>.vtt-token.is-selected{outline:2px solid #f5d284;outline-offset:3px}
+/* A child button can explicitly opt back into pointer events. Covered tokens and their controls stay out of hit testing. */
+.vtt3d-on #vtt-token-layer>.vtt-token.vtt3d-covered,
+.vtt3d-on #vtt-token-layer>.vtt-token.vtt3d-covered * { visibility: hidden !important; pointer-events: none !important; }
 .vtt3d-on #vtt-token-layer .vtt-token__level-indicator{display:none!important}
 #vtt-board3d-overlay-host{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:3}
 #vtt-board3d-overlay-host .vtt3d-board-controls{position:absolute!important;left:50%!important;transform:translateX(-50%)!important;pointer-events:auto!important;visibility:visible!important}

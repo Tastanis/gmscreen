@@ -116,7 +116,7 @@ function addBob(material,time,amount=.12){
 }
 // isCurrent: whether this board is still wanted. When another scene is opened while this one loads, the build stops at
 // its next wait, frees what it made and returns null, so an old scene never lands on the new one.
-export async function createSceneView({canvas,sceneData:d,groundPicture=null,isCurrent=()=>true}){
+export async function createSceneView({canvas,sceneData:d,groundPicture=null,isCurrent=()=>true,tokenCovered=()=>false}){
  const waterUniforms={uTime:{value:0}}; // the board clock: water, glows, motes and floating rocks
  const near={value:0}; // how close to the camera decoration dissolves (addNearFade), set each frame
  const levelHeights=d.levelHeights||[0,6,12,18,24,30],levelAt=z=>Math.max(0,levelHeights.findIndex(h=>Math.abs(h-z)<.1));
@@ -844,7 +844,12 @@ export async function createSceneView({canvas,sceneData:d,groundPicture=null,isC
  const intactTop=h=>!h.object.userData.surfaceId||(h.face?.normal.y>.5&&
    !h.object.userData.missing?.has(Math.floor(h.point.x)+','+Math.floor(h.point.z)));
  function castSurfaces(ray,extra=[]){
-  const hit=ray.intersectObjects([...extra,...pickSurfaces.filter(v=>v.visible&&v!==terrain)],false).find(h=>h.object.userData.token||intactTop(h))||null;
+  const hit=ray.intersectObjects([...extra,...pickSurfaces.filter(v=>v.visible&&v!==terrain)],false).find(h=>{
+   if(!h.object.userData.token)return intactTop(h);
+   // A hidden base must not intercept an ability or another surface behind it.
+   const t=visibleTokens[h.instanceId];
+   return t&&!tokenCovered(t.id);
+  })||null;
   const ground=terrainCast(ray.ray);return ground&&(!hit||ground.distance<hit.distance)?ground:hit;
  }
  const pick=(e,{tokens=true}={})=>{

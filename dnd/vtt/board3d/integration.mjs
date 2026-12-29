@@ -2,6 +2,7 @@ import {drawnFootprint,walking,followFooting,dragFooting,heldPosition,exactAim,i
 import {routeLine,landingLine} from '../assets/js/ui/movement-options.mjs';
 import {portalAnchorVisible,parsePortalSpan,directorSeesPortal,portalFloorDrawn} from '../assets/js/ui/portal-visibility.mjs';
 import {createCameraCover} from './camera-cover.mjs';
+import {createTokenCoverTest,tokenCameraOrder} from './token-camera.mjs';
 import {teleportCostBands,teleportCost,teleportCostLabel} from '../assets/js/ui/teleport-cost.js';
 import {createSceneView} from './scene-view.mjs';
 import {bindCameraInput} from './camera-controls.mjs';
@@ -266,6 +267,7 @@ async function mount(){
  function clearBoard(){
   buildGeneration++;clearTimeout(buildTimer);cancelDrag();
   if(view){stopLayers();effects?.dispose?.();effects=null;minis?.dispose();minis=null;for(const part of sceneArtParts)view.removeLevelArt(part);sceneArtParts=[];view.dispose();canvas?.remove();}
+  cover?.dispose();cover=null;coverView=null;coverOn=false;testCover=null;coveredTokens.clear();
   savedView=null;view=null;canvas=null;data=null;builtKey='';builtSceneId=null;lastTokenSignature='';recordsCache=null;lastPlaceKey='';lastAnchorKey='';miniIds='';held=null;
   showLoading(true);
   // No scene at all (the open one was deleted): said so, not left loading.
@@ -309,7 +311,7 @@ async function mount(){
   const current=()=>generation===buildGeneration&&context.sceneId===sceneId;
   try{
    const useArt=key.startsWith('art:'),nextData=withStructure(useArt?art.data:pictureScene()),nextCanvas=document.createElement('canvas');nextCanvas.tabIndex=-1;
-   const nextView=await createSceneView({canvas:nextCanvas,sceneData:nextData,groundPicture:useArt?null:pictureRect(),isCurrent:current});
+   const nextView=await createSceneView({canvas:nextCanvas,sceneData:nextData,groundPicture:useArt?null:pictureRect(),tokenCovered:id=>coveredTokens.has(id),isCurrent:current});
    if(!nextView||!current()){nextView?.dispose();return;}
    // Built again for the same scene (a floor edited, a square broken or mended, Ctrl+Z): the camera stays where it was
    // (Brandon, November 12, 2026: "after each break it pops me out to the farthest map view").
@@ -973,6 +975,9 @@ async function mount(){
   const canvasRect=view&&!document.hidden?canvas.getBoundingClientRect():null,hostRect=canvasRect?overlayHost.getBoundingClientRect():null;
   if(view&&!document.hidden){
    edgePan(dt);keyCamera(dt);syncLevels();syncField(now);
+   // A broken object or wall shows its rubble in place of its piece of the map's art, on every screen at once.
+   // Read from the map's own walls design: the walls the page moves by (wallPrototype.model) leave broken ones out.
+   if(sceneArtPieces){const design=context.environment?.walls,piecesKey=`${design?.revision}|${window.wallPrototype?.revision}|${context.sceneId}`;if(piecesKey!==piecesAt){piecesAt=piecesKey;sceneArtPieces.sync(design?.value);}}
    // Token heights are worked out again only when the board, the ground or the walls change.
    const recordKey=[context.placements,window.terrainPrototype?.fieldVersion,window.wallPrototype?.revision,context.isGM,data];
    if(!recordsCache||recordKey.some((v,i)=>v!==recordsCache.key[i]))recordsCache={key:recordKey,records:(context.placements||[]).filter(p=>context.isGM||!p.hidden).map(world)};
@@ -1023,9 +1028,41 @@ async function mount(){
    const {width,height}=view.viewport();
    // Nothing to place again while the camera, the tokens and the floor cut stay as they were.
    const camera=view.camera,cameraKey=camera.matrixWorld.elements.join(',')+'|'+camera.projectionMatrix.elements[0]+'|'+width+'x'+height;
-   const placeKey=cameraKey+'|'+tokenLevel+'|'+tokenLayer.childElementCount+'|'+miniIds+'|'+JSON.stringify([...recordById.values()]);
+   // Share one depth picture across doors and token controls, even on a
+   // board with no doors. A camera sample is never taken for each actor.
+   const editingWalls=context.isGM&&document.querySelector('#wall-panel')?.hidden===false;
+   const portalButtons=editingWalls?[]:overlayHost.querySelectorAll('[data-portal-id][data-vtt3d-anchor]');
+   if(portalButtons.length||recordById.size){
+    if(coverView!==view){cover?.dispose();cover=createCameraCover(view);coverView=view;coverKey='';coverCut='';}
+    const now=performance.now();
+    const cut=[context.sceneId,!!context.isGM,shownLevel,editingWalls,window.wallPrototype?.revision,piecesAt,sceneArtParts.length].join('|');
+    const key=[cut,cameraKey,portalButtons.length,Math.floor(now/COVER_AGAIN_MS)].join('|');
+    let fresh=false;
+    for(const el of portalButtons)if(!portalSeen.has(el)){fresh=true;break;}
+    if(fresh||cut!==coverCut||(key!==coverKey&&now-coverAt>=COVER_EVERY_MS)){
+     coverKey=key;coverCut=cut;coverAt=now;
+     const sampled=cover.take();coverVersion++;
+     testCover=sampled?createTokenCoverTest(cover.seen):null;
+     let changed=!coverOn;coverOn=true;
+     const floorOf=base=>{let n=0;(data?.levels||[]).forEach((l,i)=>{if(l.height<=base+.5)n=i;});return n;};
+     for(const el of portalButtons){
+      const [x,y,z]=el.dataset.vtt3dAnchor.split(',').map(Number),span=parsePortalSpan(el.dataset.portalSpan);
+      const sees=portalFloorDrawn(floorOf(span?span.base:z),shownLevel)&&
+       (sampled?directorSeesPortal(span,{x,y,z},cover.seen,context.isGM):!!context.isGM);
+      if(portalSeen.get(el)!==sees){portalSeen.set(el,sees);changed=true;}
+     }
+     if(changed)lastAnchorKey='';
+    }
+   }else if(coverOn){coverOn=false;testCover=null;coverKey='';coverCut='';lastAnchorKey='';}
+   const placeKey=cameraKey+'|'+tokenLevel+'|'+tokenLayer.childElementCount+'|'+miniIds+'|'+coverVersion+'|'+JSON.stringify([...recordById.values()]);
    const tokenNodes=tokenLayer.querySelectorAll('[data-placement-id]');let freshNode=false;for(const node of tokenNodes)if(!placedElements.has(node)){freshNode=true;break;}
    if(placeKey!==lastPlaceKey||freshNode){lastPlaceKey=placeKey;
+   // The DOM and the fallback ray must agree, including after a floor cut
+   // or a broken panel. Moving a token only reuses the cached depth picture.
+   coveredTokens.clear();
+   if(testCover)for(const p of recordById.values()){
+    if(testCover(p,miniTops.get(p.id)))coveredTokens.add(p.id);
+   }
    // Tokens sharing a square stand side by side, in their stack order, so each
    // can be seen and picked; the one in front is the one 'Bring to front' chose.
    const stacks=new Map();for(const p of recordById.values()){const key=[Math.round(p.x*2),Math.round(p.y*2),Math.round(p.z)].join(',');if(!stacks.has(key))stacks.set(key,[]);stacks.get(key).push(p);}
@@ -1054,42 +1091,15 @@ async function mount(){
     if(head)node.style.setProperty('--vtt3d-height',`${foot.y+size*.12-boxTop}px`);else node.style.removeProperty('--vtt3d-height');
     // Seen from the side the head is not straight over the base: the bar and conditions shift over the head (integration.css).
     if(head)node.style.setProperty('--vtt3d-head-dx',`${(head.x-(foot.x-(shared?shared.offset*size*.55:0))).toFixed(1)}px`);else node.style.removeProperty('--vtt3d-head-dx');
-    node.style.setProperty('--vtt3d-visible',(tokenLevel===null||tokenLevel<0||p.level<=tokenLevel)&&foot.visible&&foot.x>-size&&foot.y>-size&&foot.x<width+size&&foot.y<height+size?'visible':'hidden');node.style.setProperty('--vtt3d-order',String(Math.round(10000+foot.y)*4+(shared?shared.order:0)));node.dataset.terrainHeight=String(p.z);
+    const covered=coveredTokens.has(p.id);node.classList.toggle('vtt3d-covered',covered);
+    node.style.setProperty('--vtt3d-visible',(tokenLevel===null||tokenLevel<0||p.level<=tokenLevel)&&!covered&&foot.visible&&foot.x>-size&&foot.y>-size&&foot.x<width+size&&foot.y<height+size?'visible':'hidden');node.style.setProperty('--vtt3d-order',String(tokenCameraOrder(p,camera.matrixWorldInverse.elements,shared?.order)));node.dataset.terrainHeight=String(p.z);
    }
    }
    placeRouteLabel(routeTotal,recordById,canvasRect,hostRect);
-  }
-  if(view&&!document.hidden){
    // Page controls pinned to the board (door and window buttons, zone buttons):
    // data-vtt3d-anchor="x,y,height" in squares; data-vtt3d-level hides them with their floor.
    // Players: a button in the parts vision leaves black is not shown (Brandon, October 27, 2026), so the key follows vision too.
    const sightHides=!context.isGM&&typeof window.vttSightSees==='function';
-   // The camera hides doors behind walls and above the cutaway for both roles.
-   // Players also need their existing sight check. Only a GM editing walls
-   // bypasses camera cover. This reuses one depth pass, even for a whole manor.
-   const editingWalls=context.isGM&&document.querySelector('#wall-panel')?.hidden===false;
-   const portalButtons=editingWalls?[]:overlayHost.querySelectorAll('[data-portal-id][data-vtt3d-anchor]');
-   if(portalButtons.length){
-    if(coverView!==view){cover?.dispose();cover=createCameraCover(view);coverView=view;coverKey='';coverCut='';}
-    const now=performance.now(),lens=view.camera,size=view.viewport();
-    const cut=[context.sceneId,!!context.isGM,shownLevel,window.wallPrototype?.revision,sceneArtParts.length].join('|');
-    const key=[cut,lens.matrixWorld.elements.join(','),lens.projectionMatrix.elements[0],size.width+'x'+size.height,portalButtons.length,Math.floor(now/COVER_AGAIN_MS)].join('|');
-    let fresh=false;
-    for(const el of portalButtons)if(!portalSeen.has(el)){fresh=true;break;}
-    if(fresh||cut!==coverCut||(key!==coverKey&&now-coverAt>=COVER_EVERY_MS)){
-     coverKey=key;coverCut=cut;coverAt=now;
-     const sampled=cover.take();
-     let changed=!coverOn;coverOn=true;
-     const floorOf=base=>{let n=0;(data?.levels||[]).forEach((l,i)=>{if(l.height<=base+.5)n=i;});return n;};
-     for(const el of portalButtons){
-      const [x,y,z]=el.dataset.vtt3dAnchor.split(',').map(Number),span=parsePortalSpan(el.dataset.portalSpan);
-      const sees=portalFloorDrawn(floorOf(span?span.base:z),shownLevel)&&
-       (sampled?directorSeesPortal(span,{x,y,z},cover.seen,context.isGM):!!context.isGM);
-      if(portalSeen.get(el)!==sees){portalSeen.set(el,sees);changed=true;}
-     }
-     if(changed)lastAnchorKey='';
-    }
-   }else if(coverOn){coverOn=false;coverKey='';coverCut='';lastAnchorKey='';}
    const anchored=overlayHost.querySelectorAll('[data-vtt3d-anchor]');let anchorKey=lastPlaceKey+'|'+anchored.length+'|'+(sightHides?(window.vttSightVersion||0)+':'+JSON.stringify(window.vttSightTest||null):'');for(const el of anchored)anchorKey+='|'+el.dataset.vtt3dAnchor+(el.dataset.vtt3dLevel||'');
    let freshAnchor=false;for(const el of anchored)if(!placedElements.has(el)){freshAnchor=true;break;}
    if(anchorKey!==lastAnchorKey||freshAnchor){lastAnchorKey=anchorKey;
@@ -1098,13 +1108,11 @@ async function mount(){
     const q=view.project({x,y,z}),level=el.dataset.vtt3dLevel?levelIndex(el.dataset.vtt3dLevel):0,shown=q.visible&&(tokenLevel===null||tokenLevel<0||level<=tokenLevel)&&(el.hasAttribute('data-portal-id') ? portalAnchorVisible(context.isGM,window.vttSightSees,window.vttSightTest?.on,x,y,editingWalls||(coverOn&&portalSeen.get(el)===true)) : el.classList.contains('vtt-board__ping')||!(sightHides&&window.vttSightSees(x,y)===false));   // a ping's ring shows in the dark too, with its beam
     el.style.left=`${rect.left-hostRect.left+q.x}px`;el.style.top=`${rect.top-hostRect.top+q.y}px`;el.style.visibility=shown?'':'hidden';}
    }
-   // A broken object or wall shows its rubble in place of its piece of the map's art, on every screen at once.
-   // Read from the map's own walls design: the walls the page moves by (wallPrototype.model) leave broken ones out.
-   if(sceneArtPieces){const design=context.environment?.walls,piecesKey=`${design?.revision}|${window.wallPrototype?.revision}|${context.sceneId}`;if(piecesKey!==piecesAt){piecesAt=piecesKey;sceneArtPieces.sync(design?.value);}}
    const portalKey=[window.wallPrototype?.revision,document.querySelector('#wall-panel')?.hidden,context.isGM,window.terrainPrototype?.revision,context.sceneId].join('|');if(portalKey!==portalsAt){portalsAt=portalKey;window.wallPrototype?.refreshPortals?.();}
   }
   requestAnimationFrame(frame);}
- // Doors and windows: the camera's small picture, when it was last taken and of what, and what it said of each button.
+ // One cover update invalidates all placement controls, even with a stationary camera.
+ const coveredTokens=new Set();let coverVersion=0,testCover=null;
  const COVER_EVERY_MS=200,COVER_AGAIN_MS=3000;let cover=null,coverView=null,coverKey='',coverCut='',coverAt=0,coverOn=false;const portalSeen=new WeakMap();
  let portalsAt='',recordsCache=null,lastPlaceKey='',lastAnchorKey='',miniStanding=new Set(),miniTops=new Map();const fallShakes=new Map();const placedElements=new WeakSet();
  function focus(point){if(!view)return;const goal=point&&typeof point==='object'?point:find(point)&&world(find(point));if(!goal)return;view.focus(goal);view.camera.position.copy(view.controls.target).add({x:13,y:17,z:16});view.controls.update();}

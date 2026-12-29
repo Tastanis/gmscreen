@@ -114,9 +114,9 @@ export function createCameraCover(view) {
    * Is this spot ({x, y} in squares, z its height) seen from where the picture was taken? true or false; null when
    * there is no picture or the spot is off it (nothing is hidden on a guess: portal-visibility.mjs, directorSeesPortal).
    */
-  function seen(point) {
+  function seen(point, margin) {
     const read = probe(point);
-    return read ? coverSeen(read.distance, read.samples) : null;
+    return read ? coverSeen(read.distance, read.samples, margin) : null;
   }
 
   /** How far the spot is, and how far the nearest solid thing is at and around its pixel; null when not on the picture. */
