@@ -532,14 +532,68 @@
     ],
     "maintenance": {
       "cost": 1,
-      "mode": "repeat",
+      "mode": "steps",
       "action": "free",
       "breakOnTurnDamage": {
         "source": "attribute",
         "name": "Reason",
         "multiply": 5,
         "min": 1
-      }
+      },
+      "cards": [
+        {
+          "type": "effect",
+          "target": "self",
+          "effects": [
+            {
+              "kind": "breakTerrain",
+              "count": 1,
+              "within": 10,
+              "what": "floor",
+              "label": "Open the ground",
+              "beforeFall": {
+                "type": "powerRoll",
+                "attribute": "Reason",
+                "target": "overOpening",
+                "allowCritical": false,
+                "tiers": {
+                  "tier1": {
+                    "effects": [
+                      {
+                        "kind": "note",
+                        "text": "The target can shift 1 square from the edge to the nearest open space. Skip to stay in place."
+                      },
+                      {
+                        "kind": "move",
+                        "verb": "shift",
+                        "distance": 1,
+                        "heroesMove": false
+                      }
+                    ]
+                  },
+                  "tier2": {
+                    "effects": [
+                      {
+                        "kind": "note",
+                        "text": "The target falls when the floor breaks."
+                      }
+                    ]
+                  },
+                  "tier3": {
+                    "effects": [
+                      {
+                        "kind": "note",
+                        "text": "The target falls when the floor breaks and cannot reduce the height of this fall."
+                      }
+                    ]
+                  }
+                }
+              },
+              "unreducedTier": "tier3"
+            }
+          ]
+        }
+      ]
     },
     "cards": [
       {
@@ -551,11 +605,46 @@
             "count": 2,
             "within": 10,
             "what": "floor",
-            "label": "Open the ground"
-          },
-          {
-            "kind": "note",
-            "text": "Each creature over a hole: power roll + Reason. 11 or lower: it can shift 1 square from the edge to the nearest open space. 12 to 16: it falls in. 17+: it falls in and cannot reduce the height of the fall. A hole opens where the map has a floor that can break."
+            "label": "Open the ground",
+            "beforeFall": {
+              "type": "powerRoll",
+              "attribute": "Reason",
+              "target": "overOpening",
+              "allowCritical": false,
+              "tiers": {
+                "tier1": {
+                  "effects": [
+                    {
+                      "kind": "note",
+                      "text": "The target can shift 1 square from the edge to the nearest open space. Skip to stay in place."
+                    },
+                    {
+                      "kind": "move",
+                      "verb": "shift",
+                      "distance": 1,
+                      "heroesMove": false
+                    }
+                  ]
+                },
+                "tier2": {
+                  "effects": [
+                    {
+                      "kind": "note",
+                      "text": "The target falls when the floor breaks."
+                    }
+                  ]
+                },
+                "tier3": {
+                  "effects": [
+                    {
+                      "kind": "note",
+                      "text": "The target falls when the floor breaks and cannot reduce the height of this fall."
+                    }
+                  ]
+                }
+              }
+            },
+            "unreducedTier": "tier3"
           }
         ]
       }
@@ -1097,7 +1186,8 @@
           "event": "turnStart",
           "filter": {
             "whose": "ally",
-            "withinSquares": 10
+            "withinSquares": 10,
+            "rangeToTarget": true
           }
         },
         "condition": "You or an ally within 10 squares starts their turn."
@@ -1109,7 +1199,8 @@
           "filter": {
             "whose": "ally",
             "withinSquares": 10,
-            "minAmount": 1
+            "minAmount": 1,
+            "rangeToTarget": true
           }
         },
         "condition": "You or an ally within 10 squares takes damage."
@@ -1157,7 +1248,8 @@
           "filter": {
             "whose": "ally",
             "withinSquares": 10,
-            "minAmount": 1
+            "minAmount": 1,
+            "rangeToTarget": true
           }
         },
         "condition": "You or an ally within 10 squares takes damage."
@@ -1213,7 +1305,8 @@
           "filter": {
             "whose": "ally",
             "withinSquares": 10,
-            "minDistance": 1
+            "minDistance": 1,
+            "rangeToMover": true
           }
         },
         "condition": "You or an ally within 10 squares moves."
@@ -1224,7 +1317,8 @@
           "event": "forcedMovement",
           "filter": {
             "whose": "ally",
-            "withinSquares": 10
+            "withinSquares": 10,
+            "rangeToMover": true
           }
         },
         "condition": "You or an ally within 10 squares is force moved."

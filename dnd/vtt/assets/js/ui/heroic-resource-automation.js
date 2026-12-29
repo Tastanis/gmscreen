@@ -1,6 +1,24 @@
 import { LIMIT_SCOPES as LIMIT_SCOPE_WORDS, normalizeLimitScope, normalizeMoment } from '../state/normalize/automation-words.js';
 const SCHEMA_ID = 'heroic-resource/v1';
 
+// Round numbers are stored on the token so a reload or a different GM
+// cannot shorten a limit that survives the current round.
+export function expiresAtRoundEnd(condition, round) {
+  const rider = condition?.rider;
+  return rider?.endsAt === 'roundEnd' && (!rider.throughRound || round >= rider.throughRound);
+}
+
+export function resourceGainWarning(conditions, resource, round) {
+  const name = String(resource || '').trim().toLowerCase();
+  if (!name) return '';
+  const limit = (conditions || []).find(({ rider } = {}) => rider?.type === 'resourceLimit'
+    && String(rider.resource || '').trim().toLowerCase() === name
+    && (!rider.throughRound || round <= rider.throughRound));
+  if (!limit) return '';
+  const end = limit.rider.throughRound ? ' through the end of round ' + limit.rider.throughRound : '';
+  return (limit.sourceAbility || limit.label || 'An effect') + ' prevents gaining ' + limit.rider.resource + end + '.';
+}
+
 const SUPPORTED_EVENTS = new Set([
   'combatStart',
   'combatEnd',

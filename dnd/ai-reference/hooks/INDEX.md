@@ -1,5 +1,19 @@
 # Automation Hooks Reference
 
+## Resolving a shared action
+
+Start with the [field registry](../../character_sheet/ability-automation/REGISTRY.md#shared-resolution-and-board-effects) and [examples](../../character_sheet/ability-automation/AUTHORING.md#choosing-the-right-shared-action). Paths here are relative to `dnd/vtt/assets/js/`.
+
+| Gameplay job | Call path |
+| --- | --- |
+| Apply or decline help | `ui/power-roll-suggestions.js` provides toggles. `getPowerRollSuggestions`, `askedTestBonuses` and `consumeRollRiders` share token conditions with The Table’s requested tests. |
+| Choose targets and pay for a follow-up | `ui/character-summary-panel.js` and `ui/monster-ability-runner-glue.js` feed the same runner. Separate the actor and action payer for summon commands. Distinguish a canceled picker from a completed move. |
+| Ask each owner | `askTokenOwner` uses `ui/owner-question.js` and the existing pending prompt and answer lists. A player chooses an index. Only the originating card contains executable effects. Respect the popup attention guard and the GM’s takeover. |
+| Correct one recorded hit | `answerStrike`, `sync-v2/placement-stamina.js`, `sync-v2/placement-rebase.js`. Preserve separate regular and temporary Stamina. Retry against the current confirmed revision. A fall uses its own ID. |
+| Read a strike from this round | `getRecordedStrikes` calls the authenticated `api/v2/recorded-strikes.php` on demand. The server checks the active scene, encounter, visibility and catalog or matching monster card. Keep custom strikes manual. |
+| Maintain map effects | `ui/linked-areas.js`, `ui/wall-effects.js`, `ui/token-aura-records.js` and `ui/counter-rules.js` use confirmed movement and existing turn boundaries. Wall rules are also checked by PHP movement validation. |
+| Restore or create tokens | Use `fallenTokens` and `restoreFallen` for existing bodies, `summonCopies` for temporary copies and `ui/summons.js` for command profiles. Never replace a body’s own abilities from a template. |
+
 The canonical hook registry is `../../character_sheet/ability-automation/REGISTRY.md`. This file maps the registry to the code that implements the hooks.
 
 JSON authors can reference current action values, filter targets, choose a teleport origin, apply one roll by target, and maintain separate casts. [Field registry](../../character_sheet/ability-automation/REGISTRY.md#shared-action-hooks) · [Runnable recipes](../vtt-json/elementalist-shared-hooks.json)

@@ -14,7 +14,8 @@ For *how* to write JSON, see `AUTHORING.md`. This file is `what is supported`.
 
 | JSON field | Supported values and behavior |
 |---|---|
-| Target distance or count, teleport distance, trigger proximity | A literal integer or a reference with `source` of `attribute`, `abilityRange`, `victories`, `rollTotal`, `rollTier` or `triggerAmount`. The first two take a `name`. Integer modifiers are `multiply`, `add`, `min` and `max`. |
+| Target distance or count, teleport distance, trigger proximity | A literal integer or a reference with `source` of `attribute`, `abilityRange`, `level`, `currentResource`, `victories`, `rollTotal`, `rollTier` or `triggerAmount`. The first two take a `name`. Attribute accepts `Strongest`. Integer modifiers are `multiply`, `add`, `min` and `max`. |
+| `spend.allCurrent`, `spend.perSpentCap` | Request the positive current pool, even for a hero allowed to go into debt. A declared override never changes the pool. With `perSpent`, cap the number of effect units using a number or sum of references, e.g. `[{"source":"level"},{"source":"attribute","name":"Strongest"}]`. Psychic Blast asks once before the roll. Each target’s tier applies its own cap. Canceling before the dice refunds an actual payment. |
 | `target.eligible[]` | Alternative sets of required facts. Facts include `kind` (creature or object), `relation` (self, ally or enemy), `condition`, `role`, `casterSizeOrSmaller` and `maxSizeFrom` with an attribute and minimum score. |
 | `teleport.rangeOrigin`, `teleport.previewTargets` | Measure from self or a named target or area. Preview uses a numeric `within` and a target `predicate`. |
 | `powerRoll.targetTiers`, `rollMode`, `allowCritical`, `oncePerRoll` | Per-target outcomes on shared dice, individually rolled targets when specified, critical eligibility and tier-keyed effects once per roll. A shared roll emits one `powerRoll` event carrying `targetResults[]` (`id`, `total`, `tier`, `edge`, `bane` per target); a trigger filter on `tier`, `minTotal` or `maxTotal` reads the watcher’s own row, or the rows of its `targetWhose` targets, and the shared values when neither is among them. Each row’s effects, wrapped ones included, go to that row’s target only. A `spend` inside the tiers is asked and charged once per roll. A roll with no targets still opens and says so in chat. |
@@ -23,6 +24,65 @@ For *how* to write JSON, see `AUTHORING.md`. This file is `what is supported`.
 A maintenance plan can set `breakOnTurnDamage` to a numeric threshold or action-value reference. A turn’s cumulative damage prompts only for instances that have reached their threshold.
 
 [Authoring examples](../../ai-reference/vtt-json/elementalist-shared-hooks.json)
+
+## Shared resolution and board effects
+
+On a reaction, `match.filter.withinSquares` measures to the source by default.
+Set `rangeToTarget: true` for distance to the victim, including a range based on
+a characteristic. A damage watch can require every tag in `keywordsAll` or any
+one of `keywordsAny`. Use `reduceTriggeringDamage` with a numeric `amount` or
+an action number to return at most the damage actually taken. For a redirected
+strike, `replacement: "self"` names the reactor and `halfOnRedirect: true`
+reminds the table to halve the replay against that reactor. It leaves later
+strikes untouched.
+
+For a forced movement reaction, `rangeAtStart: true` checks distance to the
+moved token's previous square when known. This includes a hand-dragged slide
+or push. `targetStamina: "alreadyWinded"` handles damage outside a new winded
+or dying threshold. `"notDying"` checks the resulting Stamina. Explicit
+`usesTriggeredAction: false` leaves the triggered action free even if the
+card is shown with an older action label.
+
+Use these fields in source recipes. The schema, runner and board callbacks are
+shared by all classes. A missing actor, canceled picker or uncertain save is
+never permission to replay an ability against the caster. Keep narrative
+choices and uncertain map facts visible to the table.
+
+| JSON | How the VTT resolves it |
+|---|---|
+| `abilityTest.choose`, `assist.{tier1,tier2,tier3}` | Pick a characteristic and optional skill. Assist targets another creature and suggests the tier’s modifier on its next matching test. Leaving the chip off keeps it available. See Make or Assist a Test in `universal-actions.json`. |
+| `moveThenStrike` | Use `distance` (squares or `speed`), `keyword`, `straightLine` and `avoidDifficultTerrain`. After movement, a turn flag offers the strike again without another main action. Any cost on the chosen attack still applies. |
+| `choice.fromHero`, `branch` | `classTrack` matches an option ID. A missing track or level prompts once for that use. |
+| `choose.perTarget`, `ask: "target"`, `asActor` | For two to eight options, send labels to each owner and resolve the returned option's cards on the asking page. The GM can take over. `asActor` uses each target's own statistics. `uniquePerRoll` prevents repeating a choice in one roll. |
+| Option `cost`, `target.extraCost` | Price a choice or set `{after, amount, resource: "Malice"}` on a token picker. Cancel before resolution to release the provisional spend. |
+| `target.eligible[].grounded`, `trigger.armAfter` | Filter by ground contact, or wait for a specific setup card to complete before registering a watch. |
+| `trigger.trackStrike`, `answerStrike` | On a `targeted` trigger link the target’s strike ID. Use `mode` of `half`, `bane` or `redirect`. An early reaction changes the incoming hit. A late reaction uses that hit’s recorded regular and temporary losses. Redirection leaves the new attack to the table. |
+| `catchFall` | Use the `fall` trigger. Only the falling creature and a catcher it landed on can recover recorded fall damage. The GM handles prone, broken terrain and other consequences. |
+| `copyStrike` | Supply `attribute`, `damageType` and `maxCost`. Resolve visible catalog strikes in this round’s log via `api/v2/recorded-strikes.php`. No unrecorded, custom or recursive copies. |
+| `chooseForm.kits` | Map a kit ID to animal name. Use library art when available, a marker otherwise. True form clears the override. For an optional shift to animal or hybrid only, set `keepCurrent: true`. |
+| `condition.riders[].when: "actionUsed"` | Require `actionKind` or a stable `actionId`. The bearer takes the listed effects once per committed use. The same rider can suggest a roll `modifier`. Removing the condition ends both. |
+| `condition.riders[].when: "move"` | Listen on the bearer only. Use `includeForced: true` to include pushes, pulls and slides. `damage.perSquare` uses the distance actually moved. Teleports and fully resisted movement do nothing. |
+| `spend.perSpent: "dice"` | Scale the number of dice on damage, including inside an `ifTarget` branch. Apply the flat amount, characteristic and defenses once. |
+| `loseStamina` | `amount` or `amountDice` removes regular Stamina. Temporary Stamina and damage reactions are unaffected. |
+| `restoreFallen.eligible[]` | Supply monster `id` and `max`. The GM selects fallen tokens and destinations before a single placement write. The restored tokens keep their own actions. |
+| `summon.copySource` | Specify `abilities`, `stamina`, `swap`, `halfDamage` and `removeOnDamage` or request a harmless `decoy`. Put `count`, `within` and `lasts` on the summon. For a distinct creature use a named summon profile in `universal-actions.json`. The token runs its commands and the summoner pays. |
+| `forcedMovement.towardOrigin`, `shiftIntoVacated` | Use the supplied origin for a slide, or offer a follow-up shift into the footprint just vacated after confirmed movement. The movement passive `stopAdjacentShifts` warns when a shift continues past an adjacent square. |
+| `linkPortals` | `within` sets the range. `extendAtTurnStart` offers another opening. An eligible crossing offers an exit. A completed collision remains for GM review. |
+| `breakTerrain.beforeFall`, `unreducedTier` | Resolve the nested roll on an eligible breakable floor. Carry full-height damage into fall review on the configured tier. |
+| `wallRule` on a wall | `passAllies`, `clearOccupied`, `untilDying` and `untilEncounterEnd` control movement, creation and expiry. `onAdjacent` and `onForcedContact` use `attribute`, `level`, `condition` and `duration: "saveEnds"`. See Wall of Ice. |
+| `requestedTest.zones`, `persistent` | A zone can use `center`, `applyOnCreate`, `affects`, `excludeCaster`, `excludeMonsterIds` or `departureCube`. `moveArea.tag` and `count` select existing areas. Tracking an area never grants sight of hidden tokens. |
+| `aura.marker`, `excludeCaster`, `occupants` | Track a visible radius, omit the source or apply standing `concealed` and `saveBonus` effects. `ifBelow` gates a save bonus. `auraSize.until` can limit a size increase to next turn start. |
+| `damage.onZero`, `heal.excessToTemp`, `setStamina` | Run the first list on a drop to zero. Convert surplus healing into temporary Stamina when requested. Use `revive: true` with a positive `to` value for exact restoration, or `lowerMultiple` for a downward step. |
+| `condition.tether`, damage filters, timed riders | A tether has `key`, `range` and optional `exclusive`. Defenses support `onlyUntyped`, `exceptDamageTypes` and `untilDealsDamage`. A rider’s `when` can be `roundStart` or `roundEnd`. `objectWhen` selects a separate boundary for objects. |
+| `buff` | `appliesTo` includes `allRolls` and `resistanceTests`. Use `unlessTaunting`, `againstSource` for own rolls, or `bySourceOrMonsters` for incoming rolls from the source and selected monster IDs. |
+| `resourceGain`, `counterRules` | `who: "target"` with `split: true` and `maxEach` divides a positive amount. Token counters can supply turn offers, expiry and reset rules. The GM decides whether environmental requirements such as moonlight apply. |
+| `counterRules[].ownerTurn`, `eachTurnEnd` | The source counter offers an extra action from `actions` on its own turn. At each turn end, a creature with at least `min` of `counter` can add `amount` once. Set the source counter’s `resetAt` to `combatEnd` for encounter duration. See Moonfall in `universal-actions.json`. Prompt text states the GM ruling. Await `changeCounter` before using the new value. The board recalculates from the saved token if another counter or extra action changed during the save. |
+| `freeStrike.each`, `freeStrike.then`, `note.eligibleTurns` | Grant one attack per selected creature or follow a locally resolved attack on its actual target. `team` or `targets` in the note lists eligible turns in chat. Only the GM changes the tracker. |
+
+For library-only monster repairs see
+[`hooks/monster-automation.md`](../../ai-reference/hooks/monster-automation.md).
+Use `__tests__/universal-workflows.test.mjs` for examples that exercise complete
+cards, cancellation and payment with disposable actors.
 
 ## Normalization metadata
 

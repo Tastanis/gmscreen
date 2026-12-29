@@ -49,6 +49,39 @@ test('no ledger reads while offline or hidden, one catch-up when the table is vi
  }
 });
 
+for (const early of [true,false]) test('one catch offer, the bystander is independent, and the GM still reviews prone · early='+early,async()=>{
+ const hits=[], prone=[], offered=[];
+ const receipt={id:'fall:one',sourceId:'one'};
+ const f=fixture({mount:{
+  fallReaction:r=>({receipt,offer:()=>offered.push(r.targetId),track:id=>id!=='bystander'}),
+  damage:async(id,n,type,options)=>hits.push([id,options?.strike?.id]),prone:async id=>prone.push(id),
+ }});
+ try{
+  f.records=[{...record(),details:{squares:4,collidedIds:['catcher','bystander']}}];
+  await until(f.panel);
+  const press=label=>f.panel().querySelectorAll('button').find(b=>b.textContent===label).onclick();
+  if(early){press('Offer catch');press('Offer catch');assert.deepEqual(offered,['one']);assert.equal(hits.length,0);}
+  await press('Apply');
+  assert.deepEqual(offered,['one']);
+  assert.deepEqual(hits,[['one','fall:one'],['catcher','fall:one'],['bystander',undefined]]);
+  assert.ok(prone.includes('one'));
+  assert.equal(f.claims,1);
+ }finally{f.close();}
+});
+
+test('a full-height fall ignores both Agility and shorter falls and never offers Climbing',async()=>{
+ const hits=[];
+ const f=fixture({mount:{traits:async()=>({agility:4,fallReduction:3,size:1}),damage:async(id,n)=>hits.push([id,n])}});
+ try{
+  f.records=[{...record(),details:{squares:4,unreduced:true,movementKind:'walk'}}];
+  f.handle.wake();await until(f.panel);
+  assert.match(f.panel().textContent,/Full height.*No reductions/);
+  assert.doesNotMatch(f.panel().textContent,/Climbing|Shorter fall/);
+  await f.panel().querySelectorAll('button').find(b=>b.textContent==='Apply').onclick();
+  assert.deepEqual(hits,[['one',8]]);assert.equal(f.prone,1);
+ }finally{f.close();}
+});
+
 test('movement wakes coalesce during an in-flight read; prompt does not wait for animation; Apply runs once',async()=>{
  const gate=deferred();const f=fixture({read:n=>n===1?gate.promise:undefined});
  try{await until(()=>f.reads===1);f.records=[record()];for(let i=0;i<20;i++)f.handle.wake();gate.resolve();await until(f.panel);

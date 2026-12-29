@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { fallenOptions, revivalOps } from '../minion-squads.mjs';
 import { squadForPlacement, squadPool, damageSquad, healSquad, squadMinionsAlive, describeSquadHeal, pickCaptain, livingCaptain, parseCaptainBonus, describeCaptainBonus, captainBonusFor, captainFeature, squadsOnScene, squadsLedBy, canBeCaptain, captainAction, squadBadge } from '../minion-squads.mjs';
 
 const marker = (extra = {}) => ({ id: 'rep::ghoul', monsterId: 'ghoul', representativeId: 'g1', perMinionStamina: 8, maxPool: 32, initialMemberCount: 4, ...extra });
@@ -7,6 +8,46 @@ const ghoul = (id, hp = 32, extra = {}) => ({ id, name: 'Sluice Ghoul', hp: { cu
 const packmaster = (hp = 40) => ({ id: 'pm', name: 'Ghoul Packmaster', hp: { current: String(hp), max: '40' }, monster: { id: 'packmaster', organization: 'Horde', role: 'Horde Harrier' } });
 const hero = { id: 'cal', name: 'Cal', hp: { current: '72', max: '72' } };
 const scene = (extra = {}, hps = [32, 32, 32, 32]) => [hero, packmaster(), ...['g1', 'g2', 'g3', 'g4'].map((id, i) => ghoul(id, hps[i], extra))];
+
+test('return two destroyed minions without refilling the living one or replacing any custom cards', () => {
+  const all = scene({}, [5,5,5,5]);
+  for (const body of all.slice(3)) body.dead = true;
+  all[3].monster.abilities = { action: [{ name: 'Custom attack' }] };
+  const allowed = [{ id: 'ghoul', max: 4 }], isHero = t => t.id === 'cal';
+  assert.deepEqual(fallenOptions(all, allowed, isHero).map(c => c.id), ['g2','g3','g4']);
+  const picks = [2,3].map(n => ({ id: 'g' + n, monsterId: 'ghoul', square: { column: n, row: 12, levelId: 'basin' } }));
+  const ops = revivalOps(all, allowed, picks, 'arena', isHero);
+  assert.equal(ops.length, 4);
+  for (const op of ops) {
+    assert.equal(op.patch.monster, undefined);
+    assert.equal(op.patch.hp.current, '21');
+    assert.equal(op.movementKind, 'teleport');
+    assert.equal(op.staminaIntent.mode, 'set');
+    Object.assign(all.find(t => t.id === op.placementId), op.patch);
+  }
+  assert.equal(all[3].monster.abilities.action[0].name, 'Custom attack');
+  assert.equal(all[3].dead, false);
+  assert.equal(all[4].levelId, 'basin');
+  assert.equal(all[5].dead, true);
+  assert.equal(all[5].row, undefined);
+  assert.equal(revivalOps(all, allowed, picks, 'arena', isHero), null, 'already returned, do not credit again');
+});
+
+test('a lost body, a living monster, a duplicated destination or a linked character cancels the whole return', () => {
+  const all = scene({}, [0,0,0,0]);
+  const allowed = [{ id: 'ghoul', max: 4 }, { id: 'packmaster', max: 1 }];
+  const pick = { id: 'g2', monsterId: 'ghoul', square: { column: 3, row: 0 } };
+  const plan = (...picks) => revivalOps(all, allowed, picks, 'arena', t => t.id === 'cal');
+  for (const op of plan(pick)) assert.equal(op.patch.dead, op.placementId !== pick.id);
+  assert.equal(plan(pick, { ...pick, id: 'absent' }), null);
+  assert.equal(plan(pick, { ...pick, id: 'g4' }), null);
+  assert.equal(plan({ ...pick, id: 'pm', monsterId: 'packmaster' }), null);
+  assert.equal(plan({ ...pick, id: 'cal' }), null);
+  all[1].hp.current = '-8';
+  const [op] = plan({ ...pick, id: 'pm', monsterId: 'packmaster' });
+  assert.equal(op.patch.hp.current, '40');
+  assert.equal(op.patch.dead, false);
+});
 
 test('a squad is rebuilt from the markers on the tokens, by any browser, in either store shape', () => {
   const placements = scene();

@@ -796,8 +796,10 @@
      "target": "self",
      "effects": [
       {
-       "kind": "note",
-       "text": "Until the start of your next turn, the size of your Null Field increases by 1: resize it by hand, and put it back at the start of your next turn."
+       "kind": "auraSize",
+       "aura": "Null Field",
+       "by": 1,
+       "until": "turnStart"
       },
       {
        "kind": "aura",
@@ -1413,7 +1415,8 @@
         "event": "combatEnd",
         "whose": "any",
         "count": 1
-       }
+       },
+       "excludeCaster": true
       }
      ]
     }
@@ -1752,11 +1755,24 @@
           {
            "kind": "condition",
            "name": "grabbed",
-           "duration": "endOfEncounter"
-          },
-          {
-           "kind": "note",
-           "text": "While grabbed this way, the target takes a bane on the Escape Grab maneuver, and each time they use it they take damage equal to twice your Agility score: apply by hand."
+           "duration": "endOfEncounter",
+           "riders": [
+            {
+             "id": "on-action",
+             "when": "actionUsed",
+             "label": "Escape Grab",
+             "actionId": "universal-escape-grab",
+             "modifier": "bane",
+             "effects": [
+              {
+               "kind": "damage",
+               "amount": 0,
+               "attribute": "Agility",
+               "multiplier": 2
+              }
+             ]
+            }
+           ]
           }
          ]
         }
@@ -1777,11 +1793,24 @@
           {
            "kind": "condition",
            "name": "grabbed",
-           "duration": "endOfEncounter"
-          },
-          {
-           "kind": "note",
-           "text": "While grabbed this way, the target takes a bane on the Escape Grab maneuver, and each time they use it they take damage equal to twice your Agility score: apply by hand."
+           "duration": "endOfEncounter",
+           "riders": [
+            {
+             "id": "on-action",
+             "when": "actionUsed",
+             "label": "Escape Grab",
+             "actionId": "universal-escape-grab",
+             "modifier": "bane",
+             "effects": [
+              {
+               "kind": "damage",
+               "amount": 0,
+               "attribute": "Agility",
+               "multiplier": 2
+              }
+             ]
+            }
+           ]
           }
          ]
         }
@@ -1802,11 +1831,24 @@
           {
            "kind": "condition",
            "name": "grabbed",
-           "duration": "endOfEncounter"
-          },
-          {
-           "kind": "note",
-           "text": "While grabbed this way, the target takes a bane on the Escape Grab maneuver, and each time they use it they take damage equal to twice your Agility score: apply by hand."
+           "duration": "endOfEncounter",
+           "riders": [
+            {
+             "id": "on-action",
+             "when": "actionUsed",
+             "label": "Escape Grab",
+             "actionId": "universal-escape-grab",
+             "modifier": "bane",
+             "effects": [
+              {
+               "kind": "damage",
+               "amount": 0,
+               "attribute": "Agility",
+               "multiplier": 2
+              }
+             ]
+            }
+           ]
           }
          ]
         }
@@ -2371,14 +2413,15 @@
     {
      "type": "trigger",
      "resolve": "popup",
-     "usesTriggeredAction": true,
+     "usesTriggeredAction": false,
      "condition": "You or one creature in the area of your Null Field takes damage from another creature's ability.",
      "match": {
       "event": "damage",
       "filter": {
        "whose": "any",
        "minAmount": 1,
-       "insideAura": "Null Field"
+       "insideAura": "Null Field",
+       "byAnother": true
       }
      }
     },
@@ -2403,11 +2446,24 @@
         {
          "kind": "condition",
          "name": "dazed",
-         "duration": "saveEnds"
-        },
-        {
-         "kind": "note",
-         "text": "While dazed this way, the triggering creature takes psychic damage equal to your Intuition score whenever they use a main action: apply by hand."
+         "duration": "saveEnds",
+         "riders": [
+          {
+           "id": "on-action",
+           "when": "actionUsed",
+           "label": "a main action",
+           "actionKind": "main",
+           "effects": [
+            {
+             "kind": "damage",
+             "amount": 0,
+             "attribute": "Intuition",
+             "multiplier": 1,
+             "damageType": "psychic"
+            }
+           ]
+          }
+         ]
         }
        ]
       }
@@ -2746,11 +2802,24 @@
            "kind": "condition",
            "name": "other",
            "duration": "endOfTurn",
-           "text": "Arrestor Cycle: psychic damage for each main action"
-          },
-          {
-           "kind": "note",
-           "text": "The target keeps their turn: until the end of their next turn they take psychic damage equal to twice your Intuition score for each main action they take. Apply it by hand."
+           "text": "Arrestor Cycle: psychic damage for each main action",
+           "riders": [
+            {
+             "id": "on-action",
+             "when": "actionUsed",
+             "label": "a main action",
+             "actionKind": "main",
+             "effects": [
+              {
+               "kind": "damage",
+               "amount": 0,
+               "attribute": "Intuition",
+               "multiplier": 2,
+               "damageType": "psychic"
+              }
+             ]
+            }
+           ]
           }
          ]
         }
@@ -2773,11 +2842,24 @@
            "kind": "condition",
            "name": "other",
            "duration": "endOfTurn",
-           "text": "Arrestor Cycle: psychic damage for each main action"
-          },
-          {
-           "kind": "note",
-           "text": "The target keeps their turn: until the end of their next turn they take psychic damage equal to twice your Intuition score for each main action they take. Apply it by hand."
+           "text": "Arrestor Cycle: psychic damage for each main action",
+           "riders": [
+            {
+             "id": "on-action",
+             "when": "actionUsed",
+             "label": "a main action",
+             "actionKind": "main",
+             "effects": [
+              {
+               "kind": "damage",
+               "amount": 0,
+               "attribute": "Intuition",
+               "multiplier": 2,
+               "damageType": "psychic"
+              }
+             ]
+            }
+           ]
           }
          ]
         }
@@ -2800,11 +2882,24 @@
            "kind": "condition",
            "name": "other",
            "duration": "endOfTurn",
-           "text": "Arrestor Cycle: psychic damage for each main action"
-          },
-          {
-           "kind": "note",
-           "text": "The target keeps their turn: until the end of their next turn they take psychic damage equal to twice your Intuition score for each main action they take. Apply it by hand."
+           "text": "Arrestor Cycle: psychic damage for each main action",
+           "riders": [
+            {
+             "id": "on-action",
+             "when": "actionUsed",
+             "label": "a main action",
+             "actionKind": "main",
+             "effects": [
+              {
+               "kind": "damage",
+               "amount": 0,
+               "attribute": "Intuition",
+               "multiplier": 2,
+               "damageType": "psychic"
+              }
+             ]
+            }
+           ]
           }
          ]
         }
@@ -2968,14 +3063,10 @@
      "target": "self",
      "effects": [
       {
-       "kind": "note",
-       "text": "Until the start of your next turn, the size of your Null Field increases by 1: resize it by hand, and put it back at the start of your next turn."
-      },
-      {
-       "kind": "condition",
-       "name": "concealed",
-       "duration": "startOfTurn",
-       "target": "self"
+       "kind": "auraSize",
+       "aura": "Null Field",
+       "by": 1,
+       "until": "turnStart"
       },
       {
        "kind": "aura",
@@ -2985,7 +3076,7 @@
        "target": "self",
        "followsAura": "Null Field",
        "color": "#38bdf8",
-       "affects": "ally",
+       "affects": "selfOrAlly",
        "occupants": {
         "concealed": true
        },
@@ -3113,25 +3204,26 @@
       "form": "wall",
       "value": 10,
       "within": 10
-     }
-    },
-    {
-     "type": "effect",
-     "target": "self",
-     "effects": [
-      {
-       "kind": "note",
-       "text": "The wall can be placed in occupied squares: slide each creature in the area into the nearest unoccupied space of your choice by hand."
+     },
+     "wallType": "stone",
+     "wallRule": {
+      "passAllies": true,
+      "clearOccupied": true,
+      "untilDying": true,
+      "untilEncounterEnd": true,
+      "onAdjacent": {
+       "attribute": "Might",
+       "level": "average",
+       "condition": "slowed",
+       "duration": "saveEnds"
       },
-      {
-       "kind": "note",
-       "text": "The wall remains until the end of the encounter or until you are dying (remove it by hand); its squares count as stone for damage, and you and your allies can move freely through it."
-      },
-      {
-       "kind": "note",
-       "text": "Each enemy who enters a square adjacent to the wall and has Might lower than your average potency is slowed (save ends); each enemy who is force moved into the wall and has Might lower than your average potency is restrained (save ends). Apply these by hand."
+      "onForcedContact": {
+       "attribute": "Might",
+       "level": "average",
+       "condition": "restrained",
+       "duration": "saveEnds"
       }
-     ]
+     }
     }
    ]
   }
@@ -3565,13 +3657,14 @@
     {
      "type": "trigger",
      "resolve": "popup",
-     "usesTriggeredAction": true,
+     "usesTriggeredAction": false,
      "condition": "Another creature damages you using an ability.",
      "match": {
       "event": "damage",
       "filter": {
        "whose": "self",
-       "minAmount": 1
+       "minAmount": 1,
+       "byAnother": true
       }
      }
     },

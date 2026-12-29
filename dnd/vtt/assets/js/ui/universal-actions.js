@@ -4,7 +4,7 @@
 //
 // The list is one JSON file, character_sheet/ability-automation/universal-actions.json: Charge, Defend, Heal, Aid
 // Attack, Catch Breath, Escape Grab, Grab, Hide, Knockback, Make or Assist a Test, Search for Hidden Creatures,
-// Stand Up, Use Consumable (and the three move actions, kept for reference and not listed). Nothing is written into
+// Stand Up. Use Consumable and the three movement entries are references only. Nothing is written into
 // a hero's sheet or a monster's stat block: the trays add the list as they draw themselves, after the creature's own
 // abilities, so a change to the file reaches everybody.
 //

@@ -1,4 +1,4 @@
-import {wallCubeModel} from './wall-cubes.js';import {withLowBoxes} from './low-boxes.mjs';
+import {wallCubeModel, wallTeam, passesWall} from './wall-cubes.js';import {withLowBoxes} from './low-boxes.mjs';
 import {forcedTerrainBlocked} from './forced-flight-terrain.js';
 import {travelPath} from './travel-height.mjs';
 import {shareRoofImages} from './roof-images.mjs';
@@ -225,10 +225,24 @@ window.addEventListener('storage',e=>{if(e.key===key){cancelDrag();key='';}});
 let cubeModelRevision=-1,cachedCubeModel=null;
 // Movement, sight, fog, roofs and the ruler all read walls from here, so a broken wall is left
 // out in this one place. The editor keeps reading `model`, which still holds it for repair.
-function activeModel(){
+const travelModels=new Map();
+let permeable=[];
+function activeModel(mover=null){
  if(!context)return liveWalls(model);
- if(cubeModelRevision!==revision){cachedCubeModel=wallCubeModel(withLowBoxes(liveWalls(model)),context.state.boardState.templates?.[context.state.boardState.activeSceneId]||[],context.state.boardState.sceneState?.[context.state.boardState.activeSceneId]||{},groundAt);cubeModelRevision=revision;}
- return cachedCubeModel;
+ const state=context.state.boardState,scene=state.activeSceneId,templates=state.templates?.[scene]||[];
+ if(cubeModelRevision!==revision){
+  cachedCubeModel=wallCubeModel(withLowBoxes(liveWalls(model)),templates,state.sceneState?.[scene]||{},groundAt);
+  permeable=Object.values(templates).filter(t=>t?.type==='wall'&&t.wallRule?.passAllies);
+  travelModels.clear();cubeModelRevision=revision;
+ }
+ // Sight, editing and rendering still use the complete model. Only travel sees the openings.
+ if(!mover||!permeable.length)return cachedCubeModel;
+ const actor=mover.id&&!wallTeam(mover)?(state.placements?.[scene]||[]).find(p=>p.id===mover.id)||mover:mover;
+ const key=permeable.filter(t=>passesWall(t,actor)).map(t=>t.id);
+ if(!key.length)return cachedCubeModel;
+ const stamp=JSON.stringify(key);
+ if(!travelModels.has(stamp))travelModels.set(stamp,wallCubeModel(withLowBoxes(liveWalls(model)),templates,state.sceneState?.[scene]||{},groundAt,actor));
+ return travelModels.get(stamp);
 }
 function groundAt(x,y){const v=context.view;return terrainPrototype.heightAt((v.gridOffsets.left||0)+x*v.gridSize,(v.gridOffsets.top||0)+y*v.gridSize);}
 // The 3D board exposes every floor at once. Test the actor's native footing
@@ -238,15 +252,15 @@ window.wallPrototype={refreshPortals:()=>editor.portals(),get selectedTopHeight(
  const edge=model.segments.find(e=>e.id===selection.id);if(!edge)return null;
  const a=pointNode(edge.a),b=pointNode(edge.b);
  return wallHeights(edge,a,b,{x:(a.x+b.x)/2,y:(a.y+b.y)/2},groundAt).top;
-},forcedBlockedMove:(from,to)=>!!context&&(forcedTerrainBlocked(from,to,groundAt,t=>moverHeight(from,t,'forced',true))||pathFor(from,'forced').slams(to)||movementBlocked(activeModel(),from,to,(t,origin)=>moverHeight(origin,t,'forced'),groundAt)),moverHeight:(from,at,kind='forced')=>moverHeight(from,at,kind),blockedMove:(from,to)=>!!context&&!context.isGM&&(window.vtt3dActive||(from.levelId||'level-0')===(context.levelId||'level-0'))&&movementPathBlocked(activeModel(),from,to,(t,origin)=>moverHeight(origin,t,'walk'),groundAt,(a,b)=>terrainPrototype.movementPlacement(a,b)),
+},forcedBlockedMove:(from,to)=>!!context&&(forcedTerrainBlocked(from,to,groundAt,t=>moverHeight(from,t,'forced',true))||pathFor(from,'forced').slams(to)||movementBlocked(activeModel(from),from,to,(t,origin)=>moverHeight(origin,t,'forced'),groundAt)),moverHeight:(from,at,kind='forced')=>moverHeight(from,at,kind),blockedMove:(from,to)=>!!context&&!context.isGM&&(window.vtt3dActive||(from.levelId||'level-0')===(context.levelId||'level-0'))&&movementPathBlocked(activeModel(from),from,to,(t,origin)=>moverHeight(origin,t,'walk'),groundAt,(a,b)=>terrainPrototype.movementPlacement(a,b)),
 // The wall piece this walk meets first ({a,b,base,top} in squares), for showing a refused walker which it was. Null when none.
-wallMet:(from,to)=>!context?null:firstWallMet(activeModel(),from,to,(t,origin)=>moverHeight(origin,t,'walk'),groundAt,(a,b)=>terrainPrototype.movementPlacement(a,b)),
+wallMet:(from,to)=>!context?null:firstWallMet(activeModel(from),from,to,(t,origin)=>moverHeight(origin,t,'walk'),groundAt,(a,b)=>terrainPrototype.movementPlacement(a,b)),
 // When low barriers (a rail, a fence) are all that stop this walk: {rise}, how high the tallest stands above the walker's feet. Null otherwise.
 // What a walk meets, to ask (wall-properties wallQuestion), and head room, to warn: for the Director too (Brandon,
 // November 8, 2026: the same rules for everyone). On the 2D board only on the viewer's own floor, as the walls drawn are.
-question:(from,to)=>!context||(!window.vtt3dActive&&(from.levelId||'level-0')!==(context.levelId||'level-0'))?{kind:'none',rise:0,edge:null,locked:false}:wallQuestion(activeModel(),from,to,(t,origin)=>moverHeight(origin,t,'walk'),groundAt,(a,b)=>terrainPrototype.movementPlacement(a,b)),
-headRoom:(from,to)=>!context||(!window.vtt3dActive&&(from.levelId||'level-0')!==(context.levelId||'level-0'))?null:headRoomOnPath(activeModel(),from,to,(t,origin)=>moverHeight(origin,t,'walk'),groundAt,(a,b)=>terrainPrototype.movementPlacement(a,b)),
-lowBarrier:(from,to)=>!context||context.isGM||(!window.vtt3dActive&&(from.levelId||'level-0')!==(context.levelId||'level-0'))?null:lowBarrierOnPath(activeModel(),from,to,(t,origin)=>moverHeight(origin,t,'walk'),groundAt,(a,b)=>terrainPrototype.movementPlacement(a,b)),get saving(){return savingShared;},get revision(){return revision;},get model(){return activeModel();},get key(){return key;},blocksSight:(a,b)=>blocksSight(activeModel(),a,b)};
+question:(from,to)=>!context||(!window.vtt3dActive&&(from.levelId||'level-0')!==(context.levelId||'level-0'))?{kind:'none',rise:0,edge:null,locked:false}:wallQuestion(activeModel(from),from,to,(t,origin)=>moverHeight(origin,t,'walk'),groundAt,(a,b)=>terrainPrototype.movementPlacement(a,b)),
+headRoom:(from,to)=>!context||(!window.vtt3dActive&&(from.levelId||'level-0')!==(context.levelId||'level-0'))?null:headRoomOnPath(activeModel(from),from,to,(t,origin)=>moverHeight(origin,t,'walk'),groundAt,(a,b)=>terrainPrototype.movementPlacement(a,b)),
+lowBarrier:(from,to)=>!context||context.isGM||(!window.vtt3dActive&&(from.levelId||'level-0')!==(context.levelId||'level-0'))?null:lowBarrierOnPath(activeModel(from),from,to,(t,origin)=>moverHeight(origin,t,'walk'),groundAt,(a,b)=>terrainPrototype.movementPlacement(a,b)),get saving(){return savingShared;},get revision(){return revision;},modelFor:activeModel,get model(){return activeModel();},get key(){return key;},blocksSight:(a,b)=>blocksSight(activeModel(),a,b)};
 // The height a mover is at part-way through a move (travel-height.mjs): the height of its footing
 // while it has one, and the height it left from once it has gone over an edge. Walls, slopes and
 // other creatures are tested against this, so what stands on the ground far below a push is not in

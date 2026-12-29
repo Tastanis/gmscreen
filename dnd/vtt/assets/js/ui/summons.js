@@ -27,6 +27,118 @@ export function findLibraryToken(items, name) {
   return (Array.isArray(items) ? items : []).find((item) => item && plain(item.name) === wanted) || null;
 }
 
+// Only the shipped list can supply a command. Summon requests and saved tokens
+// carry names/ids, never executable cards or copies of a hero's sheet.
+export function summonProfile(data, ref) {
+  if (!ref) return null;
+  return (data?.summons || []).find(p => p.id === ref || plain(p.name) === plain(ref)) || null;
+}
+
+export function summonTemplate(libraryToken, profile) {
+  if (!profile) return libraryToken;
+  return {
+    id: libraryToken?.id || 'summon-' + profile.id, name: profile.name,
+    imageUrl: libraryToken?.imageUrl || profile.imageUrl || '',
+    size: profile.size + 'x' + profile.size, hp: profile.stamina, hidden: false,
+  };
+}
+
+/** Borrow a monster's art and approved attacks. Do not clone its token,
+ * identity, counters, triggers, personal effects or combat history. */
+export function summonCopyTemplate(source, spec) {
+  const original = source?.monster;
+  const permitted = new Set((spec?.decoy ? [] : spec?.abilities || []).map(plain).filter(Boolean));
+  if (!original || !source?.id || (!permitted.size && !spec?.decoy) || !Number.isInteger(spec.stamina) || spec.stamina < 1) return null;
+  const monster = { stamina: spec.stamina, abilities: {} };
+  for (const key of ['id','name','level','size','speed','movement','stability','attributes','defenses','role','organization']) {
+    if (original[key] != null) monster[key] = JSON.parse(JSON.stringify(original[key]));
+  }
+  for (const category of ['action','maneuver']) {
+    const cards = (original.abilities?.[category] || []).filter(card => permitted.has(plain(card?.name)));
+    if (!cards.length) continue;
+    monster.abilities[category] = JSON.parse(JSON.stringify(cards));
+    for (const card of monster.abilities[category]) {
+      permitted.delete(plain(card.name));
+      if (spec.halfDamage) {
+        card.effect = 'Half damage, rounded down. ' + (card.effect || '');
+        for (const row of Object.values(card.test || {})) {
+          if (row && /^\d+$/.test(String(row.damage_amount))) row.damage_amount = String(Math.floor(Number(row.damage_amount) / 2));
+        }
+      }
+    }
+  }
+  if (permitted.size) return null;
+  return { id: source.tokenId || original.id || source.id, name: source.name || original.name,
+    size: source.size || original.size || '1x1', imageUrl: source.imageUrl || '', hp: spec.stamina,
+    combatTeam: source.combatTeam || source.team || 'enemy', hidden: false, monsterId: original.id, monster };
+}
+
+export function summonCopyFields(source, { abilityName, copySource, life }) {
+  return {
+    ...summonedFields({ summonerId: source.id, summonerName: source.name, ability: abilityName, life }),
+    summonCopy: true, summonHalfDamage: Boolean(copySource.halfDamage), summonSwap: Boolean(copySource.swap),
+    summonGoneOnDamage: Boolean(copySource.removeOnDamage),
+    showHp: source.showHp !== false, showTriggeredAction: false, triggeredActionReady: false,
+    ...(source.mini ? { mini: JSON.parse(JSON.stringify(source.mini)) } : {}),
+  };
+}
+
+export function summonProfileFields(profile, turn) {
+  if (!profile) return {};
+  const { size, speed, movement, stability = 0 } = profile;
+  return {
+    summonProfile: profile.id, ...(turn ? { summonedTurn: turn } : {}),
+    traits: { size, stability, speed, movement: movement || String(speed) },
+    automationTraits: { size, stability, ...(profile.object ? { role: 'object' } : {}),
+      immunities: (profile.immunities || []).map(type => ({ type, value: 'all' })) },
+  };
+}
+
+export function summonCommands(profile) {
+  const list = (profile?.commands || []).map(a => ({ ...a, id: profile.id + '-' + a.id }));
+  const strike = profile?.commands?.find(a => a.id === profile.freeStrike);
+  if (strike) list.push({ ...strike, name: strike.name + ' (free strike)', id: profile.id + '-free-strike', actionKind: 'free' });
+  return list;
+}
+
+export function showSummonCommands(doc, token, summoner, commands, run) {
+  const id = 'vtt-summon-commands';
+  const previous = doc.getElementById(id);
+  if (!commands.length || !token || !summoner) { previous?.remove(); return; }
+  const title = token.name + ' · ' + (summoner.name || token.summonedByName);
+  if (previous?.dataset.token === token.id && previous.getAttribute('aria-label') === title) return;
+  previous?.remove();
+  const bar = doc.createElement('nav');
+  bar.id = id;
+  bar.className = 'vtt-character-ability-tray';
+  bar.dataset.token = token.id;
+  bar.setAttribute('aria-label', title);
+  const inner = doc.createElement('div');
+  inner.className = 'vtt-character-ability-tray__inner';
+  const caption = doc.createElement('strong');
+  caption.textContent = title;
+  inner.append(caption);
+  for (const command of commands) {
+    const button = doc.createElement('button');
+    button.type = 'button';
+    button.className = 'vtt-character-ability-tab';
+    button.dataset.summonCommand = command.id;
+    button.textContent = command.name;
+    const cost = doc.createElement('small');
+    cost.textContent = command.actionKind === 'main' ? 'Main action' : command.actionKind === 'maneuver' ? 'Maneuver' : 'Free';
+    button.title = command.description || command.name;
+    button.append(cost);
+    button.addEventListener('click', async () => {
+      if (bar.hasAttribute('aria-busy')) return;
+      bar.setAttribute('aria-busy', 'true');
+      try { await run(token.id, command.id); } finally { bar.removeAttribute('aria-busy'); }
+    });
+    inner.append(button);
+  }
+  bar.append(inner);
+  doc.body.append(bar);
+}
+
 /** A summon as it is written on the summoner's token for the Director's page. */
 export const SUMMON_LASTS = ['encounter', 'round', 'turn'];
 /** How long a summoned token stays and what takes it away, as an ability writes it. Empty when it says nothing. */
@@ -121,6 +233,7 @@ export function summonsDueAt(placements, eventType, placementId = '') {
   (Array.isArray(placements) ? placements : []).forEach((token) => {
     if (!token || !token.id || !token.summonedBy) return;
     if (eventType === 'roundEnd' && token.summonLasts === 'round') remove.push(token.id);
+    else if (eventType === 'damage' && token.id === placementId && token.summonGoneOnDamage) remove.push(token.id);
     else if (eventType === 'combatEnd' && token.summonLasts) remove.push(token.id);
     else if (eventType === 'turnEnd' && token.summonLasts === 'turn' && token.summonedBy === placementId) (token.summonSkipsTurnEnd ? keep : remove).push(token.id);
     else if (eventType === 'dying' && ((token.id === placementId && token.summonGoneAtZero) || (token.summonedBy === placementId && token.summonGoesWithSummoner))) remove.push(token.id);

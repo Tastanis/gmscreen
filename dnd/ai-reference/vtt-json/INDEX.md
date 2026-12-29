@@ -1,5 +1,9 @@
 # VTT JSON Reference
 
+For a test, an assisted roll, a Charge, a reaction or a summoned creature, start with [the shared action guide](../../character_sheet/ability-automation/AUTHORING.md#choosing-the-right-shared-action). [Field reference](../../character_sheet/ability-automation/REGISTRY.md#shared-resolution-and-board-effects) · [New and existing monster tokens](../hooks/monster-automation.md).
+
+Shared actions, summon profiles and counter rules live in `character_sheet/ability-automation/universal-actions.json`. Edit character recipes in `character_sheet/builder/recipes/` and compile them with `ability-catalog.mjs`. Keep a rule’s inline automation synchronized when it is also stored in `builder/rules.json`. Use the item’s own card for a consumable.
+
 This project has two related JSON surfaces:
 
 - Ability automation JSON: stored on `action.automation` or monster ability `automation`.

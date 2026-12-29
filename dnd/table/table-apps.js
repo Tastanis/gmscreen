@@ -724,6 +724,7 @@
   // What the map's own Creatures button opens (vtt-embed.js), and what the map tells of a monster made or imported.
   window.TableApps = { creatures: () => apps.creatures() };
   window.TableApps.openChat = () => apps.chat();
+  window.TableApps.askedTestBoard = () => vttFrame()?.contentWindow?.VTTBoardCallbacks;
   // The calculator owns its draft. The Projects frame can move, switch heroes or close.
   const rollDrafts = new WeakMap();
   window.TableApps.takeRollDraft = popup => {

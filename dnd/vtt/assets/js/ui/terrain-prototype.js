@@ -107,7 +107,7 @@ function tick(now){
 const flightMigrationPending=new Set();
 const flight=createFlightState(localStorage);
 function flightGround(x,y,token=null){if(token?.levelId&&token.levelId!=='level-0')return floorElevations(levelConfig()).get(token.levelId)??0;const d=dimensions();return heightAt((ctx.view.gridOffsets.left||0)+x*d.grid,(ctx.view.gridOffsets.top||0)+y*d.grid);}
-function importedDesign(){return window.wallPrototype?.model||sharedField('walls')?.value;}
+function importedDesign(actor=null){return (actor&&window.wallPrototype?.modelFor?.(actor))||window.wallPrototype?.model||sharedField('walls')?.value;}
 // A design's plates with their outlines laid out, worked out once for each design and kept until the design changes
 // (the walls hand out a new design object whenever anything in them does). Every height asked about along a push
 // used to lay out every plate of the map again: on a manor of 489 floor plates, offering the squares of a push of
@@ -126,18 +126,18 @@ function groundFor(placement,point=null){
  if(['fly','hover'].includes(placement.movementMode))return Math.max(base,flight.height(placement,(x,y)=>flightGround(x,y,placement)));
  // A token carried by a stair stands at the stair's height, even while the floor it came from still
  // lies under it (WallMovement::height has the same rule). Otherwise the plate it stands on decides.
- if(placement._floorTraversal&&importedDesign()){const d=dimensions(),p={x:point?(point.x-(ctx.view.gridOffsets.left||0))/d.grid:placement.column+(placement.width||1)/2,y:point?(point.y-(ctx.view.gridOffsets.top||0))/d.grid:placement.row+(placement.height||1)/2},ramp=rampAt(importedDesign().ramps||[],p);if(ramp&&rampCarries(ramp,placement))return rampHeight(ramp,p.x,p.y);}
- if(placement._supportSurfaceId){const surface=designSurfaces(importedDesign()||{}).find(s=>s.id===placement._supportSurfaceId);if(surface&&intersectsFloor(placement,surface,(levelConfig()?.levels||[]).find(l=>l.id===surface.levelId)?.cutouts||[]))return surface.height;}
- if(importedDesign()){
+ if(placement._floorTraversal&&importedDesign(placement)){const d=dimensions(),p={x:point?(point.x-(ctx.view.gridOffsets.left||0))/d.grid:placement.column+(placement.width||1)/2,y:point?(point.y-(ctx.view.gridOffsets.top||0))/d.grid:placement.row+(placement.height||1)/2},ramp=rampAt(importedDesign(placement).ramps||[],p);if(ramp&&rampCarries(ramp,placement))return rampHeight(ramp,p.x,p.y);}
+ if(placement._supportSurfaceId){const surface=designSurfaces(importedDesign(placement)||{}).find(s=>s.id===placement._supportSurfaceId);if(surface&&intersectsFloor(placement,surface,(levelConfig()?.levels||[]).find(l=>l.id===surface.levelId)?.cutouts||[]))return surface.height;}
+ if(importedDesign(placement)){
   const d=dimensions(),x=point?(point.x-(ctx.view.gridOffsets.left||0))/d.grid:placement.column+(placement.width||1)/2,y=point?(point.y-(ctx.view.gridOffsets.top||0))/d.grid:placement.row+(placement.height||1)/2;
-  const z=rampGround((importedDesign()?.ramps||[]),placement,{x,y});if(z!==null)return z;
-  if(level!=='level-0'&&floorSupported({...placement,column:x-(placement.width||1)/2,row:y-(placement.height||1)/2},designSurfaces(importedDesign()||{}),(levelConfig()?.levels||[]).find(f=>f.id===level)?.cutouts||[])===false)return heightAt((ctx.view.gridOffsets.left||0)+x*d.grid,(ctx.view.gridOffsets.top||0)+y*d.grid);
+  const z=rampGround((importedDesign(placement)?.ramps||[]),placement,{x,y});if(z!==null)return z;
+  if(level!=='level-0'&&floorSupported({...placement,column:x-(placement.width||1)/2,row:y-(placement.height||1)/2},designSurfaces(importedDesign(placement)||{}),(levelConfig()?.levels||[]).find(f=>f.id===level)?.cutouts||[])===false)return heightAt((ctx.view.gridOffsets.left||0)+x*d.grid,(ctx.view.gridOffsets.top||0)+y*d.grid);
  }
 
  if(level!=='level-0')return base;
  const d=dimensions(),x=point?.x??((placement.column+placement.width/2)*d.grid+(ctx.view.gridOffsets.left||0)),y=point?.y??((placement.row+placement.height/2)*d.grid+(ctx.view.gridOffsets.top||0));
  const ground=heightAt(x,y),p={...placement,column:(x-(ctx.view.gridOffsets.left||0))/d.grid-(placement.width||1)/2,row:(y-(ctx.view.gridOffsets.top||0))/d.grid-(placement.height||1)/2};
- const contact=!placement._floorTraversal?terrainFloorContact(p,designSurfaces(importedDesign()||{}),levelConfig(),ground):null;
+ const contact=!placement._floorTraversal?terrainFloorContact(p,designSurfaces(importedDesign(placement)||{}),levelConfig(),ground):null;
  return contact?.height??ground;
 }
 // Where a creature coming down over a square would land, for drawing the squares a push offers:
@@ -145,14 +145,14 @@ function groundFor(placement,point=null){
 // (`placement` stands for the creature in that square; see landingSurfaceHeight in floor-support.js).
 // Null when no plate would catch it. The ground at each corner of the square is still groundFor's.
 function landingHeight(placement,altitude){
- const design=importedDesign();if(!design||!Number.isFinite(altitude))return null;
+ const design=importedDesign(placement);if(!design||!Number.isFinite(altitude))return null;
  const caught=landingSurfaceHeight(placement,designSurfaces(design),levelConfig(),altitude,-Infinity);
  return Number.isFinite(caught)?caught:null;
 }
 // `walked`: what the walk from `from` to `to` ends on, when it has been worked out already (movementGroundAlong).
 function movementPlacement(from,to,enter=true,walked=undefined){
  const d=dimensions(),terrain=p=>heightAt((ctx.view.gridOffsets.left||0)+(p.column+(p.width||1)/2)*d.grid,(ctx.view.gridOffsets.top||0)+(p.row+(p.height||1)/2)*d.grid);
- const surfaces=designSurfaces(importedDesign()||{}),surface=(walked===undefined?walkFloorContact(from,to,[],surfaces,levelConfig(),terrain,enter):walked)||cubeStepDown(from,to,surfaces,levelConfig());
+ const surfaces=designSurfaces(importedDesign(from)||{}),surface=(walked===undefined?walkFloorContact(from,to,[],surfaces,levelConfig(),terrain,enter):walked)||cubeStepDown(from,to,surfaces,levelConfig());
  if(surface)return {...to,levelId:surface.levelId,_supportSurfaceId:surface.id};
  // Off the top he stood on: down onto the highest surface under him, as the server lands him (route-walker.mjs).
  const was=enter&&from._supportSurfaceId?surfaces.find(s=>s.id===from._supportSurfaceId):null,off={...to,levelId:'level-0',_supportSurfaceId:null};
@@ -165,7 +165,7 @@ function movementGroundFor(from,to){return groundFor(movementPlacement(from,to,f
 // for as long as the board does not change (wall-prototype keeps one for one turn of the page's work).
 function movementGroundAlong(from){
  const d=dimensions(),terrain=p=>heightAt((ctx.view.gridOffsets.left||0)+(p.column+(p.width||1)/2)*d.grid,(ctx.view.gridOffsets.top||0)+(p.row+(p.height||1)/2)*d.grid);
- const supportAt=createLineWalk(from,designSurfaces(importedDesign()||{}),levelConfig(),terrain,false);
+ const supportAt=createLineWalk(from,designSurfaces(importedDesign(from)||{}),levelConfig(),terrain,false);
  return to=>groundFor(movementPlacement(from,to,false,supportAt(to)));
 }
 function highGround(actor,target){return effectiveHeight(groundFor(actor),Math.max(actor.width||1,actor.height||1))-effectiveHeight(groundFor(target),Math.max(target.width||1,target.height||1))>=1;}
@@ -180,7 +180,7 @@ function rulerGround(column,row,actor){
 }
 function rulerGroundNow(column,row,actor){
  const d=dimensions();
- if(actor&&importedDesign()){const p={x:column+(actor.width||1)/2,y:row+(actor.height||1)/2};return rampLanding((importedDesign()?.ramps||[]),(designSurfaces(importedDesign()||{})),actor,p,onSurface)??groundFor({...actor,column,row});}
+ if(actor&&importedDesign(actor)){const p={x:column+(actor.width||1)/2,y:row+(actor.height||1)/2};return rampLanding((importedDesign(actor)?.ramps||[]),(designSurfaces(importedDesign(actor)||{})),actor,p,onSurface)??groundFor({...actor,column,row});}
  if(actor&&((actor.levelId&&actor.levelId!=='level-0')||(actor.movementMode&&actor.movementMode!=='ground')))return groundFor(actor);
  return heightAt((ctx.view.gridOffsets.left||0)+(column+.5)*d.grid,(ctx.view.gridOffsets.top||0)+(row+.5)*d.grid);
 }
@@ -193,7 +193,7 @@ function climbFace(actor,a,b){
  if(terrainContact(from,{column:b.column,row:b.row},ground,t=>groundFor(t))!==null)return true;
  // Or up onto a thing set climbable that he will stand on (low-boxes.mjs): charged as a cliff of its height is.
  const to={...from,column:b.column,row:b.row};
- return designSurfaces(importedDesign()||{}).some(s=>s.boxTop&&s.climbable&&Math.abs(s.height-b.rawHeight)<.01&&intersectsFloor(to,s,[]));
+ return designSurfaces(importedDesign(actor)||{}).some(s=>s.boxTop&&s.climbable&&Math.abs(s.height-b.rawHeight)<.01&&intersectsFloor(to,s,[]));
 }
 function route(start,end,options={}){
  if(!pass.active)return routeNow(start,end,options);
@@ -207,7 +207,7 @@ function route(start,end,options={}){
  return walk.walked;
 }
 function routeNow(start,end,options={}){
- const d=dimensions(),actor=options.actor||rulerActor(),design=importedDesign();
+ const d=dimensions(),actor=options.actor||rulerActor(),design=importedDesign(actor);
  // The 3D path, prediction and cost all consume the same straight-leg
  // trajectory. Physical support is carried explicitly rather than guessed
  // anew from the original actor at each grid square.
@@ -266,7 +266,7 @@ function routeNow(start,end,options={}){
 // check. The unchanged 2D ruler retains its historical square-by-square walker.
 // The same, with how he stands there: on which floor, on which plate, and by which end he came onto a stair.
 function surfaceLeg(placement,end){
- const d=dimensions(),design=importedDesign();
+ const d=dimensions(),design=importedDesign(placement);
  return traceSurfaceLeg({actor:placement,end,surfaces:designSurfaces(design||{}),mapLevels:levelConfig(),
   terrain:p=>heightAt((ctx.view.gridOffsets.left||0)+(p.column+(p.width||1)/2)*d.grid,(ctx.view.gridOffsets.top||0)+(p.row+(p.height||1)/2)*d.grid),standing:p=>groundFor(p)});
 }
@@ -283,18 +283,18 @@ function nativeLedgeLeg(start,end){
  return {...samples.at(-1),samples};
 }
 function ledgeDrop(placement,points){
- const design=importedDesign();
+ const design=importedDesign(placement);
  const trace=design&&(window.vtt3dActive||design.ramps?.length)?surfaceLeg:nativeLedgeLeg;
  return routeLedgeDrop(placement,points,trace,(x,y,level)=>window.terrainZones?.noClimb?.(x,y,level));
 }
 function walkEnding(placement,points){
- if(window.vtt3dActive&&importedDesign()&&placement&&!['fly','hover'].includes(placement.movementMode)){
+ if(window.vtt3dActive&&importedDesign(placement)&&placement&&!['fly','hover'].includes(placement.movementMode)){
   let ghost={...placement,...points[0]},height=groundFor(ghost),stairExit=false;
   for(const point of points.slice(1)){
    if(point.column===ghost.column&&point.row===ghost.row)continue;
    const leg=surfaceLeg(ghost,point);ghost=leg.placement;height=leg.height;stairExit=leg.stairExit;
   }
-  const d=dimensions(),expected=commandSurfaceEnding({actor:placement,points,surfaces:designSurfaces(importedDesign()||{}),mapLevels:levelConfig(),standing:p=>groundFor(p),
+  const d=dimensions(),expected=commandSurfaceEnding({actor:placement,points,surfaces:designSurfaces(importedDesign(placement)||{}),mapLevels:levelConfig(),standing:p=>groundFor(p),
    terrain:p=>heightAt((ctx.view.gridOffsets.left||0)+(p.column+(p.width||1)/2)*d.grid,(ctx.view.gridOffsets.top||0)+(p.row+(p.height||1)/2)*d.grid)});
   const canonicalCompatible=expected.known&&Math.abs(height-expected.height)<=.55&&(ghost.levelId||'level-0')===(expected.placement?.levelId||'level-0')
    &&(ghost._floorTraversal?.stairId||null)===(expected.placement?._floorTraversal?.stairId||null)
@@ -305,7 +305,7 @@ function walkEnding(placement,points){
  return nativeWalkEnding(placement,points);
 }
 function nativeWalkEnding(placement,points){
- const d=dimensions(),design=importedDesign(),surfaces=design?designSurfaces(design):[],mapLevels=levelConfig();
+ const d=dimensions(),design=importedDesign(placement),surfaces=design?designSurfaces(design):[],mapLevels=levelConfig();
  const standing=rampStanding(design),follow=standing&&hasStairs(mapLevels)?standing:null;
  const last=points[points.length-1];
  if(!walksPlates(placement,surfaces,!!follow))return {height:rulerGround(last.column,last.row,placement),how:'',placement:{...placement,...last}};

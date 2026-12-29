@@ -1,0 +1,4 @@
+# Only the server needs the GM library. Keep the player-facing universal actions public.
+<Files "monster-library.json">
+    Require all denied
+</Files>

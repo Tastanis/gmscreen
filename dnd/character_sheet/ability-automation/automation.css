@@ -3,6 +3,28 @@
    and the small "configured" pip on the character-sheet ability button.
    Replaces the v2 builder.css. */
 
+.power-roll-runner .power-roll-runner__test {
+  display: grid;
+  gap: .8rem;
+}
+.power-roll-runner__test label {
+  display: grid;
+  gap: .25rem;
+  color: #ead3a3;
+}
+.power-roll-runner__test select {
+  width: 100%;
+  min-height: 2.6rem;
+  padding: .4rem .6rem;
+  color: #ffefd6;
+  font: inherit;
+  background: #201b19;
+  border: 1px solid #8e6936;
+  border-radius: .3rem;
+}
+.power-roll-runner__test .power-roll-runner__warning { color: #f8bd70; margin: 0; }
+.power-roll-runner__test .power-roll-runner__warning:empty { display: none; }
+
 .power-roll-runner .pr5-target-row {
   display: flex;
   flex-wrap: wrap;

@@ -125,6 +125,8 @@ export function defenseEntriesFromConditions(conditions) {
     return [{
       kind: name === 'damageimmunity' ? 'immunity' : 'weakness',
       type: cleanType(condition.damageType),
+      ...(condition.rider?.onlyUntyped ? { onlyUntyped: true } : {}),
+      ...(Array.isArray(condition.rider?.exceptDamageTypes) ? { exceptDamageTypes: condition.rider.exceptDamageTypes.map(cleanType) } : {}),
       value,
       source: String(condition.label || condition.sourceAbility || '').trim() || 'effect',
       ...(condition.stacks === true ? { stacks: true } : {}),
@@ -135,7 +137,9 @@ export function defenseEntriesFromConditions(conditions) {
 // The immunity or weakness that counts against this damage: { value: number | "all", entries: [...used] }.
 export function pickDefense(entries, kind, damageType) {
   const type = cleanType(damageType);
-  const fits = (Array.isArray(entries) ? entries : []).filter((entry) => entry && entry.kind === kind && (!entry.type || entry.type === type));
+  const fits = (Array.isArray(entries) ? entries : []).filter((entry) => entry && entry.kind === kind
+    && (!entry.type || entry.type === type) && !(entry.onlyUntyped && type)
+    && !entry.exceptDamageTypes?.includes(type));
   if (!fits.length) return { value: 0, entries: [] };
   const all = fits.find((entry) => entry.value === 'all');
   if (all && kind === 'immunity') return { value: 'all', entries: [all] };

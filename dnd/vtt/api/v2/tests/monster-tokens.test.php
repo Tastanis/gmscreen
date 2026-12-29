@@ -6,6 +6,60 @@ declare(strict_types=1);
 function testCheck(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
 
 require_once __DIR__ . '/../../../lib/MonsterTokens.php';
+require_once __DIR__ . '/../../../lib/MonsterAutomationCatalog.php';
+
+$known = ['name' => 'A test strike', 'automation' => ['cards' => [
+    ['type' => 'target', 'count' => 2], ['type' => 'powerRoll', 'attribute' => 'Reason'],
+]]];
+$before = ['id' => 'one', 'name' => 'Original', 'abilities' => ['action' => [$known], 'maneuver' => [$known]]];
+$roll = ['revision' => MonsterAutomationCatalog::revision($known), 'targetTiers' => true];
+$recipes = ['one' => ['action' => [$known['name'] => $roll]]];
+$after = MonsterAutomationCatalog::forLibrary($before, $recipes);
+testCheck($after['abilities']['action'][0]['automation']['cards'][1]['targetTiers'] === true,
+    'An exact revision can opt into per-target tiers.');
+testCheck($after['abilities']['maneuver'][0] === $known && $before['abilities']['action'][0] === $known,
+    'The original, other categories, and saved snapshots stay intact.');
+$passiveRecipe = ['cards' => [], 'passives' => [['kind' => 'movement', 'stopAdjacentShifts' => true]]];
+$passiveOnly = ['one' => ['action' => [$known['name'] => ['revision' => $roll['revision'], 'automation' => $passiveRecipe]]]];
+testCheck(MonsterAutomationCatalog::forLibrary($before, $passiveOnly)['abilities']['action'][0]['automation'] === $passiveRecipe,
+    'A passive can replace a reminder even when it has no active steps.');
+testCheck($roll['revision'] === MonsterAutomationCatalog::revision(array_reverse($known, true)),
+    'A serialized object can have different key order.');
+$changed = $before;
+$changed['abilities']['action'][0]['automation']['cards'][1]['attribute'] = 'Agility';
+testCheck(MonsterAutomationCatalog::forLibrary($changed, $recipes) === $changed,
+    'Changing one value in a custom automation protects the whole card.');
+$changed['abilities']['action'][0] = $known;
+$changed['abilities']['action'][0]['effect'] = 'House rule';
+testCheck(MonsterAutomationCatalog::forLibrary($changed, $recipes) === $changed, 'A GM text edit wins too.');
+$changed['abilities']['action'][0] = $known;
+$changed['abilities']['action'][0]['automation']['cards'] = array_reverse($known['automation']['cards']);
+testCheck(MonsterAutomationCatalog::forLibrary($changed, $recipes) === $changed, 'List order is significant.');
+$new = ['cards' => [['type' => 'effect', 'effects' => [['kind' => 'heal', 'amount' => 2]]]]];
+$recipes['one']['action'][$known['name']]['automation'] = $new;
+$upgraded = MonsterAutomationCatalog::forLibrary($before, $recipes);
+testCheck($upgraded['abilities']['action'][0]['automation'] === $new, 'An exact match can receive a replacement recipe.');
+testCheck(MonsterAutomationCatalog::forLibrary($upgraded, $recipes) === $upgraded, 'Reapplying is safe.');
+$instructions = $before;
+$instructions['abilities']['action'][0]['effect'] = 'Roll once. Apply by hand. Choose the destination.';
+$entry = ['revision' => MonsterAutomationCatalog::revision($instructions['abilities']['action'][0]),
+    'automation' => $new, 'guidance' => ['replace' => 'Apply by hand.', 'with' => 'Confirm the result.']];
+$guide = ['one' => ['action' => [$known['name'] => $entry]]];
+$updated = MonsterAutomationCatalog::forLibrary($instructions, $guide);
+testCheck($updated['abilities']['action'][0]['effect'] === 'Roll once. Confirm the result. Choose the destination.',
+    'A repaired card no longer tells the GM to do the effect twice.');
+$instructions['abilities']['action'][0]['effect'] .= ' House rule.';
+testCheck(MonsterAutomationCatalog::forLibrary($instructions, $guide) === $instructions, 'Preserve GM wording and automation together.');
+$template = ['id' => 't', 'name' => 'My token', 'monsterId' => 'one', 'monster' => $before,
+    'imageUrl' => '/mine.png', 'size' => '2x2', 'hp' => 22, 'team' => 'ally'];
+$templates = ['items' => [$template, ['type' => 'pc'] + $template, ['type' => 'hero'] + $template,
+    ['type' => 'player'] + $template, ['monsterId' => 'other'] + $template, ['monsterId' => ''] + $template]];
+$out = MonsterTokens::merge($templates, [], ['one' => $upgraded]);
+testCheck($out['items'][0] === array_replace($template, ['monster' => $upgraded]) && $templates['items'][0] === $template,
+    'Only the outbound template stat block changes. Storage, art, size, side and HP remain intact.');
+foreach (array_slice($templates['items'], 1, null, true) as $index => $untouched) {
+    testCheck($out['items'][$index] === $untouched, 'Never relink a PC, an unlinked token or a mismatched snapshot.');
+}
 
 $catalog = [
     'm1' => ['id' => 'm1', 'name' => 'Orchard Tender', 'footprint' => '2x2', 'stamina' => 40, 'imageUrl' => '/img/tender.png', 'sourceFolderParts' => ['Gravity Orchard', 'Foes']],

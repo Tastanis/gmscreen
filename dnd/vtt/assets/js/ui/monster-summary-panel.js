@@ -336,14 +336,17 @@
             var counterButton = target && target.closest('[data-monster-counter]');
             if (counterButton && currentPlacementId && window.VTTBoardCallbacks && typeof window.VTTBoardCallbacks.changeCounter === 'function') {
                 event.preventDefault();
-                window.VTTBoardCallbacks.changeCounter({
-                    placementId: currentPlacementId,
+                var counterTargetId = currentPlacementId;
+                Promise.resolve(window.VTTBoardCallbacks.changeCounter({
+                    placementId: counterTargetId,
                     name: counterButton.getAttribute('data-monster-counter'),
                     op: 'add',
                     amount: Number.parseInt(counterButton.getAttribute('data-monster-counter-delta'), 10) || 0
+                })).then(function () {
+                    if (currentPlacementId !== counterTargetId || panel.getAttribute('aria-hidden') !== 'false') return;
+                    var fresh = window.VTTBoardCallbacks.getPlacementById?.(counterTargetId);
+                    if (fresh && fresh.monster) openFor(fresh, fresh.monster);
                 });
-                var fresh = window.VTTBoardCallbacks.getPlacementById ? window.VTTBoardCallbacks.getPlacementById(currentPlacementId) : null;
-                if (fresh && fresh.monster) openFor(fresh, fresh.monster);
                 return;
             }
             var conditionRemove = target && target.closest('[data-character-condition-remove]');

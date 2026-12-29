@@ -894,6 +894,13 @@ final class SyncV2Store
                 } else {
                     $entry = $payload[$payloadKey];
                     if ($domain === 'templates') { WallCubes::validate($entry); $entry = WallCubes::settle($entry, $current, $isGm); }
+                    if ($domain === 'templates' && ($entry['type'] ?? '') === 'wall' && isset($entry['wallRule'])) {
+                        $caster = $state['placements'][$sceneId][$entry['wallRule']['casterId']] ?? null;
+                        if (!is_array($caster) || (!$isGm && $this->placementIsHidden($caster))) {
+                            throw new InvalidArgumentException('The wall caster is no longer available.');
+                        }
+                        $entry['wallRule']['team'] = WallCubes::team($caster) ?: $entry['wallRule']['team'];
+                    }
                     // Authenticated ownership cannot be supplied or reassigned by a player.
                     $entry['authorId'] = $current['authorId']
                         ?? ($isGm ? ($entry['authorId'] ?? strtolower($actorId)) : strtolower($actorId));
@@ -1442,6 +1449,9 @@ final class SyncV2Store
             $state['combat'][$sceneId] = $combat;
             $revision = $snapshot['revision'] + 1;
             $serverTime = $this->nowMilliseconds();
+            if ($type === 'combat.end') {
+                $this->expireAbilityWalls($state, $sceneId, null, $actorId, $normalized['operationId'], $revision, $serverTime);
+            }
             $event = [
                 'revision' => $revision,
                 'operationId' => $normalized['operationId'],
@@ -2100,12 +2110,12 @@ final class SyncV2Store
             )) > 1;
             foreach ($normalized['actions'] as $action) {
                 $sceneId = $action['sceneId'];
-                $movementConfig = WallCubes::withTemplates($state['sceneConfig'][$sceneId] ?? [], $state['templates'][$sceneId] ?? []);
                 $placementId = $action['placementId'];
                 $state['placements'][$sceneId] = is_array($state['placements'][$sceneId] ?? null)
                     ? $state['placements'][$sceneId]
                     : [];
                 $current = $state['placements'][$sceneId][$placementId] ?? null;
+                $movementConfig = WallCubes::withTemplates($state['sceneConfig'][$sceneId] ?? [], $state['templates'][$sceneId] ?? [], $current);
 
                 if ($action['kind'] === 'add') {
                     if ($current !== null) {
@@ -2380,6 +2390,20 @@ final class SyncV2Store
             }
 
             $revision = $snapshot['revision'] + 1;
+            $fallen = [];
+            foreach ($mutations as $mutation) {
+                $scene = $mutation['sceneId'];
+                $id = $mutation['placementId'];
+                $before = $snapshot['state']['placements'][$scene][$id] ?? null;
+                $after = $state['placements'][$scene][$id] ?? null;
+                if ($before !== null && ($after === null || (
+                    is_numeric($before['hp']['current'] ?? null) && (int)$before['hp']['current'] > 0
+                    && is_numeric($after['hp']['current'] ?? null) && (int)$after['hp']['current'] <= 0
+                ))) $fallen[$scene][$id] = true;
+            }
+            foreach ($fallen as $scene => $casters) {
+                $this->expireAbilityWalls($state, (string)$scene, $casters, $actorId, $normalized['operationId'], $revision, $serverTime);
+            }
             $event = [
                 'revision' => $revision,
                 'operationId' => $normalized['operationId'],
@@ -2645,7 +2669,7 @@ final class SyncV2Store
                 '_entityRevision' => $entityRevision,
             ];
             $sceneId = $normalized['sceneId'];
-            $movementConfig = WallCubes::withTemplates($state['sceneConfig'][$sceneId] ?? [], $state['templates'][$sceneId] ?? []);
+            $movementConfig = WallCubes::withTemplates($state['sceneConfig'][$sceneId] ?? [], $state['templates'][$sceneId] ?? [], $current);
             $placementId = $normalized['entityId'];
             $next = $state['placements'][$sceneId][$placementId];
             $mapLevels = $movementConfig['mapLevels'] ?? [];
@@ -2791,15 +2815,17 @@ final class SyncV2Store
      * is left alone, as in breakWalls. The table's rule is never to block an ability, so any signed-in player may: it
      * is an event every browser gets, and the Director mends with the Break tool. Applied once for an operation id.
      */
-    public function abilityBreak(string $sceneId, $ids, string $actorId, string $operationId): array
+    public function abilityBreak(string $sceneId, $ids, string $actorId, string $operationId, $unreduced = []): array
     {
+        if (!is_array($unreduced) || !array_is_list($unreduced) || count($unreduced) > 256) throw new InvalidArgumentException('Invalid fallers.');
+        foreach ($unreduced as $id) if (!is_string($id) || $id === '' || strlen($id) > 160) throw new InvalidArgumentException('Invalid faller.');
         if ($sceneId === '' || strlen($sceneId) > 160 || strlen($operationId) < 8 || strlen($operationId) > 120 || preg_match('/^[A-Za-z0-9._:-]+$/', $operationId) !== 1) throw new InvalidArgumentException('Invalid break request.');
         if (!is_array($ids) || !array_is_list($ids) || $ids === [] || count($ids) > 256) throw new InvalidArgumentException('Name what breaks (up to 256 pieces).');
         foreach ($ids as $id) if (!is_string($id) || $id === '' || strlen($id) > 200) throw new InvalidArgumentException('Invalid piece to break.');
         if (!isset($this->getSnapshot()['state']['sceneConfig'][$sceneId])) throw new InvalidArgumentException('That scene is unavailable.');
         $this->pdo->exec('BEGIN IMMEDIATE');
         try {
-            $event = $this->breakWalls($sceneId, array_values(array_unique($ids)), $actorId, $operationId . ':break', 'ability');
+            $event = $this->breakWalls($sceneId, array_values(array_unique($ids)), $actorId, $operationId . ':break', 'ability', $unreduced);
             $this->pdo->exec('COMMIT');
         } catch (Throwable $error) { $this->rollbackTransactionSilently(); throw $error; }
         return ['broke' => $event !== null];
@@ -2877,7 +2903,7 @@ final class SyncV2Store
         $state = $this->getSnapshot()['state'];
         $current = $state['placements'][$sceneId][$placementId] ?? null;
         if (!is_array($current) || (!$isGm && $this->placementIsHidden($current))) throw new InvalidArgumentException('That creature is unavailable.');
-        $config = WallCubes::withTemplates($state['sceneConfig'][$sceneId] ?? [], $state['templates'][$sceneId] ?? []);
+        $config = WallCubes::withTemplates($state['sceneConfig'][$sceneId] ?? [], $state['templates'][$sceneId] ?? [], $current);
         $through = ForcedMovement::through($current, $intent, $state['placements'][$sceneId] ?? [], $config);
         if (!$through['breaks']) return null;
         return [
@@ -2894,6 +2920,28 @@ final class SyncV2Store
         ];
     }
 
+    /** Emit ordinary removals inside the same transaction, before the triggering event.
+     * A player still cannot edit another user's template or remove permanent terrain.
+     * A null set means the encounter ended. Otherwise only the listed casters fell.
+     */
+    private function expireAbilityWalls(array &$state, string $scene, ?array $casters, string $actor, string $op, int &$revision, int $time): void
+    {
+        foreach ($state['templates'][$scene] ?? [] as $id => $wall) {
+            $rule = $wall['wallRule'] ?? null;
+            if (($wall['type'] ?? null) !== 'wall' || !is_array($rule)) continue;
+            if ($casters === null ? empty($rule['untilEncounterEnd'])
+                : (empty($rule['untilDying']) || !isset($casters[$rule['casterId'] ?? '']))) continue;
+            unset($state['templates'][$scene][$id]);
+            $this->insertEvent([
+                'revision' => $revision, 'operationId' => $op . ':wall-end:' . $revision,
+                'type' => 'template.removed', 'actorId' => $actor, 'sceneId' => $scene,
+                'entityId' => (string)$id, 'entityRevision' => 1 + (int)($wall['_entityRevision'] ?? 0),
+                'payload' => [], 'serverTime' => $time,
+            ]);
+            $revision++;
+        }
+    }
+
     /**
      * Breaks what a push breaks, inside the caller's transaction, before the push itself is made.
      * Returns where the rest of the push aims and the damage for the pushed creature, or null when
@@ -2905,7 +2953,7 @@ final class SyncV2Store
         // An ability's push or pull is held to its line here, before anything is broken: what is left of the push
         // after a wall carries on from where it stopped, and names no pusher.
         ForcedMovement::assertLine($current, $intent, $state['placements'][$sceneId] ?? []);
-        $config = WallCubes::withTemplates($state['sceneConfig'][$sceneId] ?? [], $state['templates'][$sceneId] ?? []);
+        $config = WallCubes::withTemplates($state['sceneConfig'][$sceneId] ?? [], $state['templates'][$sceneId] ?? [], $current);
         $through = ForcedMovement::through($current, $intent, $state['placements'][$sceneId] ?? [], $config);
         if (!$through['breaks']) return null;
         if ($this->breakWalls($sceneId, array_column($through['breaks'], 'id'), $actorId, $operationId . ':break', 'forced') === null) return null;
@@ -2945,7 +2993,7 @@ final class SyncV2Store
      * browser the way a GM's wall save does. Walls that are gone, already broken or not breakable
      * are left alone. Returns the event, or null when nothing changed.
      */
-    private function breakWalls(string $sceneId,array $ids,string $actorId,string $operationId,string $cause='fall'): ?array
+    private function breakWalls(string $sceneId,array $ids,string $actorId,string $operationId,string $cause='fall',array $unreduced=[]): ?array
     {
         if($this->findEventByOperationId($operationId)!==null)return null;
         $snapshot=$this->getSnapshot();$state=$snapshot['state'];$revision=$snapshot['revision'];$serverTime=$this->nowMilliseconds();$events=[];
@@ -2958,8 +3006,32 @@ final class SyncV2Store
                 $walls['value']['segments'][$i]['broken']=true;$changed=true;
             }
             // Squares of breakable floor plates ("<plate>@<col>,<row>", plan part 4), and the ones a broken object held up.
+            $oldRoofs = $walls['value']['roofs'] ?? [];
             if(self::plateSquareMarks($walls,[...$ids,...MapLabels::heldSquares($walls['value'],$ids)],true))$changed=true;
             if($changed){
+                // The Director's page initiates the actual falls. Restrict a full-height
+                // result to a token still standing over a newly broken square.
+                unset($walls['unreducedFalls']);
+                if ($unreduced) {
+                    $opened = [];
+                    foreach ($walls['value']['roofs'] ?? [] as $i => $roof) {
+                        foreach (array_diff($roof['broken'] ?? [], $oldRoofs[$i]['broken'] ?? []) as $square) {
+                            $opened[$roof['id']][$square] = true;
+                        }
+                    }
+                    foreach (array_unique($unreduced) as $id) {
+                        $token = $state['placements'][$sceneId][$id] ?? [];
+                        $plate = $token['_supportSurfaceId'] ?? '';
+                        if (empty($opened[$plate]) || FloorGeometry::isAirborne($token)) continue;
+                        foreach (array_keys($opened[$plate]) as $square) {
+                            [$col, $row] = array_map('intval', explode(',', $square));
+                            if ($col + 1 <= $token['column'] || $col >= $token['column'] + ($token['width'] ?? 1)
+                                || $row + 1 <= $token['row'] || $row >= $token['row'] + ($token['height'] ?? 1)) continue;
+                            $walls['unreducedFalls'][] = ['id' => $id, 'square' => $plate . '@' . $square];
+                            break;
+                        }
+                    }
+                }
                 $walls['revision']=(int)($walls['revision']??0)+1;
                 $config['environment']['walls']=$walls;$config['_revision']=max(0,(int)($config['_revision']??0))+1;
                 $state['sceneConfig'][$sceneId]=$config;

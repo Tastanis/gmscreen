@@ -1,4 +1,4 @@
-import {buildConditionIdentityKey,createConditionInstanceId,normalizeRiderExecutions,normalizeStoredConditionRiders} from '../state/normalize/condition-riders.js';
+import {buildConditionIdentityKey,createConditionInstanceId,normalizeRiderExecutions,normalizeStoredConditionRiders,numericDefenseKey} from '../state/normalize/condition-riders.js';
 import {normalizeConditionDurationValue} from '../state/normalize/automation-words.js';
 export {normalizeConditionDurationValue};
 
@@ -280,9 +280,7 @@ export function buildConditionKey(condition) {
   // into the dedup key so applying both produces two distinct condition
   // entries rather than collapsing into one.
   if (name === 'damageweakness' || name === 'damageimmunity') {
-    const amount = Number.isFinite(condition.amount) || condition.amount === 'all' ? `${condition.amount}${condition.stacks ? '+' : ''}` : '0';
-    const dt = typeof condition.damageType === 'string' ? condition.damageType.trim().toLowerCase() : '';
-    return `${name}|${type}|${amount}|${dt}`;
+    return numericDefenseKey(condition, name, type);
   }
   if (name === 'grabbed' && typeof condition.sourceId === 'string' && condition.sourceId.trim()) {
     return `${name}|${type}|${condition.sourceId.trim().toLowerCase()}`;

@@ -133,6 +133,14 @@ export function mountCharacterSummaryPanel(routes = {}, userContext = {}) {
   // A maintained persistent ability used again for free, from the start-of-turn question (board-interactions.js
   // runMaintainedAgain). Found on the hero's sheet by its id or its name.
   window.VTTCharacterAbilities = {
+    // Commands use only the summoner's characteristics and action economy.
+    // No sheet writes, hero kit modifiers, or hero placement as the range origin.
+    async runCommand({ characterId, sheet, command, sourceToken, payer, suggestedTargetId }) {
+      if (!payer?.id || sourceToken?.summonedBy !== payer.id || !sheet?.hero) return { skipped: true };
+      const action = { ...command, name: sourceToken.name + ' · ' + command.name };
+      const kind = action.actionKind === 'main' ? 'mains' : action.actionKind === 'maneuver' ? 'maneuvers' : 'free';
+      return startAbilityAutomation(sheet, action, kind, sourceToken, { characterId, routes, payer, suggestedTargetId, free: true });
+    },
     // free: no cost; ensureAuraOn: an aura it makes is switched on (never off); triggerPayload: it resolves a trigger.
     async run({ characterId, sourceToken = null, abilityId = '', name = '', free = false, ensureAuraOn = false, triggerPayload = null, claimReady, currentToken } = {}) {
       if (!characterId) return { ran: false, reason: 'no-character' };
@@ -1038,6 +1046,9 @@ export function mountCharacterSummaryPanel(routes = {}, userContext = {}) {
         return;
       }
       const character = String(payload.character || '').trim().toLowerCase();
+      if (character && payload.source === 'sheet' && payload.change === 'respite') {
+        document.dispatchEvent(new CustomEvent('vtt:respite', { detail: { character } }));
+      }
       if (!activeCharacterId || (character && character !== activeCharacterId)) {
         return;
       }
@@ -3002,6 +3013,7 @@ function getAbilityActions(sheet, categoryKey, opts = {}) {
       .map((entry) => ({
         ...entry.action,
         _injectedTriggerId: entry.triggerId,
+        _fromCategory: entry.categoryKey,
         actionLabel: entry.action.actionLabel || getAbilityCategoryLabel(entry.categoryKey),
       }));
     if (injectedReadyActions.length) {
@@ -3127,10 +3139,11 @@ function startAbilityAutomation(sheet, action, categoryKey, sourceToken = null, 
     // Feature list with their automation (modifiers live here). Pre-roll
     // modifier collection walks this and folds matching bonuses into the
     // in-memory automation before any UI renders.
-    features: Array.isArray(sheet.features) ? sheet.features.map(clonePlain) : [],
+    features: !options.payer && Array.isArray(sheet.features) ? sheet.features.map(clonePlain) : [],
+    ...(options.payer ? { actionPayer: clonePlain(options.payer) } : {}),
     sourceToken: clonePlain(sourceToken || {}),
     sourcePlacement: clonePlain(sourceToken || {}),
-    sourceTraits: getAutomationTraits(sheet),
+    sourceTraits: options.payer ? clonePlain(sourceToken?.traits || {}) : getAutomationTraits(sheet),
     // Pre-suggested target placement id (e.g. mover that triggered an
     // opp-attack). Runner threads this into every target picker config so
     // the board can flash it red.
@@ -3146,6 +3159,15 @@ function startAbilityAutomation(sheet, action, categoryKey, sourceToken = null, 
     getAttributeBonus: (attribute) => getAttributeBonus(sheet, attribute),
     getStrongestAttribute: () => getStrongestAttribute(sheet),
     getSkillBonus: (skill) => getSkillBonus(sheet, skill),
+    getTrainedSkills: () => normalizeSkills(sheet?.sidebar?.skills).map(([skill]) => skill),
+    // Only the actions this sheet owns. Keep the real automation, including custom
+    // rolls and costs, so a strike granted by movement still uses its normal kit.
+    getFollowUpAbilities: (keyword) => {
+      const actions = sheet.actions || {};
+      const melee = (actions.freeStrikes || []).find(a => actionHasKeyword(a, 'Melee') && hasAbilityAutomation(a.automation));
+      const alternatives = (actions.mains || []).filter(a => actionHasKeyword(a, keyword) && hasAbilityAutomation(a.automation));
+      return { melee, alternatives };
+    },
     // The most heroic resource this hero has had this turn (a branch's "resource" condition: Discipline Mastery).
     getResourceLevel: () => {
       const level = sourceToken?.id ? window.vttResourceLevelForPlacement?.(sourceToken.id) : null;
@@ -3225,11 +3247,19 @@ function startAbilityAutomation(sheet, action, categoryKey, sourceToken = null, 
         : null
     ),
     getTargetFacts: id => window.VTTBoardCallbacks?.getTargetFacts?.(id),
-    getAbility: (payload) => (
-      window.VTTBoardCallbacks && typeof window.VTTBoardCallbacks.getAbility === 'function'
-        ? window.VTTBoardCallbacks.getAbility(payload)
-        : null
-    ),
+    eligibleTurns: payload => window.VTTBoardCallbacks?.eligibleTurns?.(payload),
+    getAbility: async (payload) => {
+      // Nested actions (Grab, Knockback, etc.) use the same list as this
+      // hero's tray, including their own customized copy when present.
+      if (sourceToken?.id && sourceToken.id === payload?.placementId) {
+        const name = String(payload.name || '').trim().toLowerCase();
+        for (const tab of ['maneuvers', 'mains']) {
+          const found = getAbilityActions(sheet, tab).find(a => a.name?.trim().toLowerCase() === name && hasAbilityAutomation(a.automation));
+          if (found) return clonePlain(found);
+        }
+      }
+      return window.VTTBoardCallbacks?.getAbility?.(payload) ?? null;
+    },
     isHeroPlacement: (placementId) => (
       window.VTTBoardCallbacks && typeof window.VTTBoardCallbacks.isHeroPlacement === 'function'
         ? window.VTTBoardCallbacks.isHeroPlacement(placementId)
@@ -3304,9 +3334,9 @@ function startAbilityAutomation(sheet, action, categoryKey, sourceToken = null, 
       }
       return { refunded: true };
     },
-    getDistanceBetween: (idA, idB) => (
+    getDistanceBetween: (idA, idB, position) => (
       window.VTTBoardCallbacks && typeof window.VTTBoardCallbacks.getDistanceBetween === 'function'
-        ? window.VTTBoardCallbacks.getDistanceBetween(idA, idB)
+        ? window.VTTBoardCallbacks.getDistanceBetween(idA, idB, position)
         : null
     ),
     getZoneTags: (placementId, options) => (

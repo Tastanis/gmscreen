@@ -2,6 +2,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { abilityLogEntry, withAbilityLogEntry, abilityLogSince, describeAbilityLogEntry, createAbilityLogGuard, ABILITY_LOG_KEEP } from '../ability-log.js';
 
+test('a recorded strike carries only a catalog pointer and printed cost for this encounter', () => {
+  const strike = { keywords: ['Strike'], cost: '5 Essence', catalogId: 'elementalist-1', automation: { cards: [1,2] } };
+  const entry = abilityLogEntry(strike, { encounterId: 'fight', round: 2 });
+  assert.equal(entry.catalogId, strike.catalogId);
+  assert.equal(entry.cost, '5 Essence');
+  assert.equal(entry.encounterId, 'fight');
+  assert.equal(entry.automation, undefined);
+  assert.equal(abilityLogEntry({ ...strike, keywords: ['Area'] }, { encounterId: 'fight' }).cost, undefined);
+});
+
 // Brandon, November 25, 2026: "there was no memory of what ability had just been done". Each ability that goes off in a
 // fight writes one short entry on its user's token, which every page reads.
 

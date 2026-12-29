@@ -1,13 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, readFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { readFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { copyFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkConcurrentSaves, configureSaveContext, seedSaveCheck } from '../../../../tools/check-concurrent-saves.mjs';
+import { checkAbilitySaves } from '../../../../tools/check-ability-saves.mjs';
 
 // Every page is STARTED here, in a real browser with no window, and the test fails if one does not start.
 //
@@ -69,17 +71,38 @@ function checkStyleAssets(files) {
 }
 
 /** The code of dnd/ as it stands in the working folder, in a folder of its own: tracked files, and new code files. */
-function copyOfTheSite() {
+async function copyOfTheSite() {
   const list = (args) => spawnSync('git', ['-C', repo, 'ls-files', '-z', ...args, 'dnd'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).stdout.split('\0').filter(Boolean);
-  const files = [...list([]), ...list(['--others', '--exclude-standard']).filter((file) => /\.(?:php|m?js|cjs|css|html)$/i.test(file) || file==='dnd/character_sheet/builder/rules.json')];
+  const files = [...list([]), ...list(['--others', '--exclude-standard']).filter((file) => /\.(?:php|m?js|cjs|css|html)$/i.test(file)
+    || file === 'dnd/character_sheet/builder/rules.json' || file === 'dnd/character_sheet/ability-automation/monster-library.json')];
   assert.ok(files.length > 100, 'the list of the site\'s files could not be read from git');
   checkStyleAssets(files);
   const copy = mkdtempSync(path.join(tmpdir(), 'vtt-pages-start-'));
-  for (const file of files) {
-    const from = path.join(repo, file);
-    if (!existsSync(from)) continue;                                  // deleted in the working folder
-    mkdirSync(path.dirname(path.join(copy, file)), { recursive: true });
-    cpSync(from, path.join(copy, file));
+  // Copy the same tracked files, including all assets. Rechecking directories
+  // for every file can take longer than opening every page on a large site.
+  // Always make independent copies so the fixture can safely edit its data.
+  const directories = new Set();
+  const pending = files.values();
+  async function copyNext() {
+    for (const file of pending) {
+      const from = path.join(repo, file);
+      const to = path.join(copy, file);
+      const dir = path.dirname(to);
+      if (!directories.has(dir)) {
+        mkdirSync(dir, { recursive: true });
+        directories.add(dir);
+      }
+      try { await copyFile(from, to); }
+      catch (error) {
+        if (error.code !== 'ENOENT' || existsSync(from)) throw error;
+      }
+    }
+  }
+  const done = await Promise.allSettled(Array.from({length: 4}, copyNext));
+  const failure = done.find(result => result.status === 'rejected');
+  if (failure) {
+    rmSync(copy, { recursive: true, force: true, maxRetries: 5 });
+    throw failure.reason;
   }
   return copy;
 }
@@ -155,7 +178,9 @@ async function finishIndependentHero(page, builder = page.mainFrame(), classId =
   const ancestry = builder.locator('[data-slot="ancestry"]');
   if (!await ancestry.locator('[data-option="ancestry-polder"][aria-pressed="true"]').count()) {
     await ancestry.getByRole('button',{name:'Polder',exact:true}).click();
-    await builder.goto(builder.url());
+    // A full reload fetches the rules and compiled ability catalog. Give it
+    // the same navigation budget as page.goto, keeping UI actions at 5s.
+    await builder.goto(builder.url(), { timeout: 30000 });
     await builder.locator('[data-slot="ancestry"] button[aria-pressed="true"]').waitFor();
   }
   for(const step of ['Ancestry','Background','Class','Training']){
@@ -411,6 +436,14 @@ test('two map windows save both hits and surface a failed write', { timeout: 180
     started: () => document.documentElement.dataset.vttStarted === '1' },
 ]));
 
+// Optional, with its own fresh database. Run with --test-name-pattern="ability answers".
+if (process.env.VTT_TEST_ABILITY_SAVES === '1') {
+  test('ability answers, GM takeover and recorded strikes survive a two-browser reload', { timeout: 360000, skip }, () => runPages([
+    { name: 'ability answers', as: 'GM', path: '/dnd/vtt/', check: checkAbilitySaves,
+      started: () => document.documentElement.dataset.vttStarted === '1' },
+  ]));
+}
+
 async function runPages(pages) {
   const php = findPhp();
   assert.ok(php, 'PHP was not found (set PHP_BIN): the pages cannot be started, so this check cannot pass');
@@ -420,7 +453,7 @@ async function runPages(pages) {
   const extensions = existsSync(path.join(ext, 'php_pdo_sqlite.dll'))
     ? ['-d', `extension_dir=${ext}`, ...['pdo_sqlite', 'sqlite3', 'mbstring', 'gd', 'fileinfo'].flatMap((name) => ['-d', `extension=${name}`])] : [];
 
-  const site = copyOfTheSite();
+  const site = await copyOfTheSite();
   const router = path.join(site, 'dnd', 'vtt', 'tools', 'page-start-router.php');
   let browser;
   const failures = [];
@@ -428,16 +461,17 @@ async function runPages(pages) {
     try { browser = await chromium.launch({ channel: 'chrome', headless: true }); }
     catch (error) { assert.fail('Chrome could not be started through Playwright: ' + error.message); }
     for (const one of pages) {
+      const saveCheck = one.check === checkConcurrentSaves || one.check === checkAbilitySaves;
       const port = await freePort(), origin = `http://127.0.0.1:${port}`;
       const env = { ...process.env, PAGE_START_CHECK: '1', VTT_SYNC_V2_PUSHER_ENABLED: '0',
-        VTT_SYNC_V2_DATABASE: path.join(site, one.check === checkConcurrentSaves ? 'concurrent-saves.sqlite' : 'pages.sqlite') };
-      if (one.check === checkConcurrentSaves) seedSaveCheck(site, php, extensions, env);
+        VTT_SYNC_V2_DATABASE: path.join(site, saveCheck ? 'concurrent-saves.sqlite' : 'pages.sqlite') };
+      if (saveCheck) seedSaveCheck(site, php, extensions, env, { combat: one.check === checkAbilitySaves });
       const server = spawn(php, [...extensions, '-S', `127.0.0.1:${port}`, '-t', site, router], { env, stdio: 'ignore' });
       const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
       const errors = [];
       try {
         assert.ok(await answers(origin), 'PHP\'s own server did not come up');
-        if (one.check === checkConcurrentSaves) await configureSaveContext(context);
+        if (saveCheck) await configureSaveContext(context);
         const page = await context.newPage();
         const storedPCs = ['dnd/data/players.json', 'dnd/data/characters.json', 'dnd/character_sheet/data/character_sheets.json', 'dnd/character_sheet/data/hero_tokens.json'];
         const pcContents = () => storedPCs.map(file => existsSync(path.join(site, file)) ? readFileSync(path.join(site, file), 'utf8') : null);
@@ -455,7 +489,8 @@ async function runPages(pages) {
         page.on('response', response => {
           const url = new URL(response.url());
           if (url.origin !== origin || response.status() < 400) return;
-          if (one.check === checkConcurrentSaves && url.pathname === '/dnd/vtt/api/v2/commands.php' && [409, 503].includes(response.status())) return;
+          if (saveCheck && url.pathname === '/dnd/vtt/api/v2/commands.php' &&
+            (response.status() === 409 || (one.check === checkConcurrentSaves && response.status() === 503))) return;
           if (/\.(?:m?js|css)$/.test(url.pathname) || ['fetch', 'xhr'].includes(response.request().resourceType())) {
             errors.push(`${response.status()} ${url.pathname}`);
           }
@@ -473,7 +508,7 @@ async function runPages(pages) {
         assert.ok(new URL(page.url()).pathname.startsWith((one.landing || one.path).replace(/index\.php$/, '')), `was sent away to ${new URL(page.url()).pathname} (not signed in?)`);
         await page.waitForFunction(one.started, null, { timeout: 20000 });
         if (one.path === '/dnd/vtt/') {
-          if (one.check !== checkConcurrentSaves) {
+          if (!saveCheck) {
             const empty = await page.locator('.vtt-board__empty').textContent();
             assert.match(empty, one.as === 'GM' ? /Drag a scene map/ : /Waiting for the Director/);
           }

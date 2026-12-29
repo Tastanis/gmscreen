@@ -22,6 +22,7 @@ function boardWith({ cached = null } = {}) {
     window: { vttSheetWriteInOrder: (id, send) => send() },
     globalThis: { vttUndo: { recordSheet: (change) => log.undo.push(change.delta) } },
     sheetTurnContext: () => 'captured-action',
+    getActiveSceneId: () => 'scene',
     routes: {},
     console: { warn() {} },
     getPlacementFromStore: (id) => (id === 'sharon-token' ? { id, name: 'Sharon' } : null),
@@ -33,10 +34,25 @@ function boardWith({ cached = null } = {}) {
     confirmCharacterWrite: (endpoint, action, fields, options) => new Promise((resolve, reject) => { log.sent.push({ action, delta: fields.delta, turnContext: options?.turnContext }); answers.push({ resolve, reject }); }),
   };
   const handle = new Function('deps', `with (deps) { ${board.slice(from, to)}; return handleAutomationSurgeGainRequest; }`)(deps);
-  const gain = (amount) => new Promise((resolve, reject) => { handle({ detail: { payload: { placementId: 'sharon-token', amount }, resolve, reject } }); });
+  const gain = (amount, confirmSceneId) => new Promise((resolve, reject) => { handle({ detail: { payload: { placementId: 'sharon-token', amount, confirmSceneId }, resolve, reject } }); });
   return { gain, log, answers, deps };
 }
 const soon = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+test('a zone waits for the actual sheet receipt even with a cached count, and rechecks the scene before sending', async () => {
+  const { gain, log, answers, deps } = boardWith({ cached: 2 });
+  let result = null;
+  const completion = gain(1, 'scene').then(value => { result = value; });
+  await soon();
+  assert.equal(result, null);
+  assert.equal(log.sent[0].turnContext, 'captured-action');
+  answers[0].resolve({ surges: 5 });
+  await completion;
+  assert.equal(result.current, 5);
+  deps.getActiveSceneId = () => 'other';
+  await assert.rejects(gain(1, 'scene'), /Scene or recipient/);
+  assert.equal(log.sent.length, 1);
+});
 
 test('the first gain on a page that does not know the count is waited for, as before', async () => {
   const { gain, log, answers } = boardWith();

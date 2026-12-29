@@ -74,6 +74,7 @@
         if (!monster || typeof monster !== 'object') return [];
         var list = monster.abilities && typeof monster.abilities === 'object' ? monster.abilities[categoryKey] : null;
         var own = Array.isArray(list) ? list : [];
+        if (state.placement?.summonCopy) return own;
         var universal = [];
         try {
             universal = window.VTTUniversalActions ? window.VTTUniversalActions.forMonster(categoryKey, monster) : [];
@@ -177,7 +178,9 @@
         }).join('');
 
         tray.innerHTML = '<nav class="vtt-character-ability-tray__inner vtt-monster-ability-tray__inner" aria-label="Monster abilities">' +
+            (state.placement?.summonCopy ? '<strong>Copy' + (state.placement.summonHalfDamage ? ' · Half damage' : '') + '</strong>' : '') +
             tabsHtml +
+            (state.placement?.summonSwap ? '<button type="button" class="vtt-character-ability-tab" data-copy-swap>Swap with summoner</button>' : '') +
             '</nav>';
         tray.classList.remove('vtt-monster-ability-tray--closed');
         tray.classList.add('vtt-character-ability-tray--open');
@@ -189,6 +192,16 @@
         var target = event.target instanceof Element ? event.target : null;
         if (!target) return;
 
+        var swap = target.closest('[data-copy-swap]');
+        if (swap) {
+            event.preventDefault();
+            if (!swap.disabled) {
+                swap.disabled = true;
+                Promise.resolve(window.VTTBoardCallbacks?.swapSummonedCopy?.(state.placement?.id))
+                    .finally(function () { swap.disabled = false; });
+            }
+            return;
+        }
         var chatPost = target.closest('[data-monster-chat-post]');
         if (chatPost) {
             event.preventDefault();

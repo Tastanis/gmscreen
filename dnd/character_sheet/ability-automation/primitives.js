@@ -35,6 +35,8 @@
     "reroll",
     "kill",
     "setStamina",
+    "restoreFallen",
+    "linkPortals",
     "staminaFloor",
     "protect",
     "transferCondition",
@@ -58,11 +60,15 @@
     "ifRoll",
     "endCondition",
     "loseRecoveries",
+    "loseStamina",
     "maliceGain",
     "buff",
     "counter",
     "ifCounter",
     "move",
+    "moveThenStrike",
+    "chooseForm",
+    "copyStrike",
     "grantAction",
     // Phase 6: the target stops flying and falls ("knocked out of the sky", "loses its flight").
     "land",
@@ -75,6 +81,9 @@
     "applyMark",
     "endMark",
     "halveTriggeringDamage",
+    "reduceTriggeringDamage",
+    "answerStrike",
+    "catchFall",
     "potencyReduce",
     "moveArea",
     "floatingText",
@@ -212,7 +221,7 @@
   // Effects that run with nobody at the controls: an aura's, an area's, a condition rider's, a trigger that resolves
   // itself. One list, because one piece of board code runs them all (applyOngoingAutomationEffects).
   const ONGOING_EFFECT_KINDS = ["damage", "heal", "temporaryStamina", "surgeGain", "condition", "forcedMovement", "kill", "setStamina", "potency",
-    "counter", "maliceGain", "ifMark", "floatingText", "note", "other", "buff"];
+    "counter", "loseRecoveries", "maliceGain", "ifMark", "floatingText", "note", "other", "buff"];
 
   // What a `buff` puts in the rider of the shown hidden effect it becomes: which rolls it is for and what it adds.
   // One copy, for the runner (an ability that buffs) and the board (a trigger, aura or area that does so by itself).
@@ -223,7 +232,8 @@
     if (effect.appliesTo === "strikes") appliesTo.keywordsAll = ["Strike"];
     else if (effect.appliesTo === "melee") appliesTo.keywordsAny = ["Melee"];
     else if (effect.appliesTo === "ranged") appliesTo.keywordsAny = ["Ranged"];
-    else if (effect.appliesTo === "tests") appliesTo.rollEvent = "abilityTest";
+    else if (["tests", "resistanceTests"].includes(effect.appliesTo)) appliesTo.rollEvent = "abilityTest";
+    else if (effect.appliesTo === "allRolls") appliesTo.rollEvent = "abilityRoll";
     else appliesTo.rollEvent = "powerRoll";
     if (Array.isArray(effect.keywordsAny) && effect.keywordsAny.length) appliesTo.keywordsAny = [...(appliesTo.keywordsAny || []), ...effect.keywordsAny];
     if (Array.isArray(effect.keywordsAll) && effect.keywordsAll.length) appliesTo.keywordsAll = [...(appliesTo.keywordsAll || []), ...effect.keywordsAll];
@@ -245,6 +255,10 @@
     if (Array.isArray(effect.removeImmunity) && effect.removeImmunity.length) rider.removeImmunity = [...effect.removeImmunity];
     if (effect.dice) rider.dice = effect.dice;
     if (effect.side === "against") rider.side = "against";
+    if (effect.againstSource === true) rider.againstSource = true;
+    if (effect.appliesTo === "resistanceTests") rider.resistanceOnly = true;
+    if (effect.unlessTaunting) rider.unlessTaunting = true;
+    if (effect.bySourceOrMonsters?.length) rider.bySourceOrMonsters = [...effect.bySourceOrMonsters];
     // Whose rolls against the bearer it is for, counted from whoever applied it (power-roll-suggestions.js).
     if (effect.side === "against" && effect.rolledBy) rider.rolledBy = effect.rolledBy;
     return rider;
@@ -297,6 +311,7 @@
     "untilDying",
     // "Until the end of the round"; "until you (the one who used the ability) are dying".
     "endOfRound",
+    "endOfNextRound",
     "untilSourceDying",
   ];
 
@@ -418,6 +433,8 @@
       untildying: "untilDying",
       "end of round": "endOfRound",
       endofround: "endOfRound",
+      "end of next round": "endOfNextRound",
+      endofnextround: "endOfNextRound",
       "until you are dying": "untilSourceDying",
       untilsourcedying: "untilSourceDying",
       instant: "instantaneous",
@@ -686,6 +703,7 @@
         return `search for hidden creatures within ${effect.within || 10}`;
       case "resourceGain": {
         const amount = effect.amount || 0;
+        if (effect.split) return "share " + amount + " Heroic Resource (up to " + effect.maxEach + " each)";
         const sign = amount >= 0 ? "+" : "";
         return `${sign}${amount} ${effect.resource || "resource"}`;
       }
@@ -718,7 +736,7 @@
       case "spend": {
         const inner = (effect.effects || []).map(describeEffect).filter(Boolean).join(", ");
         const otherwise = (effect.else || []).map(describeEffect).filter(Boolean).join(", ");
-        return `Spend ${effect.amount || 1} ${effect.resource || ""}: ${inner}${effect.perSpent ? " for each one spent" : ""}${otherwise ? ` (otherwise ${otherwise})` : ""}`;
+        return `Spend ${effect.allCurrent ? "all current" : effect.amount || 1} ${effect.resource === "own" ? "Heroic Resource" : effect.resource || ""}: ${inner}${effect.perSpent ? " for each one spent" : ""}${otherwise ? ` (otherwise ${otherwise})` : ""}`;
       }
       case "ifStrained": {
         const thenText = (effect.then || []).map(describeEffect).filter(Boolean).join(", ");
@@ -773,6 +791,12 @@
         if (elseText) return `If ${label}: ${thenText || "(no effect)"} else: ${elseText}`;
         return `If ${label}: ${thenText || "(no effect)"}`;
       }
+      case "chooseForm":
+        return "choose an animal, hybrid or true form";
+      case "copyStrike":
+        return "use an observed strike recorded this round";
+      case "moveThenStrike":
+        return "move up to " + (effect.distance === "speed" ? "speed" : effect.distance) + ", then make a melee free strike" + (effect.keyword ? " or use a " + effect.keyword + " ability" : "");
       case "move": {
         const how = effect.distance === "speed" ? "its speed" : effect.distance === "halfSpeed" ? "half its speed" : `${effect.distance || 0}`;
         return `${effect.verb || "shift"} up to ${how}${effect.bonus ? ` + ${effect.bonus}` : ""}`;
@@ -813,6 +837,8 @@
       }
       case "maliceGain":
         return `gain ${effect.amountDice || effect.amount || 1} Malice`;
+      case "loseStamina":
+        return `lose ${effect.amountDice || effect.amount || 0} Stamina`;
       case "loseRecoveries":
         return `lose ${effect.amountDice || effect.amount || 1} Recover${(effect.amountDice || effect.amount || 1) === 1 ? "y" : "ies"}`;
       case "endCondition": {
@@ -824,8 +850,14 @@
         return `apply ${effect.markType || "mark"}`;
       case "endMark":
         return `end ${effect.markType || "mark"}`;
+      case "catchFall":
+        return "prevent or return this fall's damage to the falling ally and catcher";
+      case "answerStrike":
+        return ({ redirect: "redirect the original strike", half: "halve the original damage", bane: "give the original strike a bane" })[effect.mode];
       case "halveTriggeringDamage":
         return "halve the triggering damage";
+      case "reduceTriggeringDamage":
+        return "reduce the triggering damage";
       case "moveArea":
         return `move ${effect.ability || "the area"}${effect.distance ? ` up to ${effect.distance}` : ""}`;
       case "potencyReduce":
@@ -848,6 +880,10 @@
         return `the roll is rerolled (${effect.keep === "lower" ? "keep the lower" : effect.keep === "higher" ? "keep the higher" : "the new result stands"})`;
       case "kill":
         return effect.ifStaminaAtMost != null ? `the target dies if it has ${effect.ifStaminaAtMost === "winded" ? "its winded value" : effect.ifStaminaAtMost} Stamina or less` : "the target dies";
+      case "restoreFallen":
+        return "restore selected fallen creatures to the map";
+      case "linkPortals":
+        return "open two linked portals within " + effect.within + " squares";
       case "setStamina":
         return `Stamina becomes ${effect.to === "winded" ? "its winded value" : effect.to}`;
       case "staminaFloor":
@@ -909,7 +945,7 @@
       }
       case "spend": {
         const inner = (effect.effects || []).map((eff) => describeEffectResolved(eff, ctx)).filter(Boolean).join(", ");
-        return `Spend ${effect.amount || 1} ${effect.resource || ""}: ${inner}`;
+        return `Spend ${effect.allCurrent ? "all current" : effect.amount || 1} ${effect.resource === "own" ? "Heroic Resource" : effect.resource || ""}: ${inner}`;
       }
       case "amendForcedMovement": {
         if (!effect.attribute) return describeEffect(effect);
@@ -928,9 +964,16 @@
     }
   }
 
-  function actionNumberSource(ref, { stats, victories, ability, roll, trigger } = {}) {
+  function actionNumberSource(ref, { stats, level, currentResource, strongest, victories, ability, roll, trigger } = {}) {
     switch (ref.source) {
-      case "attribute": return { source: ref.name, raw: stats?.[ref.name.toLowerCase()] ?? stats?.[ref.name] };
+      case "level": return { source: "level", raw: level };
+      case "currentResource": return { source: "current Heroic Resource", raw: currentResource };
+      case "attribute": {
+        if (ref.name.toLowerCase() !== "strongest") return { source: ref.name, raw: stats?.[ref.name.toLowerCase()] ?? stats?.[ref.name] };
+        const scores = ["Might", "Agility", "Reason", "Intuition", "Presence"]
+          .map(name => stats?.[name.toLowerCase()] ?? stats?.[name]).filter(v => v != null && v !== "" && Number.isFinite(Number(v)));
+        return { source: "highest characteristic", raw: strongest?.bonus ?? (scores.length ? Math.max(...scores) : null) };
+      }
       case "victories": return { source: "Victories", raw: victories };
       case "abilityRange": {
         const range = String(ability?.range || ability?.fields?.range || "");

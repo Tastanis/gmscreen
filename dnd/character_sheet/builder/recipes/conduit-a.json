@@ -495,7 +495,8 @@
             "filter": {
               "whose": "ally",
               "excludeSelf": true,
-              "withinSquares": 10
+              "withinSquares": 10,
+              "rangeToTarget": true
             }
           }
         },
@@ -2053,7 +2054,8 @@
                 }
               ]
             }
-          }
+          },
+          "targetTiers": true
         }
       ]
     }
@@ -3510,7 +3512,7 @@
             },
             {
               "kind": "note",
-              "text": "On later turns, by hand: as a main action the dragon breathes fire in a 3 cube within 1 square of it (Intuition roll against each enemy in the area: 5 / 9 / 12 fire damage); as a maneuver it moves up to its speed or makes a melee weapon claw strike against an adjacent creature or object (Intuition roll: 3 / 5 / 8 + Intuition damage), which it can also make as a free strike."
+              "text": "Select the dragon to command it. Its breath, move and claw use your actions. It can also use its claw as a free strike."
             }
           ]
         }

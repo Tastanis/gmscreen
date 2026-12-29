@@ -56,7 +56,7 @@ test('an object that breaks takes the squares it holds up; mended, it puts them 
   assert.match(page, /function change\(before\)\{syncHeldSquares\(before,model\);/);
   assert.match(page, /window\.vttDropFromBrokenFloor\?\.\(drops,savingScene\)/);
   const board = readFileSync(new URL('../board-interactions.js', import.meta.url), 'utf8');
-  assert.match(board, /patch: \{ movementMode: 'hover', flightHeight: height \}[\s\S]{0,200}patch: \{ movementMode: 'ground', flightHeight: null \}/);
+  assert.match(board, /patch: \{ movementMode: 'hover', flightHeight: height, .*fullHeightDrop: true.*\}[\s\S]{0,200}patch: \{ movementMode: 'ground', flightHeight: null, .*fullHeightDrop: null/);
 });
 
 test('the art: a broken square shows its piece\'s rubble, and the check names squares with no piece', () => {

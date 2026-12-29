@@ -19,6 +19,8 @@ $database = sys_get_temp_dir() . '/vtt-ability-break-' . bin2hex(random_bytes(8)
 try {
     $store = new SyncV2Store($database);
     $board = ['placements'=>['scene'=>[['id'=>'zepha','name'=>'Zepha','profileId'=>'zepha','team'=>'ally','column'=>1,'row'=>1,'width'=>1,'height'=>1,'levelId'=>'level-0']]],'sceneState'=>['scene'=>['mapLevels'=>['levels'=>[]]]]];
+    $falling = ['id'=>'over-hole', 'column'=>6,'row'=>1,'width'=>1,'height'=>1,'levelId'=>'level-0','_supportSurfaceId'=>'deck'];
+    $board['placements']['scene'][] = $falling;
     $store->migrateLegacyPlacements($board); $store->migrateLegacyBoardDomains($board);
     $s = $store->getSnapshot();
     $store->acceptBoardDomainCommand(['type'=>'environment.set','sceneId'=>'scene','operationId'=>'ability-break-env','baseRevision'=>$s['revision'],'entityRevision'=>$s['state']['sceneConfig']['scene']['_revision'],'payload'=>['field'=>'walls','expectedRevision'=>0,'value'=>$map]],'GM',true);
@@ -48,7 +50,14 @@ try {
     // A player's ability: one wall of the map, two squares of the deck, one cube of the summoned wall, and three
     // things that are not there or cannot break.
     $before = $store->getSnapshot()['revision'];
-    $result = $store->abilityBreak('scene', ['stone-wall','plain-wall','deck@6,1','deck@7,1','deck@40,40','template-cube:summoned:10,5,0:edge:0','no-such-wall'], 'zepha', 'excavate-0001');
+    $result = $store->abilityBreak('scene', ['stone-wall','plain-wall','deck@6,1','deck@7,1','deck@40,40','template-cube:summoned:10,5,0:edge:0','no-such-wall'], 'zepha', 'excavate-0001', ['over-hole','zepha','missing']);
+    $config = $store->getSnapshot()['state']['sceneConfig']['scene'];
+    abilityBreakCheck(($config['environment']['walls']['unreducedFalls'] ?? []) === [['id'=>'over-hole','square'=>'deck@6,1']], 'Only a creature still over a newly opened hole drops the full height');
+    $landed = array_diff_key($falling, ['_supportSurfaceId'=>1]);
+    $from = $landed + ['movementMode'=>'hover','flightHeight'=>4];
+    $full = FallOutcome::plan($from+['fullHeightDrop'=>true], $landed, $config, 'forced');
+    $next = FallOutcome::plan($from, $landed, $config, 'forced');
+    abilityBreakCheck(!empty($full['unreduced']) && $full['squares']===4 && empty($next['unreduced']), 'The tier restriction lasts one fall');
     abilityBreakCheck($result === ['broke'=>true], 'It broke something: ' . json_encode($result));
     abilityBreakCheck(($segment('stone-wall')['broken'] ?? false) === true, 'The stone wall is broken');
     abilityBreakCheck(!isset($segment('plain-wall')['broken']), 'A wall with no material is not breakable: left standing');

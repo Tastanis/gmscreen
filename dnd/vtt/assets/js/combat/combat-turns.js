@@ -170,6 +170,24 @@ export function getWaitingCombatantsByTeam({
   return waiting;
 }
 
+// Read the same waiting list used by the tracker. Shared chat must never
+// identify a concealed opponent, even when the Director runs the ability.
+export function eligibleTurnNote({
+  active, waiting = [], currentId, selected, representative, visible, label,
+}) {
+  if (!active) return 'The tracker has no active combat. The GM chooses turn order.';
+  const only = selected && new Set(selected.filter(Boolean).map(id => representative(id) || id));
+  const current = currentId && (representative(currentId) || currentId);
+  const names = [];
+  for (const id of new Set(waiting)) {
+    if (!id || id === current || (only && !only.has(id)) || !visible(id)) continue;
+    const name = label(id);
+    if (name) names.push(name);
+  }
+  return (names.length ? 'Eligible turns — ' + names.join(', ') + '.' : 'No visible eligible turns remain.')
+    + ' The GM controls the tracker.';
+}
+
 export function pickPlayerQuickStartCombatantId({
   candidateIds = [],
   activeCombatantIds = [],

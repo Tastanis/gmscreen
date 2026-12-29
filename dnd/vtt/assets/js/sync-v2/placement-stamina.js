@@ -3,20 +3,78 @@ import { staminaFloorFor, damageAllowed } from '../ui/stamina-rules.js';
 
 // Only the resulting token fields go on the wire. The amount stays with the
 // local operation so a retry can use the new maximum, protection and temp pool.
-export function placementStaminaChange(token, { mode, amount, ignoreFloor = false }) {
+export function placementStaminaChange(token, { mode, amount, ignoreFloor = false, strike = null, excessToTemp = false }) {
   const hp = token.hp || {};
   const current = Number.parseInt(hp.current, 10);
   const before = staminaState({ current: Number.isFinite(current) ? current : 0, max: hp.max }, token.tempStamina);
   const floor = mode === 'damage' && !ignoreFloor ? staminaFloorFor(token.conditions ?? token.condition) : 0;
-  const applied = damageAllowed({ ...before, amount, floor }).amount;
-  const after = mode === 'damage' ? damageStamina(before, applied)
+  const tracked = mode === 'damage' && strike?.id && strike.sourceId && token.id;
+  const receipt = tracked && strikeReceipt(token, strike);
+  const requested = tracked ? strikeDamage(receipt, amount, strike.baneConsidered) : amount;
+  const applied = damageAllowed({ ...before, amount: requested, floor }).amount;
+  let after = mode === 'damage' ? damageStamina(before, applied)
     : mode === 'temp' ? gainTempStamina(before, applied) : healStamina(before, applied);
+  if (mode === 'heal' && excessToTemp && after.max != null) {
+    const excess = Math.max(0, applied - (after.current - before.current));
+    if (excess) after = gainTempStamina(after, excess);
+  }
   const patch = { hp: { current: String(after.current), max: hp.max ?? '' } };
+  if (tracked) {
+    const prior = receipt?.pools;
+    const paid = { placementId: token.id, regular: before.current - after.current + (prior?.regular || 0),
+      temporary: before.temp - after.temp + (prior?.temporary || 0) };
+    if (paid.temporary) { paid.after = after.current; paid.tempAfter = after.temp; }
+    // One strike may deal several types of damage. Keep the full sum so an
+    // early half rounds once, including separately typed surge damage.
+    const entry = { ...receipt, id: strike.id, sourceId: strike.sourceId, pools: paid, total: (receipt?.total || 0) + amount };
+    if (prior?.temporary && (before.temp > prior.tempAfter || before.current > prior.after)) entry.uncertain = true;
+    patch.recentStrikes = rememberStrike(token, entry);
+  }
   if (after.temp !== (Number(token.tempStamina) || 0)) patch.tempStamina = after.temp || null;
   if (token.overlays && typeof token.overlays === 'object') {
     patch.overlays = { ...token.overlays, hitPoints: { ...token.overlays.hitPoints, value: { ...patch.hp } } };
   }
   return { before, after, patch };
+}
+
+// Only a matching, opted-in targeted reaction keeps a receipt. No move log,
+// sheet copies or damage history for ordinary actions. Per-token and bounded.
+export function strikeReceipt(token, strike) {
+  return Array.isArray(token?.recentStrikes)
+    ? token.recentStrikes.find(r => r?.id === strike.id && r.sourceId === strike.sourceId) : null;
+}
+
+function rememberStrike(token, entry) {
+  const previous = Array.isArray(token?.recentStrikes) ? token.recentStrikes : [];
+  return [...previous.filter(r => r?.id && r.id !== entry.id).slice(-11), entry];
+}
+
+function strikeDamage(receipt, amount, baneConsidered) {
+  if (receipt?.mode === 'redirect' || (receipt?.mode === 'bane' && !baneConsidered)) return 0;
+  if (receipt?.mode !== 'half') return amount;
+  const previous = receipt.total || 0;
+  return Math.floor((previous + amount) / 2) - Math.floor(previous / 2);
+}
+
+// Applied to the latest confirmed token inside the same revision-checked
+// command as the decision. A competing click cannot return the damage twice.
+export function answerStrike(token, { id, sourceId, mode, label }) {
+  if (!id || !sourceId || !token?.id || !['redirect', 'half', 'bane'].includes(mode)) return { needsReview: true };
+  const previous = strikeReceipt(token, { id, sourceId });
+  if (previous?.mode) return { duplicate: true };
+  const paid = previous?.pools;
+  const amount = paid ? paid.regular + paid.temporary : 0;
+  const keep = mode === 'half' ? Math.floor(amount / 2) : 0;
+  const change = amount > keep && !previous.uncertain ? reducePastDamage(token, paid, keep) : null;
+  if (amount > keep && (!change || change.change !== amount - keep)) return { needsReview: true, amount };
+  const entry = { ...previous, id, sourceId, mode, label: String(label || '').slice(0, 80) };
+  const patch = { recentStrikes: rememberStrike(token, entry) };
+  if (change) {
+    patch.hp = { current: String(change.after.current), max: token.hp.max ?? '' };
+    if (change.before.temp !== change.after.temp) patch.tempStamina = change.after.temp || null;
+    if (token.overlays?.hitPoints) patch.overlays = { ...token.overlays, hitPoints: { ...token.overlays.hitPoints, value: { ...patch.hp } } };
+  }
+  return { patch, amount, refunded: amount - keep, change };
 }
 
 // Only damage that actually landed can be reduced. Keep the split from the accepted

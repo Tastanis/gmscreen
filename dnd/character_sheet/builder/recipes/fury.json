@@ -1044,54 +1044,18 @@
       "tier1": {
        "effects": [
         {
-         "kind": "damage",
-         "amount": 7,
-         "attribute": "Might"
-        }
-       ]
-      },
-      "tier2": {
-       "effects": [
-        {
-         "kind": "damage",
-         "amount": 11,
-         "attribute": "Might"
-        }
-       ]
-      },
-      "tier3": {
-       "effects": [
-        {
-         "kind": "damage",
-         "amount": 16,
-         "attribute": "Might"
-        }
-       ]
-      }
-     }
-    },
-    {
-     "type": "effect",
-     "target": "primary",
-     "effects": [
-      {
-       "kind": "ifTarget",
-       "who": "self",
-       "stamina": "winded",
-       "question": "Are you winded or dying?",
-       "then": [
-        {
-         "kind": "spend",
-         "resource": "Ferocity",
-         "amount": 1,
-         "maxAmount": "available",
-         "prompt": "Spend Ferocity: while winded, this strike deals an extra 1d6 damage for each ferocity spent (1d10 each while you are dying). You then lose 1d6 Stamina.",
-         "effects": [
+         "kind": "ifTarget",
+         "who": "self",
+         "stamina": "winded",
+         "question": "Are you winded or dying?",
+         "then": [
           {
-           "kind": "askNumber",
-           "question": "How many ferocity did you just spend on To the Uttermost End?",
-           "repeat": true,
-           "then": [
+           "kind": "spend",
+           "resource": "Ferocity",
+           "amount": 1,
+           "maxAmount": "available",
+           "prompt": "Spend Ferocity: while winded, this strike deals an extra 1d6 damage for each ferocity spent (1d10 each while you are dying). You then lose 1d6 Stamina.",
+           "effects": [
             {
              "kind": "ifTarget",
              "who": "self",
@@ -1100,30 +1064,173 @@
              "then": [
               {
                "kind": "damage",
-               "amount": 0,
+               "amount": 7,
+               "attribute": "Might",
                "amountDice": "1d10"
               }
              ],
              "else": [
               {
                "kind": "damage",
-               "amount": 0,
+               "amount": 7,
+               "attribute": "Might",
                "amountDice": "1d6"
               }
              ]
+            },
+            {
+             "kind": "loseStamina",
+             "amountDice": "1d6",
+             "target": "self"
+            }
+           ],
+           "perSpent": "dice",
+           "else": [
+            {
+             "kind": "damage",
+             "amount": 7,
+             "attribute": "Might"
             }
            ]
-          },
+          }
+         ],
+         "else": [
           {
-           "kind": "note",
-           "text": "To the Uttermost End: you lose 1d6 Stamina after making this strike (not damage): roll and take it off by hand."
+           "kind": "damage",
+           "amount": 7,
+           "attribute": "Might"
           }
          ]
         }
-       ],
-       "else": []
+       ]
+      },
+      "tier2": {
+       "effects": [
+        {
+         "kind": "ifTarget",
+         "who": "self",
+         "stamina": "winded",
+         "question": "Are you winded or dying?",
+         "then": [
+          {
+           "kind": "spend",
+           "resource": "Ferocity",
+           "amount": 1,
+           "maxAmount": "available",
+           "prompt": "Spend Ferocity: while winded, this strike deals an extra 1d6 damage for each ferocity spent (1d10 each while you are dying). You then lose 1d6 Stamina.",
+           "effects": [
+            {
+             "kind": "ifTarget",
+             "who": "self",
+             "stamina": "dying",
+             "question": "Are you dying?",
+             "then": [
+              {
+               "kind": "damage",
+               "amount": 11,
+               "attribute": "Might",
+               "amountDice": "1d10"
+              }
+             ],
+             "else": [
+              {
+               "kind": "damage",
+               "amount": 11,
+               "attribute": "Might",
+               "amountDice": "1d6"
+              }
+             ]
+            },
+            {
+             "kind": "loseStamina",
+             "amountDice": "1d6",
+             "target": "self"
+            }
+           ],
+           "perSpent": "dice",
+           "else": [
+            {
+             "kind": "damage",
+             "amount": 11,
+             "attribute": "Might"
+            }
+           ]
+          }
+         ],
+         "else": [
+          {
+           "kind": "damage",
+           "amount": 11,
+           "attribute": "Might"
+          }
+         ]
+        }
+       ]
+      },
+      "tier3": {
+       "effects": [
+        {
+         "kind": "ifTarget",
+         "who": "self",
+         "stamina": "winded",
+         "question": "Are you winded or dying?",
+         "then": [
+          {
+           "kind": "spend",
+           "resource": "Ferocity",
+           "amount": 1,
+           "maxAmount": "available",
+           "prompt": "Spend Ferocity: while winded, this strike deals an extra 1d6 damage for each ferocity spent (1d10 each while you are dying). You then lose 1d6 Stamina.",
+           "effects": [
+            {
+             "kind": "ifTarget",
+             "who": "self",
+             "stamina": "dying",
+             "question": "Are you dying?",
+             "then": [
+              {
+               "kind": "damage",
+               "amount": 16,
+               "attribute": "Might",
+               "amountDice": "1d10"
+              }
+             ],
+             "else": [
+              {
+               "kind": "damage",
+               "amount": 16,
+               "attribute": "Might",
+               "amountDice": "1d6"
+              }
+             ]
+            },
+            {
+             "kind": "loseStamina",
+             "amountDice": "1d6",
+             "target": "self"
+            }
+           ],
+           "perSpent": "dice",
+           "else": [
+            {
+             "kind": "damage",
+             "amount": 16,
+             "attribute": "Might"
+            }
+           ]
+          }
+         ],
+         "else": [
+          {
+           "kind": "damage",
+           "amount": 16,
+           "attribute": "Might"
+          }
+         ]
+        }
+       ]
       }
-     ]
+     }
     }
    ]
   }
@@ -1170,12 +1277,9 @@
        ],
        "expires": {
         "event": "combatEnd",
-        "whose": "any"
+        "whose": "any",
+        "whenDying": true
        }
-      },
-      {
-       "kind": "note",
-       "text": "Demon Unleashed lasts until the end of the encounter or until you are dying: switch the aura off by hand if you are dying."
       }
      ]
     }
@@ -1394,7 +1498,21 @@
           {
            "kind": "condition",
            "name": "slowed",
-           "duration": "saveEnds"
+           "duration": "saveEnds",
+           "riders": [
+            {
+             "id": "travel",
+             "when": "move",
+             "includeForced": true,
+             "effects": [
+              {
+               "kind": "damage",
+               "amount": 1,
+               "perSquare": true
+              }
+             ]
+            }
+           ]
           }
          ]
         }
@@ -1415,7 +1533,21 @@
           {
            "kind": "condition",
            "name": "slowed",
-           "duration": "saveEnds"
+           "duration": "saveEnds",
+           "riders": [
+            {
+             "id": "travel",
+             "when": "move",
+             "includeForced": true,
+             "effects": [
+              {
+               "kind": "damage",
+               "amount": 1,
+               "perSquare": true
+              }
+             ]
+            }
+           ]
           }
          ]
         }
@@ -1436,88 +1568,27 @@
           {
            "kind": "condition",
            "name": "slowed",
-           "duration": "saveEnds"
+           "duration": "saveEnds",
+           "riders": [
+            {
+             "id": "travel",
+             "when": "move",
+             "includeForced": true,
+             "effects": [
+              {
+               "kind": "damage",
+               "amount": 1,
+               "perSquare": true
+              }
+             ]
+            }
+           ]
           }
          ]
         }
        ]
       }
      }
-    },
-    {
-     "type": "branch",
-     "condition": {
-      "kind": "target",
-      "target": "primary",
-      "condition": "slowed",
-      "conditionFrom": "self"
-     },
-     "then": [
-      {
-       "type": "effect",
-       "target": "primary",
-       "effects": [
-        {
-         "kind": "note",
-         "text": "While slowed this way, the target takes 1 damage for every square it moves, including forced movement. This is counted until the end of the encounter: once the slowed ends, undo any later damage from it by hand."
-        }
-       ]
-      },
-      {
-       "type": "trigger",
-       "target": "primary",
-       "condition": "The target moves while slowed by Debilitating Strike: 1 damage for every square.",
-       "match": {
-        "event": "move",
-        "filter": {
-         "whose": "target",
-         "minDistance": 1
-        }
-       },
-       "autoResolve": true,
-       "effectTarget": "target",
-       "expires": {
-        "event": "combatEnd",
-        "whose": "any"
-       },
-       "effects": [
-        {
-         "kind": "damage",
-         "amount": 0,
-         "amountFrom": {
-          "source": "triggeringMovement"
-         }
-        }
-       ]
-      },
-      {
-       "type": "trigger",
-       "target": "primary",
-       "condition": "The target is force moved while slowed by Debilitating Strike: 1 damage for every square.",
-       "match": {
-        "event": "forcedMovement",
-        "filter": {
-         "whose": "target",
-         "minDistance": 1
-        }
-       },
-       "autoResolve": true,
-       "effectTarget": "target",
-       "expires": {
-        "event": "combatEnd",
-        "whose": "any"
-       },
-       "effects": [
-        {
-         "kind": "damage",
-         "amount": 0,
-         "amountFrom": {
-          "source": "triggeringForcedMovement"
-         }
-        }
-       ]
-      }
-     ]
     }
    ]
   }
@@ -1537,7 +1608,7 @@
      "type": "trigger",
      "condition": "A creature causes you to be winded.",
      "resolve": "popup",
-     "usesTriggeredAction": true,
+     "usesTriggeredAction": false,
      "match": {
       "event": "winded",
       "filter": {
@@ -1549,7 +1620,7 @@
      "type": "trigger",
      "condition": "A creature causes you to be dying.",
      "resolve": "popup",
-     "usesTriggeredAction": true,
+     "usesTriggeredAction": false,
      "match": {
       "event": "dying",
       "filter": {
@@ -1564,9 +1635,11 @@
       "event": "damage",
       "filter": {
        "whose": "self",
-       "minAmount": 1
+       "minAmount": 1,
+       "targetStamina": "alreadyWinded"
       }
-     }
+     },
+     "usesTriggeredAction": false
     },
     {
      "type": "target",
@@ -1901,7 +1974,7 @@
          "effects": [
           {
            "kind": "note",
-           "text": "Elemental Ferocity (acid): until the end of the encounter or until you are dying, an enemy who damages you takes 10 acid damage. If that damage reduces the enemy to 0 Stamina, you gain 10 temporary Stamina (add by hand). It stops when you are dying; damage from a creature that is not an enemy is undone by hand."
+           "text": "Until the encounter ends or you are dying, each enemy who damages you takes 10 acid damage. If this reduces the enemy to 0 Stamina, you gain 10 temporary Stamina."
           }
          ]
         },
@@ -1913,21 +1986,30 @@
           "filter": {
            "whose": "self",
            "minAmount": 1,
-           "excludeSelf": true
+           "excludeSelf": true,
+           "source": "enemy"
           }
          },
          "autoResolve": true,
          "effectTarget": "eventSource",
          "expires": {
           "event": "combatEnd",
-          "whose": "any"
+          "whose": "any",
+          "whenDying": true
          },
          "effects": [
           {
            "kind": "damage",
            "amount": 10,
            "damageType": "acid",
-           "target": "eventSource"
+           "target": "eventSource",
+           "onZero": [
+            {
+             "kind": "temporaryStamina",
+             "target": "self",
+             "amount": 10
+            }
+           ]
           }
          ]
         }
@@ -1943,7 +2025,7 @@
          "effects": [
           {
            "kind": "note",
-           "text": "Elemental Ferocity (cold): until the end of the encounter or until you are dying, an enemy who damages you takes 10 cold damage. If that damage reduces the enemy to 0 Stamina, you gain 10 temporary Stamina (add by hand). It stops when you are dying; damage from a creature that is not an enemy is undone by hand."
+           "text": "Until the encounter ends or you are dying, each enemy who damages you takes 10 cold damage. If this reduces the enemy to 0 Stamina, you gain 10 temporary Stamina."
           }
          ]
         },
@@ -1955,21 +2037,30 @@
           "filter": {
            "whose": "self",
            "minAmount": 1,
-           "excludeSelf": true
+           "excludeSelf": true,
+           "source": "enemy"
           }
          },
          "autoResolve": true,
          "effectTarget": "eventSource",
          "expires": {
           "event": "combatEnd",
-          "whose": "any"
+          "whose": "any",
+          "whenDying": true
          },
          "effects": [
           {
            "kind": "damage",
            "amount": 10,
            "damageType": "cold",
-           "target": "eventSource"
+           "target": "eventSource",
+           "onZero": [
+            {
+             "kind": "temporaryStamina",
+             "target": "self",
+             "amount": 10
+            }
+           ]
           }
          ]
         }
@@ -1985,7 +2076,7 @@
          "effects": [
           {
            "kind": "note",
-           "text": "Elemental Ferocity (corruption): until the end of the encounter or until you are dying, an enemy who damages you takes 10 corruption damage. If that damage reduces the enemy to 0 Stamina, you gain 10 temporary Stamina (add by hand). It stops when you are dying; damage from a creature that is not an enemy is undone by hand."
+           "text": "Until the encounter ends or you are dying, each enemy who damages you takes 10 corruption damage. If this reduces the enemy to 0 Stamina, you gain 10 temporary Stamina."
           }
          ]
         },
@@ -1997,21 +2088,30 @@
           "filter": {
            "whose": "self",
            "minAmount": 1,
-           "excludeSelf": true
+           "excludeSelf": true,
+           "source": "enemy"
           }
          },
          "autoResolve": true,
          "effectTarget": "eventSource",
          "expires": {
           "event": "combatEnd",
-          "whose": "any"
+          "whose": "any",
+          "whenDying": true
          },
          "effects": [
           {
            "kind": "damage",
            "amount": 10,
            "damageType": "corruption",
-           "target": "eventSource"
+           "target": "eventSource",
+           "onZero": [
+            {
+             "kind": "temporaryStamina",
+             "target": "self",
+             "amount": 10
+            }
+           ]
           }
          ]
         }
@@ -2027,7 +2127,7 @@
          "effects": [
           {
            "kind": "note",
-           "text": "Elemental Ferocity (fire): until the end of the encounter or until you are dying, an enemy who damages you takes 10 fire damage. If that damage reduces the enemy to 0 Stamina, you gain 10 temporary Stamina (add by hand). It stops when you are dying; damage from a creature that is not an enemy is undone by hand."
+           "text": "Until the encounter ends or you are dying, each enemy who damages you takes 10 fire damage. If this reduces the enemy to 0 Stamina, you gain 10 temporary Stamina."
           }
          ]
         },
@@ -2039,21 +2139,30 @@
           "filter": {
            "whose": "self",
            "minAmount": 1,
-           "excludeSelf": true
+           "excludeSelf": true,
+           "source": "enemy"
           }
          },
          "autoResolve": true,
          "effectTarget": "eventSource",
          "expires": {
           "event": "combatEnd",
-          "whose": "any"
+          "whose": "any",
+          "whenDying": true
          },
          "effects": [
           {
            "kind": "damage",
            "amount": 10,
            "damageType": "fire",
-           "target": "eventSource"
+           "target": "eventSource",
+           "onZero": [
+            {
+             "kind": "temporaryStamina",
+             "target": "self",
+             "amount": 10
+            }
+           ]
           }
          ]
         }
@@ -2069,7 +2178,7 @@
          "effects": [
           {
            "kind": "note",
-           "text": "Elemental Ferocity (lightning): until the end of the encounter or until you are dying, an enemy who damages you takes 10 lightning damage. If that damage reduces the enemy to 0 Stamina, you gain 10 temporary Stamina (add by hand). It stops when you are dying; damage from a creature that is not an enemy is undone by hand."
+           "text": "Until the encounter ends or you are dying, each enemy who damages you takes 10 lightning damage. If this reduces the enemy to 0 Stamina, you gain 10 temporary Stamina."
           }
          ]
         },
@@ -2081,21 +2190,30 @@
           "filter": {
            "whose": "self",
            "minAmount": 1,
-           "excludeSelf": true
+           "excludeSelf": true,
+           "source": "enemy"
           }
          },
          "autoResolve": true,
          "effectTarget": "eventSource",
          "expires": {
           "event": "combatEnd",
-          "whose": "any"
+          "whose": "any",
+          "whenDying": true
          },
          "effects": [
           {
            "kind": "damage",
            "amount": 10,
            "damageType": "lightning",
-           "target": "eventSource"
+           "target": "eventSource",
+           "onZero": [
+            {
+             "kind": "temporaryStamina",
+             "target": "self",
+             "amount": 10
+            }
+           ]
           }
          ]
         }
@@ -2111,7 +2229,7 @@
          "effects": [
           {
            "kind": "note",
-           "text": "Elemental Ferocity (poison): until the end of the encounter or until you are dying, an enemy who damages you takes 10 poison damage. If that damage reduces the enemy to 0 Stamina, you gain 10 temporary Stamina (add by hand). It stops when you are dying; damage from a creature that is not an enemy is undone by hand."
+           "text": "Until the encounter ends or you are dying, each enemy who damages you takes 10 poison damage. If this reduces the enemy to 0 Stamina, you gain 10 temporary Stamina."
           }
          ]
         },
@@ -2123,21 +2241,30 @@
           "filter": {
            "whose": "self",
            "minAmount": 1,
-           "excludeSelf": true
+           "excludeSelf": true,
+           "source": "enemy"
           }
          },
          "autoResolve": true,
          "effectTarget": "eventSource",
          "expires": {
           "event": "combatEnd",
-          "whose": "any"
+          "whose": "any",
+          "whenDying": true
          },
          "effects": [
           {
            "kind": "damage",
            "amount": 10,
            "damageType": "poison",
-           "target": "eventSource"
+           "target": "eventSource",
+           "onZero": [
+            {
+             "kind": "temporaryStamina",
+             "target": "self",
+             "amount": 10
+            }
+           ]
           }
          ]
         }
@@ -2153,7 +2280,7 @@
          "effects": [
           {
            "kind": "note",
-           "text": "Elemental Ferocity (sonic): until the end of the encounter or until you are dying, an enemy who damages you takes 10 sonic damage. If that damage reduces the enemy to 0 Stamina, you gain 10 temporary Stamina (add by hand). It stops when you are dying; damage from a creature that is not an enemy is undone by hand."
+           "text": "Until the encounter ends or you are dying, each enemy who damages you takes 10 sonic damage. If this reduces the enemy to 0 Stamina, you gain 10 temporary Stamina."
           }
          ]
         },
@@ -2165,21 +2292,30 @@
           "filter": {
            "whose": "self",
            "minAmount": 1,
-           "excludeSelf": true
+           "excludeSelf": true,
+           "source": "enemy"
           }
          },
          "autoResolve": true,
          "effectTarget": "eventSource",
          "expires": {
           "event": "combatEnd",
-          "whose": "any"
+          "whose": "any",
+          "whenDying": true
          },
          "effects": [
           {
            "kind": "damage",
            "amount": 10,
            "damageType": "sonic",
-           "target": "eventSource"
+           "target": "eventSource",
+           "onZero": [
+            {
+             "kind": "temporaryStamina",
+             "target": "self",
+             "amount": 10
+            }
+           ]
           }
          ]
         }
@@ -2546,7 +2682,9 @@
       "filter": {
        "whose": "any",
        "withinSquares": 1,
-       "includeResisted": true
+       "includeResisted": true,
+       "rangeAtStart": true,
+       "excludeSelf": true
       }
      }
     },
@@ -3937,7 +4075,8 @@
       "event": "staminaChange",
       "filter": {
        "whose": "self",
-       "direction": "down"
+       "direction": "down",
+       "targetStamina": "notDying"
       }
      }
     },
@@ -3951,8 +4090,14 @@
        "attribute": "Might"
       },
       {
-       "kind": "note",
-       "text": "Furious Change: you can enter your animal form or hybrid form (change your token and sheet by hand)."
+       "kind": "chooseForm",
+       "kits": {
+        "Boren": "Bear",
+        "Corven": "Crow",
+        "Raden": "Rat",
+        "Vuken": "Wolf"
+       },
+       "keepCurrent": true
       },
       {
        "kind": "spend",
@@ -3986,8 +4131,17 @@
      "target": "self",
      "effects": [
       {
+       "kind": "chooseForm",
+       "kits": {
+        "Boren": "Bear",
+        "Corven": "Crow",
+        "Raden": "Rat",
+        "Vuken": "Wolf"
+       }
+      },
+      {
        "kind": "note",
-       "text": "Aspect of the Wild: shapeshift into the animal defined by your stormwight kit, into your hybrid form, or back into your true form (change your token and sheet by hand). In animal or hybrid form you can speak as usual and to animals who share your form; in a negotiation with an animal while in animal form, treat your Renown as 2 higher."
+       "text": "In animal or hybrid form, you can speak as usual and to animals who share your form. In animal form, treat your Renown as 2 higher when negotiating with an animal."
       },
       {
        "kind": "spend",
@@ -3996,8 +4150,13 @@
        "prompt": "Spend 1 Ferocity: as a free maneuver, shapeshift a second time?",
        "effects": [
         {
-         "kind": "note",
-         "text": "As a free maneuver, shapeshift a second time: into another animal form, into your hybrid form, or back into your true form (by hand)."
+         "kind": "chooseForm",
+         "kits": {
+          "Boren": "Bear",
+          "Corven": "Crow",
+          "Raden": "Rat",
+          "Vuken": "Wolf"
+         }
         }
        ]
       }
@@ -4509,7 +4668,8 @@
            "expires": {
             "event": "combatEnd",
             "whose": "any"
-           }
+           },
+           "excludeCaster": true
           },
           {
            "kind": "buff",
@@ -4590,7 +4750,8 @@
            "expires": {
             "event": "combatEnd",
             "whose": "any"
-           }
+           },
+           "excludeCaster": true
           },
           {
            "kind": "buff",
@@ -4671,7 +4832,8 @@
            "expires": {
             "event": "combatEnd",
             "whose": "any"
-           }
+           },
+           "excludeCaster": true
           },
           {
            "kind": "buff",
@@ -4752,7 +4914,8 @@
            "expires": {
             "event": "combatEnd",
             "whose": "any"
-           }
+           },
+           "excludeCaster": true
           },
           {
            "kind": "buff",

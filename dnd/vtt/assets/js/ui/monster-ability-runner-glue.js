@@ -189,6 +189,7 @@
 
         var action = {
             id: actionId,
+            universalId: ability.universal ? ability.id : undefined,
             name: ability.name || 'Ability',
             automation: ability.automation || null,
             keywords: typeof ability.keywords === 'string'
@@ -241,6 +242,32 @@
             sourceToken: placement || null,
             sourcePlacement: placement || null,
             sourceTraits: traits,
+            getFollowUpAbilities: function (keyword, actor) {
+                var own = actor?.monster || monster;
+                var alternatives = [];
+                for (var group of ['action', 'maneuver', 'malice']) {
+                    for (var a of own?.abilities?.[group] || []) {
+                        if (!a?.automation?.cards?.length) continue;
+                        var entry = buildMonsterContext(own, a, group, actor).action;
+                        if (keyword && entry.keywords.concat(a.automation.keywords || []).some(k => String(k).toLowerCase() === keyword.toLowerCase())) {
+                            alternatives.push({ ...entry, resource_cost: a.resource_cost, category: group });
+                        }
+                    }
+                }
+                return { flatStrike: true, alternatives: alternatives };
+            },
+            followUpCosts: {
+                spendResource: async function (spec, request) {
+                    if (!request?.abilityCost) return spendResource(spec, request);
+                    var checked = await checkMalice(spec, spec.category);
+                    if (!checked.proceed) return { canceled: true };
+                    var paid = payMalice(monster, spec, placement, checked);
+                    return { spent: paid.spent || 0, resource: 'malice' };
+                },
+                refundAbility: function (payload) {
+                    if (payload?.resourceSpend?.spent > 0) window.MaliceTracker?.add(payload.resourceSpend.spent);
+                }
+            },
             getAttributeBonus: function (attribute) { return getMonsterAttributeBonus(stats, attribute); },
             getStrongestAttribute: function () { return getStrongestMonsterAttribute(stats); },
             getPotencyThreshold: function () { return 0; },
@@ -248,6 +275,15 @@
             isWinded: function () { return isWindedFromPlacement(placement); },
             postChat: postChat,
             spendResource: spendResource,
+            payChoiceCost: async function (price) {
+                if (String(price.resource).toLowerCase() !== 'malice') return null;
+                var variant = { name: price.abilityName || ability.name, resource_cost: price.amount + ' Malice' };
+                var checked = await checkMalice(variant, MALICE_CATEGORY);
+                if (!checked.proceed) return { approved: false };
+                if (checked.skippedSpend) return null;
+                var paid = payMalice(monster, variant, placement, checked);
+                return { approved: true, spent: paid.spent || 0, resource: 'malice', choiceCost: true };
+            },
             // VTT board callbacks (provided by board-interactions.js, Phase 9).
             // We pass them through 1:1 so the runner sees the same surface PCs
             // see. If a callback is missing the runner will fall back to its
@@ -300,6 +336,7 @@
             getCounter: board.getCounter,
             isHeroPlacement: board.isHeroPlacement,
             getTargetFacts: board.getTargetFacts,
+            eligibleTurns: board.eligibleTurns,
             getAbility: board.getAbility,
             landToken: board.landToken,
             breakTerrain: board.breakTerrain,
@@ -385,7 +422,10 @@
             }
         }
 
-        var checked = category === VILLAIN_CATEGORY ? { proceed: true, cost: 0 } : await checkMalice(ability, category);
+        var windedPrice = ability.automation?.windedMalice;
+        var priced = Number.isInteger(windedPrice) && windedPrice > 0 && isWindedFromPlacement(placement)
+            ? Object.assign({}, ability, { resource_cost: windedPrice + ' Malice' }) : ability;
+        var checked = category === VILLAIN_CATEGORY ? { proceed: true, cost: 0 } : await checkMalice(priced, category);
         if (!checked.proceed) return { aborted: true, reason: 'malice-cancelled' };
 
         // A GM who cancels the confirmation leaves the offer intact. Only the winning tab can pay.
@@ -419,6 +459,10 @@
             maliceSpent: maliceResult.spent || 0
         };
         context.refundAbility = async function (payload) {
+            if (payload?.resourceSpend?.choiceCost && payload.resourceSpend.spent > 0) {
+                window.MaliceTracker?.add(payload.resourceSpend.spent);
+                payload.resourceSpend.spent = 0;
+            }
             if (maliceResult.spent > 0 && window.MaliceTracker) {
                 window.MaliceTracker.add(maliceResult.spent);
                 postChat({

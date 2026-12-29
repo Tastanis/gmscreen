@@ -79,7 +79,7 @@ test('the board hands these to abilities, shows the offer on the owner\'s page, 
   assert.match(board, /grantAbility: function \(payload\) \{ return grantAbilityToToken\(payload \|\| \{\}\); \}/);
   assert.match(board, /takeExtraAction: function \(payload\) \{ return takeExtraActionFromToken\(payload \|\| \{\}\); \}/);
   assert.match(board, /question\.task = \{ kind: 'grantedAbility',/);
-  assert.match(board, /const yes = question\.task\?\.kind === 'grantedAbility'/);
+  assert.match(board, /const yes = choice \? choice !== 'defer' : question\.task\?\.kind === 'grantedAbility'/);
   assert.match(board, /if \(eventType === 'turnEnd' && payload\.placementId === placement\.id\) \{\s+const after = extraActionsAtTurnEnd\(set\);/);
   const panel = readFileSync(new URL('../character-summary-panel.js', import.meta.url), 'utf8');
   assert.match(panel, /async runGranted\(\{ characterId, sourceToken = null, abilityId = '', name = '', free = false, discount = 0 \} = \{\}\)/);

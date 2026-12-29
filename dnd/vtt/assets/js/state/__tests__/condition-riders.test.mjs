@@ -68,7 +68,7 @@ test('sidebar rider wording includes amount, type, and timing', () => {
 test('malformed and unsupported rider effects are discarded', () => {
   assert.deepEqual(normalizeStoredConditionRiders([
     null,
-    { when: 'roundStart', effects: [{ kind: 'damage', amount: 5 }] },
+    { when: 'turnMiddle', effects: [{ kind: 'damage', amount: 5 }] },
     { when: 'turnStart', effects: [{ kind: 'teleport' }] },
   ]), []);
 });

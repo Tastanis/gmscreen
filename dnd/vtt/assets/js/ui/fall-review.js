@@ -18,7 +18,7 @@ export function nextReviewableFall(records,user,scene,placement){
   [record.targetId,...(record.details?.collidedIds||[])].every(id=>!!placement(id)));
 }
 /** The Climbing choice is offered only when the creature walked or shifted off the edge itself. */
-export function fallAllowsClimbing(details){return ['walk','shift'].includes(details?.movementKind);}
+export function fallAllowsClimbing(details){return !details?.unreduced&&['walk','shift'].includes(details?.movementKind);}
 /**
  * What a fall breaks by landing on it, in words for the review: "stone", "wood and glass", or ''.
  * The walls themselves are broken by the server when the fall is confirmed (FallOutcome::landing).
@@ -41,8 +41,9 @@ export function fallBreakThrough(details){
 // `climbing` is optional: {extra(record,faller)} gives the movement a climb down costs,
 // {charge(record,extra)} adds it to the turn, and {free(record,faller)} says the creature climbs
 // at full speed, so a walk off an edge is no fall for it. Without `climbing` the review is as before.
-export function mountFallReview({context,placement,traits,damage,prone,climbing=null,api=collisionRequest}){
+export function mountFallReview({context,placement,traits,damage,prone,climbing=null,api=collisionRequest,fallReaction=null}){
  let busy=false,popup=null,disposed=false,timer=null,wakePending=false;
+ let undock=null;
  const animated=new Set(),uncertainDismissals=new Set();
  const schedule=delay=>{clearTimeout(timer);if(!disposed)timer=setTimeout(tick,delay);};
  // Wakeups are hints to read the actor-owned ledger, never permission to apply effects.
@@ -65,7 +66,9 @@ export function mountFallReview({context,placement,traits,damage,prone,climbing=
    if(climbing?.free&&fallAllowsClimbing(details)&&!details.collidedIds?.length&&!details.needsPlacementReview&&!breaks&&climbing.free(record,faller)){
     try{await api({operationId:record.operationId,targetId:record.targetId,action:'finish',status:'dismissed'});wakePending=true;try{climbing.charge(record,0);}catch{}return;}catch{}
    }
-   const through=fallBreakThrough(details),stats=await traits(faller),shorter=Math.max(0,Number(stats.fallReduction)||0),computedDamage=fallDamage(details.squares,Number(stats.agility)||0,details.forcedDown,shorter)+through.damage,targets=[{id:record.targetId,name:faller.name||'Token',prone:fallerLandsProne(details,Number(stats.agility)||0,shorter)}];
+   const actual=await traits(faller);
+   const stats=details.unreduced?{...actual,agility:0,fallReduction:0}:actual;
+   const through=fallBreakThrough(details),shorter=Math.max(0,Number(stats.fallReduction)||0),computedDamage=fallDamage(details.squares,Number(stats.agility)||0,details.forcedDown,shorter)+through.damage,targets=[{id:record.targetId,name:faller.name||'Token',prone:fallerLandsProne(details,Number(stats.agility)||0,shorter)}];
    for(const id of details.collidedIds||[]){const p=placement(id);if(!p)throw Error('Fall target is unavailable; GM review is required.');const t=await traits(p);targets.push({id,name:p.name||'Creature',prone:landingTargetProne(stats.size,t.might)});}
    if(disposed||document.hidden||context()?.sceneId!==record.sceneId||String(context()?.userId).toLowerCase()!==String(c.userId).toLowerCase())return;
    const token=[...document.querySelectorAll('#vtt-token-layer [data-placement-id]')].find(e=>e.dataset.placementId===record.targetId);
@@ -84,7 +87,7 @@ export function mountFallReview({context,placement,traits,damage,prone,climbing=
    panel.className='vtt-fall-review';
    const title=document.createElement('strong');title.className='vtt-fall-review__title';title.textContent='Fall';
    const summary=document.createElement('div');summary.className='vtt-fall-review__summary';
-   for(const [name,value] of [['Fell',`${Math.round(details.squares)} squares`],['Agility',`${details.forcedDown?0:Math.max(0,Number(stats.agility)||0)}`],...(shorter?[[stats.fallReductionLabel||'Shorter fall',`−${shorter}`]]:[]),...(through.words?[['Breaks through',through.words],['Breaking it',`+${through.damage} damage`]]:breaks?[['Lands on and breaks',breaks]]:[])]){
+   for(const [name,value] of [['Fell',`${Math.round(details.squares)} squares`],details.unreduced?['Full height','No reductions']:['Agility',`${details.forcedDown?0:Math.max(0,Number(stats.agility)||0)}`],...(shorter?[[stats.fallReductionLabel||'Shorter fall',`−${shorter}`]]:[]),...(through.words?[['Breaks through',through.words],['Breaking it',`+${through.damage} damage`]]:breaks?[['Lands on and breaks',breaks]]:[])]){
     const row=document.createElement('div'),key=document.createElement('span'),amount=document.createElement('strong');key.textContent=name;amount.textContent=value;row.append(key,amount);summary.append(row);
    }
    const affected=document.createElement('div');affected.className='vtt-fall-review__targets';
@@ -96,8 +99,28 @@ export function mountFallReview({context,placement,traits,damage,prone,climbing=
    let climb=null,climbNote=null;const climbExtra=climbing&&fallAllowsClimbing(details)&&!through.words?Math.max(0,Math.trunc(Number(climbing.extra(record,faller))||0)):null;
    if(climbExtra!==null){climb=document.createElement('button');climb.type='button';climb.className='vtt-fall-review__climb';climb.dataset.fallClimb='';climb.textContent='Climbing';
     climbNote=document.createElement('p');climbNote.className='vtt-fall-review__climb-note';climbNote.textContent=climbExtra?`Climbing: no damage, ${climbExtra} more movement.`:'Climbing: no damage.';}
-   actions.append(...[dismiss,climb,apply].filter(Boolean));
-   const close=()=>{panel.remove();popup=null;wake();};const key={operationId:record.operationId,targetId:record.targetId};
+   // The offer does not block review. If the actor applies immediately the
+   // same receipt is delivered to the catcher just before applying damage.
+   const reaction = !dismissalUnconfirmed && fallReaction?.(record);
+   let offered = false;
+   const offer = () => {
+    if (!reaction || offered || context().sceneId !== record.sceneId) return;
+    offered=true;
+    reaction.offer();
+   };
+   let catchButton=null;
+   if(reaction){
+    catchButton=document.createElement('button');
+    catchButton.type='button';catchButton.textContent='Offer catch';
+    catchButton.onclick=()=>{
+     if(apply.disabled || offered) return;
+     offer();
+     catchButton.disabled=true;
+     status.textContent='Catch offered. Check prone and terrain with the GM. Apply still processes other creatures.';
+    };
+   }
+   actions.append(...[dismiss,climb,catchButton,apply].filter(Boolean));
+   const close=()=>{undock?.();panel.remove();popup=null;wake();};const key={operationId:record.operationId,targetId:record.targetId};
    dismiss.onclick=async()=>{if(dismiss.disabled)return;apply.disabled=dismiss.disabled=true;if(climb)climb.disabled=true;try{await api({...key,action:'finish',status:'dismissed'});close();}catch(e){status.textContent='Dismissal unconfirmed. Reload to check the outcome.';}};
    if(climb)climb.onclick=async()=>{if(climb.disabled)return;apply.disabled=dismiss.disabled=climb.disabled=input.disabled=true;
     try{await api({...key,action:'finish',status:'dismissed'});}catch(e){status.textContent='Dismissal unconfirmed. Reload to check the outcome.';return;}
@@ -109,7 +132,11 @@ export function mountFallReview({context,placement,traits,damage,prone,climbing=
     if(context().sceneId!==record.sceneId){status.textContent='Return to the original scene before applying.';return;}
     apply.disabled=dismiss.disabled=input.disabled=true;if(climb)climb.disabled=true;
     try{const claim=await api({...key,action:'start'});if(!claim.granted)throw Error('This fall already needs review.');
-     for(const target of targets){if(amount)await damage(target.id,amount,'');if(target.prone)await prone(target.id);}
+     if(amount)offer();
+     for(const target of targets){
+      if(amount)await damage(target.id,amount,'',reaction?.track(target.id)?{strike:reaction.receipt}:undefined);
+      if(target.prone)await prone(target.id);
+     }
      await api({...key,action:'finish',status:'completed'});close();
     }catch(e){try{await api({...key,action:'finish',status:'needs_review'});}catch{}status.textContent='Outcome uncertain. Check stamina and conditions in GM recovery; do not apply again.';}
    };
@@ -125,14 +152,15 @@ export function mountFallReview({context,placement,traits,damage,prone,climbing=
     const below=Math.max(bar&&bar.bottom>0&&bar.bottom<innerHeight/2?bar.bottom:0,board.top)+12;
     const top=Math.max(below,Math.min(innerHeight-box.height-12,(innerHeight-box.height)/2));
     panel.style.left=Math.max(board.left+12,Math.min(board.right-box.width-12,board.left+(board.right-board.left)*.62-box.width/2))+'px';panel.style.top=top+'px';};
-   dock();addEventListener('resize',dock);document.addEventListener('vtt:free-area',dock);
+   dock();globalThis.addEventListener?.('resize',dock);document.addEventListener('vtt:free-area',dock);
+   undock=()=>{globalThis.removeEventListener?.('resize',dock);document.removeEventListener('vtt:free-area',dock);undock=null;};
   }catch(error){console.error('Fall review unavailable',error);}finally{busy=false;schedule(wakePending&&!popup?0:4000);}
  };
  const visible=()=>{if(!document.hidden)wake();};
  document.addEventListener('visibilitychange',visible);
  globalThis.addEventListener?.('online',visible);
  schedule(0);
- const dispose=()=>{disposed=true;clearTimeout(timer);document.removeEventListener('visibilitychange',visible);globalThis.removeEventListener?.('online',visible);popup?.remove();};
+ const dispose=()=>{disposed=true;clearTimeout(timer);document.removeEventListener('visibilitychange',visible);globalThis.removeEventListener?.('online',visible);undock?.();popup?.remove();};
  dispose.wake=wake;
  return dispose;
 }

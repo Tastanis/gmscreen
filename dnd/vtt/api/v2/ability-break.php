@@ -15,7 +15,7 @@ try{
   vttSyncV2Respond(200,['success'=>true,'result'=>$offer]);
  }
  foreach(['sceneId','operationId'] as $key)if(!is_string($request[$key]??null)||$request[$key]==='')throw new InvalidArgumentException('Invalid break request.');
- $result=vttSyncV2Store()->abilityBreak($request['sceneId'],$request['ids']??null,(string)$auth['user'],$request['operationId']);
+ $result=vttSyncV2Store()->abilityBreak($request['sceneId'],$request['ids']??null,(string)$auth['user'],$request['operationId'],$request['unreduced']??[]);
  vttSyncV2Respond(200,['success'=>true,'result'=>$result]);
 }catch(InvalidArgumentException $e){vttSyncV2Respond(422,['success'=>false,'error'=>$e->getMessage()]);}
 catch(Throwable $e){error_log('[VTT] Ability break: '.$e->getMessage());vttSyncV2Respond(500,['success'=>false,'error'=>'The break was not confirmed.']);}

@@ -1446,6 +1446,19 @@ in `dnd/character_sheet/ability-automation/AUTHORING.md`. The Elementalist examp
 live in `dnd/ai-reference/vtt-json/elementalist-shared-hooks.json`. Local coverage
 uses disposable actors in `shared-elementalist-hooks.test.mjs`.
 
+For Charge, Assist, shared targeting, delayed reactions, summons and area
+effects see `dnd/character_sheet/ability-automation/REGISTRY.md` under
+“Shared resolution and board effects”. Exercise full cards with
+`__tests__/universal-workflows.test.mjs` in that directory. Monster library
+repairs use an exact source fingerprint in `monster-library.json` when loading
+new library entries. Preserve custom cards, saved placements and player sheets.
+See `dnd/ai-reference/hooks/monster-automation.md` for the matching rules.
+For an isolated two-client check, set `VTT_TEST_ABILITY_SAVES=1` and run
+`node --test --test-name-pattern="ability answers" dnd/vtt/assets/js/ui/__tests__/pages-start.test.mjs`.
+It holds back a prompt save, exercises GM takeover, checks both Defend
+effects and reloads a recorded strike. It then tests Moonfall while a Rage
+save is delayed past the next turn in the same disposable encounter.
+
 ### D&D and VTT reliability follow-up - 1.20.13, build 670
 
 - Counter clicks use the existing character receipts. A lost reply triggers a

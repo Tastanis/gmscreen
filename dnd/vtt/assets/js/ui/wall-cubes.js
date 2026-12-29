@@ -13,10 +13,21 @@ export function wallCubeBase(template,square,config={},groundAt=()=>0){
  const base=level==='level-0'||floorSupported(token,surfaces,cuts)===false?groundAt(center.x,center.y):floorElevations(levels).get(level)??0;
  return (floor?.height??ramp??base)+(square.elevation??0);
 }
+export function wallTeam(token) {
+ const side=String(token?.combatTeam || token?.team || token?.metadata?.team || '').trim().toLowerCase();
+ if(['ally','allies','hero','heroes','player','players'].includes(side))return 'ally';
+ if(['enemy','enemies','monster','monsters','foe'].includes(side))return 'enemy';
+ return '';
+}
+export function passesWall(template,mover) {
+ const rule=template?.wallRule;
+ return !!(rule?.passAllies===true && mover && rule.casterId &&
+   (rule.casterId===mover.id || (wallTeam(mover) && wallTeam(mover)===rule.team)));
+}
 // Derived geometry only: canonical templates remain the sole owner of these cubes.
-export function wallCubeModel(model={},templates=[],config={},groundAt=()=>0){
+export function wallCubeModel(model={},templates=[],config={},groundAt=()=>0,mover=null){
  const out={...model,nodes:[...(model.nodes||[])],segments:[...(model.segments||[])],roofs:[...(model.roofs||[])]};
- for(const t of Object.values(templates)){if(t.type!=='wall')continue;
+ for(const t of Object.values(templates)){if(t.type!=='wall'||passesWall(t,mover))continue;
   // A broken cube is kept in its wall, to draw its rubble, but it stops nothing and holds nothing up.
   for(const s of t.squares||[]){if(s.broken===true)continue;const id=`template-cube:${t.id}:${wallSquareKey(s)}`,base=wallCubeBase(t,s,config,groundAt);
    const points=[[s.column,s.row],[s.column+1,s.row],[s.column+1,s.row+1],[s.column,s.row+1]].map(([x,y],i)=>({id:`${id}:${i}`,x,y}));

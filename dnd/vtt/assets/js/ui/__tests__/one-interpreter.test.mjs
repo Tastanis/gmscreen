@@ -17,7 +17,7 @@ function section(from, to) {
   return board.slice(start, end);
 }
 
-function zoneRunner() {
+function zoneRunner(reply = null) {
   const sent = [];
   const said = [];
   const deps = {
@@ -40,6 +40,7 @@ function zoneRunner() {
     CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init.detail; } },
     document: { dispatchEvent(event) {
       sent.push({ type: event.type, ...event.detail.payload });
+      if (reply) return event.detail.resolve(reply(event.type, event.detail.payload));
       event.detail.resolve(event.type.endsWith('apply-damage')
         ? { applied: true, name: 'Guard', amount: event.detail.payload.amount }
         : { applied: true, name: 'Guard' });
@@ -49,7 +50,73 @@ function zoneRunner() {
   return { run, sent, said };
 }
 const zone = (effects) => ({ id: 'z', casterId: 'zepha', abilityName: 'O Flower Aid, O Earth Defend', attributeBonuses: { Reason: 3 }, effects });
+test('a delayed wall condition keeps its source and failed potency for a later reduction', async () => {
+  for (const might of [1,2]) {
+    const check = {kind:'potency',attribute:'Might',level:'average',onFail:[{kind:'condition',name:'slowed',duration:'saveEnds'}]};
+    const {run,sent} = zoneRunner((event,payload) => {
+      if (event.endsWith('check-potency')) {
+        assert.equal(payload.threshold,'average');
+        assert.equal(payload.sourceStats.reason,3);
+        return {passes:might<2,attributeValue:might,threshold:2};
+      }
+      return {applied:true};
+    });
+    await run({...zone([check]),abilityName:'Wall of Ice'},guard,'wall',{strict:true,sceneId:'scene'});
+    const applied = sent.filter(e=>e.type.endsWith('apply-condition'));
+    assert.equal(applied.length,might<2?1:0);
+    if (applied.length) {
+      assert.equal(applied[0].abilityName,'Wall of Ice');
+      assert.deepEqual(applied[0].condition.potency,{attribute:'Might',threshold:2,score:1,actionId:'z'});
+    }
+  }
+});
+
 const guard = [{ id: 'guard', name: 'Guard' }];
+
+test('the center of a persistent zone gives both conditions one save and a link unique to the zone', async () => {
+  const { run, sent } = zoneRunner();
+  const effects = [
+    { kind: 'condition', name: 'other', text: 'Submerged (blinded)', duration: 'saveEnds', link: 'ink' },
+    { kind: 'condition', name: 'restrained', duration: 'endOfEncounter', link: 'ink' },
+  ];
+  for (const id of ['first', 'second']) await run({ ...zone(effects), id }, guard, 'enter', { strict: true, sceneId: 'scene' });
+  assert.equal(sent[0].condition.name, 'Submerged (blinded)');
+  assert.equal(sent[1].condition.name, 'restrained');
+  assert.equal(sent[0].condition.rider.link, sent[1].condition.rider.link);
+  assert.notEqual(sent[0].condition.rider.link, sent[2].condition.rider.link);
+});
+
+test('Elemental Ferocity returns temporary Stamina only for the new drop it caused', async () => {
+  const library = JSON.parse(readFileSync(new URL('../../../../../character_sheet/builder/ability-catalog.json', import.meta.url)));
+  const options = library.abilities['fury-elemental-ferocity'].automation.cards[1].options;
+  assert.equal(options.length, 7);
+  for (const option of options) {
+    const watch = option.cards.find(card => card.type === 'trigger');
+    assert.equal(watch.expires.whenDying, true);
+    assert.equal(watch.match.filter.source, 'enemy');
+    const self = { id: 'fury', name: 'Fury' };
+    let previous, current;
+    const sent = [];
+    const deps = {
+      getPlacementFromStore: id => id === self.id ? self : guard[0],
+      tokenLabel: p => p.name, markPredicateMatches: () => false, rollAutomationDiceFormula: () => 0,
+      dispatchAutomationBoardEvent: (type, payload) => {
+        sent.push({ type, ...payload });
+        return { name: 'Test', amount: payload.amount, previous, current };
+      },
+    };
+    const apply = new Function('deps', `with (deps) { ${section('  async function applyOngoingAutomationEffects(', '  function dispatchAutomationBoardEvent(')} ; return applyOngoingAutomationEffects; }`)(deps);
+    for ([previous, current] of [[6, 0], [6, -4], [10, 1], [0, -1], [6, null], [null, 0]]) {
+      sent.length = 0;
+      await apply({ sourceId: self.id, effects: watch.effects, placements: guard });
+      assert.equal(sent[0].damageType, option.id);
+      assert.equal(sent[0].amount, 10);
+      if (previous === 6 && current != null && current <= 0) {
+        assert.deepEqual(sent.map(p => [p.placementId, p.amount, p.allowTempHp]), [['guard', 10, undefined], ['fury', 10, true]]);
+      } else assert.equal(sent.length, 1);
+    }
+  }
+});
 
 test('an area adds its caster\'s characteristic, written as the schema writes it', async () => {
   const { run, sent, said } = zoneRunner();
@@ -81,6 +148,45 @@ test('at a turn\'s start or end an area runs only what can be confirmed; elsewhe
   const loose = zoneRunner();
   await loose.run(zone([{ kind: 'temporaryStamina', amount: 4 }]), guard, 'enter');
   assert.deepEqual([loose.sent[0].type, loose.sent[0].amount, loose.sent[0].allowTempHp], ['vtt:automation-apply-heal', 4, true], 'it used to be skipped in silence');
+});
+
+test('Stink Bomb checks the caster potency before weakening only a failed target, with confirmation at both steps', async () => {
+  const gas = zone([{ kind: 'potency', attribute: 'Might', level: 'average',
+    onFail: [{ kind: 'condition', name: 'weakened', duration: 'saveEnds' }] }]);
+  const strict = { strict: true, sceneId: 'scene' };
+  for (const passes of [true, false]) {
+    const { run, sent } = zoneRunner(type => type.endsWith('potency') ? { passes } : { applied: true });
+    await run(gas, guard, 'turn-start', strict);
+    assert.equal(sent[0].sourceStats.reason, 3);
+    assert.equal(sent[0].threshold, 'average');
+    assert.equal(sent.length, passes ? 2 : 1);
+    if (passes) assert.deepEqual([sent[1].condition.name, sent[1].condition.duration], ['weakened', 'save-ends']);
+    assert.ok(sent.every(command => command.confirmSceneId === 'scene' && command.placementId === 'guard'));
+  }
+  for (const answer of [{}, null, { passes: false, reason: 'missing-target' }]) {
+    const missing = zoneRunner(() => answer);
+    await assert.rejects(missing.run(gas, guard, 'turn-start', strict), /potency/);
+    assert.equal(missing.sent.length, 1);
+    assert.deepEqual(missing.said, []);
+  }
+  gas.effects[0].onResist = [{ kind: 'heal', amount: 1 }];
+  const unsafe = zoneRunner();
+  await assert.rejects(unsafe.run(gas, guard, 'turn-start', strict), /manual review/);
+  assert.deepEqual(unsafe.sent, []);
+});
+
+test('Statue of Power reports only acknowledged surge changes', async () => {
+  const statue = zone([{ kind: 'surgeGain', amount: 1 }]);
+  const strict = { strict: true, sceneId: 'scene' };
+  const ok = zoneRunner(() => ({ name: 'Guard', applied: 1, current: 3 }));
+  await ok.run(statue, guard, 'turn-start', strict);
+  assert.equal(ok.sent[0].confirmSceneId, 'scene');
+  assert.deepEqual(ok.said, ['Guard gains 1 surge']);
+  for (const result of [{ skipped: true }, { applied: 1 }, { applied: 0, current: 2 }]) {
+    const failed = zoneRunner(() => result);
+    await assert.rejects(failed.run(statue, guard, 'turn-start', strict), /surge change/);
+    assert.deepEqual(failed.said, []);
+  }
 });
 
 test('the board has one table of duration words', () => {

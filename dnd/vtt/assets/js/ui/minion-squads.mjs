@@ -42,6 +42,63 @@ export function squadPool(squad, placements) {
   return Math.max(0, Math.min(squad.maxPool, ...values));
 }
 
+// Resurrection is different from a heal. Reuse a fallen token and credit
+// exactly its share of the pool. Other bodies stay dead. Never create a token,
+// copy a stat block or include a character in the batch.
+export function fallenOptions(placements, eligible, isHero) {
+  const types = new Map(eligible.map(type => [type.id, type]));
+  return list(placements).flatMap(token => {
+    const id = token.monster?.id || token.monsterId;
+    if (!token.id || !id || !types.has(id) || isHero(token)) return [];
+    if (token.dead !== true && !((number(token.hp?.current) ?? 1) <= 0)) return [];
+    return [{ id: token.id, monsterId: id, name: token.name || token.monster?.name || id,
+      column: token.column, row: token.row, levelId: token.levelId || '', max: types.get(id).max }];
+  });
+}
+
+export function revivalOps(placements, eligible, picks, sceneId, isHero) {
+  const all = list(placements);
+  const candidates = new Map(fallenOptions(all, eligible, isHero).map(o => [o.id, o]));
+  const returning = new Map(), squads = new Map(), changes = new Map(), cells = new Set();
+  for (const pick of picks) {
+    const candidate = candidates.get(pick.id), square = pick.square || {};
+    const key = [square.levelId || candidate?.levelId, square.column, square.row].join('/');
+    if (!candidate || returning.has(pick.id) || cells.has(key) || candidate.monsterId !== pick.monsterId
+        || ![square.column, square.row].every(n => Number.isInteger(n) && n >= 0)
+        || candidate.monsterId !== picks[0].monsterId || picks.length > candidate.max) return null;
+    const token = all.find(t => t.id === pick.id);
+    const squad = squadForPlacement(all, token.id);
+    const max = number(token.hp?.max) || number(token.monster?.stamina);
+    if (!squad && !(max > 0)) return null;
+    const patch = { dead: false, column: square.column, row: square.row, movementMode: 'ground', flightHeight: 0 };
+    if (square.levelId) patch.levelId = square.levelId;
+    returning.set(token.id, patch);
+    cells.add(key);
+    if (squad) squads.set(squad.id, squad);
+    else changes.set(token.id, { current: String(max), max: String(max) });
+  }
+  for (const squad of squads.values()) {
+    const members = all.filter(t => squad.memberIds.includes(t.id));
+    if (members.some(isHero)) return null;
+    const restored = members.filter(t => returning.has(t.id)).length;
+    const alive = members.filter(t => returning.has(t.id) || (t.dead !== true && number(t.hp?.current) > 0)).length;
+    const pool = squadPool(squad, all);
+    const current = Math.max(pool, Math.min(squad.maxPool, alive * squad.perMinionStamina, pool + restored * squad.perMinionStamina));
+    for (const token of members) {
+      changes.set(token.id, { current: String(current), max: String(squad.maxPool) });
+    }
+  }
+  return [...changes].map(([placementId, hp]) => {
+    const token = all.find(t => t.id === placementId);
+    const patch = { hp, ...returning.get(placementId) };
+    // An exhausted pool can be the only evidence of death on older tokens.
+    // Preserve that state even when the first survivor refills the shared bar.
+    if (!returning.has(placementId) && (number(token.hp?.current) ?? 1) <= 0) patch.dead = true;
+    if (token.overlays?.hitPoints) patch.overlays = { ...token.overlays, hitPoints: { ...token.overlays.hitPoints, value: hp } };
+    return { type: 'placement.update', sceneId, placementId, patch, movementKind: 'teleport', staminaIntent: { mode: 'set' } };
+  });
+}
+
 /** What a hit does to the pool, and how many minions it drops. */
 export function damageSquad(squad, pool, amount) {
   const dealt = Math.max(0, Math.trunc(Number(amount) || 0));

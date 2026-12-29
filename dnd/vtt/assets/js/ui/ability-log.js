@@ -40,7 +40,7 @@ export const ABILITY_LOG_KEEP = 6;
  *   reaction                  true when it was a trigger being resolved
  *   round / turn              when (whose turn it was), from the board
  */
-export function abilityLogEntry(summary = {}, { round = 0, turn = '', now = Date.now() } = {}) {
+export function abilityLogEntry(summary = {}, { round = 0, turn = '', encounterId = '', now = Date.now() } = {}) {
   const roll = summary.roll && typeof summary.roll === 'object' && Number.isFinite(Number(summary.roll.total))
     ? { total: whole(summary.roll.total), tier: text(summary.roll.tier, 8) }
     : null;
@@ -61,6 +61,12 @@ export function abilityLogEntry(summary = {}, { round = 0, turn = '', now = Date
     moved: counts(summary.moved),
     spent,
     reaction: summary.reaction === true,
+    ...(encounterId && !summary.excludeFromReplay && (summary.keywords || []).some?.(k => String(k).toLowerCase() === 'strike') ? {
+      encounterId: text(encounterId, 160),
+      cost: text(summary.cost, 48),
+      ...(summary.catalogId ? { catalogId: text(summary.catalogId, 160) } : {}),
+      ...(summary.copyCatalogId ? { copyCatalogId: text(summary.copyCatalogId, 160) } : {}),
+    } : {}),
     round: whole(round),
     turn: text(turn, 120),
     at: whole(now),

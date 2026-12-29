@@ -643,7 +643,8 @@
       "filter": {
        "whose": "any",
        "minAmount": 1,
-       "withinSquares": 10
+       "withinSquares": 10,
+       "rangeToTarget": true
       }
      }
     },
@@ -927,8 +928,22 @@
      "target": "allies",
      "effects": [
       {
-       "kind": "note",
-       "text": "Borrow From the Future: the targets share 6 of their Heroic Resource among themselves as you determine (no target gains more than 3); add it on each target's sheet by hand. You can't gain any clarity until the end of the next combat round."
+       "kind": "resourceGain",
+       "who": "target",
+       "amount": 6,
+       "split": true,
+       "maxEach": 3
+      },
+      {
+       "kind": "condition",
+       "target": "self",
+       "name": "hiddenEffect",
+       "duration": "endOfNextRound",
+       "label": "No Clarity gain through the end of next round",
+       "rider": {
+        "type": "resourceLimit",
+        "resource": "Clarity"
+       }
       }
      ]
     }
@@ -1030,7 +1045,8 @@
       "filter": {
        "whose": "ally",
        "minAmount": 1,
-       "withinSquares": 10
+       "withinSquares": 10,
+       "rangeToTarget": true
       }
      }
     },
@@ -1041,7 +1057,8 @@
       "event": "forcedMovement",
       "filter": {
        "whose": "ally",
-       "withinSquares": 10
+       "withinSquares": 10,
+       "rangeAtStart": true
       }
      }
     },

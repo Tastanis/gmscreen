@@ -3,7 +3,7 @@ import {floorSupported,intersectsFloor,resolveSupportSurfaces,terrainFloorContac
 import {wallCubeModel} from './wall-cubes.js';
 export function teleportDistance(from,to,startHeight,endHeight){return Math.max(Math.abs(to.column-from.column),Math.abs(to.row-from.row),Math.abs(endHeight-startHeight));}
 export function teleportSurfaces({from,to,context,ground}){
- const sceneId=context.state.boardState.activeSceneId,config=context.state.boardState.sceneState?.[sceneId]||{},model=wallCubeModel(config.environment?.walls?.value,context.state.boardState.templates?.[sceneId]||[],config,ground),surfaces=resolveSupportSurfaces(model),heights=floorElevations(config.mapLevels);
+ const sceneId=context.state.boardState.activeSceneId,config=context.state.boardState.sceneState?.[sceneId]||{},model=wallCubeModel(config.environment?.walls?.value,context.state.boardState.templates?.[sceneId]||[],config,ground,from),surfaces=resolveSupportSurfaces(model),heights=floorElevations(config.mapLevels);
  const x=to.column+(from.width||1)/2,y=to.row+(from.height||1)/2,p={...from,...to};
  const contact=terrainFloorContact(p,surfaces,config.mapLevels,ground(x,y));
  const choices=contact?[]:[{height:ground(x,y),label:'Ground',levelId:'level-0'}];

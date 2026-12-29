@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { scopedFlagKey as buildScopedFlagKey, withScopedFlag, withoutScopedFlag } from '../scoped-flags.js';
 import { readFile } from 'node:fs/promises';
-import { heroicResourceTimingAllows, normalizeHeroicResourceAutomation } from '../heroic-resource-automation.js';
+import { resourceGainWarning, heroicResourceTimingAllows, normalizeHeroicResourceAutomation } from '../heroic-resource-automation.js';
 import { createAbilityAutomationHarness } from '../../../../../character_sheet/ability-automation/__tests__/support/automation-harness.mjs';
 
 // Zepha (Elementalist) and the start of his turn, November 10, 2026. Brandon: "Zepha was taking his turn, and it kept
@@ -223,7 +223,8 @@ test('classes with rolled gains or no turn-start gain get one upkeep decision', 
       noteResourceLevel() {}, getSheetHeroicResourceContext: () => ({}), resourceOpeningEncounterId: null,
       previewHeroicResourceAmount: () => ({amount:0, hasDice, label:'1d3'}),
       resolveHeroicResourceAmount: () => ({amount:hasDice ? 3 : 0}),
-      normalizeHeroicResourceChange: (_rule,_sheet,amount) => ({current:1, next:1+amount, resourceName:'Test resource'}),
+      resourceGainWarning, conditionsOfToken: token => token.conditions,
+      normalizeHeroicResourceChange: (_rule,_sheet,amount) => ({current:1, delta:amount, next:1+amount, resourceName:'Test resource'}),
       getPlacementFromStore: () => placement, getMaintainedAbilities: token => token.maintainedAbilities,
       formatHeroicResourcePrompt: () => '', heroicResourceEventSentence: () => '', markHeroicResourceRuleLimit() {},
       queueMaintainPrompt: async ({gain, maintained}) => { offers.push(gain); return {applied:true,kept:maintained,again:[]}; },
@@ -256,7 +257,8 @@ test('a slow answer to the start-of-turn choice still counts after the Director 
       characterSummaryCache: new Map(), getAutomationSheetForPlacement: async () => ({ hero: { resource: { value: 1 } } }),
       noteResourceLevel() {}, getSheetHeroicResourceContext: () => ({}), resourceOpeningEncounterId: null,
       previewHeroicResourceAmount: () => ({ amount: 2, hasDice: false }), resolveHeroicResourceAmount: () => ({ amount: 2 }),
-      normalizeHeroicResourceChange: (_rule, _sheet, amount) => ({ current: 1, next: 1 + amount, resourceName: 'Essence' }),
+      resourceGainWarning, conditionsOfToken: token => token.conditions,
+      normalizeHeroicResourceChange: (_rule, _sheet, amount) => ({ current: 1, delta:amount, next: 1 + amount, resourceName: 'Essence' }),
       getPlacementFromStore: () => placement, getMaintainedAbilities: (token) => token.maintainedAbilities,
       formatHeroicResourcePrompt: () => '', heroicResourceEventSentence: () => '', markHeroicResourceRuleLimit() {},
       queueMaintainPrompt: async ({ maintained }) => { during(deps); return { applied: true, kept: maintained, again: [] }; },

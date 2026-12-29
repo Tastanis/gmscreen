@@ -66,7 +66,7 @@ test('both rules stay whole when kept on a token, and the roll window leaves the
 test('the board: every damage path stops at the floor, and a protector is sent their part first', () => {
   const board = readFileSync(new URL('../board-interactions.js', import.meta.url), 'utf8');
   // (`byHand`: the Director's Damage/Heal tool, which heals a minion squad's pool. It changes nothing about damage.)
-  assert.match(board, /function applyDamageHealToPlacement\(placementId, mode, amount, \{ allowTempHp = false, fireStaminaTriggers = true, ignoreFloor = false, byHand = false \} = \{\}\)/);
+  assert.match(board, /function applyDamageHealToPlacement\(placementId, mode, amount, \{ allowTempHp = false, fireStaminaTriggers = true, ignoreFloor = false, byHand = false, strike = null, excessToTemp = false \} = \{\}\)/);
   assert.match(board, /const floor = staminaFloorFor\(conditionsOfToken\(now\)\);/);
   assert.match(board, /normalizedAmount = allowed\.amount;/);
   assert.match(board, /let amount = askedAmount;\s*if \(payload\.redirected !== true\) \{\s*try \{\s*amount = await damageKeptAfterProtector\(payload\.placementId, askedAmount,/);

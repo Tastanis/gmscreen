@@ -39,7 +39,8 @@ final class FallOutcome {
   if($through){$onto=$through['onto'];$landing=$through['landing'];}
   // The nearest whole square, as a climb up the same face is counted (stepRise in terrain-math.mjs):
   // a 3.75-high face is 4 squares both ways. A drop of less than one square is still no fall.
-  return ['squares'=>max(1,(int)floor($top-$landing+.5+1e-6)),'fromHeight'=>$top,'landingHeight'=>$landing,'forcedDown'=>false,...($onto?['landsOn'=>['id'=>$onto['id'],'levelId'=>$onto['levelId']]]:[]),
+  $full=($from['fullHeightDrop']??false)===true&&($from['movementMode']??'')==='hover'&&empty($to['fullHeightDrop']);
+  return ['squares'=>max(1,(int)floor($top-$landing+.5+1e-6)),'fromHeight'=>$top,'landingHeight'=>$landing,'forcedDown'=>false,...($full?['unreduced'=>true]:[]),...($onto?['landsOn'=>['id'=>$onto['id'],'levelId'=>$onto['levelId']]]:[]),
    ...($through?['breaks'=>$through['breaks'],'breakThrough'=>$through['pieces'],...($onto?[]:['throughToGround'=>true])]:[])];
  }
  /**

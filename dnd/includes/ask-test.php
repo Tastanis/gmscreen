@@ -135,13 +135,16 @@ final class AskTest
         if ($skill !== '' && !in_array($skill, array_merge(...array_values(self::SKILLS)), true) && !array_key_exists($skill, $sheet['skills'] ?? [])) {
             throw new InvalidArgumentException('That is not a skill.');
         }
-        $edge = max(-1, min(1, (int) ($choice['edge'] ?? 0)));
+        $edge = (int) ($choice['edge'] ?? 0);
+        // A double edge or bane shifts the tier instead of changing the total.
+        if (abs($edge) > 2) $edge = $edge <=> 0;
+        $shift = abs($edge) === 2 ? ($edge <=> 0) : 0;
         $extra = max(-self::EXTRA_LIMIT, min(self::EXTRA_LIMIT, self::whole($choice['extra'] ?? 0)));
         $fromCharacteristic = $characteristic !== '' ? (int) ($sheet['stats'][$characteristic] ?? 0) : 0;
         // A skill adds only when the hero has it; one that is not theirs can be named and adds nothing.
         $has = $skill !== '' && array_key_exists($skill, $sheet['skills'] ?? []);
         $fromSkill = $has ? self::SKILL_BONUS + (int) $sheet['skills'][$skill] : 0;
-        $modifier = $fromCharacteristic + $fromSkill + $edge * self::EDGE + $extra;
+        $modifier = $fromCharacteristic + $fromSkill + ($shift ? 0 : $edge * self::EDGE) + $extra;
         $d1 = max(1, min(10, (int) ($dice[0] ?? 1)));
         $d2 = max(1, min(10, (int) ($dice[1] ?? 1)));
         $total = $d1 + $d2 + $modifier;
@@ -156,7 +159,7 @@ final class AskTest
             'dice' => [$d1, $d2],
             'modifier' => $modifier,
             'total' => $total,
-            'tier' => self::tier($total),
+            'tier' => max(1, min(3, self::tier($total) + $shift)),
         ];
     }
 
@@ -164,8 +167,8 @@ final class AskTest
     public static function words(array $row): string
     {
         $parts = [$row['characteristic'] !== '' ? ucfirst($row['characteristic']) : 'No characteristic', $row['skill'] !== '' ? $row['skill'] : 'no skill'];
-        if (($row['edge'] ?? 0) > 0) $parts[] = 'edge';
-        if (($row['edge'] ?? 0) < 0) $parts[] = 'bane';
+        if (($row['edge'] ?? 0) > 0) $parts[] = $row['edge'] === 2 ? 'double edge' : 'edge';
+        if (($row['edge'] ?? 0) < 0) $parts[] = $row['edge'] === -2 ? 'double bane' : 'bane';
         if (($row['extra'] ?? 0) !== 0) $parts[] = 'extra ' . ($row['extra'] > 0 ? '+' : "\u{2212}") . abs($row['extra']);
         $rolled = $row['dice'][0] + $row['dice'][1];
         $sign = $row['modifier'] < 0 ? "\u{2212}" : '+';

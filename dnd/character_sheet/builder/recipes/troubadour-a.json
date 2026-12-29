@@ -912,9 +912,10 @@
               "kind": "buff",
               "label": "Rising Tension: double edge on one power roll of your choice next turn",
               "modifier": "doubleEdge",
-              "appliesTo": "abilityRolls",
+              "appliesTo": "allRolls",
               "duration": "endOfTurn",
-              "consume": "nextRoll"
+              "consume": "nextRoll",
+              "turnOf": "target"
             },
             {
               "kind": "endCondition",
@@ -927,7 +928,8 @@
             },
             {
               "kind": "note",
-              "text": "Rising Tension: the target can immediately take their turn after yours if they have not taken their turn already this round. Start their turn by hand when yours ends."
+              "text": "If the target has not acted this round, they can take their turn immediately after yours.",
+              "eligibleTurns": "targets"
             }
           ]
         }
@@ -1042,7 +1044,12 @@
             "filter": {
               "whose": "ally",
               "withinSquares": 1,
-              "minAmount": 1
+              "minAmount": 1,
+              "rangeToTarget": true,
+              "keywordsAll": [
+                "Melee",
+                "Strike"
+              ]
             }
           }
         },
@@ -1985,8 +1992,10 @@
           "target": "self",
           "effects": [
             {
-              "kind": "note",
-              "text": "Encore: use an ability you have observed being used this combat round, by hand. It must have the Strike keyword, cost 5 or fewer of a Heroic Resource, and cost no Malice. Use your Presence score for any power rolls, and any damage you deal is sonic damage."
+              "kind": "copyStrike",
+              "attribute": "Presence",
+              "damageType": "sonic",
+              "maxCost": 5
             }
           ]
         }
@@ -2432,7 +2441,8 @@
               "expires": {
                 "event": "combatEnd",
                 "whose": "any"
-              }
+              },
+              "excludeCaster": true
             },
             {
               "kind": "note",

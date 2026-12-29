@@ -59,7 +59,9 @@ test('Ripples in the Earth: the burst is rolled, then a pillar as high as Reason
 
 test('Instantaneous Excavation opens two squares of floor within 10; Maw of Earth breaks the floor in its area', async () => {
   const holes = await run('Instantaneous Excavation');
-  assert.deepEqual(holes.asked.breakTerrain, [{ sourceId: 'zepha', count: 2, within: 10, what: 'floor', title: 'Open the ground' }]);
+  const [{beforeFall, ...picked}] = holes.asked.breakTerrain;
+  assert.equal(typeof beforeFall, 'function');
+  assert.deepEqual(picked, { sourceId: 'zepha', count: 2, within: 10, what: 'floor', title: 'Open the ground' });
   const maw = await run('Maw of Earth', { areaSelections: [{ template: { column: 8, row: 8, width: 3, height: 3 }, targets: [guard('guard')] }], powerRollTiers: ['tier1'] });
   assert.equal(maw.result.calls.applyDamage[0].amount, 5);
   assert.deepEqual([maw.asked.breakTerrain[0].count, maw.asked.breakTerrain[0].what, maw.asked.breakTerrain[0].area.column], ['all', 'floor', 8]);

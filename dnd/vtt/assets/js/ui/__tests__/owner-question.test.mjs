@@ -1,10 +1,42 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ownerQuestionRoute, newOwnerQuestion, ownerQuestionText, ownerQuestionWaitingText, withOwnerAnswer, readOwnerAnswer,
+  ownerQuestionRoute, newOwnerQuestion, ownerQuestionText, ownerQuestionWaitingText, withOwnerAnswer, readOwnerAnswer, showOwnerChoices, settleOwnerQuestion,
   OWNER_ANSWERS_KEEP, OWNER_ANSWER_MAX_AGE_MS, DIRECTOR_AFTER_MS, questionIsForThisPage, questionsKeptAtRoundStart,
   withAnsweredHeroPrompt, finishResourcePrompt, heroPromptWasAnswered, HERO_PROMPT_ANSWERS_KEEP, questionAfterPopup, dismissalEndsOffer,
 } from '../owner-question.js';
+
+test('owner choices are bounded labels with a single answer and a separate hand-back button', async () => {
+  assert.equal(newOwnerQuestion({ question: 'Bad', choices: [''] }), null);
+  const q = newOwnerQuestion({ question: 'Consequences?', tokenName: 'Hero', choices: ['Damage', 'Healing', 'Bane'] });
+  let actions, closed = 0;
+  const answer = showOwnerChoices(q, {
+    show(message, spec) {
+      assert.match(message, /Hero/);
+      actions = spec.actions;
+      return 'banner';
+    },
+    dismiss() { closed++; }, stillOpen: () => true,
+  });
+  assert.deepEqual(actions.map(a => a.label), ['Damage', 'Healing', 'Bane', 'Let the GM choose']);
+  actions[2].onClick();
+  actions[0].onClick();
+  const saved = withOwnerAnswer({}, q.id, { by: 'Player', answer: true, choice: await answer });
+  assert.deepEqual(readOwnerAnswer(JSON.parse(JSON.stringify(saved)), q.id), { answer: true, by: 'player', choice: 'option-2' });
+  assert.equal(closed, 1);
+});
+
+test('taking the question back dismisses the player’s banner without picking any effect', async () => {
+  const q = newOwnerQuestion({ question: 'Choose', choices: ['Damage', 'Bane'] });
+  let actions, closed = 0;
+  const choice = await showOwnerChoices(q, {
+    show(_, spec) { actions = spec.actions; return 'banner'; },
+    dismiss() { closed++; }, stillOpen: () => false,
+  });
+  assert.equal(choice, 'defer');
+  actions[0].onClick();
+  assert.equal(closed, 1);
+});
 
 // Brandon, November 25, 2026: questions "often get attributed to the wrong player instead of to who they should".
 // A question about a token goes to the player who owns that token.
@@ -173,5 +205,21 @@ test("the board reads answers from the list and says when one is dropped", async
   assert.ok(src.includes("...(questionsChanged.has(id) ? { pendingHeroResourcePrompts:"), "round start writes only the lists it changed");
   assert.ok(!src.includes("RecordStands("), "nothing decides answered-or-not from a question being gone from the token");
   assert.equal(src.split("ownerQuestionStillOpen(placementId, record, question)").length - 1, 3, "defined once, and an owner's answer and a free strike sent to the owner read the answered list");
-  assert.ok(src.includes("target.answeredHeroResourcePrompts = withAnsweredHeroPrompt(target.answeredHeroResourcePrompts, questionId);"), "taking a question back is recorded even if the question is already gone");
+  assert.ok(src.includes('target => settleOwnerQuestion(target, question.id, record.id, reply)'));
+  assert.ok(src.includes('target => settleOwnerQuestion(target, question.id, record.id)'));
+});
+
+test('owner answers and GM takeovers settle once against the latest claim, preserving other questions', () => {
+  const other = {id:'other'};
+  const claimed = {pendingHeroResourcePrompts:[other,{id:'record',claimedBy:'p'}]};
+  const reply = {answer:true,choice:'option-1',by:'p'};
+  for (const [first,second] of [[reply,null],[null,reply]]) {
+    const patch=settleOwnerQuestion(claimed,'question','record',first);
+    assert.deepEqual(patch.pendingHeroResourcePrompts,[other]);
+    assert.deepEqual(readOwnerAnswer(patch.questionAnswers,'question'),first);
+    assert.equal(settleOwnerQuestion({...claimed,...patch},'question','record',second),null);
+    for(const key of ['question','record']) assert.ok(heroPromptWasAnswered(patch.answeredHeroResourcePrompts,key));
+  }
+  const noLongerListed=settleOwnerQuestion({},'question','record');
+  assert.equal(settleOwnerQuestion(noLongerListed,'question','record',reply),null);
 });

@@ -31,7 +31,7 @@ test('every page takes the scene\'s watches before anything fires, and the page 
   assert.match(board, /function triggerFire\(eventType, payload[^)]*\) \{\s*try \{ syncSharedWatches\(\); \}/, 'read at the moment of firing, so a watch set a moment ago on another page is known');
   assert.ok(board.includes("&& entry.registrationKey === registrationKey && ['runtime', SHARED_WATCH].includes(entry.registrationSource));")
     && board.includes('if (!mine && triggerRegister(runtimeWatchEntry(placement.id, record, SHARED_WATCH)))'), 'once each: the page that set it does not take it a second time');
-  assert.ok(board.includes('const taken = entry?.registrationSource === SHARED_WATCH && !held.has(`${entry.tokenId}|${entry.abilityId}|${entry.registrationKey}`);'), 'and one the scene no longer holds is dropped');
+  assert.ok(board.includes('const taken = watchesScene && !held.has(`${entry.tokenId}|${entry.abilityId}|${entry.registrationKey}`);'), 'and one the scene no longer holds is dropped');
   // A move is announced on the page that made it, and nowhere else: one page answers.
   const moved = readFileSync(new URL('../../sync-v2/confirmed-movement.js', import.meta.url), 'utf8');
   assert.match(moved, /if \(context\.source !== 'acknowledgement' \|\| !previous \|\| !placement\) return null;/);

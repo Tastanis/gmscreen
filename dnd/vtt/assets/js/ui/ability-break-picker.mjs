@@ -98,9 +98,9 @@ export async function breakOffer({ sceneId, origin, within = 1, what = 'any' }, 
 }
 
 /** Breaks these pieces. */
-export async function breakPieces({ sceneId, ids, operationId }, { fetchRef = typeof fetch === 'undefined' ? null : fetch } = {}) {
+export async function breakPieces({ sceneId, ids, operationId, unreduced = [] }, { fetchRef = typeof fetch === 'undefined' ? null : fetch } = {}) {
   if (!fetchRef || !sceneId || !ids?.length) return { broke: false };
-  return post({ sceneId, ids, operationId }, fetchRef);
+  return post({ sceneId, ids, operationId, ...(unreduced.length ? { unreduced } : {}) }, fetchRef);
 }
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);

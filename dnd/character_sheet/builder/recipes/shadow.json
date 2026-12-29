@@ -367,7 +367,11 @@
     {
      "type": "powerRoll",
      "attribute": "Agility",
-     "target": "self",
+     "target": [
+      "foesFirst",
+      "foesSecond",
+      "friends"
+     ],
      "tiers": {
       "tier1": {
        "effects": [
@@ -423,7 +427,8 @@
         }
        ]
       }
-     }
+     },
+     "targetTiers": true
     }
    ]
   }
@@ -648,10 +653,12 @@
      "match": {
       "event": "conditionEnded",
       "filter": {
-       "whose": "any",
+       "whose": "target",
        "conditionName": "Sticky Bomb"
       }
-     }
+     },
+     "armAfter": "attach",
+     "target": "carrier"
     },
     {
      "type": "target",
@@ -746,7 +753,8 @@
          "kind": "note",
          "text": "Sticky Bomb: if you are hidden from the creature it does not notice the bomb and you remain hidden. Otherwise it notices the bomb and can disarm and remove it as a main action (the Director then takes the Sticky Bomb effect off and nothing detonates). If it is still on at the end of your next turn it detonates: use the ready Sticky Bomb trigger then and answer that it detonates, at no cost."
         }
-       ]
+       ],
+       "id": "attach"
       }
      ]
     }
@@ -3201,7 +3209,8 @@
       "event": "forcedMovement",
       "filter": {
        "whose": "enemy",
-       "withinSquares": 1
+       "withinSquares": 1,
+       "rangeToMover": true
       }
      },
      "expires": {
@@ -3230,7 +3239,8 @@
       "filter": {
        "whose": "self",
        "minAmount": 1,
-       "excludeSelf": true
+       "excludeSelf": true,
+       "source": "enemy"
       }
      },
      "expires": {
@@ -3639,7 +3649,8 @@
       "whose": "self",
       "count": 1,
       "skipCurrent": true
-     }
+     },
+     "armAfter": "vanish"
     },
     {
      "type": "target",
@@ -3722,7 +3733,8 @@
          "kind": "note",
          "text": "Into the Shadows: you and the target are removed from the encounter map until the start of your next turn, then reappear in the spaces you left or the nearest unoccupied spaces. On your return use the ready Into the Shadows trigger and answer that you are returning, to make the power roll at no cost."
         }
-       ]
+       ],
+       "id": "vanish"
       }
      ]
     }

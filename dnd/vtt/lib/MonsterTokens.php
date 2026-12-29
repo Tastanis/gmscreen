@@ -44,6 +44,17 @@ final class MonsterTokens
             error_log('[VTT] Monster tokens skipped: ' . $error->getMessage());
             return $payload;
         }
+        // Older linked templates carried the stat block copied when their art
+        // was added. New drops and summons should use today's library. This
+        // runs only on the GM's outbound library, never on board placements
+        // or the saved templates. Keep art, hit point overrides and sizing.
+        $templates = array_values($payload['items'] ?? []);
+        foreach ($templates as $index => $template) {
+            $id = $template['monsterId'] ?? '';
+            if (!is_string($id) || $id === '' || in_array(strtolower((string)($template['type'] ?? '')), ['pc', 'player', 'hero'], true)
+                || ($template['monster']['id'] ?? '') !== $id || !isset($catalog[$id])) continue;
+            $templates[$index]['monster'] = $catalog[$id];
+        }
         $folders = [];
         $items = [];
         foreach ($catalog as $monster) {
@@ -60,7 +71,7 @@ final class MonsterTokens
         usort($folderList, static fn ($a, $b) => strcasecmp((string) $a['name'], (string) $b['name']));
         return [
             'folders' => array_merge(array_values($payload['folders'] ?? []), $folderList),
-            'items' => array_merge(array_values($payload['items'] ?? []), $items),
+            'items' => array_merge($templates, $items),
         ];
     }
 

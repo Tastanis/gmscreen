@@ -136,5 +136,5 @@ test('the board asks before it sends, for everyone, and the answers travel with 
   assert.match(runtime, /\.\.\.\(op\.moveAnyway === true \? \{moveAnyway:true\} : \{\}\),/, 'a group move carries each token\'s answers');
   const walls = readFileSync(new URL('../wall-prototype.js', import.meta.url), 'utf8');
   assert.match(walls, /question:\(from,to\)=>!context\|\|/);
-  assert.match(walls, /forcedBlockedMove:\(from,to\)=>[^\n]*movementBlocked\(activeModel\(\),from,to,\(t,origin\)=>moverHeight\(origin,t,'forced'\),groundAt\)\)/);
+  assert.match(walls, /forcedBlockedMove:\(from,to\)=>[^\n]*movementBlocked\(activeModel\(from\),from,to,\(t,origin\)=>moverHeight\(origin,t,'forced'\),groundAt\)\)/);
 });

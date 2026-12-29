@@ -15,7 +15,8 @@ export function normalizePlacementForRender(placement) {
 
   const {column,row,width,height} = normalizeTokenRenderGeometry(placement);
   const name = typeof placement.name === 'string' ? placement.name : '';
-  const imageUrl = typeof placement.imageUrl === 'string' ? placement.imageUrl : '';
+  const imageUrl = typeof placement.tokenForm?.imageUrl === 'string' && placement.tokenForm.imageUrl
+    ? placement.tokenForm.imageUrl : typeof placement.imageUrl === 'string' ? placement.imageUrl : '';
   const levelId = typeof placement.levelId === 'string' && placement.levelId.trim()
     ? placement.levelId.trim()
     : null;

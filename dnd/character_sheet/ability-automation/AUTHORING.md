@@ -1,5 +1,40 @@
 # Ability Automation — Authoring Format
 
+## Choosing the right shared action
+
+Use the v3 cards below for new abilities. These effects run through the same board callbacks for heroes and monsters. The hero builder saves its own draft. A catalog update does not require rewriting any player sheet. Keep a custom card's own automation if it differs from the shared recipe.
+
+| When the book says | How to write it |
+| --- | --- |
+| Use the same dice against several targets | Set `targetTiers: true` on the power roll and name the target group. Edges and banes belong to each row. An empty group gets no effects. Put effects paid or taken once per roll in `oncePerRoll`. |
+| Choose a benefit from the character’s subclass | Use a choice with `fromHero: "classTrack"` and option IDs matching the track in lower case. Include an explicit decline option where appropriate. A branch with `condition: {"kind":"heroLevel","min":3}` can gate higher-level benefits. An unknown value prompts for that use. |
+| A test can be made or assisted | Use `abilityTest` with `choose: true`. On the helper’s test, add `assist` with the three outcome modifiers. Name the beneficiary with a target card. The helper picks their own characteristic and skill and the characteristic being helped. The recipient can leave the modifier unselected to keep it for a later matching test. |
+| Move, then make a strike | Give the move and attack one `moveThenStrike` effect. For Charge set `distance: "speed"`, `keyword: "Charge"`, `straightLine: true` and `avoidDifficultTerrain: true`. Once movement finishes, canceling the strike leaves a same-turn retry. An ability chosen for the strike still has its own resource cost. |
+| A creature chooses its own consequence | Use an effect of kind `choose` with `perTarget: true`, `ask: "target"` and two to eight labeled options. The player receives the labels. The GM can take over. The original page resolves the chosen cards. Keep the labels short and omit secrets. |
+| A trigger depends on earlier selections | Give the setup card a stable `id` and use `armAfter` on the trigger. For attack responses set `trackStrike: true`. Match the intended recipient with `whose` and restrict the attacker with the separate `source` filter. Set `usesTriggeredAction` explicitly for popup triggers. |
+| A later reaction changes a hit | Use `answerStrike` with `mode` set to `redirect`, `half` or `bane`. A redirect may use `replacement: "target"` after a swap. The original attack continues. A late answer uses recorded damage and can ask the table to redo the strike. Other consequences, spent resources and map edits need review. |
+| An ability catches a falling ally | Match `fall` with an ally filter, range and `excludeSelf`. Use `catchFall`. Damage correction covers the falling creature and the catcher if landed on. The GM decides prone and terrain. |
+| A rule calls for the GM’s judgment | Track its duration and give the GM a prompt or a `note`. For example, Moonfall never infers a view of the moon from the map. Darkness and unusual vision leave hidden information in the GM’s control. |
+
+### Example of an assist
+
+This is a complete automation. The shared universal action in `universal-actions.json` wraps this sequence in a choice so it can also make a regular test.
+
+```json
+{
+  "schema": "ability-automation/v3",
+  "cards": [
+    {"type":"target","name":"recipient","mode":"token","predicate":"creature","count":1},
+    {"type":"effect","target":"recipient","effects":[
+      {"kind":"abilityTest","choose":true,"label":"Assist a Test",
+       "assist":{"tier1":"bane","tier2":"edge","tier3":"doubleEdge"}}
+    ]}
+  ]
+}
+```
+
+See [the field registry](REGISTRY.md#shared-resolution-and-board-effects) for movement, linked areas, auras, resistances, summons, recorded strikes, split resources and reaction filters. Item cards run their own automation directly.
+
 This document is the format specification for **ability automation JSON**, paste-ready for the character-sheet automation button. An LLM reading **only this file** plus an ability's book text should be able to produce correct JSON.
 
 The runtime is lenient: unknown fields are preserved but ignored, missing fields default. Warnings are surfaced in the inspector. JSON parse errors block the save. Do not author `_extra`; it is reserved normalization metadata. Existing malformed `_extra._extra...` chains are flattened automatically the next time an ability is loaded and saved, without discarding distinct unknown fields.
@@ -15,15 +50,15 @@ The runtime is lenient: unknown fields are preserved but ignored, missing fields
 
 ## Universal actions
 
-The main actions and maneuvers every creature has (Charge, Defend, Heal, Aid Attack, Catch Breath, Escape Grab, Grab,
-Hide, Knockback, Make or Assist a Test, Search for Hidden Creatures, Stand Up, Use Consumable) are one file,
-`universal-actions.json` in this folder. The map adds them to every hero's ability tray after the hero's own, and the
-ones marked `"for": [..., "monsters"]` to every monster's. They are not written into any sheet or stat block: edit the
-file and everyone has the change at the next build. Each entry is `id`, `name`, `type` (`Main`, `Maneuver`; `Move` is
-kept for reference and not listed), `for`, `keywords`, `range`, `target`, an optional `roll` (the characteristics it
-may use and the three tier texts), `effect`, and an optional `automation` written exactly as on any other ability.
-Anything that spends a Recovery is for heroes only. A hero or monster that already has an ability of the same name
-keeps its own and is not given the universal one.
+The map reads shared actions from `universal-actions.json` and adds them to each eligible creature's tray at runtime.
+Each entry includes `id`, `name`, `type`, `for`, `keywords`, `range`, `target` and `effect`. Optional `roll` and
+`automation` fields work the same way as on a character's own ability. Actions that spend a Recovery are for heroes
+only. `show: false` keeps the movement references and Use Consumable out of the tray. Trigger the consumable from
+its item card. The tray keeps a custom ability with its own recipe and replaces a plain duplicate with the shared
+entry. The saved sheet and stat block stay unchanged.
+
+Deploy the adjacent `.htaccess` with `monster-library.json` so Apache keeps the GM recipes private. The PHP loader
+reads them from disk. Only `universal-actions.json` needs to be fetched by the player's browser.
 
 ## Values, targets, rolls and maintained casts
 
@@ -2137,6 +2172,52 @@ Branches on the accepted power roll of this ability: "+5 damage if the roll had 
 
 With no power roll yet in the ability, `ifRoll` takes `else`.
 
+### Conditions that follow actions or movement
+
+For an effect that lasts as long as a specific condition, place a rider on
+that condition. This example suggests a bane when the bearer uses Escape Grab
+and resolves the damage once when the player commits to the maneuver, even
+on a successful escape. Use `"actionKind": "main"` in place of `actionId`
+for any main action. A new use can trigger the rider again while the condition
+remains. The ability user supplies the score when applying the condition.
+
+```json
+{
+  "kind": "condition", "name": "grabbed", "duration": "endOfEncounter",
+  "riders": [{
+    "when": "actionUsed", "actionId": "universal-escape-grab",
+    "label": "Escape Grab", "modifier": "bane",
+    "effects": [{ "kind": "damage", "attribute": "Agility", "multiplier": 2 }]
+  }]
+}
+```
+
+To bind a movement cost to a condition, use a rider such as
+`{"when":"move","includeForced":true,"effects":[{"kind":"damage","amount":1,"perSquare":true}]}`.
+The rider uses actual movement and ends when that condition is removed.
+Teleportation does not trigger it.
+
+Use `"perSpent":"dice"` on a spend when the damage has a fixed base and
+extra dice per point spent. Put the base and dice on one damage effect.
+For a regular Stamina cost after the hit, use
+`{"kind":"loseStamina","target":"self","amountDice":"1d6"}` after damage.
+The cost is paid once and bypasses temporary Stamina.
+
+### Distance and damage reductions
+
+For a creature that must be near the victim, set `rangeToTarget: true` in
+`match.filter`. Omit it to measure to the attacker. On a damage event,
+`keywordsAll: ["Melee","Strike"]` requires both keywords. Use `keywordsAny`
+when just one of the listed keywords is enough.
+
+```json
+{ "kind": "reduceTriggeringDamage", "amount": { "source": "level" } }
+```
+
+The amount can also be a constant. Both reductions return only the original
+loss, preserving the split between regular and temporary Stamina. An uncertain
+record prompts a review of the pools.
+
 ### `halveTriggeringDamage` (rider - trigger blocks only)
 
 Soaks half of the damage that fired the trigger. The board has already applied the full damage by the time the trigger resolves; this effect heals back the difference so the net damage on the placement equals the rounded half.
@@ -2147,7 +2228,7 @@ Soaks half of the damage that fired the trigger. The board has already applied t
 
 | Field | Values |
 |---|---|
-| `rounding` | `"up"` (default — player takes the larger half, e.g. 7 of 13) or `"down"` (player takes the smaller half, e.g. 6 of 13) |
+| `rounding` | `"down"` (default, player takes 6 of 13) or `"up"` (player takes 7 of 13) |
 
 Requires a `trigger` block with `match.event: "damage"` so the runtime can read the original damage payload. Without that match, the effect posts a chat reminder instead of healing.
 

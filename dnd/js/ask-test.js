@@ -77,7 +77,16 @@
       const stats = (sheet && sheet.stats) || {};
       const skills = (sheet && sheet.skills) || {};
       const own = Boolean(pick.skill) && Object.prototype.hasOwnProperty.call(skills, pick.skill);
-      return (pick.stat ? stats[pick.stat] || 0 : 0) + (own ? 2 + (skills[pick.skill] || 0) : 0) + (pick.edge || 0) * 2 + logic.extra(pick.extra);
+      return (pick.stat ? stats[pick.stat] || 0 : 0) + (own ? 2 + (skills[pick.skill] || 0) : 0) + (Math.abs(pick.edge) === 1 ? pick.edge * 2 : 0) + logic.extra(pick.extra);
+    },
+
+    netEdge(manual, suggestions) {
+      let edge = Math.max(0, manual), bane = Math.max(0, -manual);
+      for (const item of suggestions) {
+        if (item.kind === 'edge') edge += item.count || 1;
+        if (item.kind === 'bane') bane += item.count || 1;
+      }
+      return Math.min(2, edge) - Math.min(2, bane);
     },
 
     rollLabel(sum) {
@@ -87,8 +96,8 @@
     /** A rolled row for the Director's list: ["Intuition, no skill: 9 − 1 =", 8, "tier 1"]. */
     rowParts(row) {
       const said = [row.characteristic ? titled(row.characteristic) : 'No characteristic', row.skill ? row.skill : 'no skill'];
-      if (row.edge > 0) said.push('edge');
-      if (row.edge < 0) said.push('bane');
+      if (row.edge > 0) said.push(row.edge === 2 ? 'double edge' : 'edge');
+      if (row.edge < 0) said.push(row.edge === -2 ? 'double bane' : 'bane');
       if (row.extra) said.push('extra ' + signed(row.extra));
       const dice = (row.dice && row.dice[0] + row.dice[1]) || 0;
       return [said.join(', ') + ': ' + dice + ' ' + (row.modifier < 0 ? MINUS : '+') + ' ' + Math.abs(row.modifier) + ' =', row.total, 'tier ' + row.tier];
@@ -422,6 +431,16 @@
     const skillBox = box('');
     const pair = el('div', 'ask-test__pair');
     const edgeBox = box('Edge or bane');
+    const offeredBox = box('From the map');
+    const choices = new Map();
+    let offered = [];
+    const board = () => {
+      try { return window.VTTBoardCallbacks || window.parent?.TableApps?.askedTestBoard?.(); }
+      catch { return null; }
+    };
+    const chosen = entry => choices.get(entry.id + entry.label) ?? entry.active;
+    const selected = () => offered.filter(chosen);
+    const net = () => logic.netEdge(pick.edge, selected());
     const extraBox = box('Extra');
     extraBox.node.classList.add('ask-test__box--extra');
     const extra = el('input', 'ask-test__extra');
@@ -436,7 +455,13 @@
     const roll = slab('Roll 2d10', 'ask-test__slab--wide');
     const trouble = el('div', 'ask-test__line ask-test__line--trouble');
     trouble.hidden = true;
-    [statBox.node, groupBox.node, skillBox.node, pair, roll, trouble].forEach((node) => view.node.appendChild(node));
+    [statBox.node, groupBox.node, skillBox.node, offeredBox.node, pair, roll, trouble].forEach((node) => view.node.appendChild(node));
+
+    const showTotal = () => {
+      const edge = net();
+      roll.textContent = logic.rollLabel(logic.modifier({ ...pick, edge }, sheet))
+        + (edge === 2 ? ' · Tier up' : edge === -2 ? ' · Tier down' : '');
+    };
 
     const draw = () => {
       statBox.slabs.textContent = '';
@@ -479,18 +504,41 @@
         button.addEventListener('click', () => { pick.edge = value; draw(); });
         edgeBox.slabs.appendChild(button);
       });
-      roll.textContent = logic.rollLabel(logic.modifier(pick, sheet));
+      offered = board()?.askedTestBonuses?.({ attribute: pick.stat, skill: pick.skill }) || [];
+      offeredBox.node.hidden = !offered.length;
+      offeredBox.slabs.textContent = '';
+      for (const entry of offered) {
+        const button = slab(entry.label + ' · ' + (entry.count === 2 ? 'double ' : '') + entry.kind, chosen(entry) ? 'ask-test__slab--on' : '');
+        button.setAttribute('aria-pressed', String(chosen(entry)));
+        if (entry.reason) button.title = entry.reason;
+        button.addEventListener('click', () => { choices.set(entry.id + entry.label, !chosen(entry)); draw(); });
+        offeredBox.slabs.appendChild(button);
+      }
+      showTotal();
       roll.classList.toggle('ask-test__slab--dim', rolling);
     };
-    extra.addEventListener('input', () => { pick.extra = extra.value; roll.textContent = logic.rollLabel(logic.modifier(pick, sheet)); });
+    extra.addEventListener('input', () => { pick.extra = extra.value; showTotal(); });
 
     roll.addEventListener('click', async () => {
       if (rolling) return;
       rolling = true;
       trouble.hidden = true;
+      const before = JSON.stringify(offered);
       draw();
-      const answer = await send('chat_test_roll', { test: test.id, characteristic: pick.stat || '', skill: pick.skill || '', edge: String(pick.edge), extra: String(logic.extra(pick.extra)) });
+      if (JSON.stringify(offered) !== before) {
+        rolling = false;
+        trouble.textContent = 'Modifiers changed on the map. Review them before rolling.';
+        trouble.hidden = false;
+        draw();
+        return;
+      }
+      const applied = selected();
+      const source = board();
+      const answer = await send('chat_test_roll', { test: test.id, characteristic: pick.stat || '', skill: pick.skill || '', edge: String(net()), extra: String(logic.extra(pick.extra)) });
       rolling = false;
+      if (answer.success && answer.row && applied.length && source === board()) {
+        source?.consumeRollRiders?.({ suggestions: applied, rollEvent: 'abilityTest' });
+      }
       if (open.request !== view) return;
       if (!answer.success || !answer.row) {
         trouble.textContent = answer.error || 'The roll was not made.';
@@ -502,7 +550,7 @@
       view.rolled = true;
       answered.add(test.id);
       tellWindows({ type: 'request-done', id: test.id });
-      [statBox.node, groupBox.node, skillBox.node, pair, roll, trouble].forEach((node) => node.remove());
+      [statBox.node, groupBox.node, skillBox.node, offeredBox.node, pair, roll, trouble].forEach((node) => node.remove());
       const [lead, total, tier] = logic.rowParts(answer.row);
       const result = el('div', 'ask-test__result');
       result.appendChild(el('div', 'ask-test__dim', lead));

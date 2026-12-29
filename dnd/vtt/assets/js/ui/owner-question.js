@@ -140,10 +140,13 @@ export function dismissalEndsOffer({ takeover = false } = {}) {
 }
 
 /** The question as it is written on the token for the other page. Null without a question. */
-export function newOwnerQuestion({ question, yesLabel, noLabel, altLabel, title, askedBy, askedByName, tokenId, tokenName } = {}, { now = Date.now() } = {}) {
+export function newOwnerQuestion({ question, yesLabel, noLabel, altLabel, choices, title, askedBy, askedByName, tokenId, tokenName } = {}, { now = Date.now() } = {}) {
   const asked = text(question, 400);
   if (!asked) return null;
+  const labels = Array.isArray(choices) ? choices.map(label => text(label, 140)) : [];
+  if (choices && (labels.length < 2 || labels.length > 8 || labels.some(label => !label))) return null;
   return {
+    ...(labels.length ? { choices: labels } : {}),
     // A second way to say yes ("Hidden, with a test"): the answer then carries choice 'alt'.
     ...(text(altLabel, 40) ? { altLabel: text(altLabel, 40) } : {}),
     id: `oq_${whole(now).toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
@@ -178,6 +181,30 @@ export function ownerQuestionWaitingText(question, route) {
   return `Waiting for ${who}: ${text(question?.question, 400)}`;
 }
 
+// A non-blocking banner can coexist with a roll and with prompts for the
+// player's other characters. Closing it defers to the GM, never defaults to
+// an effect. The local timer only sees state already received by the board.
+export function showOwnerChoices(question, { show, dismiss, stillOpen }) {
+  return new Promise(resolve => {
+    let id, timer, finished = false;
+    const finish = choice => {
+      if (finished) return;
+      finished = true;
+      clearInterval(timer);
+      if (id) dismiss(id, { suppressCallback: true });
+      resolve(choice);
+    };
+    const labels = Array.isArray(question.choices) ? question.choices.slice(0, 8) : [];
+    const actions = labels.map((label, index) => ({
+      label: text(label, 140), onClick: () => finish('option-' + index),
+    }));
+    actions.push({ label: 'Let the GM choose', onClick: () => finish('defer') });
+    id = show(ownerQuestionText(question), { tone: 'prompt', actions, closeLabel: 'Let the GM choose', onDismiss: () => finish('defer') });
+    if (!id) finish('defer');
+    else if (!finished) timer = setInterval(() => { if (!stillOpen()) finish('defer'); }, 400);
+  });
+}
+
 /** The token's answers with one added. Old ones go as new ones are written, so nothing has to tidy up after itself. */
 export function withOwnerAnswer(answers, id, { answer, by = '', choice = '' } = {}, { now = Date.now() } = {}) {
   const key = text(id, 80);
@@ -191,7 +218,19 @@ export function withOwnerAnswer(answers, id, { answer, by = '', choice = '' } = 
   return kept;
 }
 
-/** The answer to a question, once it is there: { answer: true|false, by }. Null while it is still open. */
+// Build one patch from confirmed state. A player's reply and a GM
+// withdrawal compete for the same question, even across a tab reload.
+export function settleOwnerQuestion(target, questionId, recordId, reply = null) {
+  if (!questionId || !recordId || readOwnerAnswer(target?.questionAnswers, questionId)
+    || heroPromptWasAnswered(target?.answeredHeroResourcePrompts, questionId)) return null;
+  const patch = finishResourcePrompt(target, recordId, true);
+  if (!patch) return null;
+  patch.answeredHeroResourcePrompts = withAnsweredHeroPrompt(patch.answeredHeroResourcePrompts, questionId);
+  if (reply) patch.questionAnswers = withOwnerAnswer(target.questionAnswers, questionId, reply);
+  return patch;
+}
+
+/** Returns the confirmed answer, or null while the question is open. */
 export function readOwnerAnswer(answers, id) {
   const entry = answers && typeof answers === 'object' ? answers[text(id, 80)] : null;
   if (!entry || typeof entry !== 'object' || typeof entry.answer !== 'boolean') return null;

@@ -848,6 +848,41 @@ body.chat-panel-is-open .vtt-character-ability-tray__inner {
   pointer-events: none;
 }
 
+#vtt-summon-commands .vtt-character-ability-tray__inner {
+  grid-template-columns: repeat(auto-fit, minmax(min(130px, 40%), 1fr));
+  gap: 6px;
+}
+#vtt-summon-commands strong {
+  grid-column: 1 / -1;
+  justify-self: center;
+  padding: 4px 12px;
+  color: #f4dfa7;
+  background: #17130df2;
+  border: 1px solid #6e5a33;
+  border-radius: 4px;
+}
+#vtt-summon-commands button { flex-direction: column; min-height: 50px; gap: 4px; }
+#vtt-summon-commands small { text-transform: none; color: #f4dfa7; letter-spacing: .02em; }
+#vtt-summon-commands[aria-busy] button { pointer-events: none; }
+.vtt-owner-choices { display: grid; gap: 6px; margin-top: 8px; }
+.vtt-owner-choices .vtt-condition-banner__action { min-height: 38px; height: auto; white-space: normal; padding: 7px 10px; text-align: left; line-height: 1.25; }
+
+.vtt-token [data-token-form] {
+  position: absolute;
+  left: 50%;
+  bottom: -0.35em;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  background: #160f09eb;
+  border: 1px solid #ad8b43;
+  border-radius: 4px;
+  color: #ffe5af;
+  padding: 2px 5px;
+  font: bold 12px/1.15 Georgia, serif;
+  pointer-events: none;
+  z-index: 4;
+}
+
 /* The board's ability bar: the sheet's Diablo frame (dark stone, gold rim, Cinzel), every tab the same height so
    the labels share one baseline (October 2026 polish). */
 .vtt-character-ability-tab {

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 const VTT_MONSTER_DATA_PATH = __DIR__ . '/../../strixhaven/monster-creator/data/gm-monsters.json';
+require_once __DIR__ . '/../lib/MonsterAutomationCatalog.php';
 
 function vttArrayIsList(array $value): bool
 {
@@ -74,7 +75,7 @@ function loadMonsterCatalog(): array
             $normalized['sourceFolderParts'] = $folderIndex[$normalized['id']]['parts'];
         }
 
-        $catalog[$normalized['id']] = $normalized;
+        $catalog[$normalized['id']] = MonsterAutomationCatalog::forLibrary($normalized);
     }
 
     return $catalog;

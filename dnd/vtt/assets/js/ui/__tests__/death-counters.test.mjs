@@ -101,15 +101,18 @@ test('a creature that rises has not died: no "dies" event, on automated and hand
   assert.match(board, /afterValue <= 0 && !\(damage && applyDeathRule\(placementId, damage\.damageType \|\| ''\)\)\) \{/);
 });
 
-function counterHarness(placement) {
+import { counterRule } from '../counter-rules.js';
+function counterHarness(placement, runtime = null) {
   const store = new Map([[placement.id, JSON.parse(JSON.stringify(placement))]]);
   const deps = {
+    placementsV2Enabled: Boolean(runtime), tokenMovementRuntime:runtime, getActiveSceneId:()=> 'scene',
     getPlacementFromStore: (id) => store.get(id),
     getPlacementsForActiveScene: () => [...store.values()],
     updatePlacementById: (id, fn) => fn(store.get(id)),
     getMinionSquadForPlacement: () => null,
     document: { createElement: () => ({}) },
     redrawAfterRuleChange: () => {},
+    counterRule, universalActionsData: () => ({counterRules:[{name:'accursed-rage',label:'Rage',resetAt:'respite'}]}),
   };
   const code = `${section('  function monsterPassivesOfKind(', '  // "Rise again" (deathRule passive)')}
     ${section('  // ---------- counters (rage, deathcount, charges) ----------', '  function paintTokenCounters(')}
@@ -133,6 +136,45 @@ test('counters: declared with a start, changed by add / spend / set within min a
   // An undeclared counter an ability sets still shows.
   h.changeTokenCounter({ placementId: 'wolf', name: 'charges', op: 'add', amount: 2 });
   assert.deepEqual(h.tokenCounters(h.store.get('wolf')).map((c) => [c.label, c.value]), [['Rage', 3], ['Charges', 2]]);
+});
+
+test('an accursed counter on a hero survives combat, separate from custom or ordinary counters', () => {
+  const h = counterHarness({ id:'hero', counters:{'accursed-rage':7,rage:2} });
+  h.resetTokenCounters('combatEnd');
+  assert.deepEqual(h.store.get('hero').counters,{'accursed-rage':7});
+});
+
+test('a retried counter edit recomputes from the confirmed value and retains a concurrent extra action', async () => {
+  const start = { ...werewolf, counters:{rage:1} };
+  const h = counterHarness(start,{
+    async changeTrigger(sceneId, id, edit) {
+      assert.deepEqual([sceneId,id],['scene','wolf']);
+      assert.deepEqual(edit(start),{counters:{rage:3}});
+      const fresh = { ...start, counters:{rage:9,'extra move action':1} };
+      Object.assign(h.store.get(id), edit(fresh));
+      return true;
+    },
+  });
+  const result = await h.changeTokenCounter({placementId:'wolf',name:'rage',amount:2});
+  assert.equal(result.previous,9);
+  assert.equal(result.value,10);
+  assert.deepEqual(h.store.get('wolf').counters, {rage:10,'extra move action':1});
+  assert.deepEqual(start.counters,{rage:1});
+});
+
+test('old prompts cannot spend Rage twice or restart a cleared counter', async () => {
+  const h = counterHarness({ ...werewolf, counters:{rage:10} },{
+    async changeTrigger(sceneId,id,edit) {
+      assert.deepEqual(edit(h.store.get(id)),{counters:{rage:0}});
+      assert.equal(edit({...werewolf,counters:{rage:2}}), null);
+      return false;
+    },
+  });
+  for(const guard of [{requires:10},{expected:10}]) {
+    const result=await h.changeTokenCounter({placementId:'wolf',name:'rage',op:'set',amount:0,...guard});
+    assert.equal(result.reason,'changed');
+  }
+  assert.equal(h.store.get('wolf').counters.rage,10,'no speculative reset of the local token');
 });
 
 test('counters reset at their own boundary', () => {

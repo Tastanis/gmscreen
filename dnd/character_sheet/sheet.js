@@ -3295,7 +3295,7 @@ function bindRespiteButton() {
         updateStaminaHistory(Number(sheetState.hero.vitals.currentStamina) || 0);
         renderAll();
         if (Array.isArray(rested.notes) && rested.notes.length) showSheetNotice(rested.notes.join(" "));
-        broadcastSheetSync("sheet");
+        broadcastSheetSync("respite");
         broadcastStaminaToVtt();
       });
     });

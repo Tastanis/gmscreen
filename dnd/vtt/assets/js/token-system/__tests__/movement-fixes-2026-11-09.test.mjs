@@ -87,7 +87,7 @@ test('C: conditions change the speed shown and the ring, and say why; nothing is
   assert.match(zones, /return Math\.max\(cost, enemy\) \+ crawl;/, 'on top of difficult terrain or an enemy\'s square, by the book (November 10, 2026)');
   const board3 = readFileSync(new URL('../../ui/board-interactions.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   assert.match(board3, /if \(movedId && placementId === movedId\) \{\s*const cut = await forcedMovementDamageReduction\(placementId\);/);
-  assert.match(board3, /damagePools: damageReceipt\(result, placementId, await result\.savePromise\)/);
+  assert.match(board3, /const accepted = await result\.savePromise;\s+const pools = damageReceipt\(result, placementId, accepted\);[\s\S]{1,850}return \{ \.\.\.result, damagePools: pools \}/);
   assert.match(board3, /await returnDamageToPools\(dealt\.targetId, dealt\.damagePools\)/, 'R3: undo uses what was actually spent after the cut');
   assert.match(board3, /&& !\(request\.wallCells \|\| \[\]\)\.some\(/, 'R6: a square past a wall on the push line is a push into it, not a warning');
   assert.match(board3, /if \(Number\.isFinite\(lastMoveOutcome\?\.beyondLeft\)\) budget = lastMoveOutcome\.beyondLeft;/, 'R4: a slide\'s later legs are cut to what the break left');
@@ -129,8 +129,8 @@ test('G: a creature right behind a wall is not hit through it (browser side; For
 test('H: a hand slide with corners is announced once, as a slide, with its total', () => {
   const board = readFileSync(new URL('../../ui/board-interactions.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   assert.match(board, /slideBeyond: leg\.beyond, announce: false \}\);/, 'no leg announces itself');
-  assert.match(board, /if \(slid > 0 && sceneId === getActiveSceneId\(\)\) announceHandForcedMove\(id, slid, 'slide'\);/);
-  assert.match(board, /if \(moved > 0\) announceHandForcedMove\(id, moved, 'push'\);/, 'a straight Ctrl-drag stays a push');
+  assert.match(board, /if \(slid > 0 && sceneId === getActiveSceneId\(\)\) announceHandForcedMove\(id, slid, 'slide', start\);/);
+  assert.match(board, /if \(moved > 0\) announceHandForcedMove\(id, moved, 'push', before\);/, 'a straight Ctrl-drag stays a push');
 });
 
 test('I: reminders walk the route the creature took', () => {

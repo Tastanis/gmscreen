@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { JSDOM } from 'jsdom';
+import { hiddenEffectSuggestions } from '../power-roll-suggestions.js';
 
 // Build 514: the Director asks heroes for a test. He picks heroes and, if he wishes, characteristics; each player
 // picks the rest in a pop-up; the roll is made on the server (api/v2/tests/ask-for-a-test.test.php checks that
@@ -11,6 +13,75 @@ const source = read('js/ask-test.js');
 const fakeWindow = {};
 new Function('window', source)(fakeWindow);
 const { logic } = fakeWindow.AskTest;
+
+for (const action of ['apply', 'leave off', 'failed roll', 'late change']) {
+  test('a player opens a Director test from the Table with assistance · ' + action, async t => {
+    const dom = new JSDOM('<body></body>', { runScripts: 'outside-only', pretendToBeVisual: true });
+    const { window } = dom;
+    t.after(() => window.close());
+    const token = { id: 'helper-target', conditions: [{
+      name: 'hiddenEffect', label: 'Assistance', consume: 'nextMatchingRoll',
+      rider: { type: 'rollModifier', modifier: 'doubleEdge', appliesTo: { rollEvent: 'abilityTest', attribute: 'Agility' } },
+    }] };
+    const spent = [], posted = [];
+    const board = {
+      askedTestBonuses: context => hiddenEffectSuggestions(token, { ...context, rollEvent: 'abilityTest' }),
+      consumeRollRiders: request => spent.push(request),
+    };
+    window.TableApps = { askedTestBoard: () => board };
+    window.document.hasFocus = () => true;
+    window.fetch = async (_endpoint, options) => {
+      const body = new URLSearchParams(options.body);
+      const method = body.get('action');
+      if (method === 'chat_test_state') return { json: () => ({ success:true, tests:[{
+        id:'one', age:2, characteristics:['agility','presence'], rows:{ hero:{status:'waiting'} },
+      }] }) };
+      if (method === 'chat_test_sheet') return { json: () => ({ success:true, stats:{agility:3,presence:2}, groups:{}, skills:{} }) };
+      posted.push(Object.fromEntries(body));
+      return { json: () => action === 'failed roll' ? { success:false, error:'No roll accepted' } : { success:true, row:{
+        status:'rolled', characteristic:'agility', skill:'', edge:Number(body.get('edge')), extra:0, dice:[5,5], modifier:3, total:13, tier:3,
+      } } };
+    };
+    window.eval(source);
+    window.AskTest.start({ currentUser:'hero' });
+    const settle = () => new Promise(resolve => setImmediate(resolve));
+    await settle();
+    const btn = re => Array.from(window.document.querySelectorAll('button')).find(b => re.test(b.textContent));
+    const help = () => btn(/Assistance/);
+    assert.equal(help()?.getAttribute('aria-pressed'), 'true');
+    assert.ok(btn(/Tier up/));
+    window.document.querySelector('[data-stat="presence"]').click();
+    assert.equal(help(), undefined);
+    window.document.querySelector('[data-stat="agility"]').click();
+    assert.ok(help());
+    if (action === 'leave off') help().click();
+    if (action === 'late change') token.conditions.length = 0;
+    btn(/Roll 2d10/).click();
+    await settle();
+    if (action === 'late change') {
+      assert.equal(posted.length, 0);
+      assert.match(window.document.body.textContent, /Modifiers changed/);
+      assert.equal(help(), undefined);
+      btn(/Roll 2d10/).click();
+      await settle();
+    }
+    assert.equal(posted.length, 1);
+    assert.equal(posted[0].action, 'chat_test_roll');
+    assert.equal(posted[0].edge, ['apply','failed roll'].includes(action) ? '2' : '0');
+    assert.equal(spent.length, action === 'apply' ? 1 : 0);
+    if (spent.length) assert.equal(spent[0].suggestions[0].conditionRef.placementId, token.id);
+  });
+}
+
+test('map suggestions combine with the manual edge on a Director test', () => {
+  const help = [{ kind: 'edge', count: 2 }];
+  assert.equal(logic.netEdge(0, help), 2);
+  assert.equal(logic.netEdge(1, help), 2);
+  assert.equal(logic.netEdge(-1, help), 1);
+  assert.equal(logic.netEdge(-1, [{ kind: 'bane', count: 1 }]), -2);
+  assert.equal(logic.modifier({ edge: 2 }, {}), 0);
+  assert.equal(logic.modifier({ edge: -2 }, {}), 0);
+});
 const said = (pieces) => pieces.map(([text]) => text).join('');
 const bold = (pieces) => pieces.filter(([, isBold]) => isBold).map(([text]) => text);
 

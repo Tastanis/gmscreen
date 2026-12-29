@@ -214,7 +214,8 @@
                 "name": "Reason",
                 "add": 1,
                 "min": 2
-              }
+              },
+              "rangeToTarget": true
             }
           }
         },
@@ -300,7 +301,8 @@
             "filter": {
               "whose": "ally",
               "minAmount": 1,
-              "withinSquares": 5
+              "withinSquares": 5,
+              "source": "enemy"
             }
           }
         },
@@ -447,7 +449,8 @@
               "whose": "ally",
               "excludeSelf": true,
               "minAmount": 1,
-              "withinSquares": 1
+              "withinSquares": 1,
+              "rangeToTarget": true
             }
           }
         },
@@ -3265,7 +3268,8 @@
                 }
               ]
             }
-          }
+          },
+          "targetTiers": true
         }
       ]
     }
@@ -3335,7 +3339,8 @@
           "effects": [
             {
               "kind": "note",
-              "text": "Each target who hasn’t acted yet this combat round can take their turn, in any order, immediately after yours: when your turn ends, start their turns from the combat tracker."
+              "text": "Allies who have not acted this round can take their turns in either order immediately after yours.",
+              "eligibleTurns": "targets"
             }
           ]
         }

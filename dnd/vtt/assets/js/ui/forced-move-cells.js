@@ -11,6 +11,16 @@ export function footprintsOverlap(a, b) {
     && a.row < b.row + Math.max(1, b.height || 1) && a.row + Math.max(1, a.height || 1) > b.row;
 }
 
+// A directed slide can end on the origin, unlike a pull toward a
+// creature. Each step must close the gap by one, including for large tokens.
+export function closesGap(source, target, destination) {
+  const gap = p => Math.max(0, source.column - p.column - Math.max(1, target.width || 1) + 1,
+    p.column - source.column - Math.max(1, source.width || 1) + 1, source.row - p.row - Math.max(1, target.height || 1) + 1,
+    p.row - source.row - Math.max(1, source.height || 1) + 1);
+  const moved = chebyshev(target, destination);
+  return moved > 0 && gap(target) - gap(destination) === moved;
+}
+
 export function isForcedMovePathLegal(source, target, destination, baseVerb) {
   const sourceCenter = center(source);
   const start = { column: target.column, row: target.row, width: target.width, height: target.height };

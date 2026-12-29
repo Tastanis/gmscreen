@@ -193,59 +193,159 @@
               {
                 "kind": "note",
                 "text": "Judgment ends at the end of the encounter, when you use Judgment again, when you willingly end it (no action required), or when another censor judges the target."
-              },
+              }
+            ]
+          },
+          {
+            "type": "branch",
+            "condition": {
+              "kind": "heroLevel",
+              "min": 3
+            },
+            "then": [
               {
-                "kind": "spend",
-                "resource": "Wrath",
-                "amount": 1,
-                "prompt": "Improved Judgement: spend 1 Wrath? A target with Presence below your average potency is frightened of you (save ends).",
+                "type": "effect",
+                "target": "primary",
                 "effects": [
                   {
-                    "kind": "ifTarget",
-                    "condition": "frightened",
-                    "conditionFrom": "self",
-                    "then": [
+                    "kind": "spend",
+                    "resource": "Wrath",
+                    "amount": 1,
+                    "prompt": "Look On My Work and Despair: spend 1 Wrath to frighten the target (Presence below average potency, save ends), or deal holy damage if already frightened of you?",
+                    "effects": [
                       {
-                        "kind": "damage",
-                        "amount": 0,
-                        "attribute": "Presence",
-                        "multiplier": 2,
-                        "damageType": "holy"
-                      }
-                    ],
-                    "else": [
-                      {
-                        "kind": "potency",
-                        "attribute": "P",
-                        "level": "average",
-                        "onFail": [
+                        "kind": "ifTarget",
+                        "condition": "frightened",
+                        "conditionFrom": "self",
+                        "then": [
                           {
-                            "kind": "condition",
-                            "name": "frightened",
-                            "duration": "saveEnds"
+                            "kind": "damage",
+                            "amount": 0,
+                            "attribute": "Presence",
+                            "multiplier": 2,
+                            "damageType": "holy"
+                          }
+                        ],
+                        "else": [
+                          {
+                            "kind": "potency",
+                            "attribute": "P",
+                            "level": "average",
+                            "onFail": [
+                              {
+                                "kind": "condition",
+                                "name": "frightened",
+                                "duration": "saveEnds"
+                              }
+                            ]
                           }
                         ]
                       }
                     ]
                   }
                 ]
+              }
+            ]
+          },
+          {
+            "type": "choice",
+            "name": "order",
+            "fromHero": "classTrack",
+            "prompt": "Which censor order grants your first Judgment benefit this turn?",
+            "options": [
+              {
+                "id": "exorcist",
+                "label": "Exorcist",
+                "cards": [
+                  {
+                    "type": "effect",
+                    "target": "self",
+                    "effects": [
+                      {
+                        "kind": "ifPrompt",
+                        "target": "self",
+                        "question": "First Judgment this turn? Teleport closer to the judged creature. You do not need line of effect.",
+                        "yesLabel": "Teleport",
+                        "noLabel": "Skip",
+                        "then": [
+                          {
+                            "kind": "teleport",
+                            "distance": {
+                              "source": "attribute",
+                              "name": "Presence",
+                              "multiply": 2
+                            }
+                          }
+                        ],
+                        "else": []
+                      }
+                    ]
+                  }
+                ]
               },
               {
-                "kind": "ifPrompt",
-                "question": "Is this the first time this turn you used Judgment to judge a creature?",
-                "yesLabel": "Apply Paragon benefit",
-                "noLabel": "Skip Paragon benefit",
-                "then": [
+                "id": "oracle",
+                "label": "Oracle",
+                "cards": [
                   {
-                    "kind": "forcedMovement",
-                    "verb": "verticalPull",
-                    "distance": 0,
-                    "attribute": "Presence",
-                    "multiplier": 2,
-                    "upTo": true
+                    "type": "effect",
+                    "target": "primary",
+                    "effects": [
+                      {
+                        "kind": "ifPrompt",
+                        "target": "primary",
+                        "question": "First Judgment this turn? Deal twice your Presence in holy damage.",
+                        "yesLabel": "Deal damage",
+                        "noLabel": "Skip",
+                        "then": [
+                          {
+                            "kind": "damage",
+                            "amount": 0,
+                            "attribute": "Presence",
+                            "multiplier": 2,
+                            "damageType": "holy"
+                          }
+                        ],
+                        "else": []
+                      }
+                    ]
                   }
-                ],
-                "else": []
+                ]
+              },
+              {
+                "id": "paragon",
+                "label": "Paragon",
+                "cards": [
+                  {
+                    "type": "effect",
+                    "target": "primary",
+                    "effects": [
+                      {
+                        "kind": "ifPrompt",
+                        "target": "primary",
+                        "question": "First Judgment this turn? Vertically pull the target up to twice your Presence.",
+                        "yesLabel": "Pull",
+                        "noLabel": "Skip",
+                        "then": [
+                          {
+                            "kind": "forcedMovement",
+                            "verb": "verticalPull",
+                            "distance": 0,
+                            "attribute": "Presence",
+                            "multiplier": 2,
+                            "upTo": true
+                          }
+                        ],
+                        "else": []
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "no benefit",
+                "label": "No benefit",
+                "cards": []
               }
             ]
           }
@@ -1323,7 +1423,8 @@
                   }
                 ]
               }
-            }
+            },
+            "targetTiers": true
           },
           {
             "type": "effect",
@@ -3096,7 +3197,8 @@
               "event": "conditionGained",
               "filter": {
                 "whose": "ally",
-                "withinSquares": 10
+                "withinSquares": 10,
+                "rangeToTarget": true
               }
             },
             "effects": []
@@ -4276,39 +4378,22 @@
                 "keywordsAny": [
                   "Strike"
                 ],
-                "withinSquares": 10
+                "withinSquares": 10,
+                "rangeToTarget": true
               }
             },
-            "effects": []
-          },
-          {
-            "type": "target",
-            "name": "primary",
-            "mode": "token",
-            "predicate": "ally",
-            "count": {
-              "value": 1,
-              "mode": "exact"
-            },
-            "distance": {
-              "form": "ranged",
-              "value": 10
-            },
-            "promptTitle": "Intercede",
-            "promptText": "Choose the ally within 10 squares who is the target of the strike."
+            "effects": [],
+            "trackStrike": true
           },
           {
             "type": "effect",
-            "target": "primary",
+            "target": "eventTarget",
             "effects": [
               {
-                "kind": "protect",
-                "whole": true,
-                "duration": "endOfTurn"
-              },
-              {
-                "kind": "note",
-                "text": "Intercede: you become the target of the triggering strike instead, even if you aren't a valid target for it, and you take only half its damage: halve the damage you take by hand. This lasts for that one strike only; remove the protection from the ally afterward."
+                "kind": "answerStrike",
+                "mode": "redirect",
+                "replacement": "self",
+                "halfOnRedirect": true
               },
               {
                 "kind": "surgeGain",
@@ -4503,8 +4588,19 @@
             "target": "target",
             "effects": [
               {
+                "kind": "condition",
+                "name": "other",
+                "text": "Share Head",
+                "duration": "instantaneous",
+                "tether": {
+                  "key": "shared-senses",
+                  "range": 10,
+                  "exclusive": true
+                }
+              },
+              {
                 "kind": "note",
-                "text": "Share Head: you can see, hear, and smell as if you were in the target's space, and can borrow their mouth to speak in your own voice. It ends when you use Share Head on a different target, when the target moves more than 10 squares away from you, or when the creature is no longer willing."
+                "text": "Share Head: you can see, hear, and smell as if you were in the target's space, and can borrow their mouth to speak in your own voice. It ends when you use Share Head on a different target, when the target moves more than 10 squares away from you, or when the creature is no longer willing. Remove the marker if consent ends. The GM decides what to reveal."
               }
             ]
           }
@@ -4759,26 +4855,6 @@
             "attribute": "Strongest",
             "target": "target",
             "targetTiers": true,
-            "oncePerRoll": {
-              "tier1": [
-                {
-                  "kind": "note",
-                  "text": "Psychic Blast costs all your Heroic Resources and deals each creature in the area 1 psychic damage for each one spent, to a maximum equal to your level (give back any damage over that). Spend every one you have: if you spent fewer, set your Heroic Resource to 0 and put the damage right by hand."
-                }
-              ],
-              "tier2": [
-                {
-                  "kind": "note",
-                  "text": "Psychic Blast costs all your Heroic Resources and deals each creature in the area 1 psychic damage for each one spent, to a maximum equal to your level + your highest characteristic score (give back any damage over that). Spend every one you have: if you spent fewer, set your Heroic Resource to 0 and put the damage right by hand."
-                }
-              ],
-              "tier3": [
-                {
-                  "kind": "note",
-                  "text": "Psychic Blast costs all your Heroic Resources and deals each creature in the area 1 psychic damage for each one spent. Spend every one you have: if you spent fewer, set your Heroic Resource to 0 and put the damage right by hand."
-                }
-              ]
-            },
             "tiers": {
               "tier1": {
                 "effects": [
@@ -4794,6 +4870,13 @@
                         "kind": "damage",
                         "amount": 1,
                         "damageType": "psychic"
+                      }
+                    ],
+                    "allCurrent": true,
+                    "prompt": "Spend all current Heroic Resource? Each creature takes 1 psychic damage per point, limited by your level on tier 1 or level plus your highest characteristic on tier 2. Use Override amount to make a table ruling without changing your pool.",
+                    "perSpentCap": [
+                      {
+                        "source": "level"
                       }
                     ]
                   }
@@ -4814,6 +4897,17 @@
                         "amount": 1,
                         "damageType": "psychic"
                       }
+                    ],
+                    "allCurrent": true,
+                    "prompt": "Spend all current Heroic Resource? Each creature takes 1 psychic damage per point, limited by your level on tier 1 or level plus your highest characteristic on tier 2. Use Override amount to make a table ruling without changing your pool.",
+                    "perSpentCap": [
+                      {
+                        "source": "level"
+                      },
+                      {
+                        "source": "attribute",
+                        "name": "Strongest"
+                      }
                     ]
                   }
                 ]
@@ -4833,7 +4927,9 @@
                         "amount": 1,
                         "damageType": "psychic"
                       }
-                    ]
+                    ],
+                    "allCurrent": true,
+                    "prompt": "Spend all current Heroic Resource? Each creature takes 1 psychic damage per point, limited by your level on tier 1 or level plus your highest characteristic on tier 2. Use Override amount to make a table ruling without changing your pool."
                   }
                 ]
               }
@@ -5414,7 +5510,8 @@
                   "event": "combatEnd",
                   "whose": "any"
                 },
-                "text": "At the end of each of your turns you can slide each creature in the aura up to your Intuition (ignoring stability for your allies). Lasts until the end of the encounter or until you are dying."
+                "text": "At the end of each of your turns you can slide each creature in the aura up to your Intuition (ignoring stability for your allies). Lasts until the end of the encounter or until you are dying.",
+                "excludeCaster": true
               }
             ]
           }
@@ -6683,7 +6780,7 @@
               },
               {
                 "kind": "note",
-                "text": "On later turns, by hand: as a main action the dragon breathes fire in a 3 cube within 1 square of it (Intuition roll against each enemy in the area: 5 / 9 / 12 fire damage); as a maneuver it moves up to its speed or makes a melee weapon claw strike against an adjacent creature or object (Intuition roll: 3 / 5 / 8 + Intuition damage), which it can also make as a free strike."
+                "text": "Select the dragon to command it. Its breath, move and claw use your actions. It can also use its claw as a free strike."
               }
             ]
           }
@@ -6957,7 +7054,8 @@
                   }
                 ]
               }
-            }
+            },
+            "targetTiers": true
           }
         ]
       }
@@ -8389,7 +8487,11 @@
           },
           {
             "type": "powerRoll",
-            "target": "self",
+            "target": [
+              "line1",
+              "line2",
+              "line3"
+            ],
             "attribute": "Intuition",
             "tiers": {
               "tier1": {
@@ -8464,7 +8566,8 @@
                   }
                 ]
               }
-            }
+            },
+            "targetTiers": true
           }
         ]
       }
@@ -8679,11 +8782,16 @@
           {
             "type": "persistent",
             "target": "area",
-            "label": "Night Falls",
+            "label": "Night Falls (magic darkness)",
             "cost": 0,
             "tickAt": "never",
-            "expires": "endOfEncounter",
-            "effects": []
+            "expires": {
+              "event": "combatEnd",
+              "whose": "any",
+              "whenDying": true
+            },
+            "effects": [],
+            "tag": "magic-darkness"
           },
           {
             "type": "effect",
@@ -8691,7 +8799,7 @@
             "effects": [
               {
                 "kind": "note",
-                "text": "Night Falls: the area is filled with magic darkness that your enemies can't see through, but you and your allies can. It lasts until the end of the encounter or until you are dying (remove it then). The Director rules what enemies can see and target."
+                "text": "Enemies cannot see through this magic darkness. You and your allies can. The GM decides what to reveal."
               }
             ]
           }
@@ -10841,7 +10949,8 @@
                   "event": "combatEnd",
                   "whose": "any"
                 },
-                "text": "Whenever an ally starts their turn in the aura, they can spend a Recovery. Lasts until the end of the encounter or until you are dying."
+                "text": "Whenever an ally starts their turn in the aura, they can spend a Recovery. Lasts until the end of the encounter or until you are dying.",
+                "excludeCaster": true
               }
             ]
           }
@@ -10974,7 +11083,8 @@
               "event": "staminaZero",
               "filter": {
                 "whose": "any",
-                "withinSquares": 10
+                "withinSquares": 10,
+                "rangeToTarget": true
               }
             }
           },
@@ -11074,7 +11184,8 @@
               "filter": {
                 "whose": "ally",
                 "excludeSelf": true,
-                "withinSquares": 10
+                "withinSquares": 10,
+                "rangeToTarget": true
               }
             }
           },
@@ -11730,24 +11841,17 @@
         "cards": [
           {
             "type": "trigger",
-            "condition": "You take damage from a strike.",
-            "match": {
-              "event": "damage",
-              "filter": {
-                "whose": "self",
-                "minAmount": 1
-              }
-            }
-          },
-          {
-            "type": "trigger",
-            "condition": "A creature adjacent to you takes damage from a strike.",
+            "condition": "You or an adjacent creature takes damage from a strike.",
             "match": {
               "event": "damage",
               "filter": {
                 "whose": "any",
                 "minAmount": 1,
-                "withinSquares": 1
+                "withinSquares": 1,
+                "rangeToTarget": true,
+                "keywordsAny": [
+                  "Strike"
+                ]
               }
             }
           },
@@ -11756,13 +11860,10 @@
             "target": "eventTarget",
             "effects": [
               {
-                "kind": "heal",
-                "amount": 0,
-                "attribute": "level"
-              },
-              {
-                "kind": "note",
-                "text": "Draconian Guard (only when the damage came from a strike): the damage of the strike is reduced by your level, given back here as Stamina. If the strike dealt less than your level, take the difference off again by hand."
+                "kind": "reduceTriggeringDamage",
+                "amount": {
+                  "source": "level"
+                }
               }
             ]
           }
@@ -12791,14 +12892,68 @@
         ],
         "maintenance": {
           "cost": 1,
-          "mode": "repeat",
+          "mode": "steps",
           "action": "free",
           "breakOnTurnDamage": {
             "source": "attribute",
             "name": "Reason",
             "multiply": 5,
             "min": 1
-          }
+          },
+          "cards": [
+            {
+              "type": "effect",
+              "target": "self",
+              "effects": [
+                {
+                  "kind": "breakTerrain",
+                  "count": 1,
+                  "within": 10,
+                  "what": "floor",
+                  "label": "Open the ground",
+                  "beforeFall": {
+                    "type": "powerRoll",
+                    "attribute": "Reason",
+                    "target": "overOpening",
+                    "allowCritical": false,
+                    "tiers": {
+                      "tier1": {
+                        "effects": [
+                          {
+                            "kind": "note",
+                            "text": "The target can shift 1 square from the edge to the nearest open space. Skip to stay in place."
+                          },
+                          {
+                            "kind": "move",
+                            "verb": "shift",
+                            "distance": 1,
+                            "heroesMove": false
+                          }
+                        ]
+                      },
+                      "tier2": {
+                        "effects": [
+                          {
+                            "kind": "note",
+                            "text": "The target falls when the floor breaks."
+                          }
+                        ]
+                      },
+                      "tier3": {
+                        "effects": [
+                          {
+                            "kind": "note",
+                            "text": "The target falls when the floor breaks and cannot reduce the height of this fall."
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "unreducedTier": "tier3"
+                }
+              ]
+            }
+          ]
         },
         "cards": [
           {
@@ -12810,11 +12965,46 @@
                 "count": 2,
                 "within": 10,
                 "what": "floor",
-                "label": "Open the ground"
-              },
-              {
-                "kind": "note",
-                "text": "Each creature over a hole: power roll + Reason. 11 or lower: it can shift 1 square from the edge to the nearest open space. 12 to 16: it falls in. 17+: it falls in and cannot reduce the height of the fall. A hole opens where the map has a floor that can break."
+                "label": "Open the ground",
+                "beforeFall": {
+                  "type": "powerRoll",
+                  "attribute": "Reason",
+                  "target": "overOpening",
+                  "allowCritical": false,
+                  "tiers": {
+                    "tier1": {
+                      "effects": [
+                        {
+                          "kind": "note",
+                          "text": "The target can shift 1 square from the edge to the nearest open space. Skip to stay in place."
+                        },
+                        {
+                          "kind": "move",
+                          "verb": "shift",
+                          "distance": 1,
+                          "heroesMove": false
+                        }
+                      ]
+                    },
+                    "tier2": {
+                      "effects": [
+                        {
+                          "kind": "note",
+                          "text": "The target falls when the floor breaks."
+                        }
+                      ]
+                    },
+                    "tier3": {
+                      "effects": [
+                        {
+                          "kind": "note",
+                          "text": "The target falls when the floor breaks and cannot reduce the height of this fall."
+                        }
+                      ]
+                    }
+                  }
+                },
+                "unreducedTier": "tier3"
               }
             ]
           }
@@ -13296,7 +13486,8 @@
                   }
                 ]
               }
-            }
+            },
+            "targetTiers": true
           }
         ],
         "modifiers": [],
@@ -15954,7 +16145,8 @@
               "filter": {
                 "whose": "ally",
                 "withinSquares": 10,
-                "minAmount": 1
+                "minAmount": 1,
+                "rangeToTarget": true
               }
             },
             "condition": "You or an ally within 10 squares takes damage."
@@ -16032,7 +16224,8 @@
                   "source": "abilityRange",
                   "name": "Hurl Element"
                 },
-                "includeResisted": true
+                "includeResisted": true,
+                "rangeAtStart": true
               }
             }
           },
@@ -16214,7 +16407,8 @@
                 "withinSquares": 10,
                 "includeResisted": true
               }
-            }
+            },
+            "usesTriggeredAction": true
           },
           {
             "type": "effect",
@@ -16252,7 +16446,8 @@
               "event": "turnStart",
               "filter": {
                 "whose": "ally",
-                "withinSquares": 10
+                "withinSquares": 10,
+                "rangeToTarget": true
               }
             },
             "condition": "You or an ally within 10 squares starts their turn."
@@ -16264,7 +16459,8 @@
               "filter": {
                 "whose": "ally",
                 "withinSquares": 10,
-                "minAmount": 1
+                "minAmount": 1,
+                "rangeToTarget": true
               }
             },
             "condition": "You or an ally within 10 squares takes damage."
@@ -16371,7 +16567,8 @@
               "filter": {
                 "whose": "ally",
                 "withinSquares": 10,
-                "minDistance": 1
+                "minDistance": 1,
+                "rangeToMover": true
               }
             },
             "condition": "You or an ally within 10 squares moves."
@@ -16382,7 +16579,8 @@
               "event": "forcedMovement",
               "filter": {
                 "whose": "ally",
-                "withinSquares": 10
+                "withinSquares": 10,
+                "rangeToMover": true
               }
             },
             "condition": "You or an ally within 10 squares is force moved."
@@ -16423,64 +16621,13 @@
         ],
         "cards": [
           {
-            "type": "target",
-            "name": "portalA",
-            "mode": "area",
-            "predicate": "creature",
-            "shape": "cube",
-            "size": 1,
-            "distance": {
-              "form": "cube",
-              "value": 1,
-              "within": 10
-            },
-            "promptTitle": "There is No Space Between",
-            "promptText": "Place the first size 1 portal in an unoccupied space, no more than 1 square above the ground."
-          },
-          {
-            "type": "persistent",
-            "target": "portalA",
-            "label": "Portal",
-            "cost": 0,
-            "tickAt": "never",
-            "expires": "endOfEncounter",
-            "effects": []
-          },
-          {
-            "type": "target",
-            "name": "portalB",
-            "mode": "area",
-            "predicate": "creature",
-            "shape": "cube",
-            "size": 1,
-            "distance": {
-              "form": "cube",
-              "value": 1,
-              "within": 10
-            },
-            "promptTitle": "There is No Space Between",
-            "promptText": "Place the second size 1 portal in an unoccupied space, no more than 1 square above the ground."
-          },
-          {
-            "type": "persistent",
-            "target": "portalB",
-            "label": "Portal",
-            "cost": 0,
-            "tickAt": "never",
-            "expires": "endOfEncounter",
-            "effects": []
-          },
-          {
             "type": "effect",
             "target": "self",
             "effects": [
               {
-                "kind": "note",
-                "text": "The portals last until you move beyond 10 squares from any portal, end the effect as a maneuver, or are dying (use End on each). When you or an ally touches a portal, they can teleport to an unoccupied space of their choice adjacent to the other portal. An enemy force moved into a portal ends its forced movement and emerges from the other portal in an unoccupied space chosen by whoever moved it."
-              },
-              {
-                "kind": "note",
-                "text": "At the start of each of your turns while the portals are active, you can open one new connected portal (use the ability again and place only one). With three or more portals, you and your allies choose which portal to emerge from, and whoever force moves an enemy into a portal chooses its destination portal."
+                "kind": "linkPortals",
+                "within": 10,
+                "extendAtTurnStart": true
               }
             ]
           }
@@ -16636,8 +16783,17 @@
             "target": "self",
             "effects": [
               {
+                "kind": "chooseForm",
+                "kits": {
+                  "Boren": "Bear",
+                  "Corven": "Crow",
+                  "Raden": "Rat",
+                  "Vuken": "Wolf"
+                }
+              },
+              {
                 "kind": "note",
-                "text": "Aspect of the Wild: shapeshift into the animal defined by your stormwight kit, into your hybrid form, or back into your true form (change your token and sheet by hand). In animal or hybrid form you can speak as usual and to animals who share your form; in a negotiation with an animal while in animal form, treat your Renown as 2 higher."
+                "text": "In animal or hybrid form, you can speak as usual and to animals who share your form. In animal form, treat your Renown as 2 higher when negotiating with an animal."
               },
               {
                 "kind": "spend",
@@ -16646,8 +16802,13 @@
                 "prompt": "Spend 1 Ferocity: as a free maneuver, shapeshift a second time?",
                 "effects": [
                   {
-                    "kind": "note",
-                    "text": "As a free maneuver, shapeshift a second time: into another animal form, into your hybrid form, or back into your true form (by hand)."
+                    "kind": "chooseForm",
+                    "kits": {
+                      "Boren": "Bear",
+                      "Corven": "Crow",
+                      "Raden": "Rat",
+                      "Vuken": "Wolf"
+                    }
                   }
                 ]
               }
@@ -17625,7 +17786,21 @@
                       {
                         "kind": "condition",
                         "name": "slowed",
-                        "duration": "saveEnds"
+                        "duration": "saveEnds",
+                        "riders": [
+                          {
+                            "id": "travel",
+                            "when": "move",
+                            "includeForced": true,
+                            "effects": [
+                              {
+                                "kind": "damage",
+                                "amount": 1,
+                                "perSquare": true
+                              }
+                            ]
+                          }
+                        ]
                       }
                     ]
                   }
@@ -17646,7 +17821,21 @@
                       {
                         "kind": "condition",
                         "name": "slowed",
-                        "duration": "saveEnds"
+                        "duration": "saveEnds",
+                        "riders": [
+                          {
+                            "id": "travel",
+                            "when": "move",
+                            "includeForced": true,
+                            "effects": [
+                              {
+                                "kind": "damage",
+                                "amount": 1,
+                                "perSquare": true
+                              }
+                            ]
+                          }
+                        ]
                       }
                     ]
                   }
@@ -17667,88 +17856,27 @@
                       {
                         "kind": "condition",
                         "name": "slowed",
-                        "duration": "saveEnds"
+                        "duration": "saveEnds",
+                        "riders": [
+                          {
+                            "id": "travel",
+                            "when": "move",
+                            "includeForced": true,
+                            "effects": [
+                              {
+                                "kind": "damage",
+                                "amount": 1,
+                                "perSquare": true
+                              }
+                            ]
+                          }
+                        ]
                       }
                     ]
                   }
                 ]
               }
             }
-          },
-          {
-            "type": "branch",
-            "condition": {
-              "kind": "target",
-              "target": "primary",
-              "condition": "slowed",
-              "conditionFrom": "self"
-            },
-            "then": [
-              {
-                "type": "effect",
-                "target": "primary",
-                "effects": [
-                  {
-                    "kind": "note",
-                    "text": "While slowed this way, the target takes 1 damage for every square it moves, including forced movement. This is counted until the end of the encounter: once the slowed ends, undo any later damage from it by hand."
-                  }
-                ]
-              },
-              {
-                "type": "trigger",
-                "target": "primary",
-                "condition": "The target moves while slowed by Debilitating Strike: 1 damage for every square.",
-                "match": {
-                  "event": "move",
-                  "filter": {
-                    "whose": "target",
-                    "minDistance": 1
-                  }
-                },
-                "autoResolve": true,
-                "effectTarget": "target",
-                "expires": {
-                  "event": "combatEnd",
-                  "whose": "any"
-                },
-                "effects": [
-                  {
-                    "kind": "damage",
-                    "amount": 0,
-                    "amountFrom": {
-                      "source": "triggeringMovement"
-                    }
-                  }
-                ]
-              },
-              {
-                "type": "trigger",
-                "target": "primary",
-                "condition": "The target is force moved while slowed by Debilitating Strike: 1 damage for every square.",
-                "match": {
-                  "event": "forcedMovement",
-                  "filter": {
-                    "whose": "target",
-                    "minDistance": 1
-                  }
-                },
-                "autoResolve": true,
-                "effectTarget": "target",
-                "expires": {
-                  "event": "combatEnd",
-                  "whose": "any"
-                },
-                "effects": [
-                  {
-                    "kind": "damage",
-                    "amount": 0,
-                    "amountFrom": {
-                      "source": "triggeringForcedMovement"
-                    }
-                  }
-                ]
-              }
-            ]
           }
         ]
       }
@@ -17875,12 +18003,9 @@
                 ],
                 "expires": {
                   "event": "combatEnd",
-                  "whose": "any"
+                  "whose": "any",
+                  "whenDying": true
                 }
-              },
-              {
-                "kind": "note",
-                "text": "Demon Unleashed lasts until the end of the encounter or until you are dying: switch the aura off by hand if you are dying."
               }
             ]
           }
@@ -18004,7 +18129,7 @@
                     "effects": [
                       {
                         "kind": "note",
-                        "text": "Elemental Ferocity (acid): until the end of the encounter or until you are dying, an enemy who damages you takes 10 acid damage. If that damage reduces the enemy to 0 Stamina, you gain 10 temporary Stamina (add by hand). It stops when you are dying; damage from a creature that is not an enemy is undone by hand."
+                        "text": "Until the encounter ends or you are dying, each enemy who damages you takes 10 acid damage. If this reduces the enemy to 0 Stamina, you gain 10 temporary Stamina."
                       }
                     ]
                   },
@@ -18016,21 +18141,30 @@
                       "filter": {
                         "whose": "self",
                         "minAmount": 1,
-                        "excludeSelf": true
+                        "excludeSelf": true,
+                        "source": "enemy"
                       }
                     },
                     "autoResolve": true,
                     "effectTarget": "eventSource",
                     "expires": {
                       "event": "combatEnd",
-                      "whose": "any"
+                      "whose": "any",
+                      "whenDying": true
                     },
                     "effects": [
                       {
                         "kind": "damage",
                         "amount": 10,
                         "damageType": "acid",
-                        "target": "eventSource"
+                        "target": "eventSource",
+                        "onZero": [
+                          {
+                            "kind": "temporaryStamina",
+                            "target": "self",
+                            "amount": 10
+                          }
+                        ]
                       }
                     ]
                   }
@@ -18046,7 +18180,7 @@
                     "effects": [
                       {
                         "kind": "note",
-                        "text": "Elemental Ferocity (cold): until the end of the encounter or until you are dying, an enemy who damages you takes 10 cold damage. If that damage reduces the enemy to 0 Stamina, you gain 10 temporary Stamina (add by hand). It stops when you are dying; damage from a creature that is not an enemy is undone by hand."
+                        "text": "Until the encounter ends or you are dying, each enemy who damages you takes 10 cold damage. If this reduces the enemy to 0 Stamina, you gain 10 temporary Stamina."
                       }
                     ]
                   },
@@ -18058,21 +18192,30 @@
                       "filter": {
                         "whose": "self",
                         "minAmount": 1,
-                        "excludeSelf": true
+                        "excludeSelf": true,
+                        "source": "enemy"
                       }
                     },
                     "autoResolve": true,
                     "effectTarget": "eventSource",
                     "expires": {
                       "event": "combatEnd",
-                      "whose": "any"
+                      "whose": "any",
+                      "whenDying": true
                     },
                     "effects": [
                       {
                         "kind": "damage",
                         "amount": 10,
                         "damageType": "cold",
-                        "target": "eventSource"
+                        "target": "eventSource",
+                        "onZero": [
+                          {
+                            "kind": "temporaryStamina",
+                            "target": "self",
+                            "amount": 10
+                          }
+                        ]
                       }
                     ]
                   }
@@ -18088,7 +18231,7 @@
                     "effects": [
                       {
                         "kind": "note",
-                        "text": "Elemental Ferocity (corruption): until the end of the encounter or until you are dying, an enemy who damages you takes 10 corruption damage. If that damage reduces the enemy to 0 Stamina, you gain 10 temporary Stamina (add by hand). It stops when you are dying; damage from a creature that is not an enemy is undone by hand."
+                        "text": "Until the encounter ends or you are dying, each enemy who damages you takes 10 corruption damage. If this reduces the enemy to 0 Stamina, you gain 10 temporary Stamina."
                       }
                     ]
                   },
@@ -18100,21 +18243,30 @@
                       "filter": {
                         "whose": "self",
                         "minAmount": 1,
-                        "excludeSelf": true
+                        "excludeSelf": true,
+                        "source": "enemy"
                       }
                     },
                     "autoResolve": true,
                     "effectTarget": "eventSource",
                     "expires": {
                       "event": "combatEnd",
-                      "whose": "any"
+                      "whose": "any",
+                      "whenDying": true
                     },
                     "effects": [
                       {
                         "kind": "damage",
                         "amount": 10,
                         "damageType": "corruption",
-                        "target": "eventSource"
+                        "target": "eventSource",
+                        "onZero": [
+                          {
+                            "kind": "temporaryStamina",
+                            "target": "self",
+                            "amount": 10
+                          }
+                        ]
                       }
                     ]
                   }
@@ -18130,7 +18282,7 @@
                     "effects": [
                       {
                         "kind": "note",
-                        "text": "Elemental Ferocity (fire): until the end of the encounter or until you are dying, an enemy who damages you takes 10 fire damage. If that damage reduces the enemy to 0 Stamina, you gain 10 temporary Stamina (add by hand). It stops when you are dying; damage from a creature that is not an enemy is undone by hand."
+                        "text": "Until the encounter ends or you are dying, each enemy who damages you takes 10 fire damage. If this reduces the enemy to 0 Stamina, you gain 10 temporary Stamina."
                       }
                     ]
                   },
@@ -18142,21 +18294,30 @@
                       "filter": {
                         "whose": "self",
                         "minAmount": 1,
-                        "excludeSelf": true
+                        "excludeSelf": true,
+                        "source": "enemy"
                       }
                     },
                     "autoResolve": true,
                     "effectTarget": "eventSource",
                     "expires": {
                       "event": "combatEnd",
-                      "whose": "any"
+                      "whose": "any",
+                      "whenDying": true
                     },
                     "effects": [
                       {
                         "kind": "damage",
                         "amount": 10,
                         "damageType": "fire",
-                        "target": "eventSource"
+                        "target": "eventSource",
+                        "onZero": [
+                          {
+                            "kind": "temporaryStamina",
+                            "target": "self",
+                            "amount": 10
+                          }
+                        ]
                       }
                     ]
                   }
@@ -18172,7 +18333,7 @@
                     "effects": [
                       {
                         "kind": "note",
-                        "text": "Elemental Ferocity (lightning): until the end of the encounter or until you are dying, an enemy who damages you takes 10 lightning damage. If that damage reduces the enemy to 0 Stamina, you gain 10 temporary Stamina (add by hand). It stops when you are dying; damage from a creature that is not an enemy is undone by hand."
+                        "text": "Until the encounter ends or you are dying, each enemy who damages you takes 10 lightning damage. If this reduces the enemy to 0 Stamina, you gain 10 temporary Stamina."
                       }
                     ]
                   },
@@ -18184,21 +18345,30 @@
                       "filter": {
                         "whose": "self",
                         "minAmount": 1,
-                        "excludeSelf": true
+                        "excludeSelf": true,
+                        "source": "enemy"
                       }
                     },
                     "autoResolve": true,
                     "effectTarget": "eventSource",
                     "expires": {
                       "event": "combatEnd",
-                      "whose": "any"
+                      "whose": "any",
+                      "whenDying": true
                     },
                     "effects": [
                       {
                         "kind": "damage",
                         "amount": 10,
                         "damageType": "lightning",
-                        "target": "eventSource"
+                        "target": "eventSource",
+                        "onZero": [
+                          {
+                            "kind": "temporaryStamina",
+                            "target": "self",
+                            "amount": 10
+                          }
+                        ]
                       }
                     ]
                   }
@@ -18214,7 +18384,7 @@
                     "effects": [
                       {
                         "kind": "note",
-                        "text": "Elemental Ferocity (poison): until the end of the encounter or until you are dying, an enemy who damages you takes 10 poison damage. If that damage reduces the enemy to 0 Stamina, you gain 10 temporary Stamina (add by hand). It stops when you are dying; damage from a creature that is not an enemy is undone by hand."
+                        "text": "Until the encounter ends or you are dying, each enemy who damages you takes 10 poison damage. If this reduces the enemy to 0 Stamina, you gain 10 temporary Stamina."
                       }
                     ]
                   },
@@ -18226,21 +18396,30 @@
                       "filter": {
                         "whose": "self",
                         "minAmount": 1,
-                        "excludeSelf": true
+                        "excludeSelf": true,
+                        "source": "enemy"
                       }
                     },
                     "autoResolve": true,
                     "effectTarget": "eventSource",
                     "expires": {
                       "event": "combatEnd",
-                      "whose": "any"
+                      "whose": "any",
+                      "whenDying": true
                     },
                     "effects": [
                       {
                         "kind": "damage",
                         "amount": 10,
                         "damageType": "poison",
-                        "target": "eventSource"
+                        "target": "eventSource",
+                        "onZero": [
+                          {
+                            "kind": "temporaryStamina",
+                            "target": "self",
+                            "amount": 10
+                          }
+                        ]
                       }
                     ]
                   }
@@ -18256,7 +18435,7 @@
                     "effects": [
                       {
                         "kind": "note",
-                        "text": "Elemental Ferocity (sonic): until the end of the encounter or until you are dying, an enemy who damages you takes 10 sonic damage. If that damage reduces the enemy to 0 Stamina, you gain 10 temporary Stamina (add by hand). It stops when you are dying; damage from a creature that is not an enemy is undone by hand."
+                        "text": "Until the encounter ends or you are dying, each enemy who damages you takes 10 sonic damage. If this reduces the enemy to 0 Stamina, you gain 10 temporary Stamina."
                       }
                     ]
                   },
@@ -18268,21 +18447,30 @@
                       "filter": {
                         "whose": "self",
                         "minAmount": 1,
-                        "excludeSelf": true
+                        "excludeSelf": true,
+                        "source": "enemy"
                       }
                     },
                     "autoResolve": true,
                     "effectTarget": "eventSource",
                     "expires": {
                       "event": "combatEnd",
-                      "whose": "any"
+                      "whose": "any",
+                      "whenDying": true
                     },
                     "effects": [
                       {
                         "kind": "damage",
                         "amount": 10,
                         "damageType": "sonic",
-                        "target": "eventSource"
+                        "target": "eventSource",
+                        "onZero": [
+                          {
+                            "kind": "temporaryStamina",
+                            "target": "self",
+                            "amount": 10
+                          }
+                        ]
                       }
                     ]
                   }
@@ -18481,7 +18669,8 @@
               "event": "staminaChange",
               "filter": {
                 "whose": "self",
-                "direction": "down"
+                "direction": "down",
+                "targetStamina": "notDying"
               }
             }
           },
@@ -18495,8 +18684,14 @@
                 "attribute": "Might"
               },
               {
-                "kind": "note",
-                "text": "Furious Change: you can enter your animal form or hybrid form (change your token and sheet by hand)."
+                "kind": "chooseForm",
+                "kits": {
+                  "Boren": "Bear",
+                  "Corven": "Crow",
+                  "Raden": "Rat",
+                  "Vuken": "Wolf"
+                },
+                "keepCurrent": true
               },
               {
                 "kind": "spend",
@@ -18750,7 +18945,9 @@
               "filter": {
                 "whose": "any",
                 "withinSquares": 1,
-                "includeResisted": true
+                "includeResisted": true,
+                "rangeAtStart": true,
+                "excludeSelf": true
               }
             }
           },
@@ -18872,7 +19069,7 @@
             "type": "trigger",
             "condition": "A creature causes you to be winded.",
             "resolve": "popup",
-            "usesTriggeredAction": true,
+            "usesTriggeredAction": false,
             "match": {
               "event": "winded",
               "filter": {
@@ -18884,7 +19081,7 @@
             "type": "trigger",
             "condition": "A creature causes you to be dying.",
             "resolve": "popup",
-            "usesTriggeredAction": true,
+            "usesTriggeredAction": false,
             "match": {
               "event": "dying",
               "filter": {
@@ -18899,9 +19096,11 @@
               "event": "damage",
               "filter": {
                 "whose": "self",
-                "minAmount": 1
+                "minAmount": 1,
+                "targetStamina": "alreadyWinded"
               }
-            }
+            },
+            "usesTriggeredAction": false
           },
           {
             "type": "target",
@@ -20164,7 +20363,8 @@
                         "expires": {
                           "event": "combatEnd",
                           "whose": "any"
-                        }
+                        },
+                        "excludeCaster": true
                       },
                       {
                         "kind": "buff",
@@ -20245,7 +20445,8 @@
                         "expires": {
                           "event": "combatEnd",
                           "whose": "any"
-                        }
+                        },
+                        "excludeCaster": true
                       },
                       {
                         "kind": "buff",
@@ -20326,7 +20527,8 @@
                         "expires": {
                           "event": "combatEnd",
                           "whose": "any"
-                        }
+                        },
+                        "excludeCaster": true
                       },
                       {
                         "kind": "buff",
@@ -20407,7 +20609,8 @@
                         "expires": {
                           "event": "combatEnd",
                           "whose": "any"
-                        }
+                        },
+                        "excludeCaster": true
                       },
                       {
                         "kind": "buff",
@@ -21205,54 +21408,18 @@
               "tier1": {
                 "effects": [
                   {
-                    "kind": "damage",
-                    "amount": 7,
-                    "attribute": "Might"
-                  }
-                ]
-              },
-              "tier2": {
-                "effects": [
-                  {
-                    "kind": "damage",
-                    "amount": 11,
-                    "attribute": "Might"
-                  }
-                ]
-              },
-              "tier3": {
-                "effects": [
-                  {
-                    "kind": "damage",
-                    "amount": 16,
-                    "attribute": "Might"
-                  }
-                ]
-              }
-            }
-          },
-          {
-            "type": "effect",
-            "target": "primary",
-            "effects": [
-              {
-                "kind": "ifTarget",
-                "who": "self",
-                "stamina": "winded",
-                "question": "Are you winded or dying?",
-                "then": [
-                  {
-                    "kind": "spend",
-                    "resource": "Ferocity",
-                    "amount": 1,
-                    "maxAmount": "available",
-                    "prompt": "Spend Ferocity: while winded, this strike deals an extra 1d6 damage for each ferocity spent (1d10 each while you are dying). You then lose 1d6 Stamina.",
-                    "effects": [
+                    "kind": "ifTarget",
+                    "who": "self",
+                    "stamina": "winded",
+                    "question": "Are you winded or dying?",
+                    "then": [
                       {
-                        "kind": "askNumber",
-                        "question": "How many ferocity did you just spend on To the Uttermost End?",
-                        "repeat": true,
-                        "then": [
+                        "kind": "spend",
+                        "resource": "Ferocity",
+                        "amount": 1,
+                        "maxAmount": "available",
+                        "prompt": "Spend Ferocity: while winded, this strike deals an extra 1d6 damage for each ferocity spent (1d10 each while you are dying). You then lose 1d6 Stamina.",
+                        "effects": [
                           {
                             "kind": "ifTarget",
                             "who": "self",
@@ -21261,30 +21428,173 @@
                             "then": [
                               {
                                 "kind": "damage",
-                                "amount": 0,
+                                "amount": 7,
+                                "attribute": "Might",
                                 "amountDice": "1d10"
                               }
                             ],
                             "else": [
                               {
                                 "kind": "damage",
-                                "amount": 0,
+                                "amount": 7,
+                                "attribute": "Might",
                                 "amountDice": "1d6"
                               }
                             ]
+                          },
+                          {
+                            "kind": "loseStamina",
+                            "amountDice": "1d6",
+                            "target": "self"
+                          }
+                        ],
+                        "perSpent": "dice",
+                        "else": [
+                          {
+                            "kind": "damage",
+                            "amount": 7,
+                            "attribute": "Might"
                           }
                         ]
-                      },
+                      }
+                    ],
+                    "else": [
                       {
-                        "kind": "note",
-                        "text": "To the Uttermost End: you lose 1d6 Stamina after making this strike (not damage): roll and take it off by hand."
+                        "kind": "damage",
+                        "amount": 7,
+                        "attribute": "Might"
                       }
                     ]
                   }
-                ],
-                "else": []
+                ]
+              },
+              "tier2": {
+                "effects": [
+                  {
+                    "kind": "ifTarget",
+                    "who": "self",
+                    "stamina": "winded",
+                    "question": "Are you winded or dying?",
+                    "then": [
+                      {
+                        "kind": "spend",
+                        "resource": "Ferocity",
+                        "amount": 1,
+                        "maxAmount": "available",
+                        "prompt": "Spend Ferocity: while winded, this strike deals an extra 1d6 damage for each ferocity spent (1d10 each while you are dying). You then lose 1d6 Stamina.",
+                        "effects": [
+                          {
+                            "kind": "ifTarget",
+                            "who": "self",
+                            "stamina": "dying",
+                            "question": "Are you dying?",
+                            "then": [
+                              {
+                                "kind": "damage",
+                                "amount": 11,
+                                "attribute": "Might",
+                                "amountDice": "1d10"
+                              }
+                            ],
+                            "else": [
+                              {
+                                "kind": "damage",
+                                "amount": 11,
+                                "attribute": "Might",
+                                "amountDice": "1d6"
+                              }
+                            ]
+                          },
+                          {
+                            "kind": "loseStamina",
+                            "amountDice": "1d6",
+                            "target": "self"
+                          }
+                        ],
+                        "perSpent": "dice",
+                        "else": [
+                          {
+                            "kind": "damage",
+                            "amount": 11,
+                            "attribute": "Might"
+                          }
+                        ]
+                      }
+                    ],
+                    "else": [
+                      {
+                        "kind": "damage",
+                        "amount": 11,
+                        "attribute": "Might"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "tier3": {
+                "effects": [
+                  {
+                    "kind": "ifTarget",
+                    "who": "self",
+                    "stamina": "winded",
+                    "question": "Are you winded or dying?",
+                    "then": [
+                      {
+                        "kind": "spend",
+                        "resource": "Ferocity",
+                        "amount": 1,
+                        "maxAmount": "available",
+                        "prompt": "Spend Ferocity: while winded, this strike deals an extra 1d6 damage for each ferocity spent (1d10 each while you are dying). You then lose 1d6 Stamina.",
+                        "effects": [
+                          {
+                            "kind": "ifTarget",
+                            "who": "self",
+                            "stamina": "dying",
+                            "question": "Are you dying?",
+                            "then": [
+                              {
+                                "kind": "damage",
+                                "amount": 16,
+                                "attribute": "Might",
+                                "amountDice": "1d10"
+                              }
+                            ],
+                            "else": [
+                              {
+                                "kind": "damage",
+                                "amount": 16,
+                                "attribute": "Might",
+                                "amountDice": "1d6"
+                              }
+                            ]
+                          },
+                          {
+                            "kind": "loseStamina",
+                            "amountDice": "1d6",
+                            "target": "self"
+                          }
+                        ],
+                        "perSpent": "dice",
+                        "else": [
+                          {
+                            "kind": "damage",
+                            "amount": 16,
+                            "attribute": "Might"
+                          }
+                        ]
+                      }
+                    ],
+                    "else": [
+                      {
+                        "kind": "damage",
+                        "amount": 16,
+                        "attribute": "Might"
+                      }
+                    ]
+                  }
+                ]
               }
-            ]
+            }
           }
         ]
       }
@@ -22037,6 +22347,17 @@
             "type": "effect",
             "target": "self",
             "effects": [
+              {
+                "kind": "aura",
+                "radius": 5,
+                "marker": true,
+                "color": "#6aa8eb",
+                "expires": {
+                  "event": "turnEnd",
+                  "whose": "self",
+                  "skipCurrent": true
+                }
+              },
               {
                 "kind": "note",
                 "text": "Detect the Supernatural: until the end of your next turn you know where every supernatural object, undead, construct and creature from another world within 5 squares is (no line of effect needed), whether each is an item or a creature, and the nature of each creature."
@@ -24487,22 +24808,98 @@
                     "oneEffect": true
                   }
                 ]
+              }
+            ]
+          },
+          {
+            "type": "choice",
+            "name": "tradition",
+            "fromHero": "classTrack",
+            "prompt": "Which null tradition grants your Inertial Shield benefit?",
+            "options": [
+              {
+                "id": "chronokinetic",
+                "label": "Chronokinetic",
+                "cards": [
+                  {
+                    "type": "effect",
+                    "target": "self",
+                    "effects": [
+                      {
+                        "kind": "ifPrompt",
+                        "target": "self",
+                        "question": "Disengage as a free triggered action? Include any extra shift from your kit.",
+                        "yesLabel": "Disengage",
+                        "noLabel": "Skip",
+                        "then": [
+                          {
+                            "kind": "shift",
+                            "distance": 1,
+                            "label": "Disengage"
+                          }
+                        ],
+                        "else": []
+                      }
+                    ]
+                  }
+                ]
               },
               {
-                "kind": "ifPrompt",
-                "question": "Metakinetic: use Knockback now as a free triggered action?",
-                "yesLabel": "Knockback",
-                "noLabel": "No",
-                "target": "self",
-                "then": [
+                "id": "cryokinetic",
+                "label": "Cryokinetic",
+                "cards": [
                   {
-                    "kind": "useAbility",
-                    "ability": "Knockback",
-                    "who": "self",
-                    "times": 1
+                    "type": "effect",
+                    "target": "self",
+                    "effects": [
+                      {
+                        "kind": "ifPrompt",
+                        "target": "self",
+                        "question": "Grab as a free triggered action?",
+                        "yesLabel": "Grab",
+                        "noLabel": "Skip",
+                        "then": [
+                          {
+                            "kind": "useAbility",
+                            "ability": "Grab"
+                          }
+                        ],
+                        "else": []
+                      }
+                    ]
                   }
-                ],
-                "else": []
+                ]
+              },
+              {
+                "id": "metakinetic",
+                "label": "Metakinetic",
+                "cards": [
+                  {
+                    "type": "effect",
+                    "target": "self",
+                    "effects": [
+                      {
+                        "kind": "ifPrompt",
+                        "target": "self",
+                        "question": "Knockback as a free triggered action?",
+                        "yesLabel": "Knockback",
+                        "noLabel": "Skip",
+                        "then": [
+                          {
+                            "kind": "useAbility",
+                            "ability": "Knockback"
+                          }
+                        ],
+                        "else": []
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "no benefit",
+                "label": "No benefit",
+                "cards": []
               }
             ]
           }
@@ -24538,7 +24935,8 @@
                 }
               }
             },
-            "resolve": "popup"
+            "resolve": "popup",
+            "usesTriggeredAction": false
           },
           {
             "type": "effect",
@@ -24689,8 +25087,10 @@
             "target": "self",
             "effects": [
               {
-                "kind": "note",
-                "text": "Until the start of your next turn, the size of your Null Field increases by 1: resize it by hand, and put it back at the start of your next turn."
+                "kind": "auraSize",
+                "aura": "Null Field",
+                "by": 1,
+                "until": "turnStart"
               },
               {
                 "kind": "aura",
@@ -25556,7 +25956,8 @@
                   "event": "combatEnd",
                   "whose": "any",
                   "count": 1
-                }
+                },
+                "excludeCaster": true
               }
             ]
           }
@@ -26049,11 +26450,24 @@
                       {
                         "kind": "condition",
                         "name": "grabbed",
-                        "duration": "endOfEncounter"
-                      },
-                      {
-                        "kind": "note",
-                        "text": "While grabbed this way, the target takes a bane on the Escape Grab maneuver, and each time they use it they take damage equal to twice your Agility score: apply by hand."
+                        "duration": "endOfEncounter",
+                        "riders": [
+                          {
+                            "id": "on-action",
+                            "when": "actionUsed",
+                            "label": "Escape Grab",
+                            "actionId": "universal-escape-grab",
+                            "modifier": "bane",
+                            "effects": [
+                              {
+                                "kind": "damage",
+                                "amount": 0,
+                                "attribute": "Agility",
+                                "multiplier": 2
+                              }
+                            ]
+                          }
+                        ]
                       }
                     ]
                   }
@@ -26074,11 +26488,24 @@
                       {
                         "kind": "condition",
                         "name": "grabbed",
-                        "duration": "endOfEncounter"
-                      },
-                      {
-                        "kind": "note",
-                        "text": "While grabbed this way, the target takes a bane on the Escape Grab maneuver, and each time they use it they take damage equal to twice your Agility score: apply by hand."
+                        "duration": "endOfEncounter",
+                        "riders": [
+                          {
+                            "id": "on-action",
+                            "when": "actionUsed",
+                            "label": "Escape Grab",
+                            "actionId": "universal-escape-grab",
+                            "modifier": "bane",
+                            "effects": [
+                              {
+                                "kind": "damage",
+                                "amount": 0,
+                                "attribute": "Agility",
+                                "multiplier": 2
+                              }
+                            ]
+                          }
+                        ]
                       }
                     ]
                   }
@@ -26099,11 +26526,24 @@
                       {
                         "kind": "condition",
                         "name": "grabbed",
-                        "duration": "endOfEncounter"
-                      },
-                      {
-                        "kind": "note",
-                        "text": "While grabbed this way, the target takes a bane on the Escape Grab maneuver, and each time they use it they take damage equal to twice your Agility score: apply by hand."
+                        "duration": "endOfEncounter",
+                        "riders": [
+                          {
+                            "id": "on-action",
+                            "when": "actionUsed",
+                            "label": "Escape Grab",
+                            "actionId": "universal-escape-grab",
+                            "modifier": "bane",
+                            "effects": [
+                              {
+                                "kind": "damage",
+                                "amount": 0,
+                                "attribute": "Agility",
+                                "multiplier": 2
+                              }
+                            ]
+                          }
+                        ]
                       }
                     ]
                   }
@@ -26668,14 +27108,15 @@
           {
             "type": "trigger",
             "resolve": "popup",
-            "usesTriggeredAction": true,
+            "usesTriggeredAction": false,
             "condition": "You or one creature in the area of your Null Field takes damage from another creature's ability.",
             "match": {
               "event": "damage",
               "filter": {
                 "whose": "any",
                 "minAmount": 1,
-                "insideAura": "Null Field"
+                "insideAura": "Null Field",
+                "byAnother": true
               }
             }
           },
@@ -26700,11 +27141,24 @@
                   {
                     "kind": "condition",
                     "name": "dazed",
-                    "duration": "saveEnds"
-                  },
-                  {
-                    "kind": "note",
-                    "text": "While dazed this way, the triggering creature takes psychic damage equal to your Intuition score whenever they use a main action: apply by hand."
+                    "duration": "saveEnds",
+                    "riders": [
+                      {
+                        "id": "on-action",
+                        "when": "actionUsed",
+                        "label": "a main action",
+                        "actionKind": "main",
+                        "effects": [
+                          {
+                            "kind": "damage",
+                            "amount": 0,
+                            "attribute": "Intuition",
+                            "multiplier": 1,
+                            "damageType": "psychic"
+                          }
+                        ]
+                      }
+                    ]
                   }
                 ]
               }
@@ -27832,11 +28286,24 @@
                         "kind": "condition",
                         "name": "other",
                         "duration": "endOfTurn",
-                        "text": "Arrestor Cycle: psychic damage for each main action"
-                      },
-                      {
-                        "kind": "note",
-                        "text": "The target keeps their turn: until the end of their next turn they take psychic damage equal to twice your Intuition score for each main action they take. Apply it by hand."
+                        "text": "Arrestor Cycle: psychic damage for each main action",
+                        "riders": [
+                          {
+                            "id": "on-action",
+                            "when": "actionUsed",
+                            "label": "a main action",
+                            "actionKind": "main",
+                            "effects": [
+                              {
+                                "kind": "damage",
+                                "amount": 0,
+                                "attribute": "Intuition",
+                                "multiplier": 2,
+                                "damageType": "psychic"
+                              }
+                            ]
+                          }
+                        ]
                       }
                     ]
                   }
@@ -27859,11 +28326,24 @@
                         "kind": "condition",
                         "name": "other",
                         "duration": "endOfTurn",
-                        "text": "Arrestor Cycle: psychic damage for each main action"
-                      },
-                      {
-                        "kind": "note",
-                        "text": "The target keeps their turn: until the end of their next turn they take psychic damage equal to twice your Intuition score for each main action they take. Apply it by hand."
+                        "text": "Arrestor Cycle: psychic damage for each main action",
+                        "riders": [
+                          {
+                            "id": "on-action",
+                            "when": "actionUsed",
+                            "label": "a main action",
+                            "actionKind": "main",
+                            "effects": [
+                              {
+                                "kind": "damage",
+                                "amount": 0,
+                                "attribute": "Intuition",
+                                "multiplier": 2,
+                                "damageType": "psychic"
+                              }
+                            ]
+                          }
+                        ]
                       }
                     ]
                   }
@@ -27886,11 +28366,24 @@
                         "kind": "condition",
                         "name": "other",
                         "duration": "endOfTurn",
-                        "text": "Arrestor Cycle: psychic damage for each main action"
-                      },
-                      {
-                        "kind": "note",
-                        "text": "The target keeps their turn: until the end of their next turn they take psychic damage equal to twice your Intuition score for each main action they take. Apply it by hand."
+                        "text": "Arrestor Cycle: psychic damage for each main action",
+                        "riders": [
+                          {
+                            "id": "on-action",
+                            "when": "actionUsed",
+                            "label": "a main action",
+                            "actionKind": "main",
+                            "effects": [
+                              {
+                                "kind": "damage",
+                                "amount": 0,
+                                "attribute": "Intuition",
+                                "multiplier": 2,
+                                "damageType": "psychic"
+                              }
+                            ]
+                          }
+                        ]
                       }
                     ]
                   }
@@ -28054,14 +28547,10 @@
             "target": "self",
             "effects": [
               {
-                "kind": "note",
-                "text": "Until the start of your next turn, the size of your Null Field increases by 1: resize it by hand, and put it back at the start of your next turn."
-              },
-              {
-                "kind": "condition",
-                "name": "concealed",
-                "duration": "startOfTurn",
-                "target": "self"
+                "kind": "auraSize",
+                "aura": "Null Field",
+                "by": 1,
+                "until": "turnStart"
               },
               {
                 "kind": "aura",
@@ -28071,7 +28560,7 @@
                 "target": "self",
                 "followsAura": "Null Field",
                 "color": "#38bdf8",
-                "affects": "ally",
+                "affects": "selfOrAlly",
                 "occupants": {
                   "concealed": true
                 },
@@ -28199,25 +28688,26 @@
               "form": "wall",
               "value": 10,
               "within": 10
-            }
-          },
-          {
-            "type": "effect",
-            "target": "self",
-            "effects": [
-              {
-                "kind": "note",
-                "text": "The wall can be placed in occupied squares: slide each creature in the area into the nearest unoccupied space of your choice by hand."
+            },
+            "wallType": "stone",
+            "wallRule": {
+              "passAllies": true,
+              "clearOccupied": true,
+              "untilDying": true,
+              "untilEncounterEnd": true,
+              "onAdjacent": {
+                "attribute": "Might",
+                "level": "average",
+                "condition": "slowed",
+                "duration": "saveEnds"
               },
-              {
-                "kind": "note",
-                "text": "The wall remains until the end of the encounter or until you are dying (remove it by hand); its squares count as stone for damage, and you and your allies can move freely through it."
-              },
-              {
-                "kind": "note",
-                "text": "Each enemy who enters a square adjacent to the wall and has Might lower than your average potency is slowed (save ends); each enemy who is force moved into the wall and has Might lower than your average potency is restrained (save ends). Apply these by hand."
+              "onForcedContact": {
+                "attribute": "Might",
+                "level": "average",
+                "condition": "restrained",
+                "duration": "saveEnds"
               }
-            ]
+            }
           }
         ]
       }
@@ -28713,13 +29203,14 @@
           {
             "type": "trigger",
             "resolve": "popup",
-            "usesTriggeredAction": true,
+            "usesTriggeredAction": false,
             "condition": "Another creature damages you using an ability.",
             "match": {
               "event": "damage",
               "filter": {
                 "whose": "self",
-                "minAmount": 1
+                "minAmount": 1,
+                "byAnother": true
               }
             }
           },
@@ -29141,19 +29632,33 @@
         "cards": [
           {
             "type": "trigger",
-            "condition": "A willing ally lands on you or adjacent to you when they fall."
+            "condition": "A willing ally lands on you or adjacent to you when they fall.",
+            "match": {
+              "event": "fall",
+              "filter": {
+                "whose": "ally",
+                "excludeSelf": true,
+                "withinSquares": 1
+              }
+            },
+            "resolve": "popup",
+            "usesTriggeredAction": false
           },
           {
             "type": "effect",
             "target": "self",
             "effects": [
               {
-                "kind": "note",
-                "text": "I've Got You: you catch your ally. Neither of you takes damage from the fall (skip the fall damage for both)."
+                "kind": "catchFall"
               }
             ]
           }
-        ]
+        ],
+        "confirmTrigger": {
+          "question": "Catch this willing ally? Prevent or undo only the pair's recorded fall damage. The GM reviews prone and terrain.",
+          "yesLabel": "Catch",
+          "noLabel": "Leave pending"
+        }
       }
     },
     "polder-feature-1": {
@@ -29209,7 +29714,8 @@
                 "minDistance": 1
               }
             },
-            "resolve": "popup"
+            "resolve": "popup",
+            "usesTriggeredAction": false
           },
           {
             "type": "effect",
@@ -29727,7 +30233,11 @@
           {
             "type": "powerRoll",
             "attribute": "Agility",
-            "target": "self",
+            "target": [
+              "foesFirst",
+              "foesSecond",
+              "friends"
+            ],
             "tiers": {
               "tier1": {
                 "effects": [
@@ -29783,7 +30293,8 @@
                   }
                 ]
               }
-            }
+            },
+            "targetTiers": true
           }
         ]
       }
@@ -30324,7 +30835,8 @@
               "event": "forcedMovement",
               "filter": {
                 "whose": "enemy",
-                "withinSquares": 1
+                "withinSquares": 1,
+                "rangeToMover": true
               }
             },
             "expires": {
@@ -30353,7 +30865,8 @@
               "filter": {
                 "whose": "self",
                 "minAmount": 1,
-                "excludeSelf": true
+                "excludeSelf": true,
+                "source": "enemy"
               }
             },
             "expires": {
@@ -31624,7 +32137,8 @@
               "whose": "self",
               "count": 1,
               "skipCurrent": true
-            }
+            },
+            "armAfter": "vanish"
           },
           {
             "type": "target",
@@ -31707,7 +32221,8 @@
                     "kind": "note",
                     "text": "Into the Shadows: you and the target are removed from the encounter map until the start of your next turn, then reappear in the spaces you left or the nearest unoccupied spaces. On your return use the ready Into the Shadows trigger and answer that you are returning, to make the power roll at no cost."
                   }
-                ]
+                ],
+                "id": "vanish"
               }
             ]
           }
@@ -33413,10 +33928,12 @@
             "match": {
               "event": "conditionEnded",
               "filter": {
-                "whose": "any",
+                "whose": "target",
                 "conditionName": "Sticky Bomb"
               }
-            }
+            },
+            "armAfter": "attach",
+            "target": "carrier"
           },
           {
             "type": "target",
@@ -33511,7 +34028,8 @@
                     "kind": "note",
                     "text": "Sticky Bomb: if you are hidden from the creature it does not notice the bomb and you remain hidden. Otherwise it notices the bomb and can disarm and remove it as a main action (the Director then takes the Sticky Bomb effect off and nothing detonates). If it is still on at the end of your next turn it detonates: use the ready Sticky Bomb trigger then and answer that it detonates, at no cost."
                   }
-                ]
+                ],
+                "id": "attach"
               }
             ]
           }
@@ -34763,7 +35281,8 @@
                   }
                 ]
               }
-            }
+            },
+            "targetTiers": true
           }
         ]
       }
@@ -36003,7 +36522,8 @@
                 "whose": "ally",
                 "excludeSelf": true,
                 "minAmount": 1,
-                "withinSquares": 1
+                "withinSquares": 1,
+                "rangeToTarget": true
               }
             }
           },
@@ -36530,7 +37050,8 @@
               "filter": {
                 "whose": "ally",
                 "minAmount": 1,
-                "withinSquares": 5
+                "withinSquares": 5,
+                "source": "enemy"
               }
             }
           },
@@ -37019,7 +37540,8 @@
                   "name": "Reason",
                   "add": 1,
                   "min": 2
-                }
+                },
+                "rangeToTarget": true
               }
             }
           },
@@ -37837,7 +38359,8 @@
             "effects": [
               {
                 "kind": "note",
-                "text": "Each target who hasn’t acted yet this combat round can take their turn, in any order, immediately after yours: when your turn ends, start their turns from the combat tracker."
+                "text": "Allies who have not acted this round can take their turns in either order immediately after yours.",
+                "eligibleTurns": "targets"
               }
             ]
           }
@@ -38794,8 +39317,22 @@
             "target": "allies",
             "effects": [
               {
-                "kind": "note",
-                "text": "Borrow From the Future: the targets share 6 of their Heroic Resource among themselves as you determine (no target gains more than 3); add it on each target's sheet by hand. You can't gain any clarity until the end of the next combat round."
+                "kind": "resourceGain",
+                "who": "target",
+                "amount": 6,
+                "split": true,
+                "maxEach": 3
+              },
+              {
+                "kind": "condition",
+                "target": "self",
+                "name": "hiddenEffect",
+                "duration": "endOfNextRound",
+                "label": "No Clarity gain through the end of next round",
+                "rider": {
+                  "type": "resourceLimit",
+                  "resource": "Clarity"
+                }
               }
             ]
           }
@@ -41610,7 +42147,8 @@
                   }
                 ]
               }
-            }
+            },
+            "targetTiers": true
           },
           {
             "type": "branch",
@@ -43785,7 +44323,8 @@
               "filter": {
                 "whose": "ally",
                 "minAmount": 1,
-                "withinSquares": 10
+                "withinSquares": 10,
+                "rangeToTarget": true
               }
             }
           },
@@ -43796,7 +44335,8 @@
               "event": "forcedMovement",
               "filter": {
                 "whose": "ally",
-                "withinSquares": 10
+                "withinSquares": 10,
+                "rangeAtStart": true
               }
             }
           },
@@ -45110,7 +45650,8 @@
               "filter": {
                 "whose": "any",
                 "minAmount": 1,
-                "withinSquares": 10
+                "withinSquares": 10,
+                "rangeToTarget": true
               }
             }
           },
@@ -45713,6 +46254,13 @@
             "type": "effect",
             "target": "self",
             "effects": [
+              {
+                "kind": "aura",
+                "radius": 1,
+                "marker": true,
+                "toggle": true,
+                "color": "#9173cb"
+              },
               {
                 "kind": "note",
                 "text": "Beyondsight: you see through mundane obstructions 1 square thick or less. While your vision is adjusted this way you can't see the area within 1 square of you and have no line of effect to any creature or object in that area. You can restore your usual vision as a maneuver."
@@ -47387,7 +47935,8 @@
                   }
                 ]
               }
-            }
+            },
+            "targetTiers": true
           }
         ]
       }
@@ -47496,8 +48045,10 @@
             "target": "self",
             "effects": [
               {
-                "kind": "note",
-                "text": "Encore: use an ability you have observed being used this combat round, by hand. It must have the Strike keyword, cost 5 or fewer of a Heroic Resource, and cost no Malice. Use your Presence score for any power rolls, and any damage you deal is sonic damage."
+                "kind": "copyStrike",
+                "attribute": "Presence",
+                "damageType": "sonic",
+                "maxCost": 5
               }
             ]
           }
@@ -49415,7 +49966,8 @@
                 "expires": {
                   "event": "combatEnd",
                   "whose": "any"
-                }
+                },
+                "excludeCaster": true
               },
               {
                 "kind": "note",
@@ -50066,7 +50618,12 @@
               "filter": {
                 "whose": "ally",
                 "withinSquares": 1,
-                "minAmount": 1
+                "minAmount": 1,
+                "rangeToTarget": true,
+                "keywordsAll": [
+                  "Melee",
+                  "Strike"
+                ]
               }
             }
           },
@@ -50121,9 +50678,10 @@
                 "kind": "buff",
                 "label": "Rising Tension: double edge on one power roll of your choice next turn",
                 "modifier": "doubleEdge",
-                "appliesTo": "abilityRolls",
+                "appliesTo": "allRolls",
                 "duration": "endOfTurn",
-                "consume": "nextRoll"
+                "consume": "nextRoll",
+                "turnOf": "target"
               },
               {
                 "kind": "endCondition",
@@ -50136,7 +50694,8 @@
               },
               {
                 "kind": "note",
-                "text": "Rising Tension: the target can immediately take their turn after yours if they have not taken their turn already this round. Start their turn by hand when yours ends."
+                "text": "If the target has not acted this round, they can take their turn immediately after yours.",
+                "eligibleTurns": "targets"
               }
             ]
           }

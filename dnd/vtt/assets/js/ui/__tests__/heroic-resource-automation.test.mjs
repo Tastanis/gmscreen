@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   createHeroicResourceBoundaryQueue,
   formatHeroicResourcePrompt,
+  expiresAtRoundEnd, resourceGainWarning,
   heroicResourceOpeningBalance,
   heroicResourceTimingAllows,
   normalizeHeroicResourceAutomation,
@@ -11,6 +12,18 @@ import {
   resolveHeroicResourceAmount,
   ruleMatchesHeroicResourceEvent,
 } from '../heroic-resource-automation.js';
+
+test('a resource restriction warns for the specified bar and outlasts the first round boundary', () => {
+  const condition = { sourceAbility: 'Borrow From the Future', rider: {
+    type: 'resourceLimit', resource: 'Clarity', endsAt: 'roundEnd', throughRound: 5,
+  } };
+  assert.equal(expiresAtRoundEnd(condition, 4), false);
+  assert.equal(expiresAtRoundEnd(condition, 5), true);
+  assert.equal(expiresAtRoundEnd({ rider: { endsAt: 'roundEnd' } }, 4), true);
+  assert.equal(resourceGainWarning([condition], 'Essence', 5), '');
+  assert.equal(resourceGainWarning([condition], 'Clarity', 6), '');
+  assert.match(resourceGainWarning([condition], ' clarity ', 5), /Borrow From the Future.*Clarity.*round 5/);
+});
 
 test('only a single automatic opening with a known balance can accompany an early gain', () => {
   const rule = { event: 'combatStart', effect: { kind: 'set', amount: { from: 'victories' } }, autoApply: true };

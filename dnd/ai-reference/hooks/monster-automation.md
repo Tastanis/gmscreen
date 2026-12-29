@@ -1,5 +1,11 @@
 # Monster Automation Reference
 
+**New library tokens and saved map tokens.** The VTT applies `character_sheet/ability-automation/monster-library.json` when it reads a matching library card. `vtt/lib/MonsterAutomationCatalog.php` checks monster ID, ability group, title and the complete card revision. The stored library file stays unchanged. A revision with a changed card keeps its own automation. Linked library templates pick up current abilities when a new token is placed. Existing scene tokens keep their saved copies. The revision is a lookup guard and does not belong in imported monster JSON.
+
+The optional `guidance` in this local library file replaces one exact outdated sentence on a matched card. Use it to retire a direction that would otherwise cause a GM to apply the automated result twice. The original source text stays in the saved data. Do not add this field to a Monster Creator import.
+
+For trigger placement, individual choices, reaction timing and temporary copies, see [shared resolution](../../character_sheet/ability-automation/REGISTRY.md#shared-resolution-and-board-effects). Prefer a target picker unless the printed trigger identifies a particular creature. `targetName` and `endsNextTo` are exact token name filters. Keep turn eligibility in chat when the GM controls the tracker.
+
 Single entry point for authoring `automation` JSON on **monster** abilities (Strixhaven Monster Creator → VTT monster tray). The canonical field/enums registry is `../../character_sheet/ability-automation/REGISTRY.md` — everything there applies to monsters unless this file says otherwise. Read this file first, then confirm exact field shapes in REGISTRY.md.
 
 ## Where automation lives

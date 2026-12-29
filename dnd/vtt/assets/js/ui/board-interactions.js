@@ -5,11 +5,12 @@ import {chooseTeleportHeight,teleportDistance} from './teleport-choice.js';
 import {normalizeTeleportPrice,teleportReach,teleportCostQuestion, squaresFrom, squaresWalked } from './teleport-cost.js';
 import {abilityLogEntry,withAbilityLogEntry,createAbilityLogGuard} from './ability-log.js';
 import {boardConditionDuration} from '../state/normalize/automation-words.js';
-import {questionIsForThisPage,questionsKeptAtRoundStart,withAnsweredHeroPrompt,heroPromptWasAnswered,finishResourcePrompt,questionAfterPopup,dismissalEndsOffer,ownerQuestionRoute,newOwnerQuestion,ownerQuestionText,ownerQuestionWaitingText,withOwnerAnswer,readOwnerAnswer,DIRECTOR_USER_ID} from './owner-question.js';
+import {questionIsForThisPage,questionsKeptAtRoundStart,heroPromptWasAnswered,finishResourcePrompt,questionAfterPopup,dismissalEndsOffer,ownerQuestionRoute,newOwnerQuestion,ownerQuestionText,showOwnerChoices,ownerQuestionWaitingText,settleOwnerQuestion,readOwnerAnswer,DIRECTOR_USER_ID} from './owner-question.js';
 import {scopedFlagKey as buildScopedFlagKey,withScopedFlag,withoutScopedFlag} from './scoped-flags.js';
 import {malicePipFills,malicePipColour} from './malice-pips.mjs';
 import {newForcedMoveRecord,isForcedMoveRecord,forcedMoveRecordFresh,amendForcedMoveRecord,describeAmendedForcedMove} from './forced-move-record.js';
-import { intersectsFloor, resolveSupportSurfaces } from './floor-support.js';
+import { floorFallers } from './floor-support.js';
+import { matchingFormArt, paintFormMarker } from './token-forms.js';
 import { isTestDummy, dummyOf, dummyHeroOf, dummyIdFor, isDummyId, dummyPlacementId, dummyName, newDummyRecord } from './test-dummy.mjs';
 import { footprintGap, followSquare } from './grab-geometry.mjs';
 import { postUndo, newGroupId, undoChatLines, inUndoGroup, currentUndoTag, sheetTurnContext, noteUndo, currentUndoCause, isBookkeepingStep } from '../services/undo-client.js';
@@ -34,7 +35,7 @@ import {settleCollisionEffects,collisionDamageDealt} from '../services/collision
 import {PLAYER_CHARACTER_USER_IDS as visionOwnerProfiles, ACTIVE_PLAYER_USER_IDS} from '../state/normalize/map-levels.js';
 import {resolveForcedDrag} from './forced-drag.js';
 import {createMaliceChanges} from './malice-changes.mjs';
-import {forcedMoveLegalCells, forcedLineCells, isForcedMovePathLegal, footprintsOverlap, nearestPullCell, cellsOnMap, closestCell} from './forced-move-cells.js';
+import {forcedMoveLegalCells, forcedLineCells, isForcedMovePathLegal, closesGap, footprintsOverlap, nearestPullCell, cellsOnMap, closestCell} from './forced-move-cells.js';
 import {configureCharacterOperationJournal} from '../services/character-operation-journal.js';
 import {confirmCharacterWrite} from '../services/character-write.js';
 import {spendCharacterRecoveries} from '../services/recovery-spend.js';
@@ -44,7 +45,8 @@ import {runZoneBoundary} from '../services/zone-boundary.js';
 import {executeClaimedZoneEntry,assertZoneEntryOutcomesConfirmed,confirmedZoneSender} from '../services/zone-entry-claims.js';
 import {assertPersistentZoneStillActive} from './persistent-zone-lifecycle.js';
 import {resolvePersistentZoneLevelId,doesPersistentZoneOverlapPlacement,doesPersistentZoneMovementEnter,countPersistentZoneSquares} from './persistent-zone-geometry.js';
-import {normalizeAutomationAuraId,createAutomationAuraId,cloneAutomationAuraRecord,getAutomationAuraRecords,getRenderableAurasForPlacement} from './token-aura-records.js';
+import {portalGroups, portalMovement, portalRecords, portalExitCells, collisionReminder, sameSpot, expiredTethers, shiftStopWarning, vacatedCells} from './linked-areas.js';
+import {normalizeAutomationAuraId,createAutomationAuraId,cloneAutomationAuraRecord,getAutomationAuraRecords,getRenderableAurasForPlacement,resizeAuraRecord} from './token-aura-records.js';
 import {normalizePlacementForRender,toBoolean} from './token-render-normalize.js';
 import {normalizePlacementCondition,ensurePlacementCondition,normalizePlacementConditions,ensurePlacementConditions,buildConditionKey,normalizeConditionDurationValue,normalizeConditionPotency} from './token-conditions.js';
 // One condition list for the token, the side panel and the character sheet (October 2026).
@@ -55,6 +57,7 @@ import {syncTokenTeamAffiliation,syncSquadBadge,paintTokenMarkIndicator,paintTok
 import {normalizeHitPointsValue,normalizePlacementHitPoints,parseHitPointsNumber,calculateHitPointsFillPercentage,formatHitPointsDisplayParts,syncTokenHitPoints,shouldRevealPlacementHitPointValues} from './token-hit-points.js';
 import {wallSquareKey,nextWallElevation} from './wall-cubes.js';
 import {wallBreakFields,squareMarks,wallStamina,breakSummary,markCubes} from './wall-break.mjs';
+import {abilityWalls,occupiedByWall,nearestWallLandings,wallMovementEffects} from './wall-effects.js';
 import {WALL_BAR_STYLE,showBar,placeBar} from './wall-break-bar.js';
 import {createTemplateGeometry, TEMPLATE_COLORS} from './template-geometry.js';
 import {resolveTemplateLevelPresentation, applyTemplateVisibilityMask, clearTemplateVisibilityMask} from './template-presentation.js';
@@ -83,15 +86,17 @@ import {
   shouldExpireReadyTriggerAtTurnEnd,
   syncTriggeredActionIndicator,
 } from './automation-trigger-ready.js';
-import { buildAutomationTriggerPredicate } from './automation-trigger-predicate.js';
+import { buildAutomationTriggerPredicate, straightApproach } from './automation-trigger-predicate.js';
 import {
   createTriggerLifetimeState,
   shouldExpireTriggerEntry,
 } from './automation-trigger-lifetime.js';
-import { getPowerRollSuggestions, collectRollPassives, collectSenses } from './power-roll-suggestions.js';
+import { getPowerRollSuggestions, hiddenEffectSuggestions, collectRollPassives, collectSenses } from './power-roll-suggestions.js';
 import {
   createHeroicResourceBoundaryQueue,
   formatHeroicResourcePrompt,
+  resourceGainWarning,
+  expiresAtRoundEnd,
   heroicResourceOpeningBalance,
   heroicResourceTimingAllows,
   normalizeHeroicResourceAutomation,
@@ -157,6 +162,9 @@ import { setResourceTurn, noteResourceLevel, resourceLevelOf } from './resource-
 import { createRequestedTestCoordinator } from './requested-test-coordinator.js';
 import { hasHiddenCondition } from './hiding.js';
 import { findLibraryToken, newSummonRequest, withSummonRequest, openSummonRequests, withSummonResult, readSummonResult, summonSquares, summonedFields, isBanished, summonsDueAt, summonsOf } from './summons.js';
+import { summonTemplate, summonProfile, summonProfileFields, summonCopyTemplate, summonCopyFields, summonCommands, showSummonCommands } from './summons.js';
+import { universalActionsData, loadUniversalActions } from './universal-actions.js';
+import { counterRule, counterActions, immuneToCounter, resolveCounterStrike, fieldOffers } from './counter-rules.js';
 import { wardAgainst, withoutWardsFor, conditionsFromAbility } from './ability-ward.js';
 import { speedRulesFor, speedAfterRules, conditionImmunityFor, triggeredActionsStoppedBy, immunityRemovedFor } from './buff-rules.js';
 import { staminaFloorFor, damageAllowed, protectorFor, splitDamage, staminaValueFor, staminaAtMost } from './stamina-rules.js';
@@ -219,7 +227,7 @@ import {
   writeSheetStamina,
   subscribeToStaminaSync,
 } from '../services/stamina-sync-service.js';
-import { placementStaminaChange, damageReceipt, reducePastDamage } from '../sync-v2/placement-stamina.js';
+import { placementStaminaChange, damageReceipt, reducePastDamage, answerStrike } from '../sync-v2/placement-stamina.js';
 import {
   cloneArraySimple,
   mergeArrayByIdWithTimestamp,
@@ -251,6 +259,7 @@ import {
   advanceCombatRoundState,
   completeCombatantTurnState,
   getWaitingCombatantsByTeam as buildWaitingCombatantsByTeam,
+  eligibleTurnNote,
   pickPlayerQuickStartCombatantId,
   pickNextCombatantId as selectNextCombatantId,
   validateAutomationTurnStartWindow,
@@ -281,12 +290,12 @@ import {
   refreshCombatantStateClasses as refreshRenderedCombatantStateClasses,
   renderCombatTracker,
 } from '../combat/combat-renderer.js';
-import { squadForPlacement, squadsOnScene, squadPool, damageSquad, healSquad, squadMinionsAlive, describeSquadHeal, pickCaptain, livingCaptain, captainBonusFor, captainFeature, captainAction, squadBadge, describeCaptainBonus } from './minion-squads.mjs';
+import { squadForPlacement, fallenOptions, revivalOps, squadsOnScene, squadPool, damageSquad, healSquad, squadMinionsAlive, describeSquadHeal, pickCaptain, livingCaptain, captainBonusFor, captainFeature, captainAction, squadBadge, describeCaptainBonus } from './minion-squads.mjs';
 import { lacksDefenses, monsterIdOf, restoredDefenses } from './monster-defense-repair.mjs';
 import { endEffectFor } from './end-effect.mjs';
 import { mountPopupSpot } from './popup-spot.js';
 import { mountPopupAttention } from './popup-attention.js';
-import { statBonusesOf, statBonusNote, signed } from './stat-bonuses.mjs';
+import { statBonusesOf, statBonusNote, signed, standingSaveBonuses } from './stat-bonuses.mjs';
 import { breakOffer, breakPieces, breakIds, brokenSummary, openBreakPicker } from './ability-break-picker.mjs';
 import { createTokenSpeedResolver } from '../token-system/speed-resolver.js';
 
@@ -814,29 +823,17 @@ export function mountBoardInteractions(store, routes = {}) {
   const droppingThroughFloor = new Set();
   window.vttDropFromBrokenFloor = async (names, sceneId) => {
     if (!isGmUser() || !sceneId || sceneId !== getActiveSceneId() || !Array.isArray(names) || !names.length) return;
-    const state = boardApi.getState?.() ?? {}, design = state.boardState?.sceneState?.[sceneId]?.environment?.walls?.value || {}, roofs = design.roofs || [];
-    const byPlate = new Map();
-    for (const name of names) { const at = String(name).lastIndexOf('@'); if (at < 1) continue; const plate = name.slice(0, at); if (!byPlate.has(plate)) byPlate.set(plate, new Set()); byPlate.get(plate).add(name.slice(at + 1)); }
-    for (const placement of getActiveScenePlacements(state)) {
-      const squares = byPlate.get(placement?._supportSurfaceId);
-      if (!squares || ['fly', 'hover'].includes(placement.movementMode)) continue;
-      const roof = roofs.find((item) => item.id === placement._supportSurfaceId), height = Number(roof?.height);
-      if (!roof || !Number.isFinite(height)) continue;
-      const left = Number(placement.column) || 0, top = Number(placement.row) || 0, w = Math.max(1, Number(placement.width) || 1), h = Math.max(1, Number(placement.height) || 1);
-      let on = false;
-      for (let r = Math.floor(top + 1e-7); r < Math.ceil(top + h - 1e-7) && !on; r++) for (let c = Math.floor(left + 1e-7); c < Math.ceil(left + w - 1e-7); c++) if (squares.has(`${c},${r}`)) { on = true; break; }
-      if (!on) continue;
-      // Still held up by the rest of the deck (a big creature over a one-square hole): it stays. Judged from the squares
-      // named here as well as the plate's own list, as the page may not have the saved holes yet.
-      const holed = resolveSupportSurfaces({ nodes: design.nodes, roofs: [{ ...roof, broken: [...new Set([...(roof.broken || []), ...squares])] }] })[0];
-      if (holed && intersectsFloor(placement, holed)) continue;
+    const state = boardApi.getState?.() ?? {}, walls = state.boardState?.sceneState?.[sceneId]?.environment?.walls;
+    const unreduced = walls?.unreducedFalls || [];
+    for (const { placement, height } of floorFallers(walls?.value || {}, names, getActiveScenePlacements(state))) {
       const dropKey = `${sceneId}|${placement.id}|${placement._supportSurfaceId}`;
       if (droppingThroughFloor.has(dropKey)) continue;
       droppingThroughFloor.add(dropKey);
       setTimeout(() => droppingThroughFloor.delete(dropKey), 8000);
       try {
-        await tokenMovementRuntime.submitPlacementOps([{ type: 'placement.update', sceneId, placementId: placement.id, patch: { movementMode: 'hover', flightHeight: height } }]);
-        await tokenMovementRuntime.submitPlacementOps([{ type: 'placement.update', sceneId, placementId: placement.id, patch: { movementMode: 'ground', flightHeight: null } }]);
+        const full = unreduced.some(f => f.id === placement.id && names.includes(f.square));
+        await tokenMovementRuntime.submitPlacementOps([{ type: 'placement.update', sceneId, placementId: placement.id, patch: { movementMode: 'hover', flightHeight: height, ...(full ? { fullHeightDrop: true } : {}) } }]);
+        await tokenMovementRuntime.submitPlacementOps([{ type: 'placement.update', sceneId, placementId: placement.id, patch: { movementMode: 'ground', flightHeight: null, ...(full ? { fullHeightDrop: null } : {}) } }]);
       } catch (error) { console.error('[VTT] dropping a creature through a broken floor', error); }
     }
   };
@@ -927,7 +924,7 @@ export function mountBoardInteractions(store, routes = {}) {
       updateStatus(extra > 0 ? `Climbed down ${Math.round(record.details?.squares || 0)}: ${extra} more movement${counted ? '' : ' (not counted: not this creature\u2019s turn)'}.` : 'Climbed down.');
     },
   };
-  const fallReview = mountFallReview({climbing:fallClimbing,context:()=>({userId:getCurrentUserId(),sceneId:getActiveSceneId()}),placement:getPlacementFromStore,traits:getAutomationTraitsForPlacement,damage:applyAutomationCollisionDamage,
+  const fallReview = mountFallReview({climbing:fallClimbing,context:()=>({userId:getCurrentUserId(),sceneId:getActiveSceneId()}),placement:getPlacementFromStore,traits:getAutomationTraitsForPlacement,damage:applyAutomationCollisionDamage,fallReaction,
     prone:async id=>{const result=applyConditionToPlacement(id,{name:'Prone'},{returnSavePromise:true});if(!result)throw Error('Prone could not be saved');await awaitSuccessfulPlacementSave(result);}});
   configureCharacterOperationJournal(getCurrentUserId());
   const syncV2Config =
@@ -1363,8 +1360,8 @@ export function mountBoardInteractions(store, routes = {}) {
       clearEndOfTurnConditionsForTarget(finishedId).forEach((entry) => {
         const possessive = formatPossessiveName(entry?.tokenName ?? 'Token');
         (Array.isArray(entry?.conditions) ? entry.conditions : []).forEach((condition) => {
-          const name = typeof condition?.name === 'string' ? condition.name.trim() : '';
-          if (name) {
+          const name = String(condition?.label || condition?.name || '').trim();
+          if (name && name !== 'hiddenEffect') {
             showConditionBanner(`${possessive} ${name} has ended.`, { tone: 'reminder' });
           }
         });
@@ -1390,6 +1387,7 @@ export function mountBoardInteractions(store, routes = {}) {
         resourceRecipientId: transition.turnStartResourceRecipientId,
       });
       runPersistentZoneBoundary(combatantId, 'startOfTurn');
+      offerPortalExtensions(combatantId);
       notifyConditionTurnStart(combatantId);
       // "Until the start of your next turn": what this creature put on anyone ends now.
       clearEndOfTurnConditionsForTarget(combatantId, 'start').forEach((entry) => {
@@ -1484,8 +1482,11 @@ export function mountBoardInteractions(store, routes = {}) {
     const claimBoundary = (boundary) => {
       tokenMovementRuntime
         .claimCombatAutomation(sceneId, operationId, boundary)
-        .then((result) => {
+        .then(async (result) => {
           if (result?.idempotent !== true) {
+            // The tracker can advance while the previous ability's counter
+            // is still saving. Only the rules that read it need its answer.
+            if (pendingCounterWrites) await tokenMovementRuntime.settleTokenChanges();
             runAcceptedCombatTransitionEffects(transition, combat, { boundary });
           } else if (boundary === 'transition' && transition?.type === 'combat.end') {
             resetAutomationScopedFlags('all');                    // a second Director's page
@@ -1659,9 +1660,12 @@ export function mountBoardInteractions(store, routes = {}) {
     return { refunded: true };
   }
 
-  function abilityTargetDistance(from, to) {
+  function abilityTargetDistance(from, to, position) {
     const levels = getActiveSceneTokenLevelState();
     if (!from || !to) return null;
+    if (Number.isFinite(position?.column) && Number.isFinite(position?.row)) {
+      to = { ...to, row: position.row, column: position.column, levelId: position.levelId, flightHeight: position.flightHeight };
+    }
     const heights = teleportFloorElevations(levels);
     const height = p => p.flightHeight ?? (window.terrainPrototype?.active ? window.terrainPrototype.groundFor(p) : null) ?? heights.get(p.levelId || BASE_MAP_LEVEL_ID);
     const a = height(from), b = height(to);
@@ -1739,9 +1743,10 @@ export function mountBoardInteractions(store, routes = {}) {
   }
   // A forced move made by hand, told to the rules and triggers that wait for one: a straight Ctrl-drag is a push, one
   // with corners a slide, with all its squares. The pusher is whoever's turn it is.
-  function announceHandForcedMove(id, moved, verb) {
+  function announceHandForcedMove(id, moved, verb, before) {
     const after = getPlacementFromStore(id), pusher = activeCombatantId && activeCombatantId !== id ? activeCombatantId : '';
     const pushed = { placementId: id, targetId: id, targetName: tokenLabel(after) || '', sourceId: pusher, actorId: pusher, distance: moved, movedDistance: moved, requestedDistance: moved, verb, abilityName: 'Forced move by hand', manual: true };
+    if (before) pushed.moveStart = { column: before.column, row: before.row, levelId: before.levelId, flightHeight: before.flightHeight };
     triggerFire('forcedMovement', pushed);
     triggerFire('forcedMovementDealt', pushed);
   }
@@ -1833,7 +1838,7 @@ export function mountBoardInteractions(store, routes = {}) {
         }
       }
       // The slide is announced once, as a slide, with every square it went (Brandon, November 9, 2026), not as a push a leg.
-      if (slid > 0 && sceneId === getActiveSceneId()) announceHandForcedMove(id, slid, 'slide');
+      if (slid > 0 && sceneId === getActiveSceneId()) announceHandForcedMove(id, slid, 'slide', start);
       return made;
     }
     if(movementKind==='teleport'){
@@ -1958,9 +1963,15 @@ export function mountBoardInteractions(store, routes = {}) {
     const collisions = new Map();
     // "Can't shift" (Inertial Anchor): a warning, never a block (Brandon: "we need to be able to override that").
     if (movementKind === 'shift') {
-      const stuck = moves.map((move) => getPlacementFromStore(move.placementId)).filter((placement) => placement && cannotShift(placement));
+      const stuck = moves.flatMap(move => {
+        const placement = getPlacementFromStore(move.placementId);
+        if (!placement) return [];
+        const sentries = adjacentShiftRules(placement);
+        const why = cannotShift(placement) || (sentries.length && shiftStopWarning(placement, move.path, move, sentries, getActiveSceneTokenLevelState()));
+        return why ? [tokenLabel(placement) + ': ' + why] : [];
+      });
       if (stuck.length) {
-        const anyway = await confirmBoardAction(`${stuck.map((placement) => tokenLabel(placement)).join(', ')} can't shift right now (${stuck.map((placement) => cannotShift(placement)).join(', ')}). Shift anyway?`, { title: "Can't shift", confirmText: 'Shift anyway', cancelText: 'Cancel' });
+        const anyway = await confirmBoardAction(`${stuck.join(' ')} Shift anyway?`, { title: "Can't shift", confirmText: 'Shift anyway', cancelText: 'Cancel' });
         if (!anyway || sceneId !== getActiveSceneId()) { renderTokens(boardApi.getState?.() ?? {}, tokenLayer, viewState); updateStatus('Did not shift.'); return; }
       }
     }
@@ -2011,25 +2022,34 @@ export function mountBoardInteractions(store, routes = {}) {
       const points = [{ column: origin.column, row: origin.row }, ...(move.path || []).slice(1), { column: move.column, row: move.row }];
       return window.terrainZones.routeCost(points, { kind: 'shift', actor: origin }).shiftInDifficult;
     });
+    const beforeWalls = movementKind === 'forced' ? currentAbilityWalls(sceneId) : null;
     return tokenMovementRuntime.submitMoves(sceneId, intendedMoves, canonical)
       .then(async (results) => {
         movementAccepted = true;
         if (source === 'drag' && ['teleport','forced'].includes(movementKind)) {
           for (let index=0;index<moves.length;index++) {
             const id=moves[index].placementId, result=results[index] || results[0];
-            fireEntersSpace(id, canonical[id], getPlacementFromStore(id), { kind: movementKind, sceneId });
             const outcomes=await checkPersistentZoneEntries(id,canonical[id],getPlacementFromStore(id),{sceneId,kind:movementKind,movementOperationId:result?.event?.operationId});
             assertZoneEntryOutcomesConfirmed(outcomes);
           }
         }
 
-        if(movementKind==='forced')await settleCollisionEffects(results[0]?.event?.operationId,(id,amount,type)=>applyAutomationCollisionDamage(id,amount,type,{movedId:moves[0].placementId}));
+        const settled = movementKind === 'forced'
+          ? await settleCollisionEffects(results[0]?.event?.operationId,(id,amount,type)=>applyAutomationCollisionDamage(id,amount,type,{movedId:moves[0].placementId}))
+          : null;
+        if (source === 'drag' && ['teleport','forced'].includes(movementKind)) {
+          for (const move of moves) {
+            const id = move.placementId;
+            const collision = settled && {...collisions.get(id), ...(breakThrough ? {...breakThrough, brokeThrough:true} : {}), settled};
+            fireEntersSpace(id, canonical[id], getPlacementFromStore(id), { kind: movementKind, sceneId, collision, intent:move, beforeWalls });
+          }
+        }
         // A push made by hand (Ctrl-drag) is a forced move like an ability's: rules and triggers that wait for one hear it
         // (Brandon, November 2026: Indigo's Clarity never came from a hand-made push). The pusher is whoever's turn it is.
         if (source === 'drag' && movementKind === 'forced' && announce) {
           const id = moves[0].placementId, before = canonical[id], after = getPlacementFromStore(id);
           const moved = before && after ? Math.max(Math.abs((after.column || 0) - (before.column || 0)), Math.abs((after.row || 0) - (before.row || 0))) : 0;
-          if (moved > 0) announceHandForcedMove(id, moved, 'push');
+          if (moved > 0) announceHandForcedMove(id, moved, 'push', before);
         }
         clearSyncFailure();
         // Climbing down part-way: let down the squares chosen, and charged for them (climbing down costs as climbing).
@@ -3027,7 +3047,18 @@ export function mountBoardInteractions(store, routes = {}) {
       if (!picked) return { cancelled: true };
       if (!picked.length) return { broke: false };
       const ids = breakIds(things, picked);
-      const result = await breakPieces({ sceneId, ids, operationId: `ability-break-${globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`}` });
+      let unreduced = [];
+      if (payload.what === 'floor' && typeof payload.beforeFall === 'function') {
+        const state = boardApi.getState?.() ?? {};
+        const design = state.boardState?.sceneState?.[sceneId]?.environment?.walls?.value || {};
+        const fallers = floorFallers(design, ids, getActiveScenePlacements(state))
+          .filter(({ placement }) => !objectRulesFor(placement) && (isGmUser() || !isAutomationPlacementHidden(placement)));
+        const rolls = await payload.beforeFall(fallers);
+        if (!rolls || sceneId !== getActiveSceneId()) return { cancelled: true };
+        unreduced = rolls.unreduced || [];
+      }
+      if (sceneId !== getActiveSceneId()) return { cancelled: true };
+      const result = await breakPieces({ sceneId, ids, unreduced, operationId: `ability-break-${globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`}` });
       return { broke: Boolean(result?.broke), count: picked.length, summary: brokenSummary(things, picked) };
     } catch (error) {
       console.warn('[VTT] ability break failed', error);
@@ -3124,14 +3155,17 @@ export function mountBoardInteractions(store, routes = {}) {
 
   // ---------- object tokens (traps, hazards, siege engines) ----------
   function objectRulesFor(placement) {
+    if (placement?.summonProfile && placement.automationTraits?.role === 'object') return { inTracker: false };
     const monster = placement?.monster || null;
     return monster ? objectRules(monster, monsterPassivesOfKind) : null;
   }
 
   // `entersSpace`: a creature came onto (or within N of) a token's squares by any movement. Fired once per move,
   // with how near it came to every other token.
-  function fireEntersSpace(movingId, from, to, { path = [], undoGroup = '', kind = 'walk', sceneId = getActiveSceneId() } = {}) {
+  function fireEntersSpace(movingId, from, to, { path = [], undoGroup = '', kind = 'walk', sceneId = getActiveSceneId(), collision, intent, exiting = false, beforeWalls } = {}) {
     if (!movingId || !from || !to) return;
+    try { checkLinkedAreas(movingId, from, to, {path,kind,sceneId,collision,intent,exiting,beforeWalls}); }
+    catch (error) { console.warn('[VTT] Check effects along this move', error); }
     const perWatcher = new Map();
     for (const watcher of getPlacementsForActiveScene()) {
       if (!watcher?.id || watcher.id === movingId) continue;
@@ -3607,6 +3641,20 @@ export function mountBoardInteractions(store, routes = {}) {
       content.appendChild(descriptionElement);
     }
 
+    // Owner questions can offer several choices and keep the board usable.
+    if (Array.isArray(options.actions)) {
+      const list = document.createElement('div');
+      list.className = 'vtt-owner-choices';
+      for (const item of options.actions) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'vtt-condition-banner__action';
+        button.textContent = item.label;
+        button.addEventListener('click', item.onClick, { once: true });
+        list.appendChild(button);
+      }
+      content.appendChild(list);
+    }
     // One button for what the banner reports (the new fight's Undo).
     if (options.action && typeof options.action.onClick === 'function') {
       const actionButton = document.createElement('button');
@@ -3867,6 +3915,20 @@ export function mountBoardInteractions(store, routes = {}) {
     const placementId = event?.detail?.placementId;
     if (placementId) toggleTriggeredActionState(placementId);
   });
+  document.addEventListener('vtt:respite', event => {
+    const character = event.detail?.character;
+    for (const token of getPlacementsForActiveScene()) {
+      if (!character || sheetIdForPlacement(token)?.toLowerCase() !== character) continue;
+      for (const rule of counterActions(universalActionsData(), token, 'respite')) {
+        const value = token.counters[rule.name];
+        showConditionBanner(tokenLabel(token) + ' finished a respite. Clear ' + value + ' ' + rule.label + '?', {
+          action: { label:'Clear', onClick:() => {
+            if (getTokenCounter(token.id,rule.name) === value) changeTokenCounter({placementId:token.id,name:rule.name,op:'set',amount:0,expected:value});
+          } },
+        });
+      }
+    }
+  });
   document.addEventListener('vtt:toggle-turn-action-usage', (event) => {
     const placementId = event?.detail?.placementId;
     const actionKind = event?.detail?.actionKind;
@@ -3932,8 +3994,13 @@ export function mountBoardInteractions(store, routes = {}) {
       const stops = [from, ...(Array.isArray(detail.path) ? detail.path.map((corner) => ({ ...from, column: corner.column, row: corner.row })) : []), to];
       const walked = stops.slice(1).reduce((sum, stop, index) => sum + automationChebyshevDistance(stops[index], stop), 0);
       const movedDistance = distanceWithFloorHeight(walked, from, to, getActiveSceneTokenLevelState(state));
+      if (triggerRegistry.byEvent.get('targeted')?.some(entry => entry.match?.filter?.approachMin)) {
+        recentApproaches.set(movingId, { turn: boardTurnStamp(), sceneId, stops: stops.map(({ column, row, width, height }) => ({ column, row, width, height })) });
+        if (recentApproaches.size > 128) recentApproaches.delete(recentApproaches.keys().next().value);
+      }
       triggerFire('move', {
         placementId: movingId, undoGroup: detail.undoGroup,
+        movementOperationId: detail.movementOperationId,
         sourceId: movingId,
         // Every square it walked, the start first ("you can teleport them at any point during the move").
         squares: squaresWalked(stops),
@@ -4033,6 +4100,10 @@ export function mountBoardInteractions(store, routes = {}) {
   // via `register({tokenId, eventType, predicate, abilityId})`.
   const triggerRegistry = { byEvent: new Map(), byToken: new Map() };
   const automationScopedFlags = new Set();
+  // Only the attacking page needs to remember which targets reacted.
+  // One id per offered strike, even with multiple reactions on the same token.
+  const watchedStrikes = new Map();
+  const recentApproaches = new Map();
   let heroicResourcePromptQueue = Promise.resolve();
 
   // "Once a turn / round / fight" marks. Each page remembers its own (automationScopedFlags); while a fight is running
@@ -4249,7 +4320,9 @@ export function mountBoardInteractions(store, routes = {}) {
 
   function watchRecordOf(entry) {
     return JSON.parse(JSON.stringify({
-      key: watchKey(entry.targetIds), until: entry.until || null,
+      key: entry.registrationKey?.startsWith('watch:') ? entry.registrationKey.slice(6) : watchKey(entry.targetIds), until: entry.until || null,
+      ...(entry.copyCatalogId ? { copyCatalogId: entry.copyCatalogId } : {}),
+      ...(Number.isInteger(entry.triggerIndex) ? { triggerIndex: entry.triggerIndex } : {}),
       abilityId: entry.abilityId, abilityName: entry.abilityName || '', match: entry.match, targetIds: entry.targetIds || [],
       effects: entry.effects || [], autoResolve: Boolean(entry.autoResolve), effectTarget: entry.effectTarget || '',
       expires: entry.expires || null, usageLimit: entry.usageLimit || null, condition: entry.condition || '',
@@ -4287,6 +4360,8 @@ export function mountBoardInteractions(store, routes = {}) {
       usageLimit: record.usageLimit && typeof record.usageLimit === 'object' && record.usageLimit.key ? record.usageLimit : null,
       expires: record.expires || null, lifetimeState: record.lifetimeState ? { ...record.lifetimeState } : null,
       registrationKey: `watch:${record.key ?? watchKey(record.targetIds)}`, until: record.until || null,
+      ...(record.copyCatalogId ? { copyCatalogId: record.copyCatalogId } : {}),
+      ...(Number.isInteger(record.triggerIndex) ? { triggerIndex: record.triggerIndex } : {}),
     };
     const matches = buildAuthoredTriggerPredicate(entry);
     entry.predicate = (payload, self) => (entry.eventType === 'move' && payload?.kind === 'teleport' && entry.match?.filter?.teleport !== true ? false : matches(payload, self));
@@ -4310,7 +4385,9 @@ export function mountBoardInteractions(store, routes = {}) {
     // page's own included, whose time is up by the combat's record has run out.
     for (const entries of [...triggerRegistry.byToken.values()]) {
       for (const entry of [...entries]) {
-        const taken = entry?.registrationSource === SHARED_WATCH && !held.has(`${entry.tokenId}|${entry.abilityId}|${entry.registrationKey}`);
+        const watchesScene = entry?.registrationSource === SHARED_WATCH
+          || (entry?.registrationSource === 'runtime' && entry.registrationKey && entry.expires?.whenDying);
+        const taken = watchesScene && !held.has(`${entry.tokenId}|${entry.abilityId}|${entry.registrationKey}`);
         if (taken || (entry?.until && watchHasRunOut(entry.until, entry.tokenId))) triggerUnregisterEntry(entry);
       }
     }
@@ -4334,15 +4411,51 @@ export function mountBoardInteractions(store, routes = {}) {
     return '';
   }
 
+  function fallReaction(record) {
+    const ally = record.targetId;
+    const receipt = { id:'fall:' + JSON.stringify([record.sceneId,record.operationId,ally]), sourceId:ally };
+    const payload = {sourceId:ally,targetId:ally,placementId:ally,fallId:receipt.id,
+      squares:record.details?.squares,landedOn:record.details?.collidedIds || []};
+    // Only relevant falls carry a receipt. No movement history, copies of the
+    // scene, or normal attacks need to be retained.
+    const candidates = new Set((triggerRegistry.byEvent.get('fall') || [])
+      .filter(entry=>entry.predicate(payload,entry)).map(entry=>entry.tokenId));
+    if (!candidates.size) return null;
+    return {receipt, track:id=>id===ally || candidates.has(id), offer:()=>triggerFire('fall',payload)};
+  }
+
   function triggerFire(eventType, payload, { resourcesHandled = false } = {}) {
     try { syncSharedWatches(); } catch (err) { console.warn('[VTT] shared watches could not be read', err); }
+    if (eventType === 'move' || eventType === 'forcedMovement') {
+      runMovementRiders(eventType, payload).catch(error => console.warn('[VTT] movement condition failed', error));
+    }
     if (eventType === 'staminaChange') fireWindedAndDying(payload);
+    if (eventType === 'damageDealt' && payload?.sourceId && payload.amount > 0) {
+      const actor = getPlacementFromStore(payload.sourceId);
+      if (actor) conditionsOfToken(actor).filter(condition => condition?.rider?.untilDealsDamage)
+        .forEach(condition => removeConditionFromPlacementByCondition(actor.id, condition));
+    }
     if (eventType === 'damage') noteMaintainedDamage(payload).catch((err) => console.warn('[VTT] persistent damage check failed', err));
+    if (eventType === 'damage' && payload?.amount > 0) {
+      const id = payload.targetId || payload.placementId;
+      const token = id && getPlacementFromStore(id);
+      if (token?.summonGoneOnDamage && token.summonedBy && !token.summonGone) {
+        endSummonedTokens([id], 'took damage');
+      }
+    }
     const list = [...(triggerRegistry.byEvent.get(eventType) || [])];
     for (const entry of list) {
       try {
         if (entry.predicate(payload, entry)) {
+          if (entry.trackStrike && eventType === 'targeted' && payload?.strikeId) {
+            watchedStrikes.set(payload.strikeId, { targetId: payload.targetId, sourceId: payload.sourceId });
+            if (watchedStrikes.size > 128) watchedStrikes.delete(watchedStrikes.keys().next().value);
+          }
           if (entry.autoResolve) {
+            // Two creatures with retaliatory effects can hit each other.
+            // A single chain must never fire the same watch recursively.
+            const key = JSON.stringify([entry.tokenId, entry.abilityId, entry.registrationKey]);
+            if (payload?.reactionChain?.includes(key)) continue;
             autoResolveAuthoredTrigger(entry, payload, eventType).catch((err) => {
               console.warn('[VTT] Auto-resolved trigger failed for', eventType, err);
             });
@@ -4358,6 +4471,7 @@ export function mountBoardInteractions(store, routes = {}) {
             payload?.sourceId || null,
             {
               eventType, payload, at: Date.now(), triggerName: entry.abilityName || '',
+              ...(entry.copyCatalogId ? { copyCatalogId: entry.copyCatalogId } : {}),
               ...(Number.isInteger(entry.triggerIndex) ? { triggerIndex: entry.triggerIndex } : {}),
               ...(['popup', 'run'].includes(entry.resolveMode) ? { popup: true } : {}),
               ...(entry.resolveMode === 'run' ? { run: true } : {}),
@@ -4423,6 +4537,16 @@ export function mountBoardInteractions(store, routes = {}) {
     if (Number.isFinite(max) && max > 0 && before > max / 2 && after <= max / 2) triggerFire('winded', detail);
     if (before > 0 && after <= 0) {
       triggerFire('dying', detail);
+      const due = getActivePersistentZones().filter(z => z.casterId === placementId && z.expires?.whenDying);
+      if (due.length) endPersistentZonesByTime(due, 'caster is dying').catch(error => showConditionBanner(error.message));
+      const ending = getAutomationAuraRecords(placement).filter(aura => aura.automation?.expires?.whenDying);
+      if (ending.length) {
+        updatePlacementById(placementId, target => ending.forEach(aura => removeAutomationAuraRecord(target, aura.id)));
+        redrawAfterRuleChange();
+      }
+      for (const record of Array.isArray(placement?.runtimeTriggers) ? placement.runtimeTriggers.slice() : []) {
+        if (record?.expires?.whenDying) unshareRuntimeWatch(placementId, record.abilityId, record.key ?? watchKey(record.targetIds));
+      }
       // What lasts "until you are dying" ends for everybody it was put on.
       try { endConditionsByRider((condition) => condition.rider?.untilSourceDying === true && condition.sourceId === placementId, `${tokenLabel(placement) || 'its source'} is dying`); } catch (error) { console.warn('[VTT] until-dying effects', error); }
       // A summoned token that goes at 0 Stamina, and those that go when their summoner is dying.
@@ -4470,6 +4594,9 @@ export function mountBoardInteractions(store, routes = {}) {
     const effects = Array.isArray(entry?.effects) ? entry.effects : [];
     if (!effects.length) return;
     const sourcePlacement = getPlacementFromStore(entry.tokenId);
+    if (entry.expires?.whenDying && (parsePlacementStaminaValue(sourcePlacement?.hp?.current) ?? 1) <= 0) return;
+    const reactionChain = [...(Array.isArray(payload.reactionChain) ? payload.reactionChain : []),
+      JSON.stringify([entry.tokenId, entry.abilityId, entry.registrationKey])];
     // "1 damage for each square they move": the amount is the squares of the move that set the watch off.
     const moved = Math.max(0, Math.trunc(Number(payload?.movedDistance ?? payload?.distance) || 0));
     const resolved = effects.map((effect) => {
@@ -4493,6 +4620,7 @@ export function mountBoardInteractions(store, routes = {}) {
         abilityId: entry.abilityId || '',
         abilityName: entry.abilityName || 'Triggered Ability',
         effects: list,
+        damageDetails: { actionId: entry.abilityId || '', actionKind: 'aura', reactionChain },
         placements: resolveAutoTriggerPlacements(key ? { ...entry, effectTarget: key } : entry, payload),
         reason: eventType || 'trigger',
       });
@@ -4529,6 +4657,8 @@ export function mountBoardInteractions(store, routes = {}) {
       if (damage) {
         const hit = {
           placementId,
+          before: beforeValue,
+          after: afterValue,
           targetId: placementId,
           sourceId: damageSourceId,
           amount: damage.amount,
@@ -4657,6 +4787,10 @@ export function mountBoardInteractions(store, routes = {}) {
       activeCombatantId,
       ...payload,
     };
+    if (eventType === 'turnStart' && boundaryPayload.placementId) {
+      const members = getGroupMembers(boundaryPayload.placementId);
+      for (const id of members.length ? members : [boundaryPayload.placementId]) expireAuraGrowth('turnStart',id);
+    }
     // Expire ready "!" markers BEFORE firing this boundary's triggers, so a
     // marker armed by an end-of-turn trigger survives into the next turn.
     if (eventType === 'turnEnd') {
@@ -4676,9 +4810,19 @@ export function mountBoardInteractions(store, routes = {}) {
       console.warn(`[VTT] automation aura ${eventType} failed`, err);
     });
     try { expirePersistentZoneLifetimes(eventType, boundaryPayload); } catch (err) { console.warn('[VTT] zone lifetime check failed', err); }
+    // The Director who advances the round runs these once, including objects
+    // and unmoving tokens which never appear in the initiative tracker.
+    if ((eventType === 'roundStart' || eventType === 'roundEnd') && isGmUser()) {
+      for (const token of getPlacementsForActiveScene()) {
+        if (!token?.id || !(token.conditions || token.condition)) continue;
+        runConditionRidersForPlacement(token.id, eventType, {
+          turnLockId: 'round-' + boundaryPayload.round,
+        }).catch(error => console.warn('[VTT] round effect failed', error));
+      }
+    }
     // What lasts "until the end of the round" ends with it (on the Director's page, which ends the round).
     if (eventType === 'roundEnd' && isGmUser()) {
-      try { endConditionsByRider((condition) => condition.rider?.endsAt === 'roundEnd', 'the round ended'); } catch (err) { console.warn('[VTT] end-of-round effects', err); }
+      try { endConditionsByRider((condition) => expiresAtRoundEnd(condition, boundaryPayload.round), 'the round ended'); } catch (err) { console.warn('[VTT] end-of-round effects', err); }
     }
     // Summoned tokens whose time is up (the Director's page removes them).
     if (['roundEnd', 'turnEnd', 'combatEnd'].includes(eventType)) {
@@ -4692,8 +4836,15 @@ export function mountBoardInteractions(store, routes = {}) {
       triggerUnregisterAllAuthored();
       try { resetDeathRuleUsesAtCombatEnd(); } catch (err) { console.warn('[VTT] rise-again uses could not be reset', err); }
     }
-    if (['combatEnd', 'roundStart', 'turnStart'].includes(eventType)) {
+    if (['combatEnd', 'roundStart', 'turnStart', 'turnEnd'].includes(eventType)) {
       try { resetTokenCounters(eventType, boundaryPayload); } catch (err) { console.warn('[VTT] counters could not be reset', err); }
+    }
+    if (combatActive && ['turnStart','turnEnd'].includes(eventType) && boundaryPayload.placementId) {
+      const members = getGroupMembers(boundaryPayload.placementId);
+      for (const id of members.length ? members : [boundaryPayload.placementId]) {
+        if (eventType === 'turnStart') offerCounterActions(id);
+        offerFieldChoices(id, eventType);
+      }
     }
     if (eventType === 'turnStart') {
       try { countSoloTurnStart(boundaryPayload.placementId); } catch (err) { console.warn('[VTT] solo turn could not be counted', err); }
@@ -5120,7 +5271,7 @@ export function mountBoardInteractions(store, routes = {}) {
     return heroicResourcePromptQueue;
   }
 
-  function showMaintainPrompt({ placement, maintained, gain, resourceName, current, closeWhen }) {
+  function showMaintainPrompt({ placement, maintained, gain, resourceName, current, closeWhen, gainWarning }) {
     return new Promise((resolve) => {
       const who = tokenLabel(placement) || 'Hero';
       const host = document.createElement('div');
@@ -5152,7 +5303,9 @@ export function mountBoardInteractions(store, routes = {}) {
         const net = Math.max(0, gain - upkeep);
         sum.textContent = `Gain ${gain} - ${upkeep} kept = ${net} ${resourceName} (${current} -> ${current + net}).`
           + (upkeep > gain ? ` That is ${upkeep - gain} more than you gain: the rules say you can't keep them all.` : '');
-        sum.classList.toggle('is-over', upkeep > gain);
+        if (gainWarning && net) sum.textContent += ' ' + gainWarning;
+        sum.classList.toggle('is-over', upkeep > gain || Boolean(gainWarning && net));
+        if (gainWarning) host.querySelector('[data-heroic-resource-apply]').textContent = net ? 'Override and apply' : 'Apply';
         maintained.forEach((item, index) => {
           const again = host.querySelector(`[data-again="${index}"]`);
           if (!again) return;
@@ -5796,6 +5949,8 @@ export function mountBoardInteractions(store, routes = {}) {
           ? 'Take'
           : 'Gain';
     const resourceName = change.resourceName;
+    const gainWarning = rule.effect.kind === 'gain' && (shouldRollAfterPrompt || change.delta > 0)
+      ? resourceGainWarning(conditionsOfToken(getPlacementFromStore(placement.id) || placement), resourceName, combatRound) : '';
     const ruleReason = rule.id || eventType;
     const message = formatHeroicResourcePrompt(rule.prompt, {
       action,
@@ -5822,7 +5977,7 @@ export function mountBoardInteractions(store, routes = {}) {
         amount = Math.max(0, Number(resolveHeroicResourceAmount(rule.effect.amount, context).amount) || 0);
         shouldRollAfterPrompt = false;
       }
-      const choice = await queueMaintainPrompt({ placement, maintained, gain: amount, resourceName, current: change.current, closeWhen: answeredElsewhere });
+      const choice = await queueMaintainPrompt({ placement, maintained, gain: amount, resourceName, current: change.current, closeWhen: answeredElsewhere, gainWarning });
       if (!choice?.applied) return;
       // People take a while to answer, and the Director moves on meanwhile (Brandon, November 23, 2026: "there has to
       // be account for pause"): the answer counts for as long as this fight goes on, whoever's turn it now is. It
@@ -5842,7 +5997,7 @@ export function mountBoardInteractions(store, routes = {}) {
         updateStatus(`${tokenLabel(placement) || 'Hero'}: no ${resourceName} gained (${upkeep} kept for persistent abilities).`);
         return;
       }
-    } else if (!rule.autoApply) {
+    } else if (!rule.autoApply || gainWarning) {
       // When the player opens the very first turn, the Director may still be saving the opening
       // balance. The gain is a delta; show that amount until the server confirms the new total.
       const firstTurnOnPlayer = eventType === 'turnStart' && opening && !routed && !isGmUser();
@@ -5853,9 +6008,9 @@ export function mountBoardInteractions(store, routes = {}) {
       // Saying Cancel leaves the once-per-round free (it is only used when the gain is taken).
       const promptResult = await queueHeroicResourcePrompt({
         title: `${tokenLabel(placement) || 'Hero'} - ${resourceName}`,
-        message: question,
+        message: gainWarning ? gainWarning + ' ' + question : question,
         detail,
-        applyLabel: rule.applyLabel || (rule.effect.kind === 'damage' ? 'Take the damage' : 'Yes'),
+        applyLabel: gainWarning ? 'Override and gain' : rule.applyLabel || (rule.effect.kind === 'damage' ? 'Take the damage' : 'Yes'),
         dismissLabel: rule.cancelLabel || 'Cancel',
       }, isCurrent, { closeWhen: answeredElsewhere });
       // Answered Yes on another page while it was open here: put away, and said.
@@ -6039,6 +6194,7 @@ export function mountBoardInteractions(store, routes = {}) {
     const data = snapshot.payload || {};
     const origin = getPlacementFromStore(snapshot.offerSource || data.sourceId);
     const source = origin ? tokenLabel(origin) : '';
+    if (snapshot.eventType === 'fall') return (source || 'Ally') + ' fell ' + (data.squares || 0) + ' squares. Check prone and terrain with the GM.';
     if (['damage', 'damageDealt'].includes(snapshot.eventType) && data.amount) {
       const recipient = getPlacementFromStore(data.placementId || data.targetId);
       const target = recipient ? tokenLabel(recipient) : '';
@@ -6246,13 +6402,15 @@ export function mountBoardInteractions(store, routes = {}) {
     const hasPotency = Boolean(potency && (potency.occupants || potency.against));
     // What holds for whoever is inside it right now, and stops when they leave (aura-standing rules).
     const standing = normalizeAuraStanding(payload.occupants);
-    if ((!effects.length || !triggers.length) && !hasPotency && !standing) return null;
+    if ((!effects.length || !triggers.length) && !hasPotency && !standing && payload.marker !== true) return null;
     const expires = payload.expires && typeof payload.expires === 'object'
       ? JSON.parse(JSON.stringify(payload.expires))
       : null;
     return {
       abilityId: String(payload.abilityId || '').trim(),
       abilityName: String(payload.abilityName || 'Aura').trim() || 'Aura',
+      ...(payload.marker === true ? {marker:true} : {}),
+      ...(payload.excludeCaster === true ? {excludeCaster:true} : {}),
       sourceId: String(payload.sourceId || context.ownerId || '').trim(),
       sourceName: String(payload.sourceName || context.ownerName || '').trim(),
       affects: String(payload.affects || 'creature').trim() || 'creature',
@@ -6298,6 +6456,12 @@ export function mountBoardInteractions(store, routes = {}) {
     if (value.ignoreDifficultTerrain === true) rule.ignoreDifficultTerrain = true;
     const speed = Number.parseInt(value.speedBonus, 10) || 0;
     if (speed) rule.speedBonus = speed;
+    const save = Number.parseInt(value.saveBonus, 10) || 0;
+    if (save && !value.ifBelow) rule.saveBonus = save;
+    if (save && typeof value.ifBelow?.attribute === 'string' && Number.isInteger(value.ifBelow.threshold)) {
+      rule.saveBonus = save;
+      rule.ifBelow = { attribute: value.ifBelow.attribute, threshold: value.ifBelow.threshold };
+    }
     return Object.keys(rule).length ? rule : null;
   }
   function auraStandingRulesFor(placementLike) {
@@ -6398,6 +6562,7 @@ export function mountBoardInteractions(store, routes = {}) {
     if (!canReachFloor(ownerOverride ? { ...owner, ...ownerOverride } : owner, placement,
       radius, getActiveSceneTokenLevelState())) return false;
     const automation = aura.automation && typeof aura.automation === 'object' ? aura.automation : {};
+    if (!anyCreature && automation.excludeCaster && placement.id === owner.id) return false;
     if (!anyCreature && !doesAutomationTargetFilterMatch(placement, automation.affects || 'creature', owner)) return false;
     return doesAutomationAreaAffectPlacement(getAuraAreaForPlacement(owner, radius, ownerOverride), placement);
   }
@@ -6761,7 +6926,7 @@ export function mountBoardInteractions(store, routes = {}) {
   // can be gone past, never a block. Nothing happens to a creature because the area came to it.
   async function movePlacedArea({ zoneId = '', casterId = '', template = null, maxDistance = 0 } = {}) {
     const zone = placedAreaOf({ zoneId });
-    if (!zone || !template) return { moved: false, reason: 'no-area' };
+    if (!zone || !template || (casterId && zone.casterId !== casterId)) return { moved: false, reason: 'no-area' };
     const dc = Math.trunc(Number(template.column) - Number(zone.template.column)) || 0;
     const dr = Math.trunc(Number(template.row) - Number(zone.template.row)) || 0;
     const squares = Math.max(Math.abs(dc), Math.abs(dr));
@@ -6784,6 +6949,196 @@ export function mountBoardInteractions(store, routes = {}) {
     notifyCoordinateView();
     updateStatus(`${zone.abilityName} moved ${squares} square${squares === 1 ? '' : 's'}.`);
     return { moved: true, squares, name: zone.abilityName, over: limit && squares > limit ? squares - limit : 0 };
+  }
+
+  function currentPortalGroup(portal) {
+    return portalGroups(getActivePersistentZones()).find(group => group.some(z => z.id === portal.id && z.casterId === portal.casterId)) || [];
+  }
+
+  async function linkPortals(spec, extending = null, turn = '') {
+    const sceneId = getActiveSceneId(), owner = getPlacementFromStore(spec.casterId);
+    if (!sceneId || !owner || (spec.sceneId && sceneId !== spec.sceneId)) return false;
+    const existing = extending ? currentPortalGroup(extending) : [];
+    if (extending && (!existing.length || boardTurnStamp() !== turn || activeCombatantId !== owner.id
+      || existing.some(z => z.endDue || z.portal.turn === turn || sameSpot({...z.template,levelId:z.levelId},spec.squares[0])))) return false;
+    const link = extending?.portal?.link || 'portal_' + Date.now() + '_' + (++persistentZoneCounter) + '_' + Math.random().toString(36).slice(2,8);
+    const records = portalRecords({...spec, sceneId, link, ownerName:tokenLabel(owner), start:existing.length, turn});
+    if (!records.length) return false;
+    let added = false;
+    const save = updatePlacementById(owner.id, target => {
+      const live = Array.isArray(target.persistentZones) ? target.persistentZones : [];
+      if (extending && !existing.every(z => live.some(p => p.id === z.id))) return;
+      if (live.some(p => records.some(z => z.id === p.id))) return;
+      target.persistentZones = [...live, ...records];
+      added = true;
+    }, {returnSavePromise:true});
+    if (!added || !save?.updated) return false;
+    await awaitSuccessfulPlacementSave(save);
+    notifyCoordinateView();
+    sayInChat(tokenLabel(owner) + (extending ? ' added ' + records[0].label + '.' : ' opened two linked portals. Enter a portal to choose an exit.'));
+    return true;
+  }
+
+  function offerPortalExtensions(ownerId) {
+    const turn = boardTurnStamp();
+    if (!turn || activeCombatantId !== ownerId) return;
+    for (const group of portalGroups(getActivePersistentZones())) {
+      const first = group[0];
+      if (first.casterId !== ownerId || !first.portal.extendAtTurnStart || group.some(z => z.endDue || z.portal.turn === turn)) continue;
+      const add = async () => {
+        if (turn !== boardTurnStamp() || first.sceneId !== getActiveSceneId() || !currentPortalGroup(first).length)
+          return updateStatus('This portal group or turn has ended.');
+        if (pendingAutomationArea || pendingAutomationMove) return offerPortalExtensions(ownerId);
+        const within = first.portal.within;
+        const answer = await window.VTTBoardCallbacks.selectAreaTarget({mode:'area',shape:'cube',size:1,
+          predicate:'creatureOrObject',creature:'creatureOrObject',distance:{form:'cube',value:1,within},
+          sourcePlacement:getPlacementFromStore(ownerId),promptTitle:first.abilityName,
+          promptText:'Choose an unoccupied ground square within ' + within + ' for the new portal.'});
+        if (!answer?.template || answer.skipped || answer.canceled) return;
+        if (answer.targets?.length && !await confirmBoardAction('Another token occupies that square. Place the portal here anyway?')) return;
+        const ok = await linkPortals({...first, within, extendAtTurnStart:true, squares:[answer.template]}, first, turn);
+        if (!ok) showConditionBanner('No portal added. Check the square, turn and linked portals.');
+      };
+      showConditionBanner(first.ownerName + ' can add a portal this turn.', {
+        description:group.map(z => z.label + ' (' + z.template.column + ', ' + z.template.row + ')').join(' · '),
+        action:{label:'Add portal', onClick:() => add().catch(error => showConditionBanner('Check the portal on the map. ' + error.message))},
+      });
+    }
+  }
+
+  async function endZoneFromMap(zone) {
+    if (!zone || !canEndPersistentZone(zone)) return false;
+    if (!zone.portal) return removePersistentZone(zone.id, {reason:'manually ended'});
+    const group = currentPortalGroup(zone);
+    const owner = getPlacementFromStore(zone.casterId);
+    if (!owner || !group.length) return false;
+    const used = combatActive && owner.maneuverUsedThisTurn;
+    const confirm = await confirmBoardAction((used ? tokenLabel(owner) + ' has already used a maneuver this turn. ' : '')
+      + 'End all ' + group.length + ' linked portals as a maneuver?', {title:zone.abilityName, confirmText:used ? 'Override and end' : 'End portals', cancelText:'Keep'});
+    if (!confirm || getActiveSceneId() !== zone.sceneId) return false;
+    const ended = await removePersistentZones(currentPortalGroup(zone).map(z => z.id), {reason:'ended as a maneuver'});
+    if (ended && combatActive) markTurnActionUsedFromAutomation({actorId:owner.id, actionKind:'maneuver'});
+    return ended;
+  }
+
+  function portalStillAvailable(pass) {
+    const live = getPlacementFromStore(pass.moverId);
+    if (!live || pass.sceneId !== getActiveSceneId() || !sameSpot(live, pass.from)) return false;
+    const group = currentPortalGroup(pass.exit);
+    return group.some(z => z.id === pass.entry.id) && group.every(z => !z.endDue);
+  }
+
+  function offerPortalExit(contact, mover, sceneId, collision) {
+    const review = collisionReminder(collision, id => tokenLabel(getPlacementFromStore(id)) || 'a creature');
+    const name = tokenLabel(mover) || 'The creature';
+    const description = (contact.forced ? 'The creature who forced the move chooses the exit. Movement ends there. ' : 'Choose an unoccupied space adjacent to the exit. ') + review;
+    if (review) sayInChat(name + ' crossed ' + contact.entry.label + '. ' + review);
+    const start = {column:mover.column,row:mover.row,levelId:mover.levelId};
+    let bannerId;
+    function show() {
+      bannerId = showConditionBanner(name + ' entered ' + contact.entry.label + '.', {
+        description,
+        actions:contact.exits.map(exit => ({
+          label:exit.label + ' (' + exit.template.column + ', ' + exit.template.row + ')',
+          onClick:async () => {
+            dismissConditionBanner(bannerId);
+            const portalPass = {sceneId, entry:contact.entry, exit, from:start, moverId:mover.id};
+            if (!portalStillAvailable(portalPass)) return showConditionBanner('That token moved again or the portals ended. Check its position.');
+            if (pendingAutomationMove || pendingAutomationArea) { updateStatus('Finish the current selection first.'); return show(); }
+            try {
+              await window.VTTBoardCallbacks.applyTeleport({targetId:mover.id, distance:1, rangeOrigin:{...exit.template,levelId:exit.levelId}, portalPass});
+            } catch (error) { showConditionBanner('Check the landing at the portal. ' + error.message); }
+          },
+        })),
+      });
+    }
+    show();
+  }
+
+  function currentAbilityWalls(sceneId) {
+    return abilityWalls(boardApi.getState?.()?.boardState?.templates?.[sceneId]);
+  }
+
+  async function resolveWallChecks(hits, moverId, sceneId) {
+    for (const hit of hits) {
+      const mover = getPlacementFromStore(moverId), caster = getPlacementFromStore(hit.casterId);
+      if (!caster || !mover || getActiveSceneId() !== sceneId) return;
+      const dispatch = confirmedZoneSender(sceneId, (name, payload) => {
+        if (getActiveSceneId() !== sceneId) throw new Error('Scene changed during the wall effect.');
+        return dispatchBoardCustom(name, 'payload', payload);
+      });
+      const result = await applyOngoingAutomationEffects({
+        sourceId:caster.id, sourceName:tokenLabel(caster), abilityId:hit.id, abilityName:hit.abilityName,
+        placements:[mover], effects:hit.effects, reason:'wall', dispatch, requireConfirmation:true,
+      });
+      if (result?.detail) sayInChat(hit.abilityName + ' · ' + result.detail);
+    }
+  }
+
+  // A placed wall can displace occupants before it becomes solid. Re-evaluate after each
+  // confirmed slide, since a previous landing is no longer unoccupied.
+  async function placeRuleWall(config, template, sceneId, targets) {
+    const source = getPlacementFromStore(config.wallCasterId);
+    if (!source || getActiveSceneId() !== sceneId) return false;
+    const rule = {...config.wallRule, casterId:source.id, abilityName:config.wallAbilityName,
+      team:getPlacementCombatTeam(source)};
+    const far = template.squares.find(square => automationRangeShortfall(config, square));
+    if (far && !await confirmBoardAction('Some wall squares are beyond range. Place them anyway?', {
+      title:rule.abilityName, confirmText:'Place anyway', cancelText:'Cancel wall'})) return false;
+    if (rule.clearOccupied) for (const original of targets) {
+      const target = getPlacementFromStore(original.id);
+      if (!target || getActiveSceneId() !== sceneId || !occupiedByWall(target,template,teleportStartHeight)) continue;
+      const nearest = nearestWallLandings(target, template, spot => {
+        const onMap = clampPlacementToBounds(spot.column,spot.row,target.width||1,target.height||1);
+        return spot.column === onMap.column && spot.row === onMap.row && !creatureInTheWay(spot,target)
+          && !window.wallPrototype?.forcedBlockedMove?.(target, spot);
+      });
+      if (!nearest.cells.length) {
+        const leave = await confirmBoardAction('No free landing found for ' + tokenLabel(target) + '. Place the wall and resolve this slide by hand?', {confirmText:'Place anyway',cancelText:'Cancel wall'});
+        if (!leave) return false;
+        continue;
+      }
+      const result = await window.VTTBoardCallbacks.forceMove({
+        sourcePlacement:source, targetId:target.id, abilityName:rule.abilityName, verb:'slide',
+        verbLabel:'Slide to nearest unoccupied space', origin:{column:target.column,row:target.row,levelId:target.levelId},
+        distance:nearest.distance, onlyCells:nearest.cells, ignoreStability:true,
+      });
+      if (result?.skipped || occupiedByWall(getPlacementFromStore(target.id) || target,template,teleportStartHeight)) {
+        sayInChat(rule.abilityName + ': review the slide for ' + tokenLabel(target) + '.');
+      }
+    }
+    if (getActiveSceneId() !== sceneId || !getPlacementFromStore(source.id)) return false;
+    const wall = templateTool.createWallOfCubes(template.squares, config.wallColor, {...config,wallRule:rule}, template.levelId);
+    return !!(wall && await wall.saved);
+  }
+
+  function endExpiredTethers(change) {
+    const links = expiredTethers(getPlacementsForActiveScene(), { ...change, conditions: conditionsOfToken,
+      levels: getActiveSceneTokenLevelState() });
+    for (const {bearer,condition} of links) {
+      removeConditionFromPlacementByCondition(bearer.id,condition);
+      if (!isAutomationPlacementHidden(bearer)) announceToChat(`${condition.name} ends on ${tokenLabel(bearer)}.`);
+    }
+  }
+
+  function checkLinkedAreas(movingId, from, to, move) {
+    if (move.sceneId !== getActiveSceneId()) return;
+    endExpiredTethers({ moved: { ...getPlacementFromStore(movingId), ...to, id: movingId } });
+    const zones = getActivePersistentZones();
+    const after = currentAbilityWalls(move.sceneId), walls = move.beforeWalls || after;
+    if (!walls.length && !zones.some(z => z.portal)) return;
+    const mover = getPlacementFromStore(movingId);
+    if (!mover) return;
+    if (walls.length && getTeamForPlacementId(movingId)) {
+      const hits = wallMovementEffects({walls,after,mover,...move,from:{...mover,...from},to:{...mover,...to},heightAt:teleportStartHeight});
+      if (hits.length) resolveWallChecks(hits,movingId,move.sceneId)
+        .catch(error => showConditionBanner('Check the wall conditions on ' + tokenLabel(mover) + '. ' + error.message));
+    }
+    if (!zones.some(z => z.portal)) return;
+    const {end, contact} = portalMovement({zones, moverId:movingId, ...move,
+      from:{...mover,...from},to:{...mover,...to},team:getTeamForPlacementId,heightAt:teleportStartHeight});
+    if (end.length) endPersistentZonesByTime(end, 'caster moved out of range').catch(error => showConditionBanner(error.message));
+    if (contact) offerPortalExit(contact, mover, move.sceneId, move.collision);
   }
 
   async function handleAutomationRegisterZoneRequest(event) {
@@ -6826,6 +7181,8 @@ export function mountBoardInteractions(store, routes = {}) {
       squares,
       shape: area.shape || template.shape || 'cube',
       affects: area.predicate || area.creature || area.affects || payload.affects || payload.creature || 'creature',
+      ...(payload.excludeCaster ? { excludeCaster: true } : {}),
+      ...(Array.isArray(payload.excludeMonsterIds) ? { excludeMonsterIds: payload.excludeMonsterIds } : {}),
       upkeep: {
         cost: Math.max(0, Number(payload.upkeep?.cost) || 0),
         resource: String(payload.upkeep?.resource || '').trim(),
@@ -6894,6 +7251,13 @@ export function mountBoardInteractions(store, routes = {}) {
       const entered = getPersistentZoneEnteredSet(zoneId);
       for (const occupant of getCreaturesInsideZone(record)) {
         if (occupant?.id) entered.add(occupant.id);
+      }
+    }
+    if (payload.applyOnCreate && getActiveSceneId() === sceneId) {
+      try {
+        await applyPersistentZoneEffectsToPlacements(record, getCreaturesInsideZone(record), 'created', { strict: true, sceneId });
+      } catch (error) {
+        showConditionBanner(`${record.label || record.abilityName} is on the map. Review its initial effects. ${error.message}`, { tone: 'reminder' });
       }
     }
     scheduleZoneEndPrompts();
@@ -6965,7 +7329,7 @@ export function mountBoardInteractions(store, routes = {}) {
 
   function clearPersistentZonesForScene(sceneId, { reason = '' } = {}) {
     if (!sceneId || typeof boardApi.updateState !== 'function') return;
-    const clearedIds = [];
+    const clearedIds = [], remaining = new Map();
     let removedCount = 0;
     boardApi.updateState?.((draft) => {
       const scenePlacements = ensureScenePlacementDraft(draft, sceneId);
@@ -6974,11 +7338,14 @@ export function mountBoardInteractions(store, routes = {}) {
         if (!placement || typeof placement !== 'object') return;
         const zones = Array.isArray(placement.persistentZones) ? placement.persistentZones : [];
         if (!zones.length) return;
-        zones.forEach((z) => {
+        const keep = reason === 'combat ended' ? zones.filter(z => z?.portal) : [];
+        if (keep.length === zones.length) return;
+        zones.filter(z => !keep.includes(z)).forEach((z) => {
           if (z?.id) persistentZoneRuntime.delete(z.id);
         });
-        removedCount += zones.length;
-        placement.persistentZones = null;
+        removedCount += zones.length - keep.length;
+        placement.persistentZones = keep.length ? keep : null;
+        remaining.set(placement.id, placement.persistentZones);
         placement._lastModified = nowMs;
         if (placement.id) clearedIds.push(placement.id);
       });
@@ -6991,7 +7358,7 @@ export function mountBoardInteractions(store, routes = {}) {
         type: 'placement.update',
         sceneId,
         placementId: id,
-        patch: { persistentZones: null },
+        patch: { persistentZones: remaining.get(id) },
       }));
     }
     persistBoardStateSnapshot({}, ops);
@@ -7007,13 +7374,13 @@ export function mountBoardInteractions(store, routes = {}) {
   function endPersistentZonesAtCombatEnd() {
     clearMaintainedAbilitiesAtCombatEnd();
     clearResourceLimitsForScene();
-    endAuraGrowthAtCombatEnd();
+    expireAuraGrowth('combatEnd');
     const state = boardApi.getState?.() ?? {};
     const activeSceneId = state.boardState?.activeSceneId ?? null;
     Object.keys(state.boardState?.placements || {}).forEach((sceneId) => {
       if (sceneId !== activeSceneId) clearPersistentZonesForScene(sceneId, { reason: 'combat ended' });
     });
-    endPersistentZonesByTime(getActivePersistentZones(), 'combat ended');
+    endPersistentZonesByTime(getActivePersistentZones().filter(z => !z.portal), 'combat ended');
   }
 
   function clearAllPersistentZones({ reason = '' } = {}) {
@@ -7155,6 +7522,8 @@ export function mountBoardInteractions(store, routes = {}) {
   // A monster's enemies are the heroes. Use the side of the caster who holds the area
   // on both entry and turn ticks, including outside combat (also checked by claimZoneEntry).
   function zoneAffectsPlacement(zone, placement) {
+    if (zone.excludeCaster && zone.casterId === placement.id) return false;
+    if (zone.excludeMonsterIds?.includes(placement.monsterId || placement.monster?.id || placement.metadata?.monsterId)) return false;
     const caster = getPlacementFromStore(zone.casterId);
     const filter = String(zone.affects || 'creature').trim().toLowerCase();
     if (!['enemy', 'ally', 'self', 'source', 'selforally', 'self or ally', 'selfandally', 'self and ally'].includes(filter)) return true;
@@ -7174,7 +7543,13 @@ export function mountBoardInteractions(store, routes = {}) {
     if (!Array.isArray(placements) || !placements.length) return;
     // Strict (a turn's start or end, an entry the server handed to this page): every step must be confirmed, so only
     // effects that answer back, and notes, are let through.
-    if (strict && (!Array.isArray(zone.effects) || zone.effects.some(effect=>!effect || !['damage','condition','note','other'].includes(effect.kind)))) {
+    const confirmable = (effects, depth = 0) => depth < 12 && Array.isArray(effects) && effects.every(effect => {
+      if (effect?.kind === 'potency') {
+        return confirmable(effect.onFail ?? [], depth + 1) && confirmable(effect.onResist ?? [], depth + 1);
+      }
+      return ['damage', 'condition', 'surgeGain', 'note', 'other'].includes(effect?.kind) && !effect.onZero?.length;
+    });
+    if (strict && !confirmable(zone.effects)) {
       throw new Error('This zone includes effects that require manual review.');
     }
     const dispatchEffect = strict
@@ -7192,12 +7567,14 @@ export function mountBoardInteractions(store, routes = {}) {
       sourceId: zone.casterId,
       sourceName: zone.ownerName || '',
       abilityName: zone.abilityName,
+      abilityId: zone.id,
       attributeBonuses: zone.attributeBonuses || {},
       effects: zone.effects,
       placements,
       reason: reason || 'zone',
       markPredicate: 'targetInPersistentZoneJudgedByZoneCaster',
       dispatch: dispatchEffect,
+      requireConfirmation: strict,
       damageDetails: {},
       // Damage awaits the board and sheet together when the area asks for confirmation.
       // "For each square of the area" (a damage effect with perSquare): the squares of it this creature stands in.
@@ -7211,6 +7588,7 @@ export function mountBoardInteractions(store, routes = {}) {
     sourceName = '',
     abilityId = '',
     abilityName = 'Aura',
+    potencyRecord = null,
     attributeBonuses = {},
     effects = [],
     placements = [],
@@ -7220,6 +7598,7 @@ export function mountBoardInteractions(store, routes = {}) {
     // to do after each hit.
     dispatch = null,
     damageDetails = null,
+    requireConfirmation = false,
     afterDamage = null,
     squaresFor = null,
   } = {}) {
@@ -7264,29 +7643,45 @@ export function mountBoardInteractions(store, routes = {}) {
         const written = Object.fromEntries(Object.entries(attributeBonuses || {}).map(([name, value]) => [String(name).toLowerCase(), value]));
         const sourceStats = Object.keys(written).length ? written : await getAutomationStatsForPlacement(getPlacementFromStore(sourceId)).catch(() => ({}));
         for (const target of targets) {
-          let checked = null;
-          try {
-            checked = await dispatchBoardCustom('vtt:automation-check-potency', 'payload', {
-              placementId: target.id, attribute: effect.attribute,
-              threshold: Number.isFinite(Number(effect.threshold)) ? Number(effect.threshold) : effect.level, sourceStats, sourceId,
-            });
-          } catch (error) { checked = null; }
-          const lands = checked ? checked.passes === true : true;
+          const check = {
+            placementId: target.id, attribute: effect.attribute,
+            threshold: Number.isFinite(effect.threshold) ? effect.threshold : effect.level, sourceStats, sourceId,
+          };
+          const checked = requireConfirmation
+            ? await send('vtt:automation-check-potency', check)
+            : await dispatchBoardCustom('vtt:automation-check-potency', 'payload', check).catch(() => null);
+          if (typeof checked?.passes !== 'boolean' || checked.reason) {
+            detailLines.push(`Check ${effect.attribute} potency on ${tokenLabel(target) || 'the creature'} by hand`);
+            continue;
+          }
+          const lands = checked.passes;
           const branch = lands ? effect.onFail : effect.onResist;
           if (!lands) detailLines.push(`${tokenLabel(target) || 'A creature'} resists`);
           if (!Array.isArray(branch) || !branch.length) continue;
-          const nested = await applyOngoingAutomationEffects({ sourceId, sourceName, abilityId, abilityName, attributeBonuses, effects: branch, placements: [target], reason, markPredicate, dispatch, damageDetails, afterDamage });
+          const record = lands && Number.isFinite(checked.threshold) && Number.isFinite(checked.attributeValue)
+            ? {attribute:effect.attribute, threshold:checked.threshold, score:checked.attributeValue, actionId:abilityId} : null;
+          const nested = await applyOngoingAutomationEffects({ sourceId, sourceName, abilityId, abilityName, attributeBonuses, effects: branch, placements: [target], reason, markPredicate, dispatch, damageDetails, afterDamage, requireConfirmation, squaresFor, potencyRecord:record });
           if (nested.detail) detailLines.push(nested.detail);
+        }
+        continue;
+      }
+      if (effect.kind === 'loseRecoveries') {
+        for (const target of targets) {
+          const count = Math.max(1, effect.amountDice ? rollAutomationDiceFormula(effect.amountDice) : Number.parseInt(effect.amount, 10) || 1);
+          const result = await send('vtt:automation-spend-recovery', { placementId: target.id, recoveries: count, abilityName });
+          const spent = !result || result.skipped ? count : result.spent ?? count;
+          const suffix = !result || result.skipped ? ' (adjust manually)' : '';
+          detailLines.push(`${tokenLabel(target)} loses ${spent} ${spent === 1 ? 'Recovery' : 'Recoveries'}${suffix}`);
         }
         continue;
       }
       if (effect.kind === 'counter') {
         const name = String(effect.name || '').trim().toLowerCase();
         const counted = targets.length ? targets : [getPlacementFromStore(sourceId)].filter(Boolean);
-        counted.forEach((target) => {
-          const result = changeTokenCounter({ placementId: target.id, name, op: effect.op || 'add', amount: effect.amount ?? 1, min: effect.min, max: effect.max });
+        for (const target of counted) {
+          const result = await applyCounterChange({ placementId: target.id, name, op: effect.op || 'add', amount: effect.amount ?? 1, min: effect.min, max: effect.max });
           if (!result?.skipped) detailLines.push(`${tokenLabel(target)}'s ${result.label} is now ${result.value}`);
-        });
+        }
         continue;
       }
       // Malice for the Director (once, not per target): "gain 1 Malice when a demon dies within 10 squares".
@@ -7324,6 +7719,17 @@ export function mountBoardInteractions(store, routes = {}) {
             ...damageExtras,
           });
           if (typeof afterDamage === 'function') await afterDamage(target);
+          if (effect.onZero?.length && result?.previous > 0 && result.current != null && result.current <= 0) {
+            for (const follow of effect.onZero) {
+              const receiver = follow.target === 'self' ? getPlacementFromStore(sourceId) : target;
+              if (!receiver) continue;
+              const outcome = await applyOngoingAutomationEffects({
+                sourceId, sourceName, abilityId, abilityName, attributeBonuses, reason, dispatch, damageDetails,
+                effects: [follow], placements: [receiver], requireConfirmation, afterDamage,
+              });
+              if (outcome?.detail) detailLines.push(outcome.detail);
+            }
+          }
           if (result?.name) {
             detailLines.push(`${result.name} takes ${result.amount}${effect.damageType ? ` ${effect.damageType}` : ''}`);
           }
@@ -7354,7 +7760,8 @@ export function mountBoardInteractions(store, routes = {}) {
           amount = actionNumberForPlacement(sourceId, effect.amount);
           // The sheet may not be at hand (the fight's start has just put every hero's surges to 0 and dropped the
           // copies kept here): it is read again before the number is given up on.
-          if (amount == null) { await getAutomationSheetForPlacement(sourceId); amount = actionNumberForPlacement(sourceId, effect.amount) ?? 0; }
+          if (amount == null) { await getAutomationSheetForPlacement(sourceId); amount = actionNumberForPlacement(sourceId, effect.amount); }
+          if (amount == null && requireConfirmation) throw new Error('Could not determine the surge change.');
         }
         if (!amount) continue;
         for (const target of targets) {
@@ -7375,7 +7782,7 @@ export function mountBoardInteractions(store, routes = {}) {
         const duration = boardConditionDuration(effect.duration);
         for (const target of targets) {
           const condition = {
-            name: effect.name,
+            name: effect.name === 'other' && effect.text ? effect.text : effect.name,
             duration,
             description: effect.text || '',
           };
@@ -7389,6 +7796,15 @@ export function mountBoardInteractions(store, routes = {}) {
           if (effect.hidden) condition.hidden = true;
           if (effect.label) condition.label = effect.label;
           if (effect.rider && typeof effect.rider === 'object') condition.rider = JSON.parse(JSON.stringify(effect.rider));
+          if (effect.onlyUntyped || effect.exceptDamageTypes?.length || effect.untilDealsDamage) {
+            condition.rider = {
+              ...condition.rider,
+              ...(effect.onlyUntyped ? { onlyUntyped: true } : {}),
+              ...(effect.exceptDamageTypes?.length ? { exceptDamageTypes: [...effect.exceptDamageTypes] } : {}),
+              ...(effect.untilDealsDamage ? { untilDealsDamage: true } : {}),
+            };
+          }
+          if (effect.link) condition.rider = { ...condition.rider, link: `${sourceId}:${abilityId || abilityName}:${effect.link}` };
           if (Array.isArray(effect.riders) && effect.riders.length) {
             condition.riders = JSON.parse(JSON.stringify(effect.riders));
             condition.riders.forEach((rider) => (Array.isArray(rider?.effects) ? rider.effects : []).forEach((inner) => {
@@ -7400,13 +7816,15 @@ export function mountBoardInteractions(store, routes = {}) {
             }));
           }
           if (effect.consume) condition.consume = effect.consume;
+          if (potencyRecord) condition.potency = {...potencyRecord};
           const result = await send('vtt:automation-apply-condition', {
             placementId: target.id,
             condition,
             sourceId,
             sourceName,
+            abilityName,
           });
-          if (result?.applied) detailLines.push(`${tokenLabel(target)} gains ${effect.name}`);
+          if (result?.applied) detailLines.push(`${tokenLabel(target)} gains ${condition.name}`);
         }
         continue;
       }
@@ -7477,7 +7895,10 @@ export function mountBoardInteractions(store, routes = {}) {
         continue;
       }
       if (effect.kind === 'note' || effect.kind === 'other') {
-        const text = String(effect.text || '').trim();
+        const turns = effect.eligibleTurns && describeEligibleTurns({
+          sourceId, selected: effect.eligibleTurns === 'targets' ? targets.map(p => p.id) : null,
+        });
+        const text = [String(effect.text || '').trim(), turns].filter(Boolean).join('\n');
         if (text && window.dashboardChat?.sendMessage) {
           sendBoardChat({
             message: `${abilityName} (${reason}): ${text}`,
@@ -7763,10 +8184,9 @@ export function mountBoardInteractions(store, routes = {}) {
       const list = Array.isArray(target.automationAuras) ? target.automationAuras : [];
       target.automationAuras = list.map((aura) => {
         if (aura?.id !== record.id) return aura;
-        const baseRadius = Number.parseInt(aura.baseRadius ?? aura.radius, 10) || 1;
-        const growth = [...(Array.isArray(aura.growth) ? aura.growth.filter((item) => item?.key !== key) : []), { key, by, until }];
-        radius = Math.max(1, Math.min(20, baseRadius + growth.reduce((sum, item) => sum + (Number(item.by) || 0), 0)));
-        return { ...aura, baseRadius, growth, radius };
+        const next = resizeAuraRecord(aura, {change: {key, by, until}});
+        radius = next.radius;
+        return next;
       });
     }, { returnSavePromise: true });
     try { if (update?.updated) await awaitSuccessfulPlacementSave(update); } catch (error) { resolve?.({ applied: false, reason: 'save' }); return; }
@@ -7813,20 +8233,14 @@ export function mountBoardInteractions(store, routes = {}) {
     });
   }
 
-  // The fight is over: growth that lasts "until the end of the encounter" goes, and each aura is its own size again.
-  function endAuraGrowthAtCombatEnd() {
-    getActiveScenePlacements(boardApi.getState?.() ?? {}).forEach((placement) => {
-      const list = Array.isArray(placement?.automationAuras) ? placement.automationAuras : [];
-      if (!list.some((aura) => Array.isArray(aura?.growth) && aura.growth.length)) return;
-      updatePlacementById(placement.id, (target) => {
-        target.automationAuras = (Array.isArray(target.automationAuras) ? target.automationAuras : []).map((aura) => {
-          if (!Array.isArray(aura?.growth) || !aura.growth.length) return aura;
-          const growth = aura.growth.filter((item) => item?.until !== 'combatEnd');
-          const baseRadius = Number.parseInt(aura.baseRadius ?? aura.radius, 10) || 1;
-          return { ...aura, growth, radius: Math.max(1, Math.min(20, baseRadius + growth.reduce((sum, item) => sum + (Number(item.by) || 0), 0))) };
-        });
+  function expireAuraGrowth(event, ownerId = '') {
+    const placements = ownerId ? [getPlacementFromStore(ownerId)] : getActiveScenePlacements(boardApi.getState?.() ?? {});
+    for (const placement of placements) {
+      if (!placement?.automationAuras?.some?.(aura => resizeAuraRecord(aura, {expire:event}) !== aura)) continue;
+      updatePlacementById(placement.id, target => {
+        target.automationAuras = (target.automationAuras || []).map(aura => resizeAuraRecord(aura, {expire:event}));
       });
-    });
+    }
   }
 
   // A fight starts: a hero's aura that says autoOn "combatStart" (the Null Field) is switched on if it is not, by
@@ -8015,7 +8429,16 @@ export function mountBoardInteractions(store, routes = {}) {
       return;
     }
     if (eventType === 'actionUsed') {
-      markTurnActionUsedFromAutomation(payload.payload && typeof payload.payload === 'object' ? payload.payload : {});
+      const action = payload.payload && typeof payload.payload === 'object' ? payload.payload : {};
+      markTurnActionUsedFromAutomation(action);
+      // The acting window reports a committed use once, before the action can
+      // remove its own condition (such as a successful Escape Grab).
+      if (action.useId && action.actorId && conditionsOfToken(getPlacementFromStore(action.actorId))
+          .some(c => Array.isArray(c?.riders) && c.riders.some(r => r?.when === 'actionUsed'))) {
+        runConditionRidersForPlacement(action.actorId, 'actionUsed', { action }).catch(error => {
+          console.warn('[VTT] action condition failed', error);
+        });
+      }
     }
     if (eventType === 'maintenanceCastResolved' || (eventType === 'actionUsed' && !payload.payload?.castId)) {
       offerMaintainPersistentAbility(payload.payload && typeof payload.payload === 'object' ? payload.payload : {}).catch((err) => {
@@ -8103,6 +8526,12 @@ export function mountBoardInteractions(store, routes = {}) {
       getJudgedTargetForSource,
       getPlacementMark,
       getPlacementFromStore,
+      getActiveScenePlacements: getPlacementsForActiveScene,
+      approached(moverId, watcherId, min) {
+        const move = recentApproaches.get(moverId);
+        if (!move || move.sceneId !== getActiveSceneId() || move.turn !== boardTurnStamp()) return null;
+        return straightApproach(move.stops, getPlacementFromStore(watcherId), min, automationChebyshevDistance);
+      },
       getResourceLevel: resourceLevelForPlacement,
       getTriggerRange: (id, ref, trigger) => actionNumberForPlacement(id, ref, trigger),
       isInsideAura: isInsideAuraOf,
@@ -8124,11 +8553,11 @@ export function mountBoardInteractions(store, routes = {}) {
         });
         return isScopedFlagSet(key, casterId);
       },
-      getSquareDistance(casterId, otherId) {
+      getSquareDistance(casterId, otherId, position) {
         const casterPlacement = getPlacementFromStore(casterId);
         const otherPlacement = getPlacementFromStore(otherId);
         if (!casterPlacement || !otherPlacement) return null;
-        return abilityTargetDistance(casterPlacement, otherPlacement);
+        return abilityTargetDistance(casterPlacement, otherPlacement, position);
       },
       // Line of effect between two tokens' middles, past the map's walls (null when it can't be told).
       hasLineOfEffect(casterId, otherId) {
@@ -8351,10 +8780,11 @@ export function mountBoardInteractions(store, routes = {}) {
       targetIds: [],
       abilityId,
       registrationKey: `authored:${blockIndex}`,
+      trackStrike: block.trackStrike === true,
       triggerIndex: blockIndex,
       abilityName: action?.name || 'Triggered Ability',
       // A popup trigger ("when it dies") doesn't wait on, or use, the triggered action unless the JSON says so.
-      freeTriggered: isFreeTriggeredActionLabel(action?.actionLabel || action?.type || action?.kind || '')
+      freeTriggered: block.usesTriggeredAction === false || isFreeTriggeredActionLabel(action?.actionLabel || action?.type || action?.kind || '')
         || ((resolveMode === 'popup' || resolveMode === 'run') && block.usesTriggeredAction !== true),
       authored: true,
       condition: block.condition || '',
@@ -8543,6 +8973,13 @@ export function mountBoardInteractions(store, routes = {}) {
         : null,
       expires: payload.expires || payload.lifetime || null,
     };
+    // Separate multiple delayed events for the very same targets. Without
+    // this the second watch silently replaced the first (move vs push).
+    if (typeof payload.copyCatalogId === 'string' && payload.copyCatalogId) entry.copyCatalogId = payload.copyCatalogId.slice(0, 160);
+    if (Number.isInteger(payload.triggerIndex)) entry.triggerIndex = payload.triggerIndex;
+    if (entry.copyCatalogId || Number.isInteger(entry.triggerIndex)) {
+      entry.key = JSON.stringify([entry.copyCatalogId, entry.triggerIndex, watchKey(entry.targetIds)]);
+    }
     const watch = runtimeWatchEntry(casterId, { ...entry, usageLimit: entry.usageLimit, lifetimeState: null }, 'runtime');
     // A hero's standing triggers keep the one place per ability they always had; a watch set by a use has one
     // per creature it was set on.
@@ -10254,6 +10691,46 @@ export function mountBoardInteractions(store, routes = {}) {
     // null detail and closes when a monster is what's actually selected.
     // Multi-select uses the first selected token (per Phase 9 spec).
     routeMonsterSelection();
+    routeSummonSelection();
+  }
+
+  function boardTurnStamp() {
+    return combatActive && activeCombatantId ? JSON.stringify(scopedFlagTiming()) : '';
+  }
+
+  function summonControlFor(token) {
+    const profile = token?.summonedBy && token.summonProfile && summonProfile(universalActionsData(), token.summonProfile);
+    if (!profile?.commands || token.summonGone) return null;
+    const summoner = getPlacementFromStore(token.summonedBy);
+    if (!summoner || !isPlayerCharacterPlacement(summoner)) return null;
+    if (!isGmUser() && (!getCurrentUserId() || getLinkedProfileUserIdForPlacement(summoner.id) !== getCurrentUserId())) return null;
+    return { summoner, commands: summonCommands(profile) };
+  }
+
+  function routeSummonSelection() {
+    const token = selectedTokenIds.size === 1 ? getPlacementFromStore(selectedTokenIds.values().next().value) : null;
+    const control = summonControlFor(token);
+    showSummonCommands(document, token, control?.summoner, control?.commands || [], runSummonCommand);
+  }
+  document.addEventListener('vtt:universal-actions-loaded', routeSummonSelection);
+
+  async function runSummonCommand(id, commandId, options = {}) {
+    const token = getPlacementFromStore(id);
+    const control = summonControlFor(token);
+    const command = control?.commands.find(a => a.id === commandId);
+    if (!command || !window.VTTCharacterAbilities?.runCommand) return { skipped: true };
+    const { summoner } = control;
+    if (command.subsequentTurn && token.summonedTurn && token.summonedTurn === boardTurnStamp()
+        && !await confirmBoardAction('This command is available on subsequent turns. Use it now anyway?', { title: command.name, confirmText: 'Use anyway', cancelText: 'Cancel' })) return { skipped: true };
+    try {
+      const sheet = await getAutomationSheetForPlacement(summoner.id);
+      if (!sheet || !summonControlFor(getPlacementFromStore(id))) throw new Error('Summoner unavailable');
+      return await window.VTTCharacterAbilities.runCommand({ characterId: sheetIdForPlacement(summoner), sheet, command,
+        sourceToken: getPlacementFromStore(id), payer: summoner, suggestedTargetId: options.suggestedTargetId || '' });
+    } catch (error) {
+      showConditionBanner('Unable to command ' + tokenLabel(token) + '. Check that the summoner is on this map and its sheet is available.', { tone: 'warning' });
+      return { skipped: true };
+    }
   }
 
   function routeMonsterSelection() {
@@ -13324,7 +13801,8 @@ export function mountBoardInteractions(store, routes = {}) {
     const notified = new Set();
     conditions.forEach((condition) => {
       const name = typeof condition?.name === 'string' ? condition.name.trim() : '';
-      if (!name) {
+      // Hidden modifiers have their own roll chips and expiry notices.
+      if (!name || name === 'hiddenEffect' || condition.hidden === true) {
         return;
       }
       const definition = getConditionDefinition(name);
@@ -13372,15 +13850,31 @@ export function mountBoardInteractions(store, routes = {}) {
     return zones.tagsForPlacement(placementId, { adjacent: Boolean(options?.adjacent) });
   }
 
+  // The sender announces the accepted path once. A forced slide with corners
+  // counts its actual length, and a resisted push or teleport costs nothing.
+  async function runMovementRiders(eventType, payload) {
+    const id = payload?.placementId || payload?.targetId;
+    const squares = Math.floor(Number(payload?.movedDistance ?? payload?.distance));
+    if (!id || !Number.isSafeInteger(squares) || squares <= 0 || payload.kind === 'teleport' || payload.resisted) return;
+    if (!conditionsOfToken(getPlacementFromStore(id)).some(c => c.riders?.some(r => r.when === 'move'))) return;
+    const useId = payload.movementOperationId || globalThis.crypto?.randomUUID?.() || createNewConditionInstanceId({name:'move'});
+    return runConditionRidersForPlacement(id, 'move', {
+      movement: { useId, squares, kind: payload.kind, forced: eventType === 'forcedMovement' },
+    });
+  }
+
   async function runConditionRidersForPlacement(combatantId, when, options = {}) {
-    if (!combatantId || (when !== 'turnStart' && when !== 'turnEnd')) return { applied: 0 };
+    if (!combatantId || !['turnStart', 'turnEnd', 'roundStart', 'roundEnd', 'actionUsed', 'move'].includes(when)) return { applied: 0 };
+    if (when === 'move' && !options.movement?.useId) return { applied: 0 };
+    if (when === 'actionUsed' && (!options.action?.useId || options.action.actorId !== combatantId)) return { applied: 0 };
     const placement = getPlacementFromStore(combatantId);
     if (!placement) return { applied: 0 };
     const conditions = ensurePlacementConditions(placement?.conditions ?? placement?.condition ?? null);
     // Whose turn it is that starts or ends: this creature's own, or (options.turnOf) the creature's that applied a
     // condition to it.
     const turnOf = options.turnOf || combatantId;
-    const boundaryKey = buildConditionRiderBoundaryKey({
+    const boundaryKey = when === 'actionUsed' ? 'use|' + options.action.useId
+      : when === 'move' ? 'move|' + options.movement.useId : buildConditionRiderBoundaryKey({
       encounterId: combatEncounterId,
       turnLockId: options.turnLockId || turnLockState.lockedAt,
       combatantId: turnOf,
@@ -13391,7 +13885,7 @@ export function mountBoardInteractions(store, routes = {}) {
     const pending = [];
     conditions.forEach((condition) => {
       if (!condition?.instanceId) return;
-      getPendingConditionRiders(condition, when, boundaryKey, { bearerId: combatantId, turnOf }).forEach((rider) => {
+      getPendingConditionRiders(condition, when, boundaryKey, { bearerId: combatantId, turnOf, action: options.action, movement: options.movement }).forEach((rider) => {
         pending.push({ condition, rider });
       });
     });
@@ -13419,7 +13913,10 @@ export function mountBoardInteractions(store, routes = {}) {
         : getPlacementFromStore(combatantId);
       if (!target) continue;
       const whoseTurn = turnOf !== combatantId ? `${formatPossessiveName(tokenLabel(getPlacementFromStore(turnOf)) || 'its source')} turn` : 'turn';
-      const boundary = when === 'turnStart' ? `start of ${whoseTurn}` : `end of ${whoseTurn}`;
+      const boundary = when === 'actionUsed' ? (options.action.actionName || 'action')
+        : when === 'move' ? options.movement.squares + ' squares moved'
+        : when === 'roundStart' ? 'start of round' : when === 'roundEnd' ? 'end of round'
+        : when === 'turnStart' ? `start of ${whoseTurn}` : `end of ${whoseTurn}`;
       // "...who starts its turn in blood": the zone is tested now, each turn, where the bearer is.
       const verdict = riderZoneVerdict(rider, zoneTagsForPlacement(combatantId, { adjacent: Boolean(rider.zone?.adjacent) }));
       if (verdict.skip) {
@@ -13435,6 +13932,7 @@ export function mountBoardInteractions(store, routes = {}) {
         abilityId: condition.instanceId,
         abilityName: condition.sourceAbility || condition.label || condition.name,
         effects: rider.effects,
+        ...(when === 'move' ? { squaresFor: () => options.movement.squares } : {}),
         placements: [target],
         reason: `${rider.label || boundary}${verdict.unknown ? `, only if ${verdict.where}` : ''}`,
       });
@@ -13676,7 +14174,23 @@ export function mountBoardInteractions(store, routes = {}) {
     }
   }
 
-  function openSaveEndsPrompt(placementId, tokenName, conditions = []) {
+  async function occupantSaveModifiers(placement, tokenName, standing) {
+    // Monster automation stats normally default to zero for rolling. A
+    // missing characteristic must not qualify as a failed threshold here.
+    const monster = placement.monster || placement.automationTraits;
+    let stats = monster?.attributes || monster?.stats || monster || {};
+    if (standing.some(item => item.rules.ifBelow)) {
+      try {
+        const sheet = await getAutomationSheetForPlacement(placement.summonedBy || placement.id);
+        if (sheet?.hero?.stats) stats = sheet.hero.stats;
+      } catch (_) { /* let the user rule on a missing value below */ }
+    }
+    return standingSaveBonuses(standing, stats, ({ label, attribute, threshold, saveBonus }) =>
+      confirmBoardAction(`${tokenName}'s ${attribute} is unknown. Is it below ${threshold}? Apply ${signed(saveBonus)} to these saving throws?`,
+        { title: label, confirmText: 'Apply modifier', cancelText: 'Skip' }));
+  }
+
+  function openSaveEndsPrompt(placementId, tokenName, conditions = [], standingBonuses = null) {
     if (
       !placementId ||
       typeof document === 'undefined' ||
@@ -13713,6 +14227,18 @@ export function mountBoardInteractions(store, routes = {}) {
     // here arrived during one): these wait their turn. Opening used to close the one on screen, saves unmade.
     if (activeSaveEndsPrompt && activeSaveEndsPrompt.placementId !== placementId) {
       return new Promise((resolve) => { waitingSaveEndsPrompts.push({ placementId, tokenName, conditions, resolve }); });
+    }
+    if (standingBonuses === null) {
+      const placement = getPlacementFromStore(placementId);
+      const standing = placement ? auraStandingRulesFor(placement).filter(item => item.rules.saveBonus) : [];
+      if (standing.length) {
+        const scene = getActiveSceneId();
+        return occupantSaveModifiers(placement, tokenName, standing).then(bonuses => {
+          if (getActiveSceneId() === scene && getPlacementFromStore(placementId)) {
+            return openSaveEndsPrompt(placementId, tokenName, conditions, bonuses);
+          }
+        });
+      }
     }
     closeSaveEndsPrompt({ next: false });
     let resolveClosed = () => {};
@@ -13761,7 +14287,7 @@ export function mountBoardInteractions(store, routes = {}) {
     const trackerElement = overlay.querySelector('[data-save-ends-tracker]');
     const descriptionElement = overlay.querySelector('[data-save-ends-description]');
     const bonusElement = overlay.querySelector('[data-save-ends-bonus]');
-    const saveBonus = statBonusesFor({ id: placementId });
+    const saveBonus = statBonusesFor({ id: placementId }, standingBonuses || []);
     if (bonusElement && saveBonus.save) {
       bonusElement.textContent = signed(saveBonus.save);
       bonusElement.title = statBonusNote(saveBonus, 'save');
@@ -14811,6 +15337,19 @@ export function mountBoardInteractions(store, routes = {}) {
       completedCombatantIds: completedCombatants,
       getRepresentativeIdFor,
       getCombatantTeam,
+    });
+  }
+
+  function describeEligibleTurns({ sourceId, selected }) {
+    const waiting = getWaitingCombatantsByTeam()[getCombatantTeam(sourceId)] || [];
+    return eligibleTurnNote({
+      active: combatActive, waiting, currentId: activeCombatantId, selected,
+      representative: getRepresentativeIdFor,
+      visible(id) {
+        const p = getPlacementFromStore(id);
+        return !!p && !p.dead && !isPlacementHiddenForPersistence(p) && !hasInvisibleCondition(p) && !isAutomationPlacementHidden(p);
+      },
+      label: getCombatantLabel,
     });
   }
 
@@ -16314,6 +16853,9 @@ export function mountBoardInteractions(store, routes = {}) {
       if (!condition || conditionName !== 'hiddeneffect') {
         return;
       }
+      // Other conditions may have ended while the roll was in progress.
+      if (condition.label && suggestion.label && condition.label !== suggestion.label) return;
+      if ((condition.rider?.consume || condition.consume) !== 'nextMatchingRoll') return;
       if (removeConditionFromPlacement(placementId, conditionIndex)) {
         removed += 1;
       }
@@ -16322,6 +16864,8 @@ export function mountBoardInteractions(store, routes = {}) {
   }
 
   window.VTTBoardCallbacks = {
+    currentSceneId: () => getActiveSceneId(),
+    linkPortals: spec => linkPortals(spec),
     selectTarget: function (cfg) { return dispatchBoardCustom('vtt:automation-select-target', 'targetConfig', cfg); },
     selectAreaTarget: function (cfg) { return dispatchBoardCustom('vtt:automation-select-area', 'targetConfig', cfg); },
     chooseDamageType: function (payload) { return promptAutomationDamageType(payload); },
@@ -16336,6 +16880,21 @@ export function mountBoardInteractions(store, routes = {}) {
     // What an ability did, kept on its user's token for every page while a fight is running (ability-log.js).
     recordAbilityUse: function (payload) { return recordAbilityUseOnToken(payload); },
     abilityLogStats: function () { return abilityLogGuard.stats(); },
+    combatClock: () => ({ active: combatActive, round: combatRound, encounterId: combatEncounterId }),
+    getRecordedStrikes: async function ({ follow = '' } = {}) {
+      const sceneId = getActiveSceneId(), round = combatRound, encounterId = combatEncounterId;
+      if (!sceneId || !combatActive || !encounterId) return [];
+      const endpoint = turnUndoEndpoint().replace(/undo\.php$/, 'recorded-strikes.php');
+      const query = new URLSearchParams({ sceneId });
+      if (follow) query.set('follow', follow);
+      const response = await fetch(endpoint + '?' + query, { credentials: 'same-origin', cache: 'no-store' });
+      if (!response.ok) throw new Error('Could not check recorded strikes.');
+      const result = await response.json();
+      if (!result.success || !Array.isArray(result.records)) throw new Error('Could not read recorded strikes.');
+      if (!combatActive || getActiveSceneId() !== sceneId || combatRound !== round || combatEncounterId !== encounterId
+          || result.round !== round || result.encounterId !== encounterId) return [];
+      return result.records;
+    },
     getAbilityLog: function (placementId) { const log = getPlacementFromStore(String(placementId || ''))?.abilityLog; return Array.isArray(log) ? log.map((entry) => ({ ...entry })) : []; },
     // Adds squares to the forced move a creature has just been given (forced-move-record.js).
     amendForcedMove: function (payload) { return dispatchBoardCustom('vtt:automation-amend-forced-move', 'payload', payload); },
@@ -16344,11 +16903,30 @@ export function mountBoardInteractions(store, routes = {}) {
     grantAbility: function (payload) { return grantAbilityToToken(payload || {}); },
     // Another hero gains or loses some of their own Heroic Resource.
     giveHeroicResource: function (payload) { return giveHeroicResourceToPlacement(payload || {}); },
+    allowResourceGain,
     // A creature an ability summons: the library's token of that name (summons.js).
     summonToken: function (payload) { return summonTokenForAbility(payload || {}); },
+    summonCopies,
+    swapSummonedCopy,
     dismissSummons: function (payload) { return dismissSummonsForAbility(payload || {}); },
     // Stamina and death rules (stamina-rules.js).
     killToken: function (payload) { return killTokenByAbility(payload || {}); },
+    fallenTokens: eligible => {
+      const sceneId = getActiveSceneId();
+      if (!isGmUser() || !sceneId) return null;
+      return { sceneId, bodies: fallenOptions(getPlacementsForActiveScene(), eligible, token => isPlayerCharacterPlacement(token)) };
+    },
+    restoreFallen: async ({ sceneId, eligible, picks }) => {
+      if (!isGmUser() || !sceneId || !picks?.length) return false;
+      await tokenMovementRuntime.settleTokenChanges();
+      if (sceneId !== getActiveSceneId() || staminaHydrationSceneId === sceneId) return false;
+      const placements = tokenMovementRuntime.getConfirmedSnapshot()?.state?.placements?.[sceneId];
+      const ops = revivalOps(placements, eligible, picks, sceneId, token => isPlayerCharacterPlacement(token));
+      if (!ops?.length) return false;
+      // All the destinations, dead marks and shared pools succeed together.
+      // A stale choice needs a new ruling, not a retry of the old Stamina.
+      return Boolean(await tokenMovementRuntime.submitPlacementOps(ops, false));
+    },
     setStaminaOnToken: function (payload) { return setStaminaByAbility(payload || {}); },
     moveCondition: function (payload) { return moveConditionBetweenTokens(payload || {}); },
     // "Can't use triggered actions" on a token (buff-rules.js): the effect's name, or ''.
@@ -16368,7 +16946,15 @@ export function mountBoardInteractions(store, routes = {}) {
     spendRecoveryForTarget: function (payload) { return dispatchBoardCustom('vtt:automation-spend-recovery', 'payload', payload); },
     registerPersistentZone: function (payload) { return dispatchBoardCustom('vtt:automation-register-persistent-zone', 'payload', payload); },
     /** The area a creature placed with the ability named (its newest), as { id, template, shape, affects, abilityName }, or null. */
-    getPlacedArea: function (payload) { const zone = placedAreaOf(payload || {}); return zone ? JSON.parse(JSON.stringify({ id: zone.id, template: zone.template, shape: zone.shape, affects: zone.affects, abilityName: zone.abilityName })) : null; },
+    getPlacedArea: function (payload) {
+      const copy = zone => JSON.parse(JSON.stringify({ id: zone.id, template: zone.template, shape: zone.shape,
+        affects: zone.affects, abilityName: zone.abilityName }));
+      if (payload?.all && payload.tag && payload.casterId) {
+        return getActivePersistentZones().filter(z => z.tag === payload.tag && z.casterId === payload.casterId).map(copy);
+      }
+      const zone = placedAreaOf(payload || {});
+      return zone ? copy(zone) : null;
+    },
     /** Moves that area to a new place ({ zoneId, casterId, template, maxDistance }). */
     movePlacedArea: function (payload) { return movePlacedArea(payload || {}); },
     applyMark: function (payload) { return dispatchBoardCustom('vtt:automation-apply-mark', 'payload', payload); },
@@ -16394,13 +16980,29 @@ export function mountBoardInteractions(store, routes = {}) {
     requestTest: function (payload) { return requestedTestCoordinator.requestTest(payload); },
     completeRequestedTests: function (requestIds) { return requestedTestCoordinator.complete(requestIds); },
     getPowerRollSuggestions: function (payload) { return buildBoardPowerRollSuggestions(payload); },
+    // The Director's chat tests are rolled on the server. Expose only the
+    // current player's matching token modifiers, through the same board.
+    askedTestBonuses({ attribute, skill } = {}) {
+      const me = normalizeProfileId(getCurrentUserId());
+      if (!me || isGmUser()) return [];
+      const hero = getActiveScenePlacements(boardApi.getState?.() ?? {}).find(token =>
+        isPlayerCharacterPlacement(token) && getLinkedProfileUserIdForPlacement(token.id) === me);
+      if (!hero) return [];
+      const placements = getPlacementsForActiveScene().filter(token => !token.hidden);
+      return hiddenEffectSuggestions(hero, { attribute, skill, rollEvent: 'abilityTest', placements })
+        .filter(entry => ['edge', 'bane'].includes(entry.kind));
+    },
     consumeRollRiders: function (payload) { return consumeBoardRollRiders(payload); },
     // An ability of a token by name, for useAbility. "signature": the one whose keywords or text say so, else its
     // first action. Monsters from their stat block; heroes from the sheet the VTT holds.
     getTargetFacts: function (id) {
       const token = getPlacementFromStore(id);
-      const kind = objectRulesFor(token) ? 'object' : token?.monster || (token && isPlayerCharacterPlacement(token)) ? 'creature' : null;
+      const kind = objectRulesFor(token) ? 'object' : token?.monster || token?.summonProfile || (token && isPlayerCharacterPlacement(token)) ? 'creature' : null;
       return { kind };
+    },
+    getActorStats: async function (id) {
+      const placement = getPlacementFromStore(id);
+      return placement ? getAutomationStatsForPlacement(placement) : null;
     },
     getAbility: async function (payload) {
       const found = abilityForPlacement(payload?.placementId, payload?.name);
@@ -16412,6 +17014,18 @@ export function mountBoardInteractions(store, routes = {}) {
     landToken: function (payload) { return landToken(payload?.placementId); },
     // An ability destroys pieces of the map (ability-break-picker.mjs).
     breakTerrain: function (payload) { return breakTerrainForAbility(payload); },
+    answerStrike: resolveStrikeAnswer,
+    setTokenForm: async function ({ placementId, form }) {
+      const token = getPlacementFromStore(placementId);
+      if (!token) return { applied: false };
+      const imageUrl = form && isGmUser() ? matchingFormArt(boardApi.getState?.()?.tokens?.items, token, form) : '';
+      const update = updatePlacementById(placementId, target => {
+        if (form) target.tokenForm = { ...form, ...(imageUrl ? { imageUrl } : {}) };
+        else delete target.tokenForm;
+      }, { returnSavePromise: true });
+      await awaitSuccessfulPlacementSave(update);
+      return { applied: Boolean(update?.updated) };
+    },
     // An ability raises a pillar (blocks of a summoned wall) and lifts whoever stands there.
     raiseTerrain: function (payload) { return raiseTerrainForAbility(payload); },
     // Moving other creatures: is it a hero (it moves itself), its speed, and asking heroes to move.
@@ -16420,7 +17034,8 @@ export function mountBoardInteractions(store, routes = {}) {
     requestHeroMove: function (payload) { return requestHeroMoves(payload || {}); },
     // Named counters on a token (rage, deathcount): read, change, list.
     getCounter: function (payload) { return getTokenCounter(payload?.placementId, payload?.name); },
-    changeCounter: function (payload) { return changeTokenCounter(payload || {}); },
+    eligibleTurns: describeEligibleTurns,
+    changeCounter: function (payload) { return applyCounterChange(payload || {}); },
     getCounters: function (placementId) { return tokenCounters(getPlacementFromStore(placementId)); },
     // An ability's maliceGain: the GM's Malice counter goes up (only the GM keeps the counter).
     gainMalice: function (payload) {
@@ -16487,11 +17102,11 @@ export function mountBoardInteractions(store, routes = {}) {
     },
     // Reusable distance check (Layer 2). Returns the square (Chebyshev) distance
     // between occupied squares, including floor height; null for missing tokens/floors.
-    getDistanceBetween: function (idA, idB) {
+    getDistanceBetween: function (idA, idB, position) {
       const a = getPlacementFromStore(idA);
       const b = getPlacementFromStore(idB);
       if (!a || !b) return null;
-      return abilityTargetDistance(a, b);
+      return abilityTargetDistance(a, b, position);
     },
     // The minion squad a token belongs to: members, the shared Stamina pool, how many are still
     // standing, and its captain. null when the token is not in a squad.
@@ -18229,6 +18844,90 @@ export function mountBoardInteractions(store, routes = {}) {
     return true;
   }
 
+  async function applyCounterChange(payload) {
+    const { name, placementId, amount, op } = payload;
+    const token = getPlacementFromStore(placementId);
+    const rule = counterRule(universalActionsData(), name);
+    if (rule?.except && isPlayerCharacterPlacement(token) && op !== 'spend' && amount > 0) {
+      const sheet = await getAutomationSheetForPlacement(placementId).catch(() => null);
+      const immune = immuneToCounter(rule, sheet?.hero);
+      if (immune !== false) {
+        const reason = immune ? rule.except.track + ' immunity' : 'unknown subclass';
+        const message = tokenLabel(token) + ' — ' + reason + '. ' + rule.except.track + ' heroes are immune. Apply ' + amount + ' ' + rule.label + ' anyway?';
+        const ok = window.UIKit?.confirm ? await window.UIKit.confirm({message}) : window.confirm(message);
+        if (!ok) return {skipped:true,reason};
+      }
+    }
+    return changeTokenCounter(payload);
+  }
+
+  function offerFieldChoices(id, event) {
+    const actor = getPlacementFromStore(id);
+    const scene = getActiveSceneId(), encounter = combatEncounterId, round = combatRound;
+    const turn = turnLockState.lockedAt;
+    const due = () => fieldOffers(universalActionsData(),getPlacementsForActiveScene(),getPlacementFromStore(id),event);
+    for (const offer of due()) {
+      let used = false, banner;
+      const select = async action => {
+        if (used) return;
+        used = true;
+        dismissConditionBanner(banner);
+        if (!combatActive || scene !== getActiveSceneId() || encounter !== combatEncounterId
+            || !due().some(o => o.field === offer.field)
+            || (action && (round !== combatRound || turn !== turnLockState.lockedAt
+              || !activeCombatantId || !getGroupMembers(activeCombatantId).includes(id)))) {
+          showConditionBanner('This offer has changed. Check the token with the GM.');
+          return;
+        }
+        if (action) {
+          grantExtraActionToToken({placementId:id,kind:action});
+          announceToChat(offer.label + ' grants ' + tokenLabel(actor) + ' an extra ' + action + ' this turn.');
+        } else {
+          const result = await changeTokenCounter({placementId:id,name:offer.counter,amount:offer.amount,requires:offer.min});
+          if (!result.skipped) announceToChat(tokenLabel(actor) + ' now has ' + result.value + ' ' + offer.counterLabel + '.');
+          else if (result.reason === 'changed') showConditionBanner('The counter changed. Check the token with the GM.');
+        }
+      };
+      const choices = offer.actions?.map(action=>({label:'Extra ' + action,onClick:()=>select(action)}))
+        || [{label:'Gain ' + offer.amount + ' ' + offer.counterLabel, onClick:()=>select(null)}];
+      banner = showConditionBanner(offer.label + ' — ' + tokenLabel(actor), {
+        description:offer.prompt, actions:[...choices,{label:'Skip',onClick:()=>{used=true;dismissConditionBanner(banner);}}],
+      });
+    }
+  }
+
+  function offerCounterActions(id) {
+    const token = getPlacementFromStore(id);
+    const scene = getActiveSceneId(), lock = turnLockState.lockedAt, round = combatRound;
+    const sameTurn = () => combatActive && scene === getActiveSceneId() && lock === turnLockState.lockedAt
+      && round === combatRound && activeCombatantId && getGroupMembers(activeCombatantId).includes(id);
+    for (const rule of counterActions(universalActionsData(), token, 'turnStart')) {
+      const { name, label, turnStart } = rule;
+      const clear = () => changeTokenCounter({placementId:id,name,op:'set',amount:0,requires:turnStart.atLeast});
+      const use = async () => {
+        const distance = await speedForPlacement(id);
+        const ran = await resolveCounterStrike(rule, {
+          stillDue: () => sameTurn() && getTokenCounter(id,name) >= turnStart.atLeast, spend: clear,
+          shift: () => sameTurn() && distance > 0 && dispatchBoardCustom('vtt:automation-force-move','payload',{
+            targetId:id, target:token, sourcePlacement:token, movement:'slide', verb:'slide', walkKind:'shift',
+            distance, upTo:true, ignoreStability:true, ignoreSizePenalty:true, abilityName:label, verbLabel:'Shift toward the nearest creature',
+          }),
+          strike: () => sameTurn() && dispatchBoardCustom('vtt:automation-run-free-strike','payload',{
+            byCandidateIds:[id], againstPredicate:'creature', text:turnStart.target, abilityName:label, stillWanted:sameTurn,
+          }),
+          give: async (placementId, amount) => {
+            const result = await applyCounterChange({placementId,name,label,amount,op:'add'});
+            if (!result.skipped) showConditionBanner(tokenLabel(getPlacementFromStore(placementId)) + ' now has ' + result.value + ' ' + label + '.');
+          },
+        });
+        if (!ran) showConditionBanner('This turn or counter changed. Check the token before resolving.');
+      };
+      showConditionBanner(tokenLabel(token) + ' has ' + token.counters[name] + ' ' + label + '.', {
+        description: turnStart.prompt, action:{label:'Resolve',onClick:() => use().catch(error => showConditionBanner(error.message))},
+      });
+    }
+  }
+
   // ---------- counters (rage, deathcount, charges) ----------
   // What a token's counters are: those its counter passives declare (with their start, limits, reset) and any an
   // ability has set. [{ name, label, value, min, max, declared }]
@@ -18252,7 +18951,7 @@ export function mountBoardInteractions(store, routes = {}) {
       const value = Number(set[name]);
       // A counter no passive names shows only while it isn't 0.
       if (!Number.isFinite(value) || value === 0) return;
-      list.push({ name, label: counterNameLabel(name), value, min: 0, max: null, declared: false });
+      list.push({ name, label: counterRule(universalActionsData(), name)?.label || counterNameLabel(name), value, min: 0, max: null, declared: false });
     });
     return list;
   }
@@ -18265,22 +18964,56 @@ export function mountBoardInteractions(store, routes = {}) {
     const found = tokenCounters(getPlacementFromStore(placementId)).find((entry) => entry.name === key);
     return found ? found.value : 0;
   }
-  function changeTokenCounter({ placementId, name, label = '', op = 'add', amount = 1, min, max } = {}) {
+  let pendingCounterWrites = 0;
+  function counterChange(placement, { name, label = '', op = 'add', amount = 1, min, max, requires, expected }) {
     const key = String(name || '').trim().toLowerCase();
-    const placement = getPlacementFromStore(placementId);
     if (!key || !placement) return { skipped: true, reason: 'missing' };
     const declared = tokenCounters(placement).find((entry) => entry.name === key);
     const previous = declared ? declared.value : 0;
+    if ((requires !== undefined && previous < requires) || (expected !== undefined && previous !== Number(expected))) {
+      return { skipped:true, reason:'changed' };
+    }
     const low = Number.isFinite(Number(min)) ? Number(min) : declared ? declared.min : 0;
     const high = Number.isFinite(Number(max)) ? Number(max) : declared && declared.max !== null ? declared.max : Infinity;
     const n = Number.parseInt(amount, 10) || 0;
     let value = op === 'set' ? n : op === 'spend' ? previous - n : previous + n;
     value = Math.min(high, Math.max(low, value));
-    updatePlacementById(placementId, (target) => {
-      target.counters = { ...(target.counters && typeof target.counters === 'object' ? target.counters : {}), [key]: value };
-    });
-    redrawAfterRuleChange();
-    return { value, previous, label: (declared && declared.label) || label || counterNameLabel(key) };
+    return { key, value, previous, label: (declared && declared.label) || label || counterNameLabel(key) };
+  }
+  // Counters, granted actions and encounter markers share a single token
+  // field. Read it at the front of the existing queue and again on conflict,
+  // so a fast second press cannot erase a grant or lose a gain.
+  function changeTokenCounter(payload = {}) {
+    const { placementId } = payload;
+    if (placementsV2Enabled) return saveTokenCounter(getActiveSceneId(), payload);
+    const change = counterChange(getPlacementFromStore(placementId), payload);
+    if (!change.skipped) {
+      updatePlacementById(placementId, target => {
+        target.counters = { ...target.counters, [change.key]: change.value };
+      });
+      redrawAfterRuleChange();
+    }
+    return change;
+  }
+  async function saveTokenCounter(sceneId, payload) {
+    pendingCounterWrites++;
+    try {
+      let change;
+      const saved = await tokenMovementRuntime.changeTrigger(sceneId, payload.placementId, target => {
+        change = counterChange(target, payload);
+        if (change.skipped) return null;
+        return { counters: { ...target.counters, [change.key]: change.value } };
+      });
+      if (!saved) return { skipped:true, reason:change?.reason || 'missing' };
+      redrawAfterRuleChange();
+      return change;
+    } catch (error) {
+      reportSyncFailure(error, 'counter change');
+      showConditionBanner('Could not confirm the counter. Check the token before trying again.');
+      return { skipped:true, reason:'unconfirmed' };
+    } finally {
+      pendingCounterWrites--;
+    }
   }
   // Counter resets at a boundary: a counter passive's resetAt (combatEnd by default; roundStart; turnStart = its own
   // turn). Counters no passive declares go when combat ends.
@@ -18302,7 +19035,7 @@ export function mountBoardInteractions(store, routes = {}) {
       let changed = false;
       Object.keys(set).forEach((name) => {
         const passive = declarations.find((entry) => String(entry.name).toLowerCase() === name);
-        const resetAt = passive ? passive.resetAt || 'combatEnd' : 'combatEnd';
+        const resetAt = (passive || counterRule(universalActionsData(), name))?.resetAt || 'combatEnd';
         const due = (eventType === 'combatEnd' && resetAt === 'combatEnd')
           || (eventType === 'roundStart' && resetAt === 'roundStart')
           || (eventType === 'turnStart' && resetAt === 'turnStart' && payload.placementId === placement.id);
@@ -18429,6 +19162,18 @@ export function mountBoardInteractions(store, routes = {}) {
     return said ? String(said.description || said.label || said.text || said.name || "can't shift") : '';
   }
 
+  function adjacentShiftRules(mover) {
+    const team = getTeamForPlacementId(mover.id);
+    if (!team) return [];
+    return getPlacementsForActiveScene().flatMap(placement => {
+      if (placement.id === mover.id || placement.dead || (placement.hidden && !isGmUser())) return [];
+      const otherTeam = getTeamForPlacementId(placement.id);
+      if (!otherTeam || otherTeam === team) return [];
+      const label = movementRulesFor(placement).stopAdjacentShifts;
+      return label ? [{placement, label}] : [];
+    });
+  }
+
   // ---------- movement rules (movement passives and buffs) ----------
   // { speedBonus, ignoreDifficultTerrain, noOpportunityAttacks, moveThroughCreatures, labels } for a token: its
   // movement passives whose gates pass (monster stat block, hero features) and movement on buffs it carries.
@@ -18439,6 +19184,7 @@ export function mountBoardInteractions(store, routes = {}) {
     const take = (source, label) => {
       rules.speedBonus += Number.parseInt(source.speedBonus, 10) || 0;
       rules.disengageBonus += Number.parseInt(source.disengageBonus, 10) || 0;
+      if (source.stopAdjacentShifts) rules.stopAdjacentShifts = label || 'Adjacent enemy';
       if (Number.parseInt(source.grabLimit, 10) > rules.grabLimit) rules.grabLimit = Number.parseInt(source.grabLimit, 10);
       ['ignoreDifficultTerrain', 'noOpportunityAttacks', 'moveThroughCreatures', 'moveThroughWalls'].forEach((flag) => { if (source[flag] === true) rules[flag] = true; });
       if (label && !rules.labels.includes(label)) rules.labels.push(label);
@@ -18774,6 +19520,8 @@ export function mountBoardInteractions(store, routes = {}) {
     maybePromptTriggerPopups(wholePlacement);
     maybePromptHeroMove(wholePlacement);
     maybeFulfilSummons(wholePlacement);
+    paintFormMarker(tokenElement, wholePlacement.tokenForm);
+    if (isGmUser() && wholePlacement.tokenForm && !wholePlacement.tokenForm.imageUrl) resolveFormArt(wholePlacement);
     paintTokenCounters(tokenElement, wholePlacement);
 
     syncTokenTeamAffiliation(tokenElement, placement);
@@ -20581,14 +21329,16 @@ export function mountBoardInteractions(store, routes = {}) {
       // template (textured, selectable, lives in scene state) instead of only a
       // transient persistent-zone overlay. Used by terrain abilities like
       // Motivate Earth. Zone-based walls (e.g. Wall of Fire) leave it unset.
-      const persistStructure = Boolean(request.targetConfig?.structure);
+      const sceneId = getActiveSceneId();
+      const rule = request.targetConfig?.structure && request.targetConfig.wallRule;
+      const persistStructure = Boolean(request.targetConfig?.structure) && !rule;
       pendingAutomationArea = null;
       if (typeof templateTool?.startWallPlacementForAutomation !== 'function') {
         request.resolve?.({ canceled: true });
         updateStatus('Wall placement is not available (template tool missing).');
         return;
       }
-      templateTool.startWallPlacementForAutomation(length, { wallColor, persistStructure, ...wallBreak }).then((result) => {
+      templateTool.startWallPlacementForAutomation(length, { wallColor, persistStructure, ...wallBreak }).then(async (result) => {
         if (!result || result.canceled) {
           request.resolve?.({ canceled: true });
           updateStatus('Wall placement canceled.');
@@ -20612,15 +21362,20 @@ export function mountBoardInteractions(store, routes = {}) {
           row: minRow,
           width: maxCol - minCol + 1,
           height: maxRow - minRow + 1,
-          squares: squares.map((s) => ({ column: s.column, row: s.row })),
+          squares: squares.map((s) => ({ column: s.column, row: s.row, ...(s.elevation ? {elevation:s.elevation} : {}) })),
           shape: 'wall',
           // The floor the wall was placed on (3D board), else the floor the page is on.
           levelId: result.levelId || getActiveTokenPlacementLevelId(boardApi.getState?.() ?? {}) || BASE_MAP_LEVEL_ID,
         };
         // Find creatures whose footprint overlaps any of the wall squares.
-        const affected = getPlacementsForActiveScene().filter((p) =>
-          doesAutomationSquaresAffectPlacement(squares, p)
-        );
+        const affected = getPlacementsForActiveScene().filter((p) => rule
+          ? !isBanished(p) && !objectRulesFor(p) && occupiedByWall(p,template,teleportStartHeight)
+          : doesAutomationSquaresAffectPlacement(squares, p));
+        if (rule && !await placeRuleWall(request.targetConfig,template,sceneId,affected)) {
+          updateStatus('Wall not confirmed. Check the map and any slides already made.');
+          request.resolve?.({canceled:true});
+          return;
+        }
         affected.forEach((placement) => {
           if (!isAutomationPlacementHidden(placement)) flashAutomationTargetToken(placement.id);
         });
@@ -20635,6 +21390,9 @@ export function mountBoardInteractions(store, routes = {}) {
           })),
         });
         updateStatus(`Wall placed (${squares.length} square${squares.length === 1 ? '' : 's'}).`);
+      }).catch(error => {
+        showConditionBanner('Check the wall and any completed slides. ' + error.message);
+        request.resolve?.({canceled:true});
       });
       return;
     }
@@ -21080,10 +21838,13 @@ export function mountBoardInteractions(store, routes = {}) {
       immunity: adjustment.immunity,
       ignoreImmunity: payload.ignoreImmunity,
     });
-    const adjustedAmount = damageResolution.amount;
+    const watch = payload.strikeId && watchedStrikes.get(payload.strikeId);
+    const strike = watch && watch.targetId === payload.placementId && watch.sourceId === payload.sourceId && !payload.redirected
+      ? { id: payload.strikeId, sourceId: payload.sourceId, baneConsidered: Boolean(payload.baneConsidered) } : null;
+    let adjustedAmount = damageResolution.amount;
     if (adjustedAmount > 0) noteUndo(payload.placementId, damageSum({ asked: askedAmount, kept: amount, type: payload.damageType, resolution: damageResolution, surge: payload.surgeDamage }));
     const result = adjustedAmount > 0
-      ? applyDamageHealToPlacement(payload.placementId, 'damage', adjustedAmount, { fireStaminaTriggers: false })
+      ? applyDamageHealToPlacement(payload.placementId, 'damage', adjustedAmount, { fireStaminaTriggers: false, strike })
       : getZeroDamageResult(payload.placementId);
     if (result && payload.chatBreakdown !== true) announceDamageDefense(payload.placementId, adjustment, damageResolution);
     if (!result) {
@@ -21091,6 +21852,21 @@ export function mountBoardInteractions(store, routes = {}) {
       return;
     }
     const saving = saveBehindAbility(result, `${tokenLabel(getPlacementFromStore(payload.placementId)) || 'A creature'}: ${adjustedAmount} damage`);
+    if (strike && adjustedAmount > 0 && result.savePromise) {
+      // The same save includes the receipt. A decision may have arrived
+      // during its revision retry. Announce only what the server accepted.
+      try {
+        await saving;
+        const accepted = await result.savePromise;
+        const paid = damageReceipt(result, payload.placementId, accepted);
+        if (paid) {
+          adjustedAmount = paid.regular + paid.temporary;
+          const actual = accepted?.staminaChanges?.find(c => c.placementId === payload.placementId);
+          if (actual) Object.assign(result, { previous: Number(actual.before), previousTemp: actual.tempBefore,
+            current: Number(actual.now), temp: actual.temp, change: adjustedAmount, absorbed: paid.temporary });
+        }
+      } catch (error) { reject?.(error); return; }
+    }
     if (payload.confirmSceneId) {
       try {
         await saving;
@@ -21116,6 +21892,7 @@ export function mountBoardInteractions(store, routes = {}) {
     // anything watching for stamina deltas.
     try {
       const surgeEventFields = {
+        ...(Array.isArray(payload.reactionChain) ? { reactionChain: payload.reactionChain } : {}),
         damagePools: trackDamage(payload.placementId, result),
         includesSurge: Boolean(payload.includesSurge || payload.surgeSpent || payload.surgeCount),
         surgeSpent: Number.parseInt(payload.surgeSpent ?? payload.surgeCount ?? 0, 10) || 0,
@@ -21126,6 +21903,8 @@ export function mountBoardInteractions(store, routes = {}) {
       // A hit for nothing (all of it stopped by immunity) is not damage: no rule or trigger hears it.
       if (adjustedAmount > 0) triggerFire('damage', {
         placementId: payload.placementId,
+        before: beforeStamina,
+        after: result.current,
         targetId: payload.placementId,
         sourceId: payload.sourceId || '',
         amount: adjustedAmount,
@@ -21231,7 +22010,7 @@ export function mountBoardInteractions(store, routes = {}) {
     // chat, to be put right by hand.
     const known = knownSurges.has(profileId) ? knownSurges.get(profileId) : Number.parseInt(characterSummaryCache.get(profileId)?.hero?.surges, 10);
     const inOrder = typeof window !== 'undefined' ? window.vttSheetWriteInOrder : null;
-    if (Number.isInteger(known) && typeof inOrder === 'function') {
+    if (!payload.confirmSceneId && Number.isInteger(known) && typeof inOrder === 'function') {
       const predicted = Math.max(0, known + amount);
       knownSurges.set(profileId, predicted);
       const turnContext = sheetTurnContext();
@@ -21259,9 +22038,19 @@ export function mountBoardInteractions(store, routes = {}) {
       return;
     }
     try {
-      const result=await confirmCharacterWrite(endpoint,'sync-surges',{character:profileId,delta:String(amount)});
+      // A zone receipt must only complete after the sheet has acknowledged the
+      // change. A queued write still belongs to the scene and turn that sent it.
+      const turnContext = payload.confirmSceneId ? sheetTurnContext() : undefined;
+      const save = () => {
+        if (payload.confirmSceneId && (getActiveSceneId() !== payload.confirmSceneId
+          || sheetIdForPlacement(getPlacementFromStore(placementId)) !== profileId)) {
+          throw new Error('Scene or recipient changed before the surge could be saved.');
+        }
+        return confirmCharacterWrite(endpoint, 'sync-surges', { character: profileId, delta: String(amount) }, { turnContext });
+      };
+      const result = await (typeof inOrder === 'function' ? inOrder(profileId, save) : save());
       if (!Number.isInteger(result.surges)) throw new Error('Saved surge count was not confirmed.');
-      knownSurges.set(profileId, result.surges);
+      if (!(surgeGainsOnTheirWay.get(profileId) > 0)) knownSurges.set(profileId, result.surges);
       if (characterSummaryCache instanceof Map) characterSummaryCache.delete(profileId);
       document.dispatchEvent(new CustomEvent('vtt:character-sheet-updated', {
         detail: { characterId: profileId, change: 'surges' },
@@ -21280,6 +22069,32 @@ export function mountBoardInteractions(store, routes = {}) {
 
   // This is a correction to an earlier hit. It is not healing, a new grant of
   // temporary points, or another event that could set off an unrelated trigger.
+  async function resolveStrikeAnswer(request) {
+    const sceneId = getActiveSceneId();
+    const { placementId } = request;
+    if (!placementId || !sceneId || getMinionSquadForPlacement(placementId) || staminaHydrationSceneId === sceneId) return { needsReview: true };
+    let answer;
+    try {
+      // Both paths use the same token revision. If a hit won the race,
+      // changeTrigger calls this again with the newly accepted damage.
+      const saved = await tokenMovementRuntime.changeTrigger(sceneId, placementId, token => {
+        if (sceneId !== getActiveSceneId()) return null;
+        answer = answerStrike(token, request);
+        return answer.patch || null;
+      }, currentUndoTag());
+      if (!saved) return answer?.duplicate ? { duplicate: true } : { needsReview: true };
+      if (answer.change && sceneId === getActiveSceneId()) {
+        const { before, after } = answer.change;
+        syncPlacementHitPointsToSheet(placementId, answer.patch.hp, { before: before.current, temp: after.temp, tempChanged: after.temp !== before.temp });
+        if (!isAutomationPlacementHidden(getPlacementFromStore(placementId))) floatStaminaDelta(placementId, answer.refunded, 'heal');
+      }
+      return { amount: answer.amount, refunded: answer.refunded };
+    } catch (error) {
+      reportSyncFailure(error, 'Strike reaction');
+      return { needsReview: true };
+    }
+  }
+
   async function returnDamageToPools(placementId, pools, take = 0) {
     const sceneId = getActiveSceneId();
     const token = getPlacementFromStore(placementId);
@@ -21336,7 +22151,9 @@ export function mountBoardInteractions(store, routes = {}) {
       : null;
     // Heal: up to the maximum. Temporary Stamina (allowTempHp): its own number, the higher of held and gained.
     const allowTempHp = Boolean(payload.allowTempHp);
-    const result = applyDamageHealToPlacement(payload.placementId, allowTempHp ? 'temp' : 'heal', amount, { fireStaminaTriggers: false });
+    const result = applyDamageHealToPlacement(payload.placementId, allowTempHp ? 'temp' : 'heal', amount, {
+      fireStaminaTriggers: false, excessToTemp: payload.excessToTemp === true,
+    });
     if (!result) {
       reject?.(new Error('Unable to update stamina for that token.'));
       return;
@@ -21345,7 +22162,8 @@ export function mountBoardInteractions(store, routes = {}) {
     const placement = getPlacementFromStore(payload.placementId);
     if (!isAutomationPlacementHidden(placement)) {
       flashAutomationTargetToken(payload.placementId);
-      if (!allowTempHp || result.change) floatStaminaDelta(payload.placementId, result.change || amount, 'heal');
+      const gained = result.change + (allowTempHp ? 0 : Math.max(0, result.temp - result.previousTemp));
+      if (gained) floatStaminaDelta(payload.placementId, gained, 'heal');
     }
     const maxDisplay = result.max !== null ? result.max : DEFAULT_HP_PLACEHOLDER;
     const hpDisplay = result.max !== null ? `${result.current}/${maxDisplay}${result.temp > 0 ? ` +${result.temp}` : ''}` : `${result.current}`;
@@ -21353,7 +22171,7 @@ export function mountBoardInteractions(store, routes = {}) {
     const hitPointSuffix = showHitPointValues ? ` (${hpDisplay}).` : '.';
     updateStatus(allowTempHp
       ? `${result.name} ${result.change ? `gains temporary stamina (now ${result.temp})` : `keeps ${result.temp} temporary stamina (higher than ${amount})`}${hitPointSuffix}`
-      : `${result.name} recovers ${result.change || amount} stamina${hitPointSuffix}`);
+      : `${result.name} recovers ${result.change} stamina${hitPointSuffix}`);
     try {
       const afterStamina = Number.isFinite(result.current) ? result.current : null;
       const delta = beforeStamina !== null && afterStamina !== null
@@ -21484,8 +22302,13 @@ export function mountBoardInteractions(store, routes = {}) {
     const result = stacked || applyConditionToPlacement(placementId, condition, { returnSavePromise: true });
     if (result?.updated) {
       const saving = saveBehindAbility(result, `${tokenLabel(getPlacementFromStore(placementId)) || 'A creature'}: ${name}`);
-      if (payload.confirmSceneId) {
+      const exclusive = condition.rider?.tether?.exclusive && condition.sourceId;
+      if (payload.confirmSceneId || exclusive) {
+        const here = getActiveSceneId();
         try { await saving; } catch (error) { reject?.(error); return; }
+        if (exclusive && here === getActiveSceneId()) endExpiredTethers({
+          replacement: {targetId: placementId, sourceId: condition.sourceId, key: condition.rider.tether.key}
+        });
       }
     }
     if (!result?.updated) {
@@ -22012,6 +22835,12 @@ export function mountBoardInteractions(store, routes = {}) {
     // Strike): one square, the target's own carried through the middle of the user. When it is off the map or a
     // creature stands there, the target can't be teleported (and the ability then can't push it).
     let onlyCells = null;
+    if (payload.portalPass) {
+      if (!portalStillAvailable(payload.portalPass)) { resolve?.({skipped:true,reason:'expired'}); return; }
+      const exit = payload.portalPass.exit;
+      const mover = {...getAutomationPlacementSnapshot(targetPlacement),levelId:exit.levelId};
+      onlyCells = portalExitCells(exit, mover, cell => creatureInTheWay(cell, mover));
+    }
     if (payload.opposite) {
       const user = getPlacementFromStore(payload.opposite.id || payload.sourcePlacement?.id || '');
       const from = getAutomationPlacementSnapshot(targetPlacement), by = user ? getAutomationPlacementSnapshot(user) : null;
@@ -22061,7 +22890,7 @@ export function mountBoardInteractions(store, routes = {}) {
       freeDistance: distance,
       price,
       verb: 'slide',
-      verbLabel: 'Teleport',
+      verbLabel: payload.portalPass ? 'Teleport beside ' + payload.portalPass.exit.label : 'Teleport',
       movementKind: 'teleport',
       collisionDamageType: '',
     });
@@ -22157,6 +22986,12 @@ export function mountBoardInteractions(store, routes = {}) {
       }
     }
 
+    if (byPlacement.summonProfile) {
+      const free = summonControlFor(byPlacement)?.commands.find(c => c.actionKind === 'free');
+      if (free) { resolve?.(await runSummonCommand(byId, free.id, payload)); return; }
+      resolve?.({ skipped: true, reason: 'summoner-required' });
+      return;
+    }
     const sheet = await getAutomationSheetForPlacement(byId);
     const monsterFreeStrike = sheet ? null : getMonsterAutomationFreeStrike(byPlacement.monster);
     let damage = monsterFreeStrike;
@@ -22402,6 +23237,7 @@ export function mountBoardInteractions(store, routes = {}) {
       reject,
       sourcePlacement: lineFrom,
       targetPlacement,
+      onlyCells: Array.isArray(payload.onlyCells) ? payload.onlyCells : null,
       requestedDistance,
       effectiveDistance: acrossDistance,
       verb,
@@ -22459,7 +23295,7 @@ export function mountBoardInteractions(store, routes = {}) {
     const token = payload?.sourceId ? getPlacementFromStore(String(payload.sourceId)) : null;
     if (!token) return false;
     if (!abilityLogGuard.allowed()) return false;
-    const entry = abilityLogEntry(payload, { round: combatRound, turn: activeCombatantId || '' });
+    const entry = abilityLogEntry(payload, { round: combatRound, turn: activeCombatantId || '', encounterId: combatEncounterId });
     const began = Date.now();
     try {
       const written = updatePlacementById(token.id, (placement) => { placement.abilityLog = withAbilityLogEntry(placement.abilityLog, entry); }, { returnSavePromise: true });
@@ -22500,7 +23336,7 @@ export function mountBoardInteractions(store, routes = {}) {
       if (route.where === 'here') { resolve({ routed: false, reason: 'here' }); return; }
       const asker = payload.sourcePlacement?.id ? getPlacementFromStore(payload.sourcePlacement.id) : null;
       const question = newOwnerQuestion({
-        question: payload.question, yesLabel: payload.yesLabel, noLabel: payload.noLabel, altLabel: payload.altLabel, title: payload.title,
+        question: payload.question, yesLabel: payload.yesLabel, noLabel: payload.noLabel, altLabel: payload.altLabel, title: payload.title, choices: payload.choices,
         askedBy: asker?.id || '', askedByName: payload.askedByName || (asker ? tokenLabel(asker) : ''),
         tokenId: token.id, tokenName: tokenLabel(token),
       });
@@ -22725,10 +23561,41 @@ export function mountBoardInteractions(store, routes = {}) {
     if (markedDead) setPlacementDead(token.id, true);
     return { killed: true, hero, markedDead };
   }
-  // "Its Stamina becomes X": never raised by this, only lowered; not damage, so no immunity and no floor.
-  function setStaminaByAbility({ placementId, to } = {}) {
+  // These are exact changes to regular Stamina, independent of immunity,
+  // temporary Stamina and damage floors. Recheck on each revision retry.
+  async function replaceStaminaByRule(placementId, rule) {
+    const sceneId = getActiveSceneId();
+    if (!sceneId || staminaHydrationSceneId === sceneId || getMinionSquadForPlacement(placementId)) return { skipped: true };
+    let result;
+    const saved = await tokenMovementRuntime.changeTrigger(sceneId, placementId, target => {
+      if (getActiveSceneId() !== sceneId) return null;
+      const hp = ensurePlacementHitPoints(target.hp);
+      const previous = parseHitPointNumber(hp.current);
+      if (previous == null) return null;
+      const value = rule.loss ? previous - rule.loss
+        : rule.revive ? Number(rule.to) : Math.floor((previous - 1) / rule.lowerMultiple) * rule.lowerMultiple;
+      if ((rule.revive && previous > 0) || !Number.isSafeInteger(value) || (!rule.loss && value < 1)) {
+        result = { current: previous, unchanged: true, reason: rule.revive
+          ? 'The creature is already above 0 Stamina. No change made.' : 'The final member cannot be sacrificed.' };
+        return null;
+      }
+      result = { current: value, previous, hp: { ...hp, current: String(value) } };
+      const patch = { hp: result.hp, ...(rule.revive && isGmUser() && target.dead ? { dead: false } : {}) };
+      if (target.overlays?.hitPoints) patch.overlays = { ...target.overlays, hitPoints: { ...target.overlays.hitPoints, value:{...result.hp} } };
+      return patch;
+    }, currentUndoTag());
+    if (!saved || !result || sceneId !== getActiveSceneId()) return result?.unchanged ? result : { skipped: true };
+    syncPlacementHitPointsToSheet(placementId, result.hp, { before: result.previous });
+    fireManualStaminaTriggers({ placementId, before: result.previous, after: result.current, kind: 'set' });
+    return result;
+  }
+  // The default rule is still lower-only. Restoring a fallen token is opt-in.
+  function setStaminaByAbility({ placementId, to, revive = false, lowerMultiple = 0, loss } = {}) {
     const token = placementId ? getPlacementFromStore(String(placementId)) : null;
     if (!token) return { skipped: true };
+    if (loss != null) return Number.isSafeInteger(loss) && loss > 0
+      ? replaceStaminaByRule(placementId, { loss }) : { skipped: true };
+    if (revive || lowerMultiple > 0) return replaceStaminaByRule(placementId, { to, revive, lowerMultiple });
     const hp = ensurePlacementHitPoints(token.hp);
     const current = parseHitPointNumber(hp.current) ?? 0;
     const value = staminaValueFor(to, parseHitPointNumber(hp.max) ?? 0);
@@ -22801,8 +23668,26 @@ export function mountBoardInteractions(store, routes = {}) {
       : summonsOf(getPlacementsForActiveScene(), { summonerId: String(payload.summonerId || ''), ability: payload.any === true ? '' : payload.abilityName || '', name: payload.name || '' });
     return { removed: endSummonedTokens(ids, payload.abilityName || '') };
   }
+  // The full library is on the Director's page. An ordinary marker is usable
+  // immediately, including while that page is closed. Only publish a match.
+  const formArtLookups = new WeakMap();
+  function resolveFormArt(token) {
+    const form = token.tokenForm;
+    const items = boardApi.getState?.()?.tokens?.items;
+    if (!Array.isArray(items) || typeof form !== 'object' || formArtLookups.get(form) === items) return;
+    formArtLookups.set(form, items);
+    const imageUrl = matchingFormArt(items, token, form);
+    if (!imageUrl) return;
+    const scene = getActiveSceneId();
+    queueMicrotask(() => {
+      const current = getPlacementFromStore(token.id)?.tokenForm;
+      if (getActiveSceneId() !== scene || !current || current.label !== form.label || current.imageUrl) return;
+      updatePlacementById(token.id, t => { t.tokenForm = { ...t.tokenForm, imageUrl }; });
+    });
+  }
   function createSummonedTokens(request, summoner) {
-    const template = findLibraryToken(boardApi.getState?.()?.tokens?.items, request.name);
+    const profile = summonProfile(universalActionsData(), request.name);
+    const template = summonTemplate(findLibraryToken(boardApi.getState?.()?.tokens?.items, request.name), profile);
     if (!template) return { placed: 0, missing: true, name: request.name };
     const size = parseTokenSize(template.size);
     let placed = 0;
@@ -22812,6 +23697,7 @@ export function mountBoardInteractions(store, routes = {}) {
     summonSquares({ column: request.column, row: request.row, count: request.count, width: size.width, height: size.height }).forEach((square) => {
       const placement = buildPlacementFromTemplate(template, Math.max(0, square.column), Math.max(0, square.row), size);
       Object.assign(placement, summonedFields({ summonerId: summoner?.id || '', summonerName: tokenLabel(summoner), summonerIsHero: isPlayerCharacterPlacement(summoner), ability: request.ability, life: request.life, duringOwnTurn: Boolean(summoner?.id && activeCombatantId === summoner.id) }));
+      if (profile) Object.assign(placement, summonProfileFields(profile, boardTurnStamp()));
       // Shown to the players: a library monster is built hidden, and the token keeps that in its flags too.
       if (placement.flags && typeof placement.flags === 'object') placement.flags = { ...placement.flags, hidden: false };
       // The floor it stands on: the picked square's, else its summoner's, else the one the page is on. A token with
@@ -22849,8 +23735,12 @@ export function mountBoardInteractions(store, routes = {}) {
     const open = openSummonRequests(placement.pendingSummons, placement.summonResults).filter((request) => !summonsBeingMade.has(request.id));
     if (!open.length) return;
     open.forEach((request) => summonsBeingMade.add(request.id));
-    window.setTimeout(() => {
-      const made = open.map((request) => [request.id, createSummonedTokens(request, getPlacementFromStore(placement.id) || placement)]);
+    const scene = getActiveSceneId();
+    window.setTimeout(async () => {
+      if (!universalActionsData()) await loadUniversalActions();
+      const current = getPlacementFromStore(placement.id);
+      if (scene !== getActiveSceneId() || !current) { open.forEach(request => summonsBeingMade.delete(request.id)); return; }
+      const made = open.map((request) => [request.id, createSummonedTokens(request, current)]);
       updatePlacementById(placement.id, (target) => {
         let results = target.summonResults;
         made.forEach(([id, result]) => { results = withSummonResult(results, id, result); });
@@ -22861,10 +23751,52 @@ export function mountBoardInteractions(store, routes = {}) {
       made.filter(([, result]) => result.missing).forEach(([, result]) => showConditionBanner(`No token named "${result.name}" is in the token library, so it was not summoned.`, { tone: 'warning' }));
     }, 0);
   }
+  // Independent temporary copies. Resolve the source on the GM's page. A
+  // player-supplied request cannot inject a monster or change anyone's sheet.
+  async function summonCopies(payload) {
+    const sceneId = getActiveSceneId();
+    const { squares, summonerId, copySource } = payload;
+    if (!sceneId || !isGmUser() || !Array.isArray(squares) || !squares.length || squares.length > 8) return null;
+    await tokenMovementRuntime.settleTokenChanges();
+    const source = getPlacementFromStore(summonerId);
+    if (getActiveSceneId() !== sceneId || !source?.monster || source.summonCopy || isPlayerCharacterPlacement(source)) return null;
+    const template = summonCopyTemplate(source, copySource);
+    if (!template) return null;
+    const ops = [], occupied = new Set();
+    for (const square of squares) {
+      if (![square.column, square.row].every(n => Number.isSafeInteger(n) && n >= 0)) return null;
+      const levelId = square.levelId || resolvePlacementLevelId(source) || getActiveTokenPlacementLevelId(boardApi.getState?.() ?? {}) || BASE_MAP_LEVEL_ID;
+      const key = [levelId, square.column, square.row].join('/');
+      if (occupied.has(key)) return null;
+      occupied.add(key);
+      const placement = buildPlacementFromTemplate(template, square.column, square.row);
+      Object.assign(placement, summonCopyFields(source, payload), { levelId });
+      ops.push({ type: 'placement.add', sceneId, placement });
+    }
+    if (!await tokenMovementRuntime.submitPlacementOps(ops, false)) return null;
+    announceToChat(template.name + ' appears in ' + ops.length + ' more spaces.');
+    return ops.map(({ placement }) => ({ id: placement.id, name: placement.name }));
+  }
+
+  async function swapSummonedCopy(id) {
+    const token = getPlacementFromStore(id);
+    const source = token?.summonSwap && token.summonCopy && getPlacementFromStore(token.summonedBy);
+    if (!isGmUser() || !source?.monster || token.summonGone) return;
+    const key = scopedFlagKey({ scope: 'round', key: 'swap:' + token.summonedWith, sourceId: source.id, targetId: source.id });
+    if (isScopedFlagSet(key, source.id)
+        && !await confirmBoardAction('This creature already swapped with a copy this round.', { title: token.summonedWith, confirmText: 'Swap anyway', cancelText: 'Cancel' })) return;
+    try {
+      const result = await window.VTTBoardCallbacks.applySwap({ sourcePlacement: source, targetId: token.id });
+      if (result?.targetId === token.id) setScopedFlagMark(key, source.id, true);
+    } catch (error) { reportSyncFailure(error, 'Swap was not confirmed. Check the map'); }
+  }
+
   async function summonTokenForAbility(payload = {}) {
     const summoner = payload.summonerId ? getPlacementFromStore(String(payload.summonerId)) : null;
     const request = newSummonRequest({ name: payload.name, column: payload.column, row: payload.row, levelId: payload.levelId || '', count: payload.count, ability: payload.abilityName || '', by: getCurrentUserId() || '', life: payload.life || null });
     if (!summoner || !request) return { skipped: true, reason: 'missing' };
+    if (isGmUser() && !universalActionsData()) await loadUniversalActions();
+    if (!getPlacementFromStore(summoner.id)) return { skipped: true, reason: 'missing' };
     if (isGmUser()) {
       const result = createSummonedTokens(request, summoner);
       if (result.missing) showConditionBanner(`No token named "${result.name}" is in the token library, so it was not summoned.`, { tone: 'warning' });
@@ -22884,6 +23816,15 @@ export function mountBoardInteractions(store, routes = {}) {
 
   // "Each target gains 2 of their Heroic Resource": the hero's own bar on its sheet, changed by the same narrow
   // write a hero's resource gain uses. A creature with no sheet has none.
+  function allowResourceGain({ placementId, amount, resource, title }) {
+    if (!placementId || !(amount > 0)) return true;
+    const placement = getPlacementFromStore(placementId);
+    const warning = resourceGainWarning(conditionsOfToken(placement), title || resource, combatRound);
+    return !warning || confirmBoardAction(warning + ' Gain ' + amount + ' anyway?', {
+      title: tokenLabel(placement) || 'Heroic Resource', confirmText: 'Override and gain', cancelText: 'Skip gain',
+    });
+  }
+
   async function giveHeroicResourceToPlacement({ placementId, amount } = {}) {
     const placement = placementId ? getPlacementFromStore(String(placementId)) : null;
     const delta = Math.trunc(Number(amount)) || 0;
@@ -22894,6 +23835,7 @@ export function mountBoardInteractions(store, routes = {}) {
     try {
       const sheet = await getAutomationSheetForPlacement(placement.id).catch(() => null);
       const title = String(sheet?.hero?.resource?.title || sheet?.sidebar?.resource?.title || '').trim();
+      if (!await allowResourceGain({ placementId, amount: delta, title })) return { skipped: true, reason: 'gain-declined' };
       const result = await confirmCharacterWrite(endpoint, 'sync-resource', { character: profileId, delta: String(delta) });
       if (characterSummaryCache instanceof Map) characterSummaryCache.delete(profileId);
       document.dispatchEvent(new CustomEvent('vtt:character-sheet-updated', { detail: { characterId: profileId, change: 'resource' } }));
@@ -22908,23 +23850,9 @@ export function mountBoardInteractions(store, routes = {}) {
   function ownerQuestionStillOpen(placementId, record, question) {
     return heroResourcePromptNotYetAnswered(placementId, record?.id) && heroResourcePromptNotYetAnswered(placementId, question?.id);
   }
-  function takeBackOwnerQuestion(tokenId, questionId) {
-    if (!tokenId || !questionId) return;
-    // Written even when the question is no longer on the token (another page's copy can have taken it off): the
-    // owner's page may still have it open, and must not act on it after this.
-    updatePlacementById(tokenId, (target) => {
-      const records = Array.isArray(target.pendingHeroResourcePrompts) ? target.pendingHeroResourcePrompts : [];
-      const isThis = (record) => record?.eventType === 'ownerQuestion' && record?.rule?.details?.id === questionId;
-      // Taken back is said on the token's answered list: the owner's page reads that, not the question being gone.
-      target.answeredHeroResourcePrompts = withAnsweredHeroPrompt(target.answeredHeroResourcePrompts, questionId);
-      records.filter(isThis).forEach((record) => {
-        target.answeredHeroResourcePrompts = withAnsweredHeroPrompt(target.answeredHeroResourcePrompts, record.id);
-      });
-      const next = records.filter((record) => !isThis(record));
-      target.pendingHeroResourcePrompts = next.length ? next : null;
-    });
-  }
+
   function askOwnerOnTheirPage(token, question, route, wayOut = 'Answer it myself') {
+    const sceneId = getActiveSceneId();
     return new Promise((resolve) => {
       let done = false, watch = null, bannerId = null;
       const finish = (value) => {
@@ -22934,10 +23862,20 @@ export function mountBoardInteractions(store, routes = {}) {
         try { if (bannerId) dismissConditionBanner(bannerId, { suppressCallback: true }); } catch (error) { /* already gone */ }
         resolve(value);
       };
-      const myself = () => {
-        if (done) return;
-        takeBackOwnerQuestion(token.id, question.id);
-        finish({ routed: false, reason: 'asker' });
+      let takingBack = false;
+      const myself = async () => {
+        if (done || takingBack) return;
+        takingBack = true;
+        try {
+          const accepted = await tokenMovementRuntime.changeTrigger(sceneId, token.id,
+            target => settleOwnerQuestion(target, question.id, record.id), { undoReplay: true });
+          const sent = !accepted && readOwnerAnswer(getPlacementFromStore(token.id)?.questionAnswers, question.id);
+          if (sent) finish({routed:true,...sent});
+          else finish({ routed: false, reason: 'asker' });
+        } catch (error) {
+          reportSyncFailure(error, 'Take back owner question');
+          finish({routed:false,reason:'save-failed'});
+        }
       };
       try {
         bannerId = showConditionBanner(ownerQuestionWaitingText(question, route), {
@@ -22950,13 +23888,24 @@ export function mountBoardInteractions(store, routes = {}) {
       } catch (error) { bannerId = null; }
       // No place to show that it is waiting (and so no way out of the wait): asked here instead.
       if (!bannerId) { finish({ routed: false, reason: 'no-notice' }); return; }
-      const written = routeHeroicResourcePromptToOwner({
+      const record = heroResourcePromptRecord({
         eventType: 'ownerQuestion', payload: {}, placement: token, profileId: route.userId, recipientUserId: route.userId,
         rule: { id: 'owner-question', effect: { kind: 'note' }, details: question }, eventTargetId: token.id,
       });
-      if (!written) { finish({ routed: false, reason: 'not-written' }); return; }
+      if (!record) { finish({ routed: false, reason: 'not-written' }); return; }
+      tokenMovementRuntime.changeTrigger(sceneId, token.id, target => {
+        if (done || sceneId !== getActiveSceneId()) return null;
+        const pending = Array.isArray(target.pendingHeroResourcePrompts) ? target.pendingHeroResourcePrompts : [];
+        return {pendingHeroResourcePrompts:[...pending,record]};
+      }).then(written => {
+        if (!written) finish({routed:false,reason:'not-written'});
+      }).catch(error => {
+        reportSyncFailure(error, 'Send owner question');
+        finish({routed:false,reason:'save-failed'});
+      });
       // Looked at on this page only.
       watch = window.setInterval(() => {
+        if (getActiveSceneId() !== sceneId) { finish({routed:false,reason:'scene-changed'}); return; }
         const now = getPlacementFromStore(token.id);
         if (!now) { finish({ routed: false, reason: 'token-gone' }); return; }
         const got = readOwnerAnswer(now.questionAnswers, question.id);
@@ -22966,11 +23915,17 @@ export function mountBoardInteractions(store, routes = {}) {
   }
   // The other side: the question shown to the owner, and the answer written on the token.
   async function answerOwnerQuestion(placementId, record) {
+    const sceneId = getActiveSceneId();
     const question = record?.rule?.details;
     if (!question?.id) { removePendingHeroResourcePromptRecord(placementId, record?.id); return; }
     // A task rather than a yes/no (a free strike this creature makes): it is done here, on its own player's page, and
     // the answer says whether it was done.
-    const yes = question.task?.kind === 'grantedAbility'
+    const choice = Array.isArray(question.choices) ? await showOwnerChoices(question, {
+      show: showConditionBanner, dismiss: dismissConditionBanner,
+      stillOpen: () => !!getPlacementFromStore(placementId) && heroResourcePromptNotYetAnswered(placementId, record.id)
+        && heroResourcePromptNotYetAnswered(placementId, question.id),
+    }) : '';
+    const yes = choice ? choice !== 'defer' : question.task?.kind === 'grantedAbility'
       // An ability this creature is let to use now: picked and used here, on its own player's page.
       ? (await useGrantedAbilityHere(getPlacementFromStore(placementId) || { id: placementId }, { ...question.task.payload, onOwnersPage: true })).used === true
       : question.task?.kind === 'freeStrike'
@@ -22984,17 +23939,25 @@ export function mountBoardInteractions(store, routes = {}) {
     // Taken back meanwhile (the asker answered it): nothing to write, and the player is told why nothing happened.
     // Known from the answered list: the question being gone from the token is not enough (another page's copy of the
     // token can take it off while it is open, and the owner's answer was then thrown away).
-    if (!ownerQuestionStillOpen(placementId, record, question)) {
+    const reply = {answer: yes === true || yes === 'alt', choice: choice || (yes === 'alt' ? 'alt' : ''),
+      by: isGmUser() ? DIRECTOR_USER_ID : (getCurrentUserId() || '')};
+    let saved = false;
+    try {
+      if (sceneId === getActiveSceneId() && ownerQuestionStillOpen(placementId, record, question)) {
+        saved = await tokenMovementRuntime.changeTrigger(sceneId, placementId,
+          target => settleOwnerQuestion(target, question.id, record.id, reply), {undoReplay:true});
+      }
+    } catch (error) {
+      reportSyncFailure(error, 'Answer owner question');
+      showConditionBanner('Could not confirm this answer. Check with the GM before resolving the effect again.');
+      return;
+    }
+    if (!saved) {
       const told = `${question.title || 'That question'}: already answered by ${question.askedByName || 'whoever asked'}.`;
       try { if (typeof window.UIKit?.toast === 'function') window.UIKit.toast(told, 'info'); else showConditionBanner(told, { tone: 'reminder' }); } catch (error) { /* told or not, nothing changes */ }
       return;
     }
-    updatePlacementById(placementId, (target) => {
-      target.questionAnswers = withOwnerAnswer(target.questionAnswers, question.id, { answer: yes === true || yes === 'alt', choice: yes === 'alt' ? 'alt' : '', by: isGmUser() ? DIRECTOR_USER_ID : (getCurrentUserId() || '') });
-      const next = (Array.isArray(target.pendingHeroResourcePrompts) ? target.pendingHeroResourcePrompts : []).filter((r) => r && r.id !== record.id);
-      target.pendingHeroResourcePrompts = next.length ? next : null;
-      target.answeredHeroResourcePrompts = withAnsweredHeroPrompt(target.answeredHeroResourcePrompts, record.id);
-    });
+
   }
 
   async function handleAutomationAmendForcedMoveRequest(event) {
@@ -23094,14 +24057,15 @@ export function mountBoardInteractions(store, routes = {}) {
   }
 
   // Timed changes to a creature's own numbers, from the buffs on its token (stat-bonuses.mjs).
-  function statBonusesFor(placementLike) {
+  function statBonusesFor(placementLike, extra = []) {
     const placement = placementLike?.id ? getPlacementFromStore(placementLike.id) || placementLike : placementLike;
-    return statBonusesOf(ensurePlacementConditions(placement?.conditions ?? placement?.condition ?? null));
+    return statBonusesOf(ensurePlacementConditions(placement?.conditions ?? placement?.condition ?? null).concat(extra));
   }
   if (typeof window !== 'undefined') window.vttStatBonusesFor = statBonusesFor;
 
   async function getAutomationTraitsForPlacement(placement) {
     const sheet = await getAutomationSheetForPlacement(placement?.id);
+    const inherited = placement?.summonProfile ? await getAutomationStatsForPlacement(placement) : null;
     const vitals = sheet?.hero?.vitals && typeof sheet.hero.vitals === 'object' ? sheet.hero.vitals : {};
     const traits = placement?.traits && typeof placement.traits === 'object' ? placement.traits : {};
     const monster = placement?.monster || placement?.automationTraits || {};
@@ -23129,8 +24093,8 @@ export function mountBoardInteractions(store, routes = {}) {
         placement?.size,
         placement?.sizeOverride
       ),
-      agility:Number(sheet?.hero?.stats?.agility??traits.agility??monster.attributes?.agility??monster.characteristics?.agility??monster.stats?.agility??monster.agility??0)||0,
-      might:Number(sheet?.hero?.stats?.might??traits.might??monster.attributes?.might??monster.characteristics?.might??monster.stats?.might??monster.might??0)||0,
+      agility:Number(inherited?.agility??sheet?.hero?.stats?.agility??traits.agility??monster.attributes?.agility??monster.characteristics?.agility??monster.stats?.agility??monster.agility??0)||0,
+      might:Number(inherited?.might??sheet?.hero?.stats?.might??traits.might??monster.attributes?.might??monster.characteristics?.might??monster.stats?.might??monster.might??0)||0,
       stability: stabilityWithBonus,
       // Squares a feature takes off every fall (passive { "kind": "fall", "reduce": 5 }: Inertial Sink).
       ...automationFallReduction(sheet, placement),
@@ -23200,6 +24164,10 @@ export function mountBoardInteractions(store, routes = {}) {
   }
 
   async function getAutomationStatsForPlacement(placement) {
+    if (placement?.summonedBy && summonProfile(universalActionsData(), placement.summonProfile)?.characteristics === 'summoner') {
+      const summoner = await getAutomationSheetForPlacement(placement.summonedBy);
+      if (summoner?.hero?.stats) return summoner.hero.stats;
+    }
     const sheet = await getAutomationSheetForPlacement(placement?.id);
     const stats = sheet?.hero?.stats && typeof sheet.hero.stats === 'object' ? sheet.hero.stats : {};
     if (Object.keys(stats).length > 0) {
@@ -23315,6 +24283,7 @@ export function mountBoardInteractions(store, routes = {}) {
     // A square off the map is never a destination.
     const center = request.rangeOrigin ? { ...targetSnapshot, column: request.rangeOrigin.column, row: request.rangeOrigin.row } : targetSnapshot;
     let candidates = buildAutomationMoveLegalCells(sourceSnapshot, center, request.effectiveDistance, baseVerb);
+    if (request.payload?.towardOrigin && sourceSnapshot) candidates = candidates.filter(cell => closesGap(sourceSnapshot, center, cell));
     if (request.rangeOrigin) candidates.push({ column: center.column, row: center.row, width: targetSnapshot.width, height: targetSnapshot.height });
     // One square and no other (the square opposite the user).
     if (request.onlyCells) candidates = request.onlyCells.map((cell) => ({ ...cell }));
@@ -23334,7 +24303,10 @@ export function mountBoardInteractions(store, routes = {}) {
     // A teleport too (Brandon, November 23, 2026: warn, allow anyway): a square behind a wall is not offered, and
     // picking it asks first.
     const forcedLine = (baseVerb === 'push' || baseVerb === 'pull' || baseVerb === 'slide') && !ownMove && typeof globalThis.wallPrototype?.forcedBlockedMove === 'function';
-    const onMap = forcedLine ? listed.filter((cell) => { try { return !globalThis.wallPrototype.forcedBlockedMove(targetSnapshot, { ...targetSnapshot, column: cell.column, row: cell.row }); } catch (error) { return true; } }) : listed;
+    // The passage between two linked portals does not trace a line across the intervening walls.
+    const onMap = forcedLine && !request.payload?.portalPass ? listed.filter((cell) => { try { return !globalThis.wallPrototype.forcedBlockedMove(targetSnapshot, { ...targetSnapshot, column: cell.column, row: cell.row }); } catch (error) { return true; } }) : listed;
+    const sentries = ownMove && request.payload?.walkKind !== 'walk' ? adjacentShiftRules(targetSnapshot) : [];
+    const shiftLevels = sentries.length ? getActiveSceneTokenLevelState() : null;
     pendingAutomationMove = {
       ...request,
       sceneId:getActiveSceneId(),
@@ -23349,7 +24321,9 @@ export function mountBoardInteractions(store, routes = {}) {
         row: targetSnapshot.row,
       },
       // Nor, for a creature's own move, is a square another creature stands in.
-      legalCells: ownMove ? onMap.filter((cell) => !creatureInTheWay(cell, targetSnapshot)) : onMap,
+      legalCells: ownMove ? onMap.filter((cell) => !abilityRouteWarning(request, targetSnapshot, cell)
+        && !shiftStopWarning(targetSnapshot, [], cell, sentries, shiftLevels)
+        && !creatureInTheWay(cell, targetSnapshot)) : onMap,
       // Squares on the push's own line that a wall or a rising face stops it short of: picking one is pushing it into
       // that wall (a slam, or the break question), the book's way, not an off-line pick to be warned about.
       wallCells: onMap === listed ? [] : listed.filter((cell) => !onMap.includes(cell)),
@@ -23366,7 +24340,29 @@ export function mountBoardInteractions(store, routes = {}) {
     const legalNote = pendingAutomationMove.legalCells.length
       ? `Highlighted cells show the legal ${request.effectiveDistance}-square distance.`
       : (ownMove ? 'No empty square is in reach.' : 'No legal destination is highlighted after stability/size, but you can still choose a destination.');
-    updateStatus(`${verbLabel} ${targetSnapshot.name}: choose a destination or click Skip. ${legalNote}`);
+    const routeNote = request.payload?.straightLine ? ' Straight line, no jumping. Fly or burrow if able. Climb or swim at full speed only.' : '';
+    updateStatus(`${verbLabel} ${targetSnapshot.name}: choose a destination or click Skip. ${legalNote}${routeNote}`);
+  }
+
+  // Both the preview and the click use the actual direct walk. Never include a
+  // ruler the player happened to have open, or count crawling as rough ground.
+  function abilityRouteWarning(request, mover, to) {
+    const rule = request.payload;
+    if (Array.isArray(rule?.onlyCells) && !rule.onlyCells.some(cell => cell.column === to.column && cell.row === to.row)) {
+      return 'This is outside the offered squares.';
+    }
+    if (rule?.avoidCells?.some(cell => automationFootprintsOverlap({ ...mover, ...to }, cell))) return 'This space is over an opening in the floor.';
+    if (!rule?.straightLine && !rule?.avoidDifficultTerrain) return '';
+    const dx = Math.abs(to.column - mover.column), dy = Math.abs(to.row - mover.row);
+    if (rule.straightLine && dx && dy && dx !== dy) return 'This move must follow a straight grid line.';
+    const actor = getPlacementFromStore(mover.id) || mover;
+    const route = globalThis.terrainZones?.routeCost?.([mover, to], { kind: 'walk', actor });
+    if (rule.avoidDifficultTerrain && route?.difficult?.some(step => step.multiplier > (route.crawling ? 2 : 1))) {
+      return 'This route crosses difficult terrain.';
+    }
+    if (rule.straightLine && route?.climbExtra > 0) return 'This route requires climbing at reduced speed.';
+    if (route?.cost > request.effectiveDistance) return 'This route costs ' + route.cost + ' squares, beyond the ' + request.effectiveDistance + ' allowed.';
+    return '';
   }
 
   // The creature standing where `mover` would stand with its corner on `cell`, if any: one on the same level,
@@ -23404,9 +24400,10 @@ export function mountBoardInteractions(store, routes = {}) {
       return true;
     }
     // Past the move's distance: a warning, never a block.
-    if (Number(request.effectiveDistance) > 0 && automationChebyshevDistance(mover, to) > Number(request.effectiveDistance)) {
+    const routeWarning = abilityRouteWarning(request, mover, to);
+    if (routeWarning || (Number(request.effectiveDistance) > 0 && automationChebyshevDistance(mover, to) > Number(request.effectiveDistance))) {
       request.committing = true;
-      const anyway = await confirmBoardAction(automationMoveWarning(request, to), { title: request.verbLabel || 'Move', confirmText: 'Move anyway', cancelText: 'Pick again' });
+      const anyway = await confirmBoardAction(routeWarning || automationMoveWarning(request, to), { title: request.verbLabel || 'Move', confirmText: 'Move anyway', cancelText: 'Pick again' });
       if (pendingAutomationMove !== request) return true;
       request.committing = false;
       if (!anyway) { notifyCoordinateView(); return true; }
@@ -23553,10 +24550,26 @@ export function mountBoardInteractions(store, routes = {}) {
     if(request.movementKind==='teleport'){
       request.committing=true;
       const origin=getPlacementFromStore(request.targetSnapshot.id);
+      const pass = request.payload?.portalPass;
+      if (pass) {
+        if (!portalStillAvailable(pass)) {
+          clearAutomationMoveOverlay(); request.resolve?.({skipped:true,reason:'expired'}); updateStatus('Token moved or portals ended.'); return true;
+        }
+        const other = creatureInTheWay(clamped,{...request.targetSnapshot,levelId:pass.exit.levelId});
+        if (other || !request.legalCells.some(cell => sameSpot({...cell,levelId:pass.exit.levelId}, {...clamped,levelId:pass.exit.levelId}))) {
+          const yes = await confirmBoardAction((other ? 'That landing is occupied.' : 'That square is not adjacent to the exit.') + ' Use it anyway?', {confirmText:'Teleport anyway', cancelText:'Pick again'});
+          if (pendingAutomationMove !== request) return true;
+          if (!yes) { request.committing = false; return true; }
+        }
+      }
       // Counted from the square of the move it is nearest to, when it may leave from any of them.
       const leaves = request.origins && origin ? request.origins.reduce((best, square) => (squaresFrom(square, clamped) < squaresFrom(best, clamped) ? square : best), request.origins[0]) : null;
       request.leftFrom = leaves ? { ...origin, column: leaves.column, row: leaves.row } : null;
       teleportChoice=await promptTeleport(origin,clamped,request.effectiveDistance,null,request.rangeOrigin||request.leftFrom);
+      if (pass && (pendingAutomationMove !== request || !portalStillAvailable(pass))) {
+        if (pendingAutomationMove === request) clearAutomationMoveOverlay();
+        request.resolve?.({skipped:true,reason:'expired'}); updateStatus('Token moved or portals ended.'); return true;
+      }
       if (teleportChoice && request.payload?.previewTargets && request.sceneId === getActiveSceneId()) {
         const spec = request.payload.previewTargets;
         const caster = getPlacementFromStore(request.payload.sourcePlacement?.id) || request.sourcePlacement;
@@ -23630,6 +24643,7 @@ export function mountBoardInteractions(store, routes = {}) {
       }
     }
     const movedDistance = automationChebyshevDistance(request.targetSnapshot, clamped);
+    const beforeWalls = forcedIntent ? currentAbilityWalls(request.sceneId) : null;
     request.committing=true;
     const moveResult = updatePlacementById(request.targetSnapshot.id, (placement) => {
       placement.column = clamped.column;
@@ -23665,7 +24679,7 @@ export function mountBoardInteractions(store, routes = {}) {
     if(forcedIntent){
       try {
         const saved=await moveResult.savePromise;
-        await settleCollisionEffects(saved?.event?.operationId,(id,amount,type)=>applyAutomationCollisionDamage(id,amount,type,{movedId:request.targetSnapshot.id}));
+        forcedCollision.settled = await settleCollisionEffects(saved?.event?.operationId,(id,amount,type)=>applyAutomationCollisionDamage(id,amount,type,{movedId:request.targetSnapshot.id}));
         if(forcedCollision.damage>0)collision={targetName:request.targetSnapshot.name,collidedName:forcedCollision.collidedIds.map(id=>tokenLabel(getPlacementFromStore(id))).join(', ')||(forcedCollision.brokeThrough?'a wall, and broke through':'Obstacle'),damage:forcedCollision.damage};
       } catch(error){
         renderTokens(boardApi.getState?.() ?? {},tokenLayer,viewState,{skipTracker:true});
@@ -23674,7 +24688,9 @@ export function mountBoardInteractions(store, routes = {}) {
     }
 
     try { await grabsAfterMove([request.targetSnapshot.id], { dragAlong: false }); } catch (error) { console.warn('[VTT] grab check failed', error); }
-    fireEntersSpace(request.targetSnapshot.id, request.targetSnapshot, getPlacementFromStore(request.targetSnapshot.id), { kind: request.movementKind || 'forced', sceneId: request.sceneId });
+    fireEntersSpace(request.targetSnapshot.id, request.targetSnapshot, getPlacementFromStore(request.targetSnapshot.id), {
+      kind:request.movementKind || 'forced',sceneId:request.sceneId,collision:forcedCollision,intent:forcedIntent,exiting:!!request.payload?.portalPass,beforeWalls,
+    });
     announceOwnAbilityMove(request);
     flashAutomationTargetToken(request.targetSnapshot.id);
     clearAutomationMoveOverlay();
@@ -23685,6 +24701,7 @@ export function mountBoardInteractions(store, routes = {}) {
       skipped: false,
       name: request.targetSnapshot.name,
       movedDistance: actualMoved,
+      ...(request.payload?.returnVacated ? { vacated: vacatedCells(request.targetSnapshot, landedAt) } : {}),
       collision,
       requestedDistance: Number(request.requestedDistance) || 0,
       effectiveDistance: Number(request.effectiveDistance) || 0,
@@ -23744,7 +24761,7 @@ export function mountBoardInteractions(store, routes = {}) {
     return { amount, label };
   }
 
-  async function applyAutomationCollisionDamage(placementId, amount, damageType, { movedId = '' } = {}) {
+  async function applyAutomationCollisionDamage(placementId, amount, damageType, { movedId = '', strike = null } = {}) {
     const sceneId = getActiveSceneId();
     if (movedId && placementId === movedId) {
       const cut = await forcedMovementDamageReduction(placementId);
@@ -23764,12 +24781,20 @@ export function mountBoardInteractions(store, routes = {}) {
     }
     if (!sceneId || getActiveSceneId() !== sceneId) throw new Error('Scene changed. Check collision damage.');
     noteUndo(placementId, damageSum({ asked: amount, type: damageType, resolution, from: 'collision' }));
-    const result = applyDamageHealToPlacement(placementId, 'damage', adjustedAmount);
+    const result = applyDamageHealToPlacement(placementId, 'damage', adjustedAmount, strike ? {strike,fireStaminaTriggers:false} : undefined);
     if (!result) throw new Error('Collision damage could not be saved. Check the target and resolve the pending outcome.');
-    floatStaminaDelta(placementId, adjustedAmount, 'damage');
+    if (!strike) floatStaminaDelta(placementId, adjustedAmount, 'damage');
     await saveBehindAbility(result, `${tokenLabel(getPlacementFromStore(placementId)) || 'A creature'}: ${adjustedAmount} damage from a collision`);
     await flushPendingPlacementSheetSync(placementId, sceneId);
-    return { ...result, damagePools: damageReceipt(result, placementId, await result.savePromise) };
+    const accepted = await result.savePromise;
+    const pools = damageReceipt(result, placementId, accepted);
+    if (strike && pools && pools.regular + pools.temporary > 0) {
+      const actual = accepted?.staminaChanges?.find(c => c.placementId === placementId);
+      floatStaminaDelta(placementId, pools.regular + pools.temporary, 'damage');
+      fireManualStaminaTriggers({placementId,before:Number(actual?.before ?? result.previous),after:Number(actual?.now ?? result.current),
+        kind:'damage',source:'Fall',damage:{amount:pools.regular+pools.temporary,damagePools:pools}});
+    }
+    return { ...result, damagePools: pools };
   }
 
   // Undo Move restores what each collision actually spent. A later immunity, another
@@ -24312,7 +25337,7 @@ export function mountBoardInteractions(store, routes = {}) {
   // placement.tempStamina). Damage takes temporary Stamina first; healing stops at the maximum and never touches
   // temporary Stamina; gaining temporary Stamina ('temp', or a heal with allowTempHp) keeps the higher of held and
   // gained. The rules are character_sheet/parts/stamina-math.js, the same the sheet uses.
-  function applyDamageHealToPlacement(placementId, mode, amount, { allowTempHp = false, fireStaminaTriggers = true, ignoreFloor = false, byHand = false } = {}) {
+  function applyDamageHealToPlacement(placementId, mode, amount, { allowTempHp = false, fireStaminaTriggers = true, ignoreFloor = false, byHand = false, strike = null, excessToTemp = false } = {}) {
     if (staminaHydrationSceneId && staminaHydrationSceneId === getActiveSceneId()) {
       return null;
     }
@@ -24366,7 +25391,8 @@ export function mountBoardInteractions(store, routes = {}) {
       (target) => {
       const hp = ensurePlacementHitPoints(target.hp);
       const maxValue = parseHitPointNumber(hp.max);
-      const { before, after } = placementStaminaChange({ ...target, hp }, { mode, amount: normalizedAmount, ignoreFloor });
+      const { before, after, patch } = placementStaminaChange({ ...target, hp }, { mode, amount: normalizedAmount, ignoreFloor, strike, excessToTemp });
+      if (patch.recentStrikes) target.recentStrikes = patch.recentStrikes;
 
       const finalValue = Math.trunc(after.current);
       const finalString = String(finalValue);
@@ -24395,7 +25421,7 @@ export function mountBoardInteractions(store, routes = {}) {
         absorbed: mode === 'damage' ? Math.min(before.temp, normalizedAmount) : 0,
       };
       },
-      { returnSavePromise: true, staminaIntent: { mode, amount: normalizedAmount, ignoreFloor } }
+      { returnSavePromise: true, staminaIntent: { mode, amount: normalizedAmount, ignoreFloor, ...(strike ? { strike } : {}), ...(excessToTemp ? { excessToTemp } : {}) } }
     );
 
     if (!updateResult?.updated || !result) {
@@ -27095,6 +28121,20 @@ export function mountBoardInteractions(store, routes = {}) {
       tokenSettingsMenu.auraColorInput.disabled = !auraEnabled;
     }
     renderAutomationAuraSettingsList(tokenSettingsMenu, placement);
+    const list = tokenSettingsMenu.automationAuraList;
+    if (list && isGmUser()) {
+      for (const rule of counterActions(universalActionsData(),placement,'respite')) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = 'Clear ' + rule.label + ' after respite (' + placement.counters[rule.name] + ')';
+        button.addEventListener('click', async () => {
+          await changeTokenCounter({placementId:placement.id,name:rule.name,op:'set',amount:0,expected:placement.counters[rule.name]});
+          refreshTokenSettings();
+        });
+        list.hidden = false;
+        list.appendChild(button);
+      }
+    }
   }
 
   function handleStatBlockButtonClick() {
@@ -28768,8 +29808,10 @@ function createTemplateTool() {
     const request = templateSaveQueue.then(() => tokenMovementRuntime.submitBoardDomainCommands(commands));
     const handled = request.then(() => {
       updateStatus('Template changes saved.');
+      return true;
     }).catch((error) => {
       updateStatus(`Template changes were not fully saved: ${error?.response?.error || error?.message || 'Connection failed'}. Accepted changes remain visible.`);
+      return false;
     }).finally(() => {
       pendingTemplateSave -= 1;
       pendingTemplateScenes.set(sceneId, Math.max(0, (pendingTemplateScenes.get(sceneId) || 1) - 1));
@@ -29387,7 +30429,9 @@ function createTemplateTool() {
     shapes.push(shape);
     render(viewState);
     const sceneId = boardApi.getState?.()?.boardState?.activeSceneId;
-    if (sceneId) commitTemplateCommands([{ type: 'template.upsert', sceneId, entityId: shape.id, payload: { template: serializeShape(shape) } }]);
+    const saved = sceneId ? commitTemplateCommands([{ type: 'template.upsert', sceneId, entityId: shape.id, payload: { template: serializeShape(shape) } }]) : Promise.resolve(false);
+    // Never serialize the promise with the template. Ability resolution waits for the server's answer.
+    Object.defineProperty(shape, 'saved', {value:saved});
     return shape;
   }
 
@@ -31092,8 +32136,7 @@ function createTemplateTool() {
     canEndZone: canEndPersistentZone,
     endZone(id) {
       const zone = getActivePersistentZones().find(zone => zone.id === id);
-      return zone && canEndPersistentZone(zone)
-        ? removePersistentZone(id, { reason: 'manually ended' }) : false;
+      return endZoneFromMap(zone);
     },
     select: selectCoordinatePlacement,
     previewMovement: previewCoordinateMovement,

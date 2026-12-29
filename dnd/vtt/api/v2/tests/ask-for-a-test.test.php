@@ -57,6 +57,10 @@ testCheck($row['modifier'] === 3 + 0 + 2 - 1 && $row['hasSkill'] === false, 'Non
 testCheck(AskTest::words($row) === "Reason, Swim, edge, extra \u{2212}1. 10 + 4 = 14, tier 2", AskTest::words($row));
 $row = AskTest::roll($any, $indigo, ['characteristic' => 'might', 'skill' => 'Hide', 'edge' => -1, 'extra' => '+2'], [1, 1], 1001);
 testCheck($row['modifier'] === -1 + 2 - 2 + 2 && $row['total'] === 3, 'A bane is -2; a skill of the hero\'s with no bonus of its own adds 2');
+foreach ([2 => 3, -2 => 1] as $edge => $tier) {
+    $assisted = AskTest::roll($any, $indigo, ['edge' => $edge], [6, 7], 1001);
+    testCheck($assisted['total'] === 13 && $assisted['tier'] === $tier && str_contains(AskTest::words($assisted), 'double'), 'A double edge or bane moves the tier once without moving the total');
+}
 testCheck(AskTest::roll($any, $indigo, ['edge' => 7, 'extra' => 999], [1, 1], 1001)['modifier'] === 2 + AskTest::EXTRA_LIMIT, 'An edge counts once, and a typed extra is held to 20 either way');
 foreach ([['characteristic' => 'might'], ['characteristic' => 'luck'], ['skill' => 'Basket Weaving']] as $bad) {
     $refused = false;

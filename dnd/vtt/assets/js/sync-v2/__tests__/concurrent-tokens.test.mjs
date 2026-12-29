@@ -50,6 +50,17 @@ test('combining a hit with display changes keeps both edits and detects a settin
   assert.equal(rebasePlacementPatch(start, current, { hp: hp(18, 32) }), null, 'a maximum edit is never guessed to be damage');
 });
 
+test('concurrent effects sharing a source and duration survive replay and can be removed separately', () => {
+  const defense = {name:'hiddenEffect', hidden:true, sourceId:'hero', duration:{type:'end-of-turn'}, rider:{modifier:'doubleBane'}};
+  const resist = {...defense, rider:{modifier:'doubleEdge'}};
+  const other = {name:'bleeding'};
+  const replay = (was, now, desired) => rebasePlacementPatch({conditions:was},{conditions:now},{conditions:desired}).patch.conditions;
+  assert.deepEqual(replay([], [defense], [defense,resist]), [defense,resist]);
+  assert.deepEqual(replay([defense], [defense,other], [defense,resist]), [defense,other,resist]);
+  assert.deepEqual(replay([defense,resist], [defense,resist,other], [resist]), [resist,other]);
+  assert.deepEqual(replay([defense], [other], [defense,resist]), [other,resist]);
+});
+
 test('movement review describes changed start, destination and cost and ignores a rename', () => {
   const move = { placementId: 'hero', column: 8, row: 3 };
   const cost = route => route.at(-1).column - route[0].column;

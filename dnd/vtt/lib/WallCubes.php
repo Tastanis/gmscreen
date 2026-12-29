@@ -7,6 +7,21 @@ require_once __DIR__.'/WallBoxes.php';
 final class WallCubes {
  public static function validate(array $template):void {
   if(($template['type']??'')!=='wall')return;
+  if(array_key_exists('wallRule',$template)){
+   $rule=$template['wallRule'];
+   if(!is_array($rule)||!is_string($rule['casterId']??null)||trim($rule['casterId'])===''||!in_array($rule['team']??null,['ally','enemy'],true)
+     ||!is_string($rule['abilityName']??null)||strlen($rule['abilityName'])>480
+     ||array_diff(array_keys($rule),['casterId','team','abilityName','passAllies','untilDying','untilEncounterEnd','onAdjacent','onForcedContact'])){
+    throw new InvalidArgumentException('Invalid wall rule.');
+   }
+   foreach(['passAllies','untilDying','untilEncounterEnd'] as $key)if(isset($rule[$key])&&!is_bool($rule[$key]))throw new InvalidArgumentException('Invalid wall timing or passage.');
+   foreach(['onAdjacent','onForcedContact'] as $key)if(array_key_exists($key,$rule)){
+    $check=$rule[$key];
+    if(!is_array($check)||count($check)!==4||!in_array($check['attribute']??null,['Might','Agility','Reason','Intuition','Presence'],true)
+      ||!in_array($check['level']??null,['weak','average','strong'],true)||($check['duration']??'')!=='saveEnds'
+      ||!is_string($check['condition']??null)||!preg_match('/^[a-z]{1,32}$/D',$check['condition']))throw new InvalidArgumentException('Invalid wall potency.');
+   }
+  }
   $squares=$template['squares']??null;
   if(!is_array($squares)||!array_is_list($squares)||count($squares)>1000)throw new InvalidArgumentException('A wall needs at most 1000 cubes.');
   $seen=[];
@@ -47,7 +62,7 @@ final class WallCubes {
   */
  public static function settle(array $template,?array $current,bool $isGm):array {
   if(($template['type']??'')!=='wall')return $template;
-  if(!$isGm&&$current!==null)foreach(['wallType','wallStamina'] as $key){unset($template[$key]);if(array_key_exists($key,$current))$template[$key]=$current[$key];}
+  if(!$isGm&&$current!==null)foreach(['wallType','wallStamina','wallRule'] as $key){unset($template[$key]);if(array_key_exists($key,$current))$template[$key]=$current[$key];}
   foreach($template['squares'] as $i=>$s){
    if(($s['broken']??false)!==true){unset($template['squares'][$i]['broken'],$template['squares'][$i]['rubble']);continue;}
    if(!isset($s['rubble']))$template['squares'][$i]['rubble']=self::rubble($template);
@@ -80,13 +95,24 @@ final class WallCubes {
   }
   return $changed?$template:null;
  }
- public static function withTemplates(array $config,array $templates):array {
+ // Paired with wallTeam and passesWall. Never omit geometry for sight or editing.
+ public static function team(array $token):string {
+  $side=strtolower(trim((string)(($token['combatTeam']??'')?:($token['team']??$token['metadata']['team']??''))));
+  if(in_array($side,['ally','allies','hero','heroes','player','players'],true))return 'ally';
+  return in_array($side,['enemy','enemies','monster','monsters','foe'],true)?'enemy':'';
+ }
+ public static function passes(array $template,?array $mover):bool {
+  $rule=$template['wallRule']??null;
+  return $mover!==null&&($rule['passAllies']??false)===true&&!empty($rule['casterId'])
+   &&($rule['casterId']===($mover['id']??null)||(self::team($mover)!==''&&self::team($mover)===($rule['team']??null)));
+ }
+ public static function withTemplates(array $config,array $templates,?array $mover=null):array {
   // Low boxes first (WallBoxes): their walls are marked and their tops become plates to stand on.
   $model=WallBoxes::with($config['environment']['walls']['value']??[]);
   // Cube tops never become the base for another template; stacking is explicit.
   $floors=FloorSupport::surfaces($model);usort($floors,fn($a,$b)=>($b['height']??0)<=>($a['height']??0));
   $derived=[...$model,'nodes'=>$model['nodes']??[],'segments'=>$model['segments']??[],'roofs'=>$model['roofs']??[]];
-  foreach($templates as $template){if(($template['type']??'')!=='wall')continue;
+  foreach($templates as $template){if(($template['type']??'')!=='wall'||self::passes($template,$mover))continue;
    // A breakable cube is one object: its four walls share a group and carry its Stamina.
    $stamina=self::stamina($template);$breaks=$stamina===null?[]:['stamina'=>$stamina,'material'=>self::rubble($template),'breakLabel'=>isset($template['wallStamina'])?'Stamina '.$stamina:self::rubble($template)];
    foreach($template['squares']??[] as $s){

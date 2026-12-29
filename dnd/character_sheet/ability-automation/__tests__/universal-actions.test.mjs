@@ -37,7 +37,7 @@ test("a hero's tray: main actions and maneuvers, shaped as the sheet's own cards
   const sheet = { hero: { stats: { might: '2', agility: 3, reason: 0, intuition: -1, presence: 1 } } };
   assert.deepEqual(names(heroUniversalActions(data, 'mains', sheet)), ['Charge', 'Defend', 'Heal']);
   assert.deepEqual(names(heroUniversalActions(data, 'maneuvers', sheet)),
-    ['Aid Attack', 'Catch Breath', 'Escape Grab', 'Grab', 'Hide', 'Knockback', 'Make or Assist a Test', 'Search for Hidden Creatures', 'Stand Up', 'Use Consumable']);
+    ['Aid Attack', 'Catch Breath', 'Escape Grab', 'Grab', 'Hide', 'Knockback', 'Make or Assist a Test', 'Search for Hidden Creatures', 'Stand Up']);
   assert.deepEqual(heroUniversalActions(data, 'triggers', sheet), []);
   assert.deepEqual(heroUniversalActions(null, 'mains', sheet), [], 'before the list has arrived: none');
 
@@ -138,7 +138,11 @@ test('Defend, Aid Attack, Heal and Stand Up do what their cards say', async () =
     } finally { harness.close(); }
   };
   const defend = (await run('Defend')).calls.applyCondition;
-  assert.equal(defend.length, 1);
+  assert.equal(defend.length, 2);
+  assert.equal(defend[1].placementId, 'caster-1');
+  assert.equal(defend[1].condition.rider.modifier, 'doubleEdge');
+  assert.equal(defend[1].condition.rider.resistanceOnly, true);
+  assert.ok(defend.every(p => p.condition.rider.unlessTaunting && p.condition.durationAt === 'start'));
   assert.equal(defend[0].placementId, 'caster-1', 'on the one who defends');
   assert.equal(defend[0].condition.rider.modifier, 'doubleBane');
   assert.match(defend[0].condition.label, /^Defend/);

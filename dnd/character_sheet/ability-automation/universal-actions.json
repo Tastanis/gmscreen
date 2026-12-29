@@ -1,5 +1,72 @@
 {
   "format": "universal-actions/v1",
+  "counterRules": [
+    {
+      "name": "moonfall", "label": "Moonfall", "resetAt": "combatEnd",
+      "ownerTurn": { "actions": ["move", "maneuver"], "prompt": "The GM decides whether the moon has line of effect. If so, choose one extra action for this turn." },
+      "eachTurnEnd": { "counter": "accursed-rage", "min": 1, "amount": 2, "prompt": "The GM decides whether this creature has line of effect to the moon." }
+    },
+    {
+      "name": "accursed-rage", "label": "Rage", "resetAt": "respite",
+      "except": { "className": "Fury", "track": "Stormwight", "kits": ["Boren", "Corven", "Raden", "Vuken"] },
+      "turnStart": {
+        "atLeast": 10, "onDamage": 1,
+        "prompt": "Spend all Rage, shift up to your speed toward the nearest creature and make a melee free strike against it.",
+        "target": "Choose the nearest creature. A creature damaged by this strike gains 1 Rage."
+      }
+    }
+  ],
+  "summons": [
+    {
+      "id": "divine-dragon", "name": "Divine Dragon", "size": 4, "stamina": 100, "speed": 6, "movement": "6, Fly",
+      "stability": 4, "immunities": ["fire"], "characteristics": "summoner", "freeStrike": "claw",
+      "commands": [
+        {
+          "id": "breath", "name": "Dragon Breath", "actionKind": "main", "subsequentTurn": true,
+          "description": "Each enemy in a 3 cube within 1 of the dragon. Roll with the summoner’s Intuition.",
+          "automation": { "schema": "ability-automation/v3", "keywords": ["Area", "Magic"],
+            "cards": [
+              { "type": "target", "name": "flames", "mode": "area", "predicate": "enemy", "shape": "cube", "size": 3,
+                "distance": { "form": "cube", "value": 3, "within": 1 }, "promptTitle": "Dragon Breath" },
+              { "type": "powerRoll", "attribute": "Intuition", "target": "flames", "targetTiers": true,
+                "tiers": {
+                  "tier1": { "effects": [{ "kind": "damage", "amount": 5, "damageType": "fire" }] },
+                  "tier2": { "effects": [{ "kind": "damage", "amount": 9, "damageType": "fire" }] },
+                  "tier3": { "effects": [{ "kind": "damage", "amount": 12, "damageType": "fire" }] }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "move", "name": "Move", "actionKind": "maneuver",
+          "description": "Move the dragon up to its speed. It can fly.",
+          "automation": { "schema": "ability-automation/v3", "cards": [
+            { "type": "effect", "target": "self", "effects": [{ "kind": "move", "verb": "move", "distance": "speed" }] }
+          ] }
+        },
+        {
+          "id": "claw", "name": "Claw", "actionKind": "maneuver",
+          "description": "Strike an adjacent creature or object with the summoner’s Intuition.",
+          "automation": { "schema": "ability-automation/v3", "keywords": ["Melee", "Weapon", "Strike"],
+            "cards": [
+              { "type": "target", "name": "victim", "mode": "token", "predicate": "creatureOrObject", "count": 1,
+                "distance": { "form": "melee", "value": 1 } },
+              { "type": "powerRoll", "attribute": "Intuition", "target": "victim",
+                "tiers": {
+                  "tier1": { "effects": [{ "kind": "damage", "amount": 3, "attribute": "Intuition" }] },
+                  "tier2": { "effects": [{ "kind": "damage", "amount": 5, "attribute": "Intuition" }] },
+                  "tier3": { "effects": [{ "kind": "damage", "amount": 8, "attribute": "Intuition" }] }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    { "id": "statue-of-power", "name": "Statue of Power", "size": 2, "stamina": 20, "speed": 0,
+      "object": true, "immunities": ["poison", "psychic"] }
+  ],
   "about": "The main actions and maneuvers every creature can use (Draw Steel, Chapter 10: Combat). The map adds them to every hero's ability tray, and the ones marked for monsters to every monster's tray (dnd/vtt/assets/js/ui/universal-actions.js). They are not written into anybody's sheet or stat block: change this file and every hero and monster has the change.",
   "fields": {
     "type": "Main, Maneuver or Move: the tab it is listed in. A Move is kept here for reference and not listed (moving is done by dragging the token; Shift held is a shift).",
@@ -16,6 +83,18 @@
       "type": "Main",
       "for": ["heroes", "monsters"],
       "keywords": [],
+      "automation": {
+        "schema": "ability-automation/v3",
+        "cards": [
+          {
+            "type": "effect",
+            "target": "self",
+            "effects": [
+              { "kind": "moveThenStrike", "distance": "speed", "keyword": "Charge", "straightLine": true, "avoidDifficultTerrain": true }
+            ]
+          }
+        ]
+      },
       "range": "Self",
       "target": "Self",
       "effect": "Move up to your speed in a straight line without jumping, then make a melee free strike against a target when you end your move. If you have an ability with the Charge keyword, you can use it against the target instead of the free strike.\nYou can't move through difficult terrain or shift when you charge. You can fly or burrow as part of the charge if you have that movement, but you can't climb or swim unless you do so at full speed."
@@ -41,9 +120,20 @@
                 "target": "self",
                 "label": "Defend (ends when your next turn starts)",
                 "modifier": "doubleBane",
+                "unlessTaunting": true,
                 "side": "against",
                 "appliesTo": "abilityRolls",
-                "duration": "endOfEncounter",
+                "duration": "startOfTurn",
+                "consume": "duration"
+              },
+              {
+                "kind": "buff",
+                "target": "self",
+                "label": "Defend (resisting an effect)",
+                "modifier": "doubleEdge",
+                "unlessTaunting": true,
+                "appliesTo": "resistanceTests",
+                "duration": "startOfTurn",
                 "consume": "duration"
               }
             ]
@@ -331,6 +421,34 @@
       "keywords": [],
       "range": "",
       "target": "",
+      "automation": {
+        "schema": "ability-automation/v3",
+        "cards": [{
+          "type": "choice",
+          "name": "purpose",
+          "prompt": "Whose test is it?",
+          "options": [
+            {
+              "id": "make", "label": "Make a test",
+              "cards": [{"type": "effect", "target": "self", "effects": [
+                {"kind": "abilityTest", "choose": true, "label": "Make a Test"}
+              ]}]
+            },
+            {
+              "id": "assist", "label": "Assist someone else",
+              "cards": [
+                {"type": "target", "name": "recipient", "mode": "token", "predicate": "creature", "count": 1,
+                 "promptTitle": "Assist a Test", "promptText": "Choose the creature you are helping."},
+                {"type": "effect", "target": "recipient", "effects": [
+                  {"kind": "abilityTest", "choose": true, "label": "Assist a Test",
+                   "text": "Describe your help to the Director. Choose a trained skill different from the one the other creature will use.",
+                   "assist": {"tier1": "bane", "tier2": "edge", "tier3": "doubleEdge"}}
+                ]}
+              ]
+            }
+          ]
+        }]
+      },
       "effect": "Many tests are maneuvers in combat: searching a chest, picking a lock, lifting a portcullis. Assisting a test is also a maneuver. A complex or time-consuming test might take a main action, or more time than combat allows; a test that takes no time (recalling lore) is usually a free maneuver. The Director has the final say."
     },
     {
@@ -383,6 +501,7 @@
     },
     {
       "id": "universal-use-consumable",
+      "show": false,
       "name": "Use Consumable",
       "type": "Maneuver",
       "for": ["heroes"],

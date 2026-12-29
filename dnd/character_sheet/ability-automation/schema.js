@@ -106,6 +106,9 @@
     if (!input || typeof input !== "object") return null;
     const extras = {};
     mergeLegacyExtraChain(extras, input._extra);
+    // Some older editors left an exact copy of the routing field under
+    // _extra. A different value is still an authoring warning.
+    if (knownKeys.has("kind") && typeof input.target === "string" && extras.target === input.target) delete extras.target;
     for (const key of Object.keys(input)) {
       // `target` is a universal effect-routing field attached after the
       // kind-specific normalizer runs. `_extra` is reserved metadata, never an
@@ -133,6 +136,11 @@
   function normalizeHiddenEffectRider(input, warnings, path) {
     if (!input || typeof input !== "object") return null;
     const rawType = asTrimmedString(input.type);
+    if (rawType === "resourceLimit") {
+      const resource = asTrimmedString(input.resource);
+      if (!resource) warnings.push(path + ": a resourceLimit needs a resource name.");
+      return { type: "resourceLimit", resource };
+    }
     const type = rawType.toLowerCase() === "rollmodifier" ? "rollModifier" : rawType.toLowerCase() === "rollbuff" ? "rollBuff" : rawType;
     if (type !== "rollModifier" && type !== "rollBuff") {
       warnings.push(`${path}: hiddenEffect rider type "${type || "(blank)"}" is not supported yet.`);
@@ -162,6 +170,8 @@
     }
     const actionKind = asTrimmedString(appliesToInput.actionKind);
     if (actionKind) appliesTo.actionKind = actionKind;
+    if (appliesToInput.attribute) appliesTo.attribute = P.normalizeAttribute(appliesToInput.attribute);
+    if (appliesToInput.exceptSkill) appliesTo.exceptSkill = asTrimmedString(appliesToInput.exceptSkill);
     const keywordsAny = normalizeTextList(appliesToInput.keywordsAny);
     if (keywordsAny.length) appliesTo.keywordsAny = keywordsAny;
     const keywordsAll = normalizeTextList(appliesToInput.keywordsAll);
@@ -209,9 +219,10 @@
         warnings.push(`${itemPath}: rider must be an object.`);
         return null;
       }
-      const when = pickKnown(P.normalizeMoment(raw.when), ["turnStart", "turnEnd"], "");
+      const when = ["actionUsed","move"].includes(raw.when) ? raw.when
+        : pickKnown(P.normalizeMoment(raw.when), ["turnStart", "turnEnd", "roundStart", "roundEnd"], "");
       if (!when) {
-        warnings.push(`${itemPath}.when: use turnStart or turnEnd.`);
+        warnings.push(`${itemPath}.when: use turnStart, turnEnd, roundStart, roundEnd, move or actionUsed.`);
         return null;
       }
       const target = pickKnown(raw.target, ["bearer", "source"], "bearer");
@@ -247,6 +258,22 @@
       }
       ids.add(id);
       const rider = { id, when, target, effects };
+      if (when === "move" && raw.includeForced === true) rider.includeForced = true;
+      if (when === "actionUsed") {
+        const actionId = asTrimmedString(raw.actionId);
+        const actionKind = pickKnown(raw.actionKind, ["main","maneuver","move","triggered","free","villain"], "");
+        if ((!actionId && !actionKind) || (raw.actionKind && !actionKind)) {
+          warnings.push(itemPath + ": an actionUsed rider needs an actionId or supported actionKind.");
+          return null;
+        }
+        if (actionId) rider.actionId = actionId;
+        if (actionKind) rider.actionKind = actionKind;
+        const modifier = pickKnown(raw.modifier, ["edge","bane","doubleEdge","doubleBane"], "");
+        if (modifier) rider.modifier = modifier;
+      }
+      const objectWhen = pickKnown(P.normalizeMoment(raw.objectWhen), ["roundStart", "roundEnd"], "");
+      if (objectWhen) rider.objectWhen = objectWhen;
+      else if (raw.objectWhen) warnings.push(itemPath + ".objectWhen needs roundStart or roundEnd.");
       // Whose turn `when` means: the creature that has the condition (the default), or the one that applied it
       // ("the target takes damage at the end of each of YOUR turns").
       const whose = asTrimmedString(raw.whose).toLowerCase();
@@ -371,7 +398,7 @@
     }
     switch (kind) {
       case "damage": {
-        const known = new Set(["kind", "amount", "amountDice", "markBonusDice", "markPredicate", "attribute", "multiplier", "damageType", "damageTypeOptions", "raw", "amountFrom", "ignoreImmunity", "perSquare"]);
+        const known = new Set(["kind", "amount", "amountDice", "markBonusDice", "markPredicate", "attribute", "multiplier", "damageType", "damageTypeOptions", "raw", "amountFrom", "ignoreImmunity", "perSquare", "onZero"]);
         const attribute = input.attribute !== undefined && input.attribute !== null
           ? (P.normalizeAttributeOrList ? P.normalizeAttributeOrList(input.attribute) : P.normalizeAttribute(input.attribute))
           : "";
@@ -420,6 +447,7 @@
         if (input.raw) effect.raw = true;
         // In an area's effects: the damage is for each square of the area the creature stands in (Wall of Fire).
         if (input.perSquare === true) effect.perSquare = true;
+        if (Array.isArray(input.onZero)) effect.onZero = normalizeEffectList(input.onZero, warnings, path + ".onZero");
         const ignoreImmunity = normalizeIgnoredResistance(input.ignoreImmunity, warnings, `${path}.ignoreImmunity`);
         if (ignoreImmunity !== undefined) effect.ignoreImmunity = ignoreImmunity;
         if (input.amountFrom !== undefined && input.amountFrom !== null) {
@@ -440,7 +468,7 @@
         return effect;
       }
       case "heal": {
-        const known = new Set(["kind", "amount", "recoveries", "recoverySource", "attribute", "multiplier", "amountFrom"]);
+        const known = new Set(["kind", "amount", "recoveries", "recoverySource", "attribute", "multiplier", "amountFrom", "excessToTemp"]);
         const recoveries = asNonNegInt(input.recoveries, 0);
         const recoverySourceRaw = asTrimmedString(input.recoverySource || "");
         const recoverySource = ["self", "source", "caster"].includes(recoverySourceRaw.toLowerCase())
@@ -457,6 +485,7 @@
           warnings.push(`${path}: heal has no amount, recoveries, attribute, or amountFrom; runtime will skip.`);
         }
         const effect = { kind: "heal" };
+        if (input.excessToTemp === true) effect.excessToTemp = true;
         if (recoveries) effect.recoveries = recoveries;
         if (recoveries && recoverySource !== "target") effect.recoverySource = recoverySource;
         if (amount) effect.amount = amount;
@@ -516,9 +545,24 @@
         }
         return effect;
       }
+      case "linkPortals": {
+        const within = asInt(input.within, 0);
+        if (within < 1) warnings.push(path + ": linkPortals needs a positive range.");
+        return { kind: "linkPortals", within: Math.max(1, within), extendAtTurnStart: input.extendAtTurnStart === true };
+      }
+      case "restoreFallen": {
+        const eligible = (Array.isArray(input.eligible) ? input.eligible : []).map(spec => ({
+          id: asTrimmedString(spec?.id), max: asPosInt(spec?.max, 1),
+        })).filter(spec => spec.id);
+        if (!eligible.length) warnings.push(path + ": restoreFallen needs eligible monster IDs.");
+        return { kind: "restoreFallen", eligible, prompt: asTrimmedString(input.prompt), destination: asTrimmedString(input.destination) };
+      }
       case "setStamina": {
         const raw = asTrimmedString(input.to).toLowerCase();
         const effect = { kind: "setStamina", to: raw === "winded" ? "winded" : asNonNegInt(input.to, 0) };
+        if (input.revive === true && Number.isInteger(effect.to) && effect.to > 0) effect.revive = true;
+        if (asInt(input.lowerMultiple, 0) > 0) effect.lowerMultiple = asInt(input.lowerMultiple, 0);
+        if (Array.isArray(input.then)) effect.then = normalizeEffectList(input.then, warnings, path + ".then");
         if (input.target) effect.target = normalizeTargetRef(input.target);
         return effect;
       }
@@ -570,15 +614,39 @@
           id: asTrimmedString(option?.id) || `option-${index + 1}`,
           label: asTrimmedString(option?.label) || `Option ${index + 1}`,
           effects: normalizeEffectList(option?.effects || [], warnings, `${path}.options[${index}].effects`),
+          ...(option?.cards?.length ? { cards: normalizeCardList(option.cards, warnings, `${path}.options[${index}].cards`) } : {}),
         }));
         if (options.length < 2) warnings.push(`${path}: choose needs two or more options.`);
         const effect = { kind: "choose", prompt: asTrimmedString(input.prompt) || "Choose one.", options };
+        if (asTrimmedString(input.uniquePerRoll)) effect.uniquePerRoll = asTrimmedString(input.uniquePerRoll);
+        if (input.perTarget === true) effect.perTarget = true;
+        if (effect.perTarget && input.asActor === true) effect.asActor = true;
+        if (effect.perTarget && input.ask === "target") {
+          const count = options.filter(option => option.effects.length || option.cards?.length).length;
+          if (count >= 2 && count <= 8) effect.ask = "target";
+          else warnings.push(path + ".ask needs 2 to 8 player options, excluding skips.");
+        }
         if (input.target) effect.target = normalizeTargetRef(input.target);
         return effect;
       }
       case "summon": {
         const effect = { kind: "summon", name: asTrimmedString(input.name || input.token), count: Math.max(1, asNonNegInt(input.count, 1)), at: asTrimmedString(input.at) || "self" };
-        if (!effect.name) warnings.push(`${path}: summon needs the name of a token in the token library.`);
+        if (input.copySource) {
+          // Copies are resolved from a real monster on the GM's map. Only
+          // ability names and simple limits belong in this recipe.
+          const spec = input.copySource;
+          effect.copySource = {
+            abilities: normalizeTextList(spec.abilities), stamina: asNonNegInt(spec.stamina, 1),
+            halfDamage: spec.halfDamage === true, swap: spec.swap === true, removeOnDamage: spec.removeOnDamage === true,
+          };
+          if (spec.decoy === true) {
+            effect.copySource.decoy = true;
+            effect.copySource.abilities = [];
+          }
+          effect.within = asNonNegInt(input.within, 0);
+          if ((!effect.copySource.decoy && (!effect.within || !effect.copySource.abilities.length)) || !effect.copySource.stamina || effect.count > 8)
+            warnings.push(path + ": a copy needs abilities, positive stamina and range, and at most 8 destinations.");
+        } else if (!effect.name) warnings.push(`${path}: summon needs the name of a token in the token library.`);
         const attribute = P.normalizeAttribute ? P.normalizeAttribute(input.attribute) : asTrimmedString(input.attribute);
         if (attribute) effect.attribute = attribute;
         if (input.target) effect.target = normalizeTargetRef(input.target);
@@ -661,6 +729,10 @@
           "multiplier",
           "damageType",
           "stacks",
+          "onlyUntyped",
+          "exceptDamageTypes",
+          "untilDealsDamage",
+          "tether",
           "hidden",
           "rider",
           "riders",
@@ -693,6 +765,11 @@
           const dt = P.normalizeDamageType(input.damageType || "");
           // Empty / "untyped" means "applies to every type" for these riders.
           effect.damageType = dt === "untyped" ? "" : dt;
+          if (input.onlyUntyped === true) effect.onlyUntyped = true;
+          if (input.untilDealsDamage === true) effect.untilDealsDamage = true;
+          const excluded = normalizeTextList(input.exceptDamageTypes).map((value) => P.normalizeDamageType(value))
+            .filter((value) => value && value !== "untyped");
+          if (excluded.length) effect.exceptDamageTypes = [...new Set(excluded)];
           // "Damage weakness equal to your Might score": the characteristic of whoever applies it is added to
           // `amount` when the condition is applied (twice it with "multiplier": 2).
           if (input.attribute && effect.amount !== "all") {
@@ -725,6 +802,12 @@
         // Who the condition is tied to, picked when the ability is used: a target group's name, or eventSource /
         // eventTarget / eventActor ("frightened of the ally", "taunted by a willing ally").
         if (asTrimmedString(input.source)) effect.source = asTrimmedString(input.source);
+        if (input.tether) {
+          const key = asTrimmedString(input.tether.key);
+          const range = asNonNegInt(input.tether.range, 0);
+          if (key && range) effect.tether = { key, range, exclusive: input.tether.exclusive === true };
+          else warnings.push(path + ": a tether needs a key and a positive range.");
+        }
         // Effects of one ability with the same `link` end together ("one save ends both").
         if (asTrimmedString(input.link)) effect.link = asTrimmedString(input.link);
         const sourceId = asTrimmedString(input.sourceId);
@@ -738,7 +821,7 @@
         return effect;
       }
       case "forcedMovement": {
-        const known = new Set(["kind", "verb", "distance", "upTo", "attribute", "multiplier", "ignoreStability", "ignoreRestrained", "afterTeleport", "from", "onCollision", "up", "targetAttribute", "targetMultiplier", "target"]);
+        const known = new Set(["kind", "verb", "distance", "upTo", "attribute", "multiplier", "ignoreStability", "ignoreRestrained", "afterTeleport", "from", "towardOrigin", "shiftIntoVacated", "onCollision", "up", "targetAttribute", "targetMultiplier", "target"]);
         const verb = P.normalizeForcedMovementVerb(input.verb || "push");
         const effect = {
           kind: "forcedMovement",
@@ -749,6 +832,8 @@
         // Only a target this ability has just teleported is moved ("if the target can't be teleported this way, you
         // can't push them").
         if (input.afterTeleport === true) effect.afterTeleport = true;
+        if (input.towardOrigin === true) effect.towardOrigin = true;
+        if (input.shiftIntoVacated === true) effect.shiftIntoVacated = true;
         // Optional attribute scaling: total distance = distance + (attribute bonus × multiplier).
         // e.g. "push twice your Reason score" → distance:0, attribute:"R", multiplier:2.
         const attribute = P.normalizeAttribute ? P.normalizeAttribute(input.attribute) : asTrimmedString(input.attribute);
@@ -863,7 +948,7 @@
         return effect;
       }
       case "abilityTest": {
-        const known = new Set(["kind", "label", "attribute", "skill", "bonus", "rollFormula", "text"]);
+        const known = new Set(["kind", "label", "attribute", "skill", "bonus", "rollFormula", "text", "choose", "assist"]);
         const effect = {
           kind: "abilityTest",
           label: asTrimmedString(input.label) || "Test",
@@ -875,19 +960,28 @@
           rollFormula: asTrimmedString(input.rollFormula) || "2d10",
           text: asTrimmedString(input.text),
         };
+        if (input.choose === true) effect.choose = true;
+        if (input.assist) {
+          const mods = ["edge", "bane", "doubleEdge", "doubleBane"];
+          if (["tier1", "tier2", "tier3"].every(key => mods.includes(input.assist[key]))) {
+            effect.choose = true;
+            effect.assist = { tier1: input.assist.tier1, tier2: input.assist.tier2, tier3: input.assist.tier3 };
+          } else warnings.push(`${path}.assist: each tier needs an edge or bane modifier.`);
+        }
         const extras = pickExtras(input, known);
         if (extras) effect._extra = extras;
         return effect;
       }
       case "swap": {
-        const known = new Set(["kind"]);
+        const known = new Set(["kind","then"]);
         const effect = { kind: "swap" };
+        if (Array.isArray(input.then)) effect.then = normalizeEffectList(input.then, warnings, path + ".then");
         const extras = pickExtras(input, known);
         if (extras) effect._extra = extras;
         return effect;
       }
       case "resourceGain": {
-        const known = new Set(["kind", "resource", "amount", "who", "target"]);
+        const known = new Set(["kind", "resource", "amount", "who", "target", "split", "maxEach"]);
         const effect = {
           kind: "resourceGain",
           resource: asTrimmedString(input.resource),
@@ -896,6 +990,13 @@
         // "who": "target": each target's own Heroic Resource (no name needed). Otherwise the user's; "own" for the
         // user's bar whatever it is called.
         if (asTrimmedString(input.who).toLowerCase() === "target") effect.who = "target";
+        if (input.split === true) {
+          effect.split = true;
+          effect.maxEach = asInt(input.maxEach, effect.amount);
+          if (effect.who !== "target" || effect.amount <= 0 || effect.maxEach <= 0) {
+            warnings.push(path + ": shared gains need who:target, a positive pool and a positive maximum per target.");
+          }
+        }
         if (input.target) effect.target = normalizeTargetRef(input.target);
         if (!effect.resource && effect.who !== "target") warnings.push(`${path}: resourceGain missing resource name.`);
         const extras = pickExtras(input, known);
@@ -915,19 +1016,27 @@
         return effect;
       }
       case "freeStrike": {
-        const known = new Set(["kind", "against", "text", "asPowerRoll", "autoTarget", "ask"]);
+        const known = new Set(["kind", "against", "text", "asPowerRoll", "autoTarget", "ask", "each", "then"]);
         const effect = {
           kind: "freeStrike",
           against: asTrimmedString(input.against),
           text: asTrimmedString(input.text),
           asPowerRoll: input.asPowerRoll === true,
         };
+        if (input.each === true) {
+          if (effect.asPowerRoll) warnings.push(`${path}: each is for the selected creatures' strikes, not a power roll by the user.`);
+          else effect.each = true;
+        }
         // autoTarget "eventSource": the free strike goes at whoever caused the trigger ("a free strike against a
         // creature who damaged you"), with no target to pick. Only with asPowerRoll, in a trigger being resolved.
         if (asTrimmedString(input.autoTarget).toLowerCase() === "eventsource") effect.autoTarget = "eventSource";
         // "ask": "target": the creature that makes the strike is somebody else's (the effect's target), and its own
         // player picks whom it strikes, on their page. Without it whoever clicked the ability picks.
         if (asTrimmedString(input.ask).toLowerCase() === "target") effect.ask = "target";
+        if (Array.isArray(input.then)) {
+          if (effect.asPowerRoll || effect.ask) warnings.push(path + ".then requires a locally resolved free strike.");
+          else effect.then = normalizeEffectList(input.then, warnings, path + ".then");
+        }
         const extras = pickExtras(input, known);
         if (extras) effect._extra = extras;
         return effect;
@@ -948,8 +1057,10 @@
         return effect;
       }
       case "note": {
-        const known = new Set(["kind", "text"]);
+        const known = new Set(["kind", "text", "eligibleTurns"]);
         const effect = { kind: "note", text: asTrimmedString(input.text) };
+        if (["targets", "team"].includes(input.eligibleTurns)) effect.eligibleTurns = input.eligibleTurns;
+        else if (input.eligibleTurns) warnings.push(path + ".eligibleTurns must be targets or team.");
         const extras = pickExtras(input, known);
         if (extras) effect._extra = extras;
         return effect;
@@ -975,7 +1086,7 @@
         return effect;
       }
       case "spend": {
-        const known = new Set(["kind", "resource", "amount", "maxAmount", "timing", "effects", "prompt", "else", "perSpent"]);
+        const known = new Set(["kind", "resource", "amount", "maxAmount", "timing", "effects", "prompt", "else", "perSpent", "allCurrent", "perSpentCap"]);
         const effect = {
           kind: "spend",
           resource: asTrimmedString(input.resource),
@@ -987,7 +1098,16 @@
         };
         // "... instead": what happens when nothing is spent. "For each one spent": the numbers are for one.
         if (Array.isArray(input.else) && input.else.length) effect.else = normalizeEffectList(input.else, warnings, `${path}.else`);
-        if (input.perSpent === true) effect.perSpent = true;
+        if (input.perSpent === true || input.perSpent === "dice") effect.perSpent = input.perSpent;
+        if (input.allCurrent === true) effect.allCurrent = true;
+        if (input.perSpentCap != null) {
+          const limits = Array.isArray(input.perSpentCap) ? input.perSpentCap : [input.perSpentCap];
+          if (!effect.perSpent || !limits.length || limits.some(v => !Number.isInteger(v) && !v?.source)) {
+            warnings.push(path + ".perSpentCap needs perSpent and a number or list of action values.");
+          } else {
+            effect.perSpentCap = limits.map((v, i) => normalizeActionNumber(v, warnings, path + ".perSpentCap[" + i + "]"));
+          }
+        }
 
         if (!effect.resource) warnings.push(`${path}: spend missing resource name.`);
         const extras = pickExtras(input, known);
@@ -1128,6 +1248,32 @@
         if (extras) effect._extra = extras;
         return effect;
       }
+      case "copyStrike": {
+        const attribute = P.normalizeAttribute(input.attribute);
+        const damageType = P.normalizeDamageType(input.damageType);
+        if (!P.ATTRIBUTES.includes(attribute) || !P.DAMAGE_TYPES.includes(damageType) || !Number.isInteger(input.maxCost) || input.maxCost < 0) {
+          warnings.push(path + ": copyStrike needs a characteristic, damage type and maximum cost.");
+          return null;
+        }
+        return { kind: "copyStrike", attribute, damageType, maxCost: input.maxCost };
+      }
+      case "chooseForm": {
+        const animals = {};
+        for (const [kit, animal] of Object.entries(input.kits || {})) {
+          if (kit && asTrimmedString(animal)) animals[kit] = asTrimmedString(animal);
+        }
+        return { kind: "chooseForm", kits: animals, ...(input.keepCurrent === true ? {keepCurrent:true} : {}) };
+      }
+      case "moveThenStrike": {
+        const effect = {
+          kind: "moveThenStrike",
+          distance: input.distance === "speed" ? "speed" : asNonNegInt(input.distance, 0),
+          keyword: asTrimmedString(input.keyword),
+          straightLine: input.straightLine === true,
+          avoidDifficultTerrain: input.avoidDifficultTerrain === true,
+        };
+        return effect;
+      }
       case "move": {
         const known = new Set(["kind", "verb", "distance", "bonus", "heroesMove", "then", "target", "alongPath", "attribute", "multiplier"]);
         const effect = { kind: "move", verb: pickKnownLoose(input.verb, ["shift", "move", "teleport"], "shift") };
@@ -1212,6 +1358,12 @@
         const all = asTrimmedString(input.count).toLowerCase() === "all";
         const effect = { kind: "breakTerrain", count: all ? "all" : Math.max(1, asInt(input.count, 1)), within: Math.max(0, asInt(input.within, 1)),
           what: pickKnownLoose(input.what, ["any", "wall", "floor"], "any") };
+        if (effect.what === "floor" && input.beforeFall && typeof input.beforeFall === "object") {
+          known.add("beforeFall");
+          known.add("unreducedTier");
+          effect.beforeFall = normalizePowerRollBlock(input.beforeFall, warnings, path + ".beforeFall");
+          effect.unreducedTier = pickKnown(input.unreducedTier, ["tier1", "tier2", "tier3"], "");
+        }
         const area = asTrimmedString(input.area);
         if (area) { effect.area = area; effect.count = "all"; effect.within = 0; }
         const label = asTrimmedString(input.label);
@@ -1273,7 +1425,7 @@
         return effect;
       }
       case "buff": {
-        const known = new Set(["kind", "label", "modifier", "damageBonus", "potencyBonus", "multiplier", "tier", "tierCap", "tierShift", "dice", "link", "surgeDamageType", "speedSet", "speedHalved", "noShift", "noTriggeredActions", "conditionImmunity", "removeImmunity", "side", "rolledBy", "appliesTo", "keywordsAny", "keywordsAll", "duration", "consume", "target", "speedBonus", "ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly", "moveThroughWalls", "stabilityBonus", "saveBonus", "potencyResist", "attribute", "turnOf", "stacks"]);
+        const known = new Set(["kind", "label", "modifier", "damageBonus", "potencyBonus", "multiplier", "tier", "tierCap", "tierShift", "dice", "link", "surgeDamageType", "speedSet", "speedHalved", "noShift", "noTriggeredActions", "conditionImmunity", "removeImmunity", "side", "againstSource", "bySourceOrMonsters", "unlessTaunting", "rolledBy", "appliesTo", "keywordsAny", "keywordsAll", "duration", "consume", "target", "speedBonus", "ignoreDifficultTerrain", "noOpportunityAttacks", "moveThroughCreatures", "fly", "moveThroughWalls", "stabilityBonus", "saveBonus", "potencyResist", "attribute", "turnOf", "stacks"]);
         const effect = { kind: "buff", label: asTrimmedString(input.label) || "Buff" };
         if (input.modifier !== undefined && input.modifier !== null && input.modifier !== "") effect.modifier = pickKnownLoose(input.modifier, ["edge", "bane", "doubleEdge", "doubleBane"], "edge");
         const damageBonus = asInt(input.damageBonus, 0);
@@ -1309,6 +1461,10 @@
         const buffNoImmunity = normalizeTextList(input.removeImmunity).map((entry) => entry.toLowerCase());
         if (buffNoImmunity.length) effect.removeImmunity = buffNoImmunity;
         effect.side = pickKnownLoose(input.side, ["own", "against"], "own");
+        if (input.unlessTaunting === true) effect.unlessTaunting = true;
+        if (input.againstSource === true && effect.side === "own") effect.againstSource = true;
+        const allowedMonsters = normalizeTextList(input.bySourceOrMonsters);
+        if (allowedMonsters.length && effect.side === "against") effect.bySourceOrMonsters = allowedMonsters;
         // "rolledBy": whose rolls against the bearer it is for, counted from the user of the ability: "ally" (the user's
         // allies, not the user), "selfOrAlly", "enemy". Unsaid: anybody's rolls against the bearer.
         const buffRolledBy = normalizeRolledBy(input.rolledBy);
@@ -1316,7 +1472,7 @@
         else if (input.rolledBy !== undefined && input.rolledBy !== null && input.rolledBy !== "") {
           warnings.push(buffRolledBy ? `${path}: rolledBy is for a buff with "side": "against"; it is left out.` : `${path}: rolledBy must be ally, selfOrAlly or enemy.`);
         }
-        effect.appliesTo = pickKnownLoose(input.appliesTo, ["abilityRolls", "strikes", "melee", "ranged", "tests"], "abilityRolls");
+        effect.appliesTo = pickKnownLoose(input.appliesTo, ["abilityRolls", "allRolls", "strikes", "melee", "ranged", "tests", "resistanceTests"], "abilityRolls");
         // Any kind of roll: the ability must have one (keywordsAny) or all (keywordsAll) of these keywords as well.
         const buffAny = normalizeTextList(input.keywordsAny);
         if (buffAny.length) effect.keywordsAny = buffAny;
@@ -1368,6 +1524,16 @@
         if (extras) effect._extra = extras;
         return effect;
       }
+      case "loseStamina": {
+        const dice = asTrimmedString(input.amountDice);
+        const amount = asNonNegInt(input.amount, 0);
+        if (!(amount > 0 || /^[1-9]\d?d[1-9]\d{0,2}$/i.test(dice))) {
+          warnings.push(path + ": loseStamina requires a positive amount or dice.");
+          return null;
+        }
+        return { kind: "loseStamina", ...(amount ? {amount} : {amountDice:dice}),
+          ...(input.target ? {target:normalizeTargetRef(input.target)} : {}) };
+      }
       case "loseRecoveries": {
         const known = new Set(["kind", "amount", "amountDice", "target"]);
         const effect = { kind: "loseRecoveries", amount: asPosInt(input.amount, 1) };
@@ -1385,6 +1551,11 @@
         const names = normalizeWordList(input.conditions !== undefined ? input.conditions : input.condition);
         if (names.length) effect.condition = names;
         effect.duration = pickKnownLoose(input.duration, ["any", "saveEnds", "endOfTurn", "endOfEncounter"], "any");
+        if (Array.isArray(input.duration)) {
+          const allowed = input.duration.filter(d => ["saveEnds", "endOfTurn", "endOfEncounter"].includes(d));
+          if (allowed.length) effect.duration = allowed;
+          else warnings.push(path + ".duration needs at least one valid duration.");
+        }
         effect.pick = pickKnownLoose(input.pick, ["choose", "all"], "choose");
         effect.count = asPosInt(input.count, 1);
         const target = asTrimmedString(input.target);
@@ -1480,8 +1651,12 @@
       case "moveArea": {
         // Moves an area this creature placed earlier ("you can move it up to 5 squares": Storm of Sands). `ability`
         // names the ability that placed it, when it is not this one.
-        const known = new Set(["kind", "distance", "ability"]);
+        const known = new Set(["kind", "distance", "ability", "tag", "count"]);
         const effect = { kind: "moveArea", distance: asNonNegInt(input.distance, 0) };
+        if (asTrimmedString(input.tag)) {
+          effect.tag = asTrimmedString(input.tag).toLowerCase();
+          effect.count = Math.min(8, Math.max(1, asNonNegInt(input.count, 1)));
+        }
         if (asTrimmedString(input.ability)) effect.ability = asTrimmedString(input.ability);
         const extras = pickExtras(input, known);
         if (extras) effect._extra = extras;
@@ -1505,12 +1680,20 @@
         if (input.effects === false) effect.effects = false;
         return effect;
       }
+      case "catchFall":
+        return { kind: "catchFall" };
+      case "answerStrike":
+        return { kind: "answerStrike", mode: pickKnown(input.mode, ["redirect", "half", "bane"], ""),
+          ...(["target","self"].includes(input.replacement) ? {replacement:input.replacement} : {}),
+          ...(input.halfOnRedirect === true ? {halfOnRedirect:true} : {}) };
+      case "reduceTriggeringDamage":
+        return { kind: input.kind, amount: normalizeActionNumber(input.amount, warnings, path + ".amount") };
       case "halveTriggeringDamage": {
         // Used inside a `trigger` block to soak half of the damage that fired
         // the trigger. Requires a `damage`-event match on the trigger block.
         // The runner reads the captured triggering damage payload from state.
         const known = new Set(["kind", "rounding"]);
-        const rounding = pickKnown(input.rounding, ["up", "down"], "up");
+        const rounding = pickKnown(input.rounding, ["up", "down"], "down");
         const effect = { kind: "halveTriggeringDamage", rounding };
         const extras = pickExtras(input, known);
         if (extras) effect._extra = extras;
@@ -1520,7 +1703,7 @@
         // Switches the caster's token aura on (or off) when the ability runs.
         // Token auras are a VTT placement feature; the runner forwards this to
         // the board via the setAura context hook. radius is clamped 1-20.
-        const known = new Set(["kind", "enabled", "radius", "radiusAttribute", "color", "target", "text", "affects", "triggers", "trigger", "effects", "expires", "lifetime", "requires", "toggle", "potency", "followsAura", "autoOn", "id", "occupants"]);
+        const known = new Set(["kind", "enabled", "radius", "radiusAttribute", "color", "target", "text", "affects", "triggers", "trigger", "effects", "expires", "lifetime", "requires", "toggle", "potency", "followsAura", "autoOn", "id", "occupants", "marker", "excludeCaster"]);
         const enabled = input.enabled !== false;
         // radius: a number of squares, or a characteristic ("Reason": Mantle of Essence's "distance equal to your Reason").
         const ATTRIBUTES = { m: "Might", might: "Might", a: "Agility", agility: "Agility", r: "Reason", reason: "Reason", i: "Intuition", intuition: "Intuition", p: "Presence", presence: "Presence" };
@@ -1532,6 +1715,8 @@
           radius,
           target: pickKnown(input.target, ["self", "target"], "self"),
         };
+        if (input.marker === true) effect.marker = true;
+        if (input.excludeCaster === true) effect.excludeCaster = true;
         if (radiusAttribute) effect.radiusAttribute = radiusAttribute;
         // A name of its own, so that one ability can carry two auras (enemies in it take damage; allies in it gain
         // a surge). Without one, an ability has one aura and a second replaces the first.
@@ -1566,8 +1751,18 @@
           if (raw.concealed === true) occupants.concealed = true;
           if (raw.ignoreDifficultTerrain === true) occupants.ignoreDifficultTerrain = true;
           if (asInt(raw.speedBonus, 0)) occupants.speedBonus = asInt(raw.speedBonus, 0);
+          if (asInt(raw.saveBonus, 0)) {
+            const check = raw.ifBelow;
+            const attribute = P.normalizeAttribute(check?.attribute || "");
+            if (!check) occupants.saveBonus = asInt(raw.saveBonus, 0);
+            else if (["Might", "Agility", "Reason", "Intuition", "Presence"].includes(attribute)
+                && Number.isInteger(check.threshold)) {
+              occupants.saveBonus = asInt(raw.saveBonus, 0);
+              occupants.ifBelow = { attribute, threshold: check.threshold };
+            } else warnings.push(path + ".occupants.ifBelow requires a characteristic and an integer threshold.");
+          }
           if (Object.keys(occupants).length) effect.occupants = occupants;
-          else warnings.push(`${path}.occupants: nothing in it is a standing rule (modifier, concealed, ignoreDifficultTerrain, speedBonus).`);
+          else warnings.push(`${path}.occupants: nothing in it is a standing rule (modifier, concealed, ignoreDifficultTerrain, speedBonus, saveBonus).`);
         }
         if (input.toggle === true) effect.toggle = true;
         // requires: the aura does nothing while it is not met (checked each time it would act).
@@ -1606,7 +1801,7 @@
         return { kind: "endConditionChoice", among: { includeSelf: among.includeSelf !== false, whose: asTrimmedString(among.whose) === "any" ? "any" : "ally", ...(among.aura ? { aura: among.aura === true ? true : asTrimmedString(among.aura) } : {}) } };
       }
       case "auraSize": {
-        // A named aura of the user's grows (or shrinks) by `by`, until "combatEnd" (the end of the encounter).
+        // A named aura of the user's grows or shrinks until combatEnd or the user's next turnStart.
         const effect = { kind: "auraSize", aura: asTrimmedString(input.aura || input.name), by: Number.parseInt(input.by ?? input.amount, 10) || 0, until: asTrimmedString(input.until) || "combatEnd" };
         if (!effect.aura) warnings.push(`${path}: auraSize needs the aura's ability name ("aura": "Null Field").`);
         if (!effect.by) warnings.push(`${path}: auraSize needs "by" (e.g. 1).`);
@@ -1680,7 +1875,7 @@
   // Numeric fields can read a bounded value at use time while old recipes keep their literals.
   function normalizeActionNumber(value, warnings, path) {
     if (!value || typeof value !== "object") return asNonNegInt(value, 0);
-    const sources = ["attribute", "victories", "abilityRange", "rollTotal", "rollTier", "triggerAmount"];
+    const sources = ["attribute", "level", "currentResource", "victories", "abilityRange", "rollTotal", "rollTier", "triggerAmount"];
     if (!sources.includes(value.source) || (["attribute", "abilityRange"].includes(value.source) && !asTrimmedString(value.name))) {
       warnings.push(path + ": expected a numeric reference with a supported source and name.");
       return 0;
@@ -1716,9 +1911,10 @@
       "type", "id", "name", "mode", "predicate", "creature", "count", "optional",
       "distance", "range", "selectionGuide", "shape", "size", "width", "height", "length", "note",
       "promptTitle", "promptText", "excludeGroups", "excludeGroup",
-      "rangeOrigin", "structure", "wallColor", "wallType", "wallStamina", "near", "oncePer",
+      "rangeOrigin", "structure", "wallColor", "wallType", "wallStamina", "wallRule", "near", "oncePer",
     ]);
     known.add("eligible");
+    known.add("extraCost");
     const mode = pickKnown(input.mode, P.TARGET_MODES, "token");
     const predicateRaw = input.predicate || input.creature || "creature";
     const predicate = P.normalizeTargetPredicate(predicateRaw);
@@ -1733,6 +1929,13 @@
       count,
       optional: asBool(input.optional),
     };
+    if (input.extraCost) {
+      const { after, amount, resource } = input.extraCost;
+      if (mode === "token" && Number.isInteger(after) && after >= 0 && Number.isInteger(amount)
+          && amount > 0 && asTrimmedString(resource).toLowerCase() === "malice") {
+        block.extraCost = { after, amount, resource: "Malice" };
+      } else warnings.push(path + ".extraCost needs token selection, a nonnegative number of included targets and a positive Malice price.");
+    }
     if (Array.isArray(input.eligible)) {
       block.eligible = input.eligible.flatMap(rule => {
         if (!rule || typeof rule !== "object") return [];
@@ -1740,6 +1943,7 @@
         if (["ally", "enemy", "self"].includes(rule.relation)) clause.relation = rule.relation;
         if (["object", "creature"].includes(rule.kind)) clause.kind = rule.kind;
         if (rule.casterSizeOrSmaller === true) clause.casterSizeOrSmaller = true;
+        if (rule.grounded === true) clause.grounded = true;
         if (rule.maxSizeFrom?.attribute && P.ATTRIBUTES.includes(rule.maxSizeFrom.attribute)) {
           clause.maxSizeFrom = { attribute: rule.maxSizeFrom.attribute, minimum: asNonNegInt(rule.maxSizeFrom.minimum, 0) };
         }
@@ -1849,6 +2053,26 @@
       }
       if (block.shape === "wall") {
         if (asBool(input.structure)) block.structure = true;
+        if (input.wallRule && block.structure) {
+          const raw = input.wallRule;
+          const rule = {};
+          for (const key of ["passAllies", "clearOccupied", "untilDying", "untilEncounterEnd"]) {
+            if (raw[key] === true) rule[key] = true;
+          }
+          for (const key of ["onAdjacent", "onForcedContact"]) {
+            const check = raw[key];
+            if (!check) continue;
+            const attribute = P.normalizeAttribute(check.attribute);
+            const condition = P.normalizeCondition(check.condition);
+            if (!P.ATTRIBUTES.includes(attribute) || attribute === "Strongest" || !P.CONDITIONS.includes(condition)
+              || !["weak", "average", "strong"].includes(check.level) || check.duration !== "saveEnds") {
+              warnings.push(path + ".wallRule." + key + " needs a characteristic, potency level and saveEnds condition.");
+              continue;
+            }
+            rule[key] = { attribute, level: check.level, condition, duration: "saveEnds" };
+          }
+          if (Object.keys(rule).length) block.wallRule = rule;
+        }
         const wallColor = asTrimmedString(input.wallColor);
         if (wallColor) block.wallColor = wallColor;
         // What it takes to break the wall, when the ability's text says: "a wall of stone" is
@@ -2019,6 +2243,7 @@
   // board-interactions.js (handleAutomationDamageRequest, transitionToActiveTurn,
   // end-of-turn flow, vtt:token-moved listener).
   const TRIGGER_EVENTS = [
+    "fall",
     "damage",
     "damageDealt",
     "staminaChange",
@@ -2193,6 +2418,7 @@
     }
     if (event === "entersSpace") {
       filter.within = asNonNegInt(filterInput.within, 0);
+      if (asTrimmedString(filterInput.alsoWithinName)) filter.alsoWithinName = asTrimmedString(filterInput.alsoWithinName);
     }
     if (["conditionGained", "conditionEnded", "saveFailed", "saveSucceeded"].includes(event)) {
       // Which condition (name, the text of an "other" condition, or a buff's label); none = any.
@@ -2230,16 +2456,42 @@
     if (event === "markApplied") {
       const markType = asTrimmedString(filterInput.markType);
       if (markType) filter.markType = markType;
-      const source = asTrimmedString(filterInput.source);
-      if (source) filter.source = source;
     }
+    if (event === "markApplied" || event === "damage" || event === "targeted") {
+      const source = asTrimmedString(filterInput.source);
+      if (source) {
+        filter.source = normalizeWhoseValue(source) || source;
+        if (!normalizeWhoseValue(source)) warnings.push(`${path}.filter.source: unknown source "${source}".`);
+      }
+    }
+    if (filterInput.rangeToTarget === true) filter.rangeToTarget = true;
+    if (event === "forcedMovement" && filterInput.rangeAtStart === true) {
+      filter.rangeAtStart = true;
+      filter.rangeToTarget = true;
+    }
+    if (event === "damage" && filterInput.byAnother === true) filter.byAnother = true;
+    if (["damage","staminaChange"].includes(event) && ["alreadyWinded","notDying"].includes(filterInput.targetStamina)) {
+      filter.targetStamina = filterInput.targetStamina;
+    }
+    if (event === "damage" && asTrimmedString(filterInput.targetName)) filter.targetName = asTrimmedString(filterInput.targetName);
+    if ((event === "damage" || event === "damageDealt") && Array.isArray(filterInput.keywordsAll)) {
+      const all = filterInput.keywordsAll.map(k => P.normalizeKeyword?.(k) || asTrimmedString(k)).filter(Boolean);
+      if (all.length) filter.keywordsAll = all;
+    }
+    if (asTrimmedString(filterInput.unlessCondition)) filter.unlessCondition = asTrimmedString(filterInput.unlessCondition);
+    if (event === "targeted" && asNonNegInt(filterInput.approachMin, 0)) filter.approachMin = asNonNegInt(filterInput.approachMin, 0);
     if (event === "move") {
+      if (asTrimmedString(filterInput.endsNextTo)) filter.endsNextTo = asTrimmedString(filterInput.endsNextTo);
       if (filterInput.leavesAdjacency) filter.leavesAdjacency = true;
       if (filterInput.entersAdjacency) filter.entersAdjacency = true;
       // A teleport counts as a move for this watch. (The board has always looked for this; the schema dropped it.)
       if (filterInput.teleport === true) filter.teleport = true;
     }
     if (event === "move" || event === "forcedMovement" || event === "forcedMovementDealt") {
+      if (filterInput.vertical === true) filter.vertical = true;
+      if (filterInput.byAnother === true) filter.byAnother = true;
+      if (filterInput.sizeOne === true) filter.sizeOne = true;
+      if (filterInput.rangeToMover === true) filter.rangeToMover = true;
       const minDistance = asNonNegInt(filterInput.minDistance, 0);
       if (minDistance) filter.minDistance = minDistance;
       const maxDistance = asNonNegInt(filterInput.maxDistance, 0);
@@ -2274,6 +2526,7 @@
       }
     }
     if (input.skipCurrent === true) expires.skipCurrent = true;
+    if (input.whenDying === true) expires.whenDying = true;
     return expires;
   }
 
@@ -2360,7 +2613,7 @@
   function normalizeRequestedTestBlock(input, warnings, path) {
     const known = new Set([
       "type", "id", "target", "attribute", "rollMode", "rollFormula",
-      "label", "prompt", "bonus", "edge", "bane", "tiers", "note", "opposed", "skill", "autoRollUnowned",
+      "label", "prompt", "bonus", "edge", "bane", "tiers", "note", "opposed", "skill", "autoRollUnowned", "zones",
     ]);
     const tiersInput = input.tiers && typeof input.tiers === "object" ? input.tiers : {};
     const tiers = {};
@@ -2391,6 +2644,10 @@
     // A skill the test uses (+2 for a hero trained in it), and creatures with no player rolled without a window.
     if (input.skill) block.skill = asTrimmedString(input.skill);
     if (input.autoRollUnowned === true) block.autoRollUnowned = true;
+    if (Array.isArray(input.zones)) {
+      block.zones = input.zones.filter(z => z && typeof z === "object").map((area, i) =>
+        normalizePersistentBlock(area, warnings, path + ".zones[" + i + "]"));
+    }
     if (input.note) block.note = asTrimmedString(input.note);
     // Opposed test: the user rolls the same test too; the higher total wins. `win` / `lose` / `tie` effects land on
     // each opponent (instead of the tiers). `true` = compare and say so in chat only.
@@ -2447,6 +2704,10 @@
     };
     const match = normalizeTriggerMatch(input.match, warnings, `${path}.match`);
     if (match) block.match = match;
+    known.add("armAfter");
+    known.add("trackStrike");
+    if (input.trackStrike === true && block.match?.event === "targeted") block.trackStrike = true;
+    if (asTrimmedString(input.armAfter)) block.armAfter = asTrimmedString(input.armAfter);
     const expires = normalizeTriggerLifetime(input.expires || input.lifetime, warnings, `${path}.expires`);
     if (expires) block.expires = expires;
     // How a matched trigger is resolved: "click" (the "!" on the token; use it from the abilities list), "popup" (the
@@ -2473,7 +2734,8 @@
   }
 
   function normalizePersistentBlock(input, warnings, path) {
-    const known = new Set(["type", "id", "cost", "resource", "tickAt", "expiresAt", "triggers", "effects", "note", "target", "label", "difficultTerrain", "terrainCost", "terrainFor", "tag", "expires", "askBeforeEnd"]);
+    const known = new Set(["type", "id", "cost", "resource", "tickAt", "expiresAt", "triggers", "effects", "note", "target", "label", "difficultTerrain", "terrainCost", "terrainFor", "tag", "expires", "askBeforeEnd",
+      "center", "applyOnCreate", "affects", "excludeCaster", "excludeMonsterIds", "departureCube"]);
     const validTriggers = new Set(["onEnter", "onOccupantTurnStart", "onOccupantTurnEnd"]);
     // "enter" and "occupantTurnStart" (an aura's words) are read as "onEnter" and "onOccupantTurnStart", and
     // "turnStart" / "turnEnd" as "startOfTurn" / "endOfTurn": one vocabulary (primitives.js).
@@ -2501,6 +2763,12 @@
       effects: normalizeEffectList(input.effects, warnings, `${path}.effects`),
     };
     if (input.target) block.target = asTrimmedString(input.target);
+    if (input.center === true) block.center = true;
+    if (asNonNegInt(input.departureCube, 0)) block.departureCube = Math.min(30, asNonNegInt(input.departureCube, 0));
+    if (input.applyOnCreate === true) block.applyOnCreate = true;
+    if (P.TARGET_PREDICATES.includes(input.affects)) block.affects = input.affects;
+    if (input.excludeCaster === true) block.excludeCaster = true;
+    if (Array.isArray(input.excludeMonsterIds)) block.excludeMonsterIds = input.excludeMonsterIds.filter(id => typeof id === "string" && id);
     // Shown on the zone instead of the ability's name ("Burning ground").
     const label = asTrimmedString(input.label);
     if (label) block.label = label;
@@ -2678,6 +2946,7 @@
       resourcemin: "resource",
       ifstrained: "strained",
       heroicresourcebelowzero: "strained",
+      herolevel: "heroLevel",
       winded: "winded",
       ifwinded: "winded",
       keyword: "keyword",
@@ -2705,6 +2974,7 @@
     if (rawKind && !mappedKind) {
       warnings.push(`${path}.kind: unknown branch condition "${input.kind}". Defaulting to prompt.`);
     }
+    if (kind === "heroLevel") return { kind, min: Math.max(1, asNonNegInt(input.min, 1)) };
     if (kind === "strained" || kind === "winded") {
       return { kind };
     }
@@ -2826,7 +3096,7 @@
       warnings.push(`${path}: choice option must be an object.`);
       return null;
     }
-    const known = new Set(["id", "value", "label", "description", "keywords", "cards", "then", "set"]);
+    const known = new Set(["id", "value", "label", "description", "keywords", "cards", "then", "set", "cost"]);
     const id = asTrimmedString(input.id || input.value || input.label) || createId("option");
     const option = {
       id,
@@ -2835,13 +3105,19 @@
       keywords: P.normalizeKeywordList ? P.normalizeKeywordList(input.keywords || input.set?.keywords) : [],
       cards: normalizeCardList(input.cards || input.then || [], warnings, `${path}.cards`),
     };
+    if (input.cost) {
+      const resource = asTrimmedString(input.cost.resource);
+      const amount = asNonNegInt(input.cost.amount, 0);
+      if (amount && resource) option.cost = { resource, amount };
+      else warnings.push(path + ".cost needs a resource and a positive amount.");
+    }
     const extras = pickExtras(input, known);
     if (extras) option._extra = extras;
     return option;
   }
 
   function normalizeChoiceBlock(input, warnings, path) {
-    const known = new Set(["type", "id", "name", "prompt", "question", "options", "note"]);
+    const known = new Set(["type", "id", "name", "prompt", "question", "options", "note", "fromHero"]);
     const rawOptions = Array.isArray(input.options) ? input.options : [];
     const options = rawOptions
       .map((option, index) => normalizeChoiceOption(option, warnings, `${path}.options[${index}]`))
@@ -2854,6 +3130,8 @@
       prompt: asTrimmedString(input.prompt || input.question) || "Choose one option.",
       options,
     };
+    if (input.fromHero === "classTrack") block.fromHero = input.fromHero;
+    else if (input.fromHero) warnings.push(`${path}: unknown hero choice field "${input.fromHero}".`);
     if (input.note) block.note = asTrimmedString(input.note);
     const extras = pickExtras(input, known);
     if (extras) block._extra = extras;
@@ -3064,8 +3342,9 @@
     const selfCondition = normalizeWordList(raw.selfCondition);
     if (selfCondition.length) when.selfCondition = selfCondition;
     if (Object.keys(when).length) passive.when = when;
-    if (!passive.speedBonus && !passive.disengageBonus && !passive.grabLimit && !MOVEMENT_FLAGS.some((flag) => passive[flag])) warnings.push(`${path}: movement passive changes nothing.`);
-    const extras = pickExtras(input, new Set(["kind", "type", "passive", "id", "label", "name", "speedBonus", "disengageBonus", "grabLimit", ...MOVEMENT_FLAGS, "when"]));
+    if (input.stopAdjacentShifts === true) passive.stopAdjacentShifts = true;
+    if (!passive.speedBonus && !passive.disengageBonus && !passive.grabLimit && !passive.stopAdjacentShifts && !MOVEMENT_FLAGS.some((flag) => passive[flag])) warnings.push(`${path}: movement passive changes nothing.`);
+    const extras = pickExtras(input, new Set(["kind", "type", "passive", "id", "label", "name", "speedBonus", "disengageBonus", "grabLimit", "stopAdjacentShifts", ...MOVEMENT_FLAGS, "when"]));
     if (extras) passive._extra = extras;
     return passive;
   }
@@ -3154,7 +3433,7 @@
     // "concealed", "invisible". Read by the roll window (power-roll-suggestions.js).
     if (key === "senses") {
       const ignores = (Array.isArray(input.ignores) ? input.ignores : [input.ignores]).map((value) => asTrimmedString(value).toLowerCase())
-        .filter((value) => ["hidden", "concealed", "invisible"].includes(value));
+        .filter((value) => ["hidden", "concealed", "invisible", "flanking"].includes(value));
       if (!ignores.length) { warnings.push(`${path}: senses needs "ignores": hidden, concealed or invisible.`); return null; }
       return { kind: "senses", ignores, label: asTrimmedString(input.label || input.name) || "Senses" };
     }
@@ -3291,6 +3570,7 @@
     };
     // The user stays hidden after this ability (most abilities end it).
     if (input.keepsHidden === true) normalized.keepsHidden = true;
+    if (Number.isInteger(input.windedMalice) && input.windedMalice > 0) normalized.windedMalice = input.windedMalice;
     // The original Night Watch was saved inline before the catalog was linked.
     // Upgrade only that card pair and branch shape. Never infer this from an
     // ability's name or promote an unrelated mid-action question.
@@ -3327,6 +3607,7 @@
       }
     }
     const topLevelKnown = new Set([
+      "windedMalice",
       "maintenance",
       "keepsHidden",
       "confirmTrigger",

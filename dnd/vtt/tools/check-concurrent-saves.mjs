@@ -6,7 +6,7 @@ import { waitForBrowserState } from './wait-for-browser-state.cjs';
 
 // Called only inside the page-start runner's disposable checkout. Use the
 // regular placement store, UI and command endpoint. No live routes or push.
-export function seedSaveCheck(site, php, extensions, env) {
+export function seedSaveCheck(site, php, extensions, env, { combat = false } = {}) {
   assert.ok(path.basename(site).startsWith('vtt-pages-start-'));
   assert.equal(env.VTT_SYNC_V2_DATABASE, path.join(site, 'concurrent-saves.sqlite'));
   assert.equal(existsSync(env.VTT_SYNC_V2_DATABASE), false);
@@ -15,7 +15,9 @@ export function seedSaveCheck(site, php, extensions, env) {
     grid: { size: 52, visible: true, offsetX: 0, offsetY: 0 } };
   const storage = path.join(site, 'dnd/vtt/storage');
   mkdirSync(storage, { recursive: true });
-  writeFileSync(path.join(storage, 'scenes.json'), JSON.stringify({ folders: [], items: [map] }));
+  // The disk catalog uses "scenes". The API returns that array as "items".
+  // Writing the response shape here drops the scene on the GM's first refresh.
+  writeFileSync(path.join(storage, 'scenes.json'), JSON.stringify({ folders: [], scenes: [map] }));
   const sheets = path.join(site, 'dnd/character_sheet/data');
   mkdirSync(sheets, { recursive: true });
   writeFileSync(path.join(sheets, 'character_sheets.json'), JSON.stringify({
@@ -33,12 +35,17 @@ export function seedSaveCheck(site, php, extensions, env) {
       imageUrl: '/dnd/vtt/board3d/assets/textures/stone-diff.jpg', hp: { current: '20', max: '30' }, tempStamina: 4,
     }] },
   };
+  if (combat) board.sceneState.sample.combat = {
+    active: true, activeCombatantId: 'hero', round: 3, sequence: 2, updatedAt: Date.now(),
+    startingTeam: 'ally', currentTeam: 'ally', encounterId: 'test-encounter',
+  };
   const seed = spawnSync(php, [...extensions, '-r', `
     require 'dnd/vtt/lib/SyncV2Store.php';
     $store = new SyncV2Store(getenv('VTT_SYNC_V2_DATABASE'));
     $board = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
     $store->migrateLegacyPlacements($board);
     $store->migrateLegacyBoardDomains($board);
+    if (isset($board['sceneState']['sample']['combat'])) $store->migrateLegacyCombat($board);
   `], { cwd: site, env, input: JSON.stringify(board), encoding: 'utf8' });
   assert.equal(seed.status, 0, seed.stderr || seed.stdout);
 }

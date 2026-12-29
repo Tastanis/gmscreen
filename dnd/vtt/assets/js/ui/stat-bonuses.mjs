@@ -12,6 +12,26 @@ export const STAT_BONUS_FIELDS = Object.freeze(['stabilityBonus', 'saveBonus', '
 
 const whole = (value) => Number.parseInt(value, 10) || 0;
 
+// Evaluate the current occupants only when the save window opens. These
+// contributions live in that one prompt, never on the token or sheet.
+export async function standingSaveBonuses(standing, stats, ruleOnMissing) {
+  const out = [];
+  for (const { label, rules } of standing) {
+    const saveBonus = whole(rules?.saveBonus);
+    if (!saveBonus) continue;
+    const check = rules.ifBelow;
+    if (check) {
+      const raw = stats?.[check.attribute.toLowerCase()] ?? stats?.[check.attribute];
+      const value = raw == null || String(raw).trim() === '' ? NaN : Number(raw);
+      if (Number.isFinite(value)) {
+        if (value >= check.threshold) continue;
+      } else if (!await ruleOnMissing?.({ ...check, label, saveBonus })) continue;
+    }
+    out.push({ label, rider: { saveBonus } });
+  }
+  return out;
+}
+
 /** The total of each bonus over a token's conditions, and which labels gave each. */
 export function statBonusesOf(conditions) {
   const out = { stability: 0, save: 0, potencyResist: 0, labels: { stability: [], save: [], potencyResist: [] } };

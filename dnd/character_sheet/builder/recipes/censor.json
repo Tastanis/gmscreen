@@ -1431,7 +1431,8 @@
         }
        ]
       }
-     }
+     },
+     "targetTiers": true
     },
     {
      "type": "effect",
@@ -2427,7 +2428,8 @@
       "event": "conditionGained",
       "filter": {
        "whose": "ally",
-       "withinSquares": 10
+       "withinSquares": 10,
+       "rangeToTarget": true
       }
      },
      "effects": []
@@ -3558,39 +3560,22 @@
        "keywordsAny": [
         "Strike"
        ],
-       "withinSquares": 10
+       "withinSquares": 10,
+       "rangeToTarget": true
       }
      },
-     "effects": []
-    },
-    {
-     "type": "target",
-     "name": "primary",
-     "mode": "token",
-     "predicate": "ally",
-     "count": {
-      "value": 1,
-      "mode": "exact"
-     },
-     "distance": {
-      "form": "ranged",
-      "value": 10
-     },
-     "promptTitle": "Intercede",
-     "promptText": "Choose the ally within 10 squares who is the target of the strike."
+     "effects": [],
+     "trackStrike": true
     },
     {
      "type": "effect",
-     "target": "primary",
+     "target": "eventTarget",
      "effects": [
       {
-       "kind": "protect",
-       "whole": true,
-       "duration": "endOfTurn"
-      },
-      {
-       "kind": "note",
-       "text": "Intercede: you become the target of the triggering strike instead, even if you aren't a valid target for it, and you take only half its damage: halve the damage you take by hand. This lasts for that one strike only; remove the protection from the ally afterward."
+       "kind": "answerStrike",
+       "mode": "redirect",
+       "replacement": "self",
+       "halfOnRedirect": true
       },
       {
        "kind": "surgeGain",

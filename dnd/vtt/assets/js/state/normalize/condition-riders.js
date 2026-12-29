@@ -1,11 +1,12 @@
 import { ONGOING_EFFECT_KINDS, normalizeMoment } from './automation-words.js';
 
-const RIDER_TIMINGS = new Set(['turnStart', 'turnEnd']);
+const RIDER_TIMINGS = new Set(['turnStart', 'turnEnd', 'roundStart', 'roundEnd']);
 const RIDER_TARGETS = new Set(['bearer', 'source']);
 // The effects a rider can run: the one list of effects that run with nobody at the controls.
 const SUPPORTED_EFFECT_KINDS = new Set(ONGOING_EFFECT_KINDS);
 // "startOfTurn" is read as "turnStart": one vocabulary (automation-words.js).
 function riderTiming(value) {
+  if (value === 'actionUsed' || value === 'move') return value;
   const moment = normalizeMoment(value);
   return RIDER_TIMINGS.has(moment) ? moment : '';
 }
@@ -70,6 +71,14 @@ export function riderZoneVerdict(rider, tags) {
   return { skip: !zone.tags.some((tag) => have.includes(tag)), unknown: false, where };
 }
 
+// A monster has a token-specific action id and a stable universal id.
+// The roll window and the board must both recognize the same action.
+export function actionMatchesRider(rider, action) {
+  if (rider?.when !== 'actionUsed' || !action || !(rider.actionKind || rider.actionId)) return false;
+  if (rider.actionKind && action.actionKind !== rider.actionKind) return false;
+  return !rider.actionId || rider.actionId === (action.universalId || action.action?.universalId || action.actionId);
+}
+
 export function normalizeStoredConditionRiders(value) {
   if (!Array.isArray(value)) return [];
   const seen = new Set();
@@ -94,6 +103,13 @@ export function normalizeStoredConditionRiders(value) {
     if (seen.has(id)) return;
     seen.add(id);
     const rider = { id, when, target, effects };
+    if (when === 'move' && raw.includeForced === true) rider.includeForced = true;
+    if (when === 'actionUsed') {
+      if (typeof raw.actionId === 'string' && raw.actionId.trim()) rider.actionId = raw.actionId.trim();
+      if (typeof raw.actionKind === 'string' && raw.actionKind.trim()) rider.actionKind = raw.actionKind.trim();
+      if (!rider.actionId && !rider.actionKind) return;
+      if (['edge','bane','doubleEdge','doubleBane'].includes(raw.modifier)) rider.modifier = raw.modifier;
+    }
     if (raw.whose === 'source') rider.whose = 'source';
     if (typeof raw.label === 'string' && raw.label.trim()) rider.label = raw.label.trim();
     const zone = normalizeRiderZone(raw.zone);
@@ -133,6 +149,18 @@ export function createNewConditionInstanceId(condition) {
   return `condition-${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+// The same numeric defense can be active with different damage filters or
+// removal rules. Both the board and the saved-token reader must retain them.
+export function numericDefenseKey(condition, name, type) {
+  const amount = Number.isFinite(condition.amount) || condition.amount === 'all' ? condition.amount : 0;
+  const damageType = String(condition.damageType || '').trim().toLowerCase();
+  const rider = condition.rider;
+  const excluded = Array.isArray(rider?.exceptDamageTypes) ? [...new Set(rider.exceptDamageTypes)].sort() : [];
+  const scope = rider?.onlyUntyped || rider?.untilDealsDamage || excluded.length
+    ? '|' + JSON.stringify([!!rider.onlyUntyped, !!rider.untilDealsDamage, excluded]) : '';
+  return `${name}|${type}|${amount}${condition.stacks ? '+' : ''}|${damageType}${scope}`;
+}
+
 export function buildConditionIdentityKey(condition) {
   const instanceId = typeof condition?.instanceId === 'string' ? condition.instanceId.trim() : '';
   if (instanceId) return `instance|${instanceId}`;
@@ -166,6 +194,12 @@ export function getPendingConditionRiders(condition, when, boundaryKey, turn = n
   const riders = normalizeStoredConditionRiders(condition?.riders);
   const executions = normalizeRiderExecutions(condition?.riderExecutions, riders.map((rider) => rider.id));
   const due = (rider) => {
+    if (when === 'actionUsed') return actionMatchesRider(rider, turn?.action);
+    if (when === 'move') {
+      const move = turn?.movement;
+      return move?.squares > 0 && move.kind !== 'teleport' && (!move.forced || rider.includeForced === true);
+    }
+    if (when === 'roundStart' || when === 'roundEnd') return true;
     if (!turn) return rider.whose !== 'source';
     return rider.whose === 'source'
       ? Boolean(turn.turnOf) && String(condition?.sourceId || '') === turn.turnOf
@@ -183,12 +217,15 @@ export function markConditionRiderExecuted(condition, riderId, boundaryKey) {
 
 export function formatConditionRider(rider) {
   if (!rider || typeof rider !== 'object') return '';
-  const timing = rider.when === 'turnEnd' ? 'at end of turn' : 'at start of turn';
+  const timing = rider.when === 'actionUsed' ? 'when using ' + (rider.label || rider.actionId || (rider.actionKind + ' action'))
+    : rider.when === 'move' ? (rider.includeForced ? 'when moving, including forced movement' : 'when moving willingly')
+    : ({ turnEnd: 'at end of turn', roundStart: 'at start of round', roundEnd: 'at end of round' })[rider.when] || 'at start of turn';
   const effects = Array.isArray(rider.effects) ? rider.effects : [];
   const parts = effects.map((effect) => {
     const amount = Number.parseInt(effect?.amount, 10) || 0;
     const damageType = String(effect?.damageType || '').trim();
-    if (effect?.kind === 'damage') return `takes ${amount}${damageType ? ` ${damageType}` : ''} damage`;
+    if (effect?.kind === 'damage') return `takes ${effect.amountDice || amount}${damageType && damageType !== 'untyped' ? ` ${damageType}` : ''} damage${effect.perSquare ? ' per square' : ''}`;
+    if (effect?.kind === 'loseRecoveries') return `loses ${effect.amountDice || amount} ${amount === 1 && !effect.amountDice ? 'Recovery' : 'Recoveries'}`;
     if (effect?.kind === 'heal') return `recovers ${amount} stamina`;
     if (effect?.kind === 'temporaryStamina') return `gains ${amount} temporary stamina`;
     if (effect?.kind === 'condition') return `gains ${effect.name || 'a condition'}`;

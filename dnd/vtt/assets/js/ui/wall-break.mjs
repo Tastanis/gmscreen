@@ -25,6 +25,20 @@ export function wallBreakFields(entry) {
   const out = {}, stamina = entry?.wallStamina;
   if (BREAK_TYPES.includes(entry?.wallType)) out.wallType = entry.wallType;
   if (Number.isInteger(stamina) && stamina >= 1 && stamina <= MAX_WALL_STAMINA) out.wallStamina = stamina;
+  // No executable cards on a player-supplied template. A wall may describe a save-ends
+  // condition and a characteristic check, resolved by the usual ongoing-effect interpreter.
+  const rule = entry?.wallRule;
+  if (rule && typeof rule.casterId === 'string' && rule.casterId && ['ally','enemy'].includes(rule.team)) {
+    out.wallRule = {casterId:rule.casterId, team:rule.team, abilityName:String(rule.abilityName || 'Wall').slice(0,120)};
+    for (const key of ['passAllies','untilDying','untilEncounterEnd']) if (rule[key] === true) out.wallRule[key] = true;
+    for (const key of ['onAdjacent','onForcedContact']) {
+      const check = rule[key];
+      if (check?.duration === 'saveEnds' && ['Might','Agility','Reason','Intuition','Presence'].includes(check.attribute)
+        && ['weak','average','strong'].includes(check.level) && /^[a-z]{1,32}$/.test(check.condition)) {
+        out.wallRule[key] = {attribute:check.attribute,level:check.level,condition:check.condition,duration:'saveEnds'};
+      }
+    }
+  }
   return out;
 }
 

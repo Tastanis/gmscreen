@@ -1,4 +1,39 @@
 export const FLOOR_GROUND_CLEARANCE = .125;
+
+// Shared by the power roll before a floor breaks and the confirmed drop
+// afterwards. A creature must lose its entire footprint's support.
+export function floorFallers(design, names, placements) {
+  const byPlate = new Map();
+  for (const name of names) {
+    const at = String(name).lastIndexOf('@');
+    if (at < 1) continue;
+    const plate = name.slice(0, at);
+    if (!byPlate.has(plate)) byPlate.set(plate, new Set());
+    byPlate.get(plate).add(name.slice(at + 1));
+  }
+  const result = [];
+  for (const placement of placements) {
+    const squares = byPlate.get(placement?._supportSurfaceId);
+    if (!squares || ['fly', 'hover'].includes(placement.movementMode)) continue;
+    const roof = design.roofs?.find(item => item.id === placement._supportSurfaceId);
+    const height = Number(roof?.height);
+    if (!roof || !Number.isFinite(height)) continue;
+    const left = Number(placement.column) || 0, top = Number(placement.row) || 0;
+    const w = Math.max(1, Number(placement.width) || 1), h = Math.max(1, Number(placement.height) || 1);
+    let on = false;
+    for (let r = Math.floor(top + 1e-7); r < Math.ceil(top + h - 1e-7) && !on; r++)
+      for (let c = Math.floor(left + 1e-7); c < Math.ceil(left + w - 1e-7); c++) if (squares.has(c + ',' + r)) { on = true; break; }
+    if (!on) continue;
+    const broken = [...new Set([...(roof.broken || []), ...squares])];
+    const surface = resolveSupportSurfaces({ nodes: design.nodes, roofs: [{ ...roof, broken }] })[0];
+    if (surface && intersectsFloor(placement, surface)) continue;
+    result.push({ placement, height, holes: broken.map(key => {
+      const [column, row] = key.split(',').map(Number);
+      return { column, row, width: 1, height: 1 };
+    }) });
+  }
+  return result;
+}
 const supportLevels=mapLevels=>new Map([{id:'level-0',cutouts:[]},...(mapLevels?.levels||[])].map(l=>[l.id,l]));
 const surfaceBounds=s=>({left:Math.min(...s.points.map(p=>p.x)),right:Math.max(...s.points.map(p=>p.x)),top:Math.min(...s.points.map(p=>p.y)),bottom:Math.max(...s.points.map(p=>p.y))});
 const touchingSurfaces=(first,second)=>{const a=surfaceBounds(first),b=surfaceBounds(second);return !(b.left>a.right+1e-7||a.left>b.right+1e-7||b.top>a.bottom+1e-7||a.top>b.bottom+1e-7);};

@@ -22,6 +22,31 @@ function normalizeKeywords(value) {
   return Array.isArray(value) ? value.map((item) => String(item).toLowerCase()) : [];
 }
 
+// Match a token's whole display name (including table-generated numbered
+// copies), or the name on its stat block, never a substring such as Bobcat.
+export function namedCreature(token, name) {
+  const plain = text => String(text || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const wanted = plain(name);
+  return !!wanted && [token?.name, token?.monster?.name].some(value =>
+    plain(value) === wanted || plain(value).replace(/\s+(?:#\d+|\(\d+\))$/, '') === wanted);
+}
+
+export function straightApproach(stops, watcher, min, distance) {
+  if (!stops?.length || !watcher || typeof distance !== 'function') return null;
+  const start = stops[0], end = stops.at(-1);
+  const dx = end.column - start.column, dy = end.row - start.row;
+  const length = Math.max(Math.abs(dx), Math.abs(dy));
+  if (length < min || (dx && dy && Math.abs(dx) !== Math.abs(dy))) return false;
+  let along = 0;
+  for (const point of stops) {
+    const x = point.column - start.column, y = point.row - start.row;
+    const step = Math.max(Math.abs(x), Math.abs(y));
+    if (step < along || x * dy !== y * dx || x * dx + y * dy < 0) return false;
+    along = step;
+  }
+  return distance(start, watcher) > distance(end, watcher);
+}
+
 export function createWhoseMatcher({
   casterId = '',
   casterTeam = '',
@@ -90,9 +115,50 @@ export function buildAutomationTriggerPredicate(entry, env = {}) {
       if (env.isUsageLimitSpent(casterId, entry.usageLimit)) return false;
     }
     const payloadTokenId = payloadPrimaryTokenId(event, payload);
-    // "Another hero..." style triggers: never arm off an event the caster
-    // themself caused (whose:"ally" is a pure team check and includes self).
-    if (filter.excludeSelf && payloadTokenId === casterId) return false;
+    if (event === 'fall' && (!payload.fallId || !payloadTokenId || payloadTokenId === casterId)) return false;
+    if (filter.unlessCondition) {
+      const actor = env.getPlacementFromStore?.(casterId);
+      const list = Array.isArray(actor?.conditions) ? actor.conditions : [actor?.condition];
+      const stop = String(filter.unlessCondition).trim().toLowerCase();
+      if (list.some(c => [typeof c === 'string' ? c : c?.name, c?.label].some(value => String(value || '').trim().toLowerCase() === stop))) return false;
+    }
+    // For an incoming hit "another creature damages you" has two actors.
+    // Whose still tests the victim. The exclusion applies to the attacker.
+    const incoming = event === 'damage' || event === 'targeted';
+    const sourceId = payload.sourceId || payload.casterId || payload.actorId || '';
+    if (filter.targetName && !namedCreature(env.getPlacementFromStore?.(payloadTokenId) || { name: payload.targetName }, filter.targetName)) return false;
+    if (filter.endsNextTo) {
+      const nearby = env.getActiveScenePlacements?.() || [];
+      if (!nearby.some(p => p?.id && p.id !== payloadTokenId && namedCreature(p, filter.endsNextTo)
+        && env.getSquareDistance?.(payloadTokenId, p.id) === 1)) return false;
+    }
+    if (filter.approachMin && !payload.followedMove && env.approached?.(sourceId, casterId, filter.approachMin) === false) return false;
+    if (filter.byAnother && (!sourceId || sourceId === payloadTokenId)) return false;
+    if (filter.targetStamina) {
+      const hp = env.getPlacementFromStore?.(payloadTokenId)?.hp;
+      const before = Number.parseInt(payload.before, 10);
+      const after = Number.parseInt(payload.after ?? hp?.current, 10);
+      const max = Number.parseInt(hp?.max, 10);
+      if (filter.targetStamina === 'notDying' && after <= 0) return false;
+      if (filter.targetStamina === 'alreadyWinded') {
+        // Crossing half or zero has a separate winded or dying notification.
+        const previous = Number.isFinite(before) ? before : after;
+        if ((max > 0 && previous > max / 2) || (previous > 0 && after <= 0)) return false;
+      }
+    }
+    if (filter.vertical && !/^vertical/i.test(String(payload.verb || '')) && !(Number(payload.vertical?.up) !== 0 && Number.isFinite(Number(payload.vertical?.up)))) return false;
+    if (filter.sizeOne) {
+      const mover = env.getPlacementFromStore?.(payloadTokenId);
+      const size = mover?.monster?.size || mover?.traits?.size || mover?.size;
+      if (size && !/^1(?:[SMLT]|x1)?$/i.test(String(size).trim())) return false;
+      if (Number(mover?.width) > 1 || Number(mover?.height) > 1) return false;
+    }
+    if (incoming && filter.source && !matchWhose(filter.source, sourceId)) return false;
+    if (filter.excludeSelf) {
+      if (incoming && whose === 'self') {
+        if (!sourceId || sourceId === casterId) return false;
+      } else if (payloadTokenId === casterId) return false;
+    }
     // "...that hero can't have used this to start their turn" style gating:
     // only arm while the caster has not yet taken their turn this round.
     if (filter.casterHasNotActed && typeof env.hasCasterActedThisRound === 'function') {
@@ -125,10 +191,13 @@ export function buildAutomationTriggerPredicate(entry, env = {}) {
       if (!env.isInsideAura(casterId, otherId, filter.insideAura)) return false;
     }
     if ((filter.withinSquares != null || filter.minSquares != null) && typeof env.getSquareDistance === 'function') {
-      const otherDistanceId = payload.sourceId || payloadTokenId;
+      // A bodyguard stands by the victim. A retaliation can instead depend
+      // on attacker range. Keep source range as the default for existing cards.
+      const otherDistanceId = filter.rangeToTarget ? payload.targetId || payload.placementId || payloadTokenId
+        : filter.rangeToMover ? payloadTokenId : payload.sourceId || payloadTokenId;
       const watcher = payload.perWatcher instanceof Map ? payload.perWatcher.get(casterId) : payload.perWatcher?.[casterId];
       const squares = event === 'move' && filter.verb === 'shift' && Number.isFinite(watcher?.startDistance)
-        ? watcher.startDistance : env.getSquareDistance(casterId, otherDistanceId);
+        ? watcher.startDistance : env.getSquareDistance(casterId, otherDistanceId, filter.rangeAtStart ? payload.moveStart : undefined);
       if (Number.isFinite(squares)) {
         const ref = filter.withinSquares;
         const range = ref && typeof ref === 'object' ? env.getTriggerRange?.(casterId, ref, payload) : ref;
@@ -145,6 +214,10 @@ export function buildAutomationTriggerPredicate(entry, env = {}) {
       const damageType = String(payload.damageType || '').toLowerCase();
       if (filter.minAmount && amount < filter.minAmount) return false;
       if (filter.maxAmount && amount > filter.maxAmount) return false;
+      if (filter.keywordsAll?.length) {
+        const have = normalizeKeywords(payload.keywords);
+        if (!filter.keywordsAll.every(keyword => have.includes(String(keyword).toLowerCase()))) return false;
+      }
       if (filter.includesSurge !== undefined && filter.includesSurge !== null
         && Boolean(payload.includesSurge || payload.surgeSpent || payload.surgeCount) !== Boolean(filter.includesSurge)) return false;
       if (Array.isArray(filter.damageType) && filter.damageType.length && !filter.damageType.includes(damageType)) return false;
@@ -183,13 +256,15 @@ export function buildAutomationTriggerPredicate(entry, env = {}) {
     }
     if (event === 'entersSpace') {
       // Gaps from object-tokens.mjs: -1 = on its squares, 0 = next to it, N = N squares off.
-      let gaps = null;
-      if (payload.perWatcher instanceof Map) gaps = payload.perWatcher.get(casterId);
-      else if (payload.perWatcher && typeof payload.perWatcher === 'object') gaps = payload.perWatcher[casterId];
-      if (!gaps) return false;
       const within = Number.parseInt(filter.within, 10) || 0;
       const limit = within <= 0 ? -1 : within - 1; // within 1 = next to it
-      return gaps.nearestGap <= limit && gaps.startGap > limit;
+      const entered = id => {
+        const gaps = payload.perWatcher instanceof Map ? payload.perWatcher.get(id) : payload.perWatcher?.[id];
+        return !!gaps && gaps.nearestGap <= limit && gaps.startGap > limit;
+      };
+      if (entered(casterId)) return true;
+      return !!filter.alsoWithinName && (env.getActiveScenePlacements?.() || []).some(p =>
+        p?.id && p.id !== payloadTokenId && namedCreature(p, filter.alsoWithinName) && entered(p.id));
     }
     if (event === 'targeted') {
       if (filter.actionKind && String(payload.actionKind || '').toLowerCase() !== String(filter.actionKind).toLowerCase()) return false;

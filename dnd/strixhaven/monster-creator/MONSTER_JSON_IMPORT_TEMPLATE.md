@@ -1,5 +1,7 @@
 # Monster Creator JSON Import Template
 
+Put v3 automation on the individual ability. See the [shared action examples](../../character_sheet/ability-automation/AUTHORING.md#choosing-the-right-shared-action). A passive may have an empty `cards` list and a populated `passives` list. Do not paste library revision keys, runtime receipts or placement IDs into an import. [How revisions apply to new tokens](../../ai-reference/hooks/monster-automation.md).
+
 Use this format when creating a complete monster for the Strixhaven Monster Creator. Two ways in, same monster format and same importer:
 
 - **Upload Monsters** (preferred for AI-written files): a `.json` file with one monster, a list, or a package with `tab`/`subTab`, plus optional picture files. The server previews each monster (NEW / UPDATE by `id` or name+level / BLOCKED) and **Import** saves straight into the tabs. File shapes, matching, pictures, the error/warning rules and a pre-hand-over checklist: [`../../ai-reference/monsters/UPLOAD-GUIDE.md`](../../ai-reference/monsters/UPLOAD-GUIDE.md).

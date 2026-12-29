@@ -5,6 +5,7 @@ import {
   createConditionInstanceId,
   normalizeRiderExecutions,
   normalizeStoredConditionRiders,
+  numericDefenseKey,
 } from './condition-riders.js';
 import { normalizeConditionDurationValue } from './automation-words.js';
 
@@ -213,6 +214,7 @@ export function normalizePlacementEntry(entry) {
   if (entry.dead === true) {
     normalized.dead = true;
   }
+  if (entry.squad?.id) normalized.squad = clonePlainObject(entry.squad);
 
   if (monsterId) {
     normalized.monsterId = monsterId;
@@ -288,6 +290,32 @@ export function normalizePlacementEntry(entry) {
 
   if (entry.activeMarks && typeof entry.activeMarks === 'object' && !Array.isArray(entry.activeMarks)) {
     normalized.activeMarks = clonePlainObject(entry.activeMarks);
+  }
+
+  // Preserve the same token-local effects on initial load as on Sync V2 updates.
+  if (entry.tokenForm && ['hybrid', 'animal'].includes(entry.tokenForm.type)) {
+    normalized.tokenForm = clonePlainObject(entry.tokenForm);
+  }
+  if (Array.isArray(entry.recentStrikes)) normalized.recentStrikes = clonePlainObject(entry.recentStrikes.slice(-12));
+  if (Array.isArray(entry.abilityLog)) normalized.abilityLog = clonePlainObject(entry.abilityLog.slice(-6));
+  for (const key of ['pendingHeroResourcePrompts', 'answeredHeroResourcePrompts', 'pendingSummons',
+    'runtimeTriggers', 'readyTriggerAbilities', 'persistentZones', 'maintainedAbilities', 'automationAuras']) {
+    if (Array.isArray(entry[key])) normalized[key] = clonePlainObject(entry[key]);
+  }
+  for (const key of ['readyTriggerPayloads', 'readyTriggerSources', 'summonResults', 'auraMovesUsed', 'aura']) {
+    if (entry[key] && typeof entry[key] === 'object') normalized[key] = clonePlainObject(entry[key]);
+  }
+  if (normalized.readyTriggerAbilities?.length) normalized.hasReadyTrigger = true;
+  if (entry.questionAnswers && typeof entry.questionAnswers === 'object') normalized.questionAnswers = clonePlainObject(entry.questionAnswers);
+  if (Array.isArray(entry.scopedFlags)) normalized.scopedFlags = entry.scopedFlags.filter(mark => typeof mark === 'string');
+  if (typeof entry.summonedBy === 'string' && entry.summonedBy) {
+    for (const field of ['summonedBy', 'summonedByName', 'summonedWith', 'summonLasts', 'summonProfile', 'summonedTurn']) {
+      if (typeof entry[field] === 'string') normalized[field] = entry[field];
+    }
+    for (const flag of ['summonSkipsTurnEnd', 'summonGoneAtZero', 'summonGoesWithSummoner', 'summonGone',
+      'summonCopy', 'summonHalfDamage', 'summonSwap', 'summonGoneOnDamage']) {
+      if (entry[flag] === true) normalized[flag] = true;
+    }
   }
 
   return normalized;
@@ -627,11 +655,7 @@ function buildConditionKey(condition) {
     return `${name}|${type}|${label}|${sourceId}|${sourceAbility}|${rider}`;
   }
   if (name === 'damageweakness' || name === 'damageimmunity') {
-    const amount = Number.isFinite(condition.amount) || condition.amount === 'all' ? condition.amount : 0;
-    const damageType = typeof condition.damageType === 'string'
-      ? condition.damageType.trim().toLowerCase()
-      : '';
-    return `${name}|${type}|${amount}|${damageType}`;
+    return numericDefenseKey(condition, name, type);
   }
   const targetId =
     typeof condition?.duration?.targetTokenId === 'string'

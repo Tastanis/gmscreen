@@ -124,7 +124,8 @@
                 "event": "combatEnd",
                 "whose": "any"
               },
-              "text": "At the end of each of your turns you can slide each creature in the aura up to your Intuition (ignoring stability for your allies). Lasts until the end of the encounter or until you are dying."
+              "text": "At the end of each of your turns you can slide each creature in the aura up to your Intuition (ignoring stability for your allies). Lasts until the end of the encounter or until you are dying.",
+              "excludeCaster": true
             }
           ]
         }
@@ -147,7 +148,8 @@
             "event": "staminaZero",
             "filter": {
               "whose": "any",
-              "withinSquares": 10
+              "withinSquares": 10,
+              "rangeToTarget": true
             }
           }
         },
@@ -777,7 +779,8 @@
                 "event": "combatEnd",
                 "whose": "any"
               },
-              "text": "Whenever an ally starts their turn in the aura, they can spend a Recovery. Lasts until the end of the encounter or until you are dying."
+              "text": "Whenever an ally starts their turn in the aura, they can spend a Recovery. Lasts until the end of the encounter or until you are dying.",
+              "excludeCaster": true
             }
           ]
         }
@@ -1897,7 +1900,11 @@
         },
         {
           "type": "powerRoll",
-          "target": "self",
+          "target": [
+            "line1",
+            "line2",
+            "line3"
+          ],
           "attribute": "Intuition",
           "tiers": {
             "tier1": {
@@ -1972,7 +1979,8 @@
                 }
               ]
             }
-          }
+          },
+          "targetTiers": true
         }
       ]
     }
@@ -2518,11 +2526,16 @@
         {
           "type": "persistent",
           "target": "area",
-          "label": "Night Falls",
+          "label": "Night Falls (magic darkness)",
           "cost": 0,
           "tickAt": "never",
-          "expires": "endOfEncounter",
-          "effects": []
+          "expires": {
+            "event": "combatEnd",
+            "whose": "any",
+            "whenDying": true
+          },
+          "effects": [],
+          "tag": "magic-darkness"
         },
         {
           "type": "effect",
@@ -2530,7 +2543,7 @@
           "effects": [
             {
               "kind": "note",
-              "text": "Night Falls: the area is filled with magic darkness that your enemies can't see through, but you and your allies can. It lasts until the end of the encounter or until you are dying (remove it then). The Director rules what enemies can see and target."
+              "text": "Enemies cannot see through this magic darkness. You and your allies can. The GM decides what to reveal."
             }
           ]
         }

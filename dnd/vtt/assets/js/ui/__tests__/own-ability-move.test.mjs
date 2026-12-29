@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { forcedMoveLegalCells, footprintsOverlap, cellsOnMap } from '../forced-move-cells.js';
 import { normalMovementDetail } from '../../sync-v2/confirmed-movement.js';
+import { shiftStopWarning } from '../linked-areas.js';
 
 // Brandon, October 13, 2026, on the tester's finding that a hero's own shift collided with what it met:
 // "are you saying that shift is working like a push? That's incorrect. Shouldn't do that."
@@ -19,7 +20,7 @@ const token = (id, column, row, more = {}) => ({ id, name: id, column, row, widt
 /** The picker with a page stood in around it: who is on the map, who is looking, and what a move comes to. */
 function picker({ tokens, gm = false, confirmedAfter = (id, to) => to, moveAnswers = () => undefined }) {
   const page = { tokens, statuses: [], sent: [], resolved: [], rejected: [], confirmed: Object.fromEntries(tokens.map((t) => [t.id, { ...t }])), overlays: 0 };
-  const make = new Function('page', 'gm', 'confirmedAfter', 'moveAnswers', 'forcedMoveLegalCells', 'footprintsOverlap', 'cellsOnMap', `
+  const make = new Function('page', 'gm', 'confirmedAfter', 'moveAnswers', 'forcedMoveLegalCells', 'footprintsOverlap', 'cellsOnMap', 'shiftStopWarning', `
     let pendingAutomationMove = null, automationMoveOverlay = null;
     const boardApi = { getState: () => ({}) }, tokenLayer = null, viewState = {};
     const tokenMovementRuntime = { getConfirmedSnapshot: () => ({ state: { placements: { scene: page.confirmed } } }) };
@@ -30,9 +31,14 @@ function picker({ tokens, gm = false, confirmedAfter = (id, to) => to, moveAnswe
     const creaturesAlong = () => ({ throughIds: [], adjacentIds: [] });
     const getPlacementFromStore = (id) => page.tokens.find((token) => token.id === id) || null;
     const isGmUser = () => gm;
+    const getActiveSceneTokenLevelState = () => ({});
+    const getTeamForPlacementId = id => getPlacementFromStore(id)?.team;
+    const movementRulesFor = token => token.rules || {};
+    ${piece('adjacentShiftRules')}
     const resolvePlacementLevelId = (placement) => placement.levelId || 'level-0';
     const clampPlacementToBounds = (column, row) => ({ column: Math.max(0, Math.min(19, column)), row: Math.max(0, Math.min(19, row)) });
     const updateStatus = (text) => page.statuses.push(text);
+    const confirmBoardAction = async message => { page.warning = message; return page.allow === true; };
     const renderTokens = () => {}, flashAutomationTargetToken = () => {}, updateAutomationMovePreview = () => {}, notifyCoordinateView = () => {};
     const renderAutomationMoveOverlay = () => { page.overlays += 1; return { remove() {} }; };
     const cancelPendingAutomationMove = () => { pendingAutomationMove = null; };
@@ -55,6 +61,7 @@ function picker({ tokens, gm = false, confirmedAfter = (id, to) => to, moveAnswe
     ${piece('getAutomationMoveBaseVerb')}
     ${piece('automationChebyshevDistance')}
     ${piece('creatureInTheWay')}
+    ${piece('abilityRouteWarning')}
     ${piece('commitOwnAbilityMove')}
     ${piece('startAutomationMoveSelection')}
     return {
@@ -62,13 +69,47 @@ function picker({ tokens, gm = false, confirmedAfter = (id, to) => to, moveAnswe
       pending: () => pendingAutomationMove,
       click: (event) => commitOwnAbilityMove(pendingAutomationMove, { target: null, ...event }, null),
     };`);
-  return { page, ...make(page, gm, confirmedAfter, moveAnswers, forcedMoveLegalCells, footprintsOverlap, cellsOnMap) };
+  return { page, ...make(page, gm, confirmedAfter, moveAnswers, forcedMoveLegalCells, footprintsOverlap, cellsOnMap, shiftStopWarning) };
 }
 
 /** What the sheet's "shift" step sends the board (ability-automation/runner.js, applyShiftEffect). */
 const shiftRequest = (page, mover, distance = 3) => ({
   payload: {}, verb: 'slide', verbLabel: 'Shift', sourcePlacement: mover, targetPlacement: mover, requestedDistance: distance, effectiveDistance: distance,
   resolve: (result) => page.resolved.push(result), reject: (error) => page.rejected.push(error),
+});
+
+for (const team of ['ally','enemy']) test('an adjacent shift stopper affects the preview only for enemies of the mover, team=' + team, () => {
+  const actor = token('walker',5,5,{team:'ally'});
+  const guard = token('sentry',7,6,{team,rules:{stopAdjacentShifts:'Guard'}});
+  const {page,start}=picker({tokens:[actor,guard]});
+  const pending=start(shiftRequest(page,actor));
+  const offered = x => pending.legalCells.some(cell => cell.column===x && cell.row===5);
+  assert.equal(offered(6),true);
+  assert.equal(offered(8),team==='ally');
+});
+
+for (const gm of [false, true]) test('Charge highlights match the route warning, picking again or overriding (' + (gm ? 'GM' : 'player') + ')', async t => {
+  const actor = token('actor', 5, 5);
+  const { page, start, click } = picker({ gm, tokens: [actor] });
+  const old = globalThis.terrainZones;
+  t.after(() => { globalThis.terrainZones = old; });
+  globalThis.terrainZones = { routeCost: ([from, to], options) => {
+    assert.equal(options.actor.id, actor.id);
+    assert.equal(options.kind, 'walk');
+    return { difficult: to.column >= 7 && to.row === 5 ? [{ multiplier: 2 }] : [], climbExtra: to.row < 4 ? 1 : 0 };
+  } };
+  const request = start({ ...shiftRequest(page, actor), payload: { walkKind: 'walk', straightLine: true, avoidDifficultTerrain: true } });
+  const lit = (x, y) => request.legalCells.some(c => c.column === x && c.row === y);
+  assert.ok(lit(6, 5) && lit(8, 8) && !lit(7, 6) && !lit(8, 5) && !lit(5, 3));
+  for (const [column, row, reason] of [[7, 6, /straight/], [8, 5, /difficult/], [5, 3, /climb/]]) {
+    await click({ cell: { column, row } });
+    assert.match(page.warning, reason);
+    assert.equal(page.sent.length, 0);
+  }
+  page.allow = true;
+  await click({ cell: { column: 7, row: 6 } });
+  assert.equal(page.sent[0].movementKind, 'walk');
+  assert.equal(page.resolved[0].movedDistance, 2);
 });
 
 test('a creature\'s own shift is known for a move, and somebody else\'s slide of it is not', () => {

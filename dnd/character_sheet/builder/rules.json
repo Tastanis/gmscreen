@@ -11567,29 +11567,38 @@
               "enhancementTag": "null-field",
               "automation": {
                 "schema": "ability-automation/v3",
+                "version": 3,
                 "cards": [
                   {
                     "type": "effect",
+                    "id": "effect_1793941174900_de6f959c63edc",
                     "target": "self",
                     "effects": [
                       {
                         "kind": "aura",
+                        "enabled": true,
                         "radius": 1,
-                        "toggle": true,
+                        "target": "self",
                         "autoOn": "combatStart",
-                        "color": "#a78bfa",
-                        "affects": "enemy",
                         "potency": {
                           "occupants": -1
                         },
+                        "toggle": true,
                         "requires": {
                           "notDying": true
                         },
-                        "text": "Each enemy in the Null Field reduces their potencies by 1."
+                        "color": "#a78bfa",
+                        "text": "Each enemy in the Null Field reduces their potencies by 1.",
+                        "affects": "enemy"
                       }
                     ]
                   }
-                ]
+                ],
+                "modifiers": [],
+                "passives": [],
+                "keywords": [],
+                "usageLimit": null,
+                "warnings": []
               }
             }
           },
@@ -11633,34 +11642,148 @@
               "enhancementTag": "inertial-shield",
               "automation": {
                 "schema": "ability-automation/v3",
+                "version": 3,
                 "cards": [
                   {
                     "type": "trigger",
-                    "resolve": "popup",
-                    "usesTriggeredAction": true,
+                    "id": "trigger_1793943963789_95dea521aa44d8",
                     "condition": "You take damage.",
+                    "target": "",
+                    "effectTarget": "",
+                    "effects": [],
                     "match": {
                       "event": "damage",
                       "filter": {
                         "whose": "self",
                         "minAmount": 1
                       }
-                    }
+                    },
+                    "resolve": "popup",
+                    "usesTriggeredAction": true
                   },
                   {
                     "type": "effect",
+                    "id": "effect_1793943963789_b268e023407e6",
                     "target": "self",
                     "effects": [
                       {
-                        "kind": "halveTriggeringDamage"
+                        "kind": "halveTriggeringDamage",
+                        "rounding": "down"
                       },
                       {
-                        "kind": "note",
-                        "text": "You may spend 1 Discipline to reduce the potency of one effect associated with this damage by 1. Apply your tradition’s Inertial Shield benefit."
+                        "kind": "spend",
+                        "resource": "Discipline",
+                        "amount": 1,
+                        "prompt": "Spend 1 Discipline to reduce the potency of one effect from this hit by 1 for you? If it has not landed yet, apply the reduction at the table.",
+                        "effects": [
+                          {
+                            "kind": "potencyReduce",
+                            "amount": 1,
+                            "target": "self",
+                            "oneEffect": true
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "choice",
+                    "name": "tradition",
+                    "fromHero": "classTrack",
+                    "prompt": "Which null tradition grants your Inertial Shield benefit?",
+                    "options": [
+                      {
+                        "id": "chronokinetic",
+                        "label": "Chronokinetic",
+                        "cards": [
+                          {
+                            "type": "effect",
+                            "target": "self",
+                            "effects": [
+                              {
+                                "kind": "ifPrompt",
+                                "target": "self",
+                                "question": "Disengage as a free triggered action? Include any extra shift from your kit.",
+                                "yesLabel": "Disengage",
+                                "noLabel": "Skip",
+                                "then": [
+                                  {
+                                    "kind": "shift",
+                                    "distance": 1,
+                                    "label": "Disengage"
+                                  }
+                                ],
+                                "else": []
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "id": "cryokinetic",
+                        "label": "Cryokinetic",
+                        "cards": [
+                          {
+                            "type": "effect",
+                            "target": "self",
+                            "effects": [
+                              {
+                                "kind": "ifPrompt",
+                                "target": "self",
+                                "question": "Grab as a free triggered action?",
+                                "yesLabel": "Grab",
+                                "noLabel": "Skip",
+                                "then": [
+                                  {
+                                    "kind": "useAbility",
+                                    "ability": "Grab"
+                                  }
+                                ],
+                                "else": []
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "id": "metakinetic",
+                        "label": "Metakinetic",
+                        "cards": [
+                          {
+                            "type": "effect",
+                            "target": "self",
+                            "effects": [
+                              {
+                                "kind": "ifPrompt",
+                                "target": "self",
+                                "question": "Knockback as a free triggered action?",
+                                "yesLabel": "Knockback",
+                                "noLabel": "Skip",
+                                "then": [
+                                  {
+                                    "kind": "useAbility",
+                                    "ability": "Knockback"
+                                  }
+                                ],
+                                "else": []
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "id": "no benefit",
+                        "label": "No benefit",
+                        "cards": []
                       }
                     ]
                   }
-                ]
+                ],
+                "modifiers": [],
+                "passives": [],
+                "keywords": [],
+                "usageLimit": null,
+                "warnings": []
               }
             }
           },
@@ -11838,38 +11961,50 @@
               "resource": "Discipline",
               "automation": {
                 "schema": "ability-automation/v3",
+                "version": 3,
                 "cards": [
                   {
                     "type": "trigger",
-                    "resolve": "popup",
+                    "id": "trigger_1793941174900_80052d5fedc32",
                     "condition": "You or an ally in your Null Field has an effect a save ends, or that ends at the end of the turn.",
+                    "target": "",
+                    "effectTarget": "",
+                    "effects": [],
                     "match": {
                       "event": "turnStart",
                       "filter": {
                         "whose": "self",
                         "endableConditionIn": {
-                          "aura": "Null Field",
                           "includeSelf": true,
-                          "whose": "ally"
+                          "whose": "ally",
+                          "aura": "Null Field"
                         }
                       }
-                    }
+                    },
+                    "resolve": "popup",
+                    "usesTriggeredAction": false
                   },
                   {
                     "type": "effect",
+                    "id": "effect_1793941174900_fb038bd40e4178",
                     "target": "self",
                     "effects": [
                       {
                         "kind": "endConditionChoice",
                         "among": {
-                          "aura": "Null Field",
                           "includeSelf": true,
-                          "whose": "ally"
+                          "whose": "ally",
+                          "aura": "Null Field"
                         }
                       }
                     ]
                   }
-                ]
+                ],
+                "modifiers": [],
+                "passives": [],
+                "keywords": [],
+                "usageLimit": null,
+                "warnings": []
               }
             }
           },
@@ -14624,28 +14759,197 @@
               "enhancementTag": "censor-judgment",
               "automation": {
                 "schema": "ability-automation/v3",
+                "version": 3,
+                "keywords": [
+                  "Magic",
+                  "Ranged"
+                ],
                 "cards": [
                   {
-                    "id": "judgment-target",
                     "type": "target",
                     "name": "primary",
                     "mode": "token",
                     "predicate": "enemy",
-                    "count": 1,
+                    "count": {
+                      "value": 1,
+                      "mode": "exact"
+                    },
+                    "optional": false,
                     "distance": {
                       "form": "ranged",
                       "value": 10
-                    }
+                    },
+                    "promptTitle": "Judgment",
+                    "promptText": "Choose one enemy within 10 squares to judge."
                   },
                   {
-                    "id": "judgment-mark",
                     "type": "effect",
                     "target": "primary",
                     "effects": [
                       {
                         "kind": "applyMark",
                         "markType": "judgment",
-                        "target": "primary"
+                        "duration": "endOfEncounter",
+                        "exclusivePerSource": true,
+                        "exclusivePerTarget": true,
+                        "transfer": true
+                      },
+                      {
+                        "kind": "note",
+                        "text": "Judgment ends at the end of the encounter, when you use Judgment again, when you willingly end it (no action required), or when another censor judges the target."
+                      }
+                    ]
+                  },
+                  {
+                    "type": "branch",
+                    "condition": {
+                      "kind": "heroLevel",
+                      "min": 3
+                    },
+                    "then": [
+                      {
+                        "type": "effect",
+                        "target": "primary",
+                        "effects": [
+                          {
+                            "kind": "spend",
+                            "resource": "Wrath",
+                            "amount": 1,
+                            "prompt": "Look On My Work and Despair: spend 1 Wrath to frighten the target (Presence below average potency, save ends), or deal holy damage if already frightened of you?",
+                            "effects": [
+                              {
+                                "kind": "ifTarget",
+                                "condition": "frightened",
+                                "conditionFrom": "self",
+                                "then": [
+                                  {
+                                    "kind": "damage",
+                                    "amount": 0,
+                                    "attribute": "Presence",
+                                    "multiplier": 2,
+                                    "damageType": "holy"
+                                  }
+                                ],
+                                "else": [
+                                  {
+                                    "kind": "potency",
+                                    "attribute": "P",
+                                    "level": "average",
+                                    "onFail": [
+                                      {
+                                        "kind": "condition",
+                                        "name": "frightened",
+                                        "duration": "saveEnds"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "choice",
+                    "name": "order",
+                    "fromHero": "classTrack",
+                    "prompt": "Which censor order grants your first Judgment benefit this turn?",
+                    "options": [
+                      {
+                        "id": "exorcist",
+                        "label": "Exorcist",
+                        "cards": [
+                          {
+                            "type": "effect",
+                            "target": "self",
+                            "effects": [
+                              {
+                                "kind": "ifPrompt",
+                                "target": "self",
+                                "question": "First Judgment this turn? Teleport closer to the judged creature. You do not need line of effect.",
+                                "yesLabel": "Teleport",
+                                "noLabel": "Skip",
+                                "then": [
+                                  {
+                                    "kind": "teleport",
+                                    "distance": {
+                                      "source": "attribute",
+                                      "name": "Presence",
+                                      "multiply": 2
+                                    }
+                                  }
+                                ],
+                                "else": []
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "id": "oracle",
+                        "label": "Oracle",
+                        "cards": [
+                          {
+                            "type": "effect",
+                            "target": "primary",
+                            "effects": [
+                              {
+                                "kind": "ifPrompt",
+                                "target": "primary",
+                                "question": "First Judgment this turn? Deal twice your Presence in holy damage.",
+                                "yesLabel": "Deal damage",
+                                "noLabel": "Skip",
+                                "then": [
+                                  {
+                                    "kind": "damage",
+                                    "amount": 0,
+                                    "attribute": "Presence",
+                                    "multiplier": 2,
+                                    "damageType": "holy"
+                                  }
+                                ],
+                                "else": []
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "id": "paragon",
+                        "label": "Paragon",
+                        "cards": [
+                          {
+                            "type": "effect",
+                            "target": "primary",
+                            "effects": [
+                              {
+                                "kind": "ifPrompt",
+                                "target": "primary",
+                                "question": "First Judgment this turn? Vertically pull the target up to twice your Presence.",
+                                "yesLabel": "Pull",
+                                "noLabel": "Skip",
+                                "then": [
+                                  {
+                                    "kind": "forcedMovement",
+                                    "verb": "verticalPull",
+                                    "distance": 0,
+                                    "attribute": "Presence",
+                                    "multiplier": 2,
+                                    "upTo": true
+                                  }
+                                ],
+                                "else": []
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "id": "no benefit",
+                        "label": "No benefit",
+                        "cards": []
                       }
                     ]
                   }

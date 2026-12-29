@@ -1,3 +1,16 @@
+// Each ability owns one change in size. Recasting replaces its contribution.
+// Recalculate from the base so removing a capped bonus cannot shrink the aura too far.
+export function resizeAuraRecord(record, { change, expire } = {}) {
+  const previous = Array.isArray(record?.growth) ? record.growth : [];
+  const growth = previous.filter(entry => entry?.key && (expire !== 'combatEnd' || !['combatEnd','turnStart'].includes(entry.until))
+    && (!expire || expire !== entry.until) && (!change || entry.key !== change.key));
+  if (!change && previous.length === growth.length) return record;
+  if (change) growth.push(change);
+  const baseRadius = Number.parseInt(record.baseRadius ?? record.radius, 10) || 1;
+  const radius = Math.max(1, Math.min(20, baseRadius + growth.reduce((sum, item) => sum + (Number(item.by) || 0), 0)));
+  return { ...record, baseRadius, growth, radius };
+}
+
 export function normalizeAutomationAuraId(value) {
   return String(value || '').trim();
 }

@@ -12,7 +12,10 @@ export function assertZoneEntryOutcomesConfirmed(outcomes=[]) {
 export function confirmedZoneSender(sceneId, dispatch, { timeoutMs = 30000 } = {}) {
   const saved = [];
   return async (eventName, payload) => {
-    const label = payload.condition?.name || `${payload.amount} damage`;
+    const potency = eventName === 'vtt:automation-check-potency';
+    const surge = eventName === 'vtt:automation-apply-surge';
+    const label = potency ? `${payload.attribute} potency` : surge ? `${payload.amount} surge change`
+      : payload.condition?.name || `${payload.amount} damage`;
     let timer;
     try {
       const result = await Promise.race([
@@ -21,10 +24,24 @@ export function confirmedZoneSender(sceneId, dispatch, { timeoutMs = 30000 } = {
           timer = setTimeout(() => reject(new Error('Save timed out.')), timeoutMs);
         }),
       ]);
-      if (!result || (result.applied === false && !result.immune && !result.negated && !result.alreadyPresent)) {
+      if (!result || result.skipped || result.needsReview) {
+        throw new Error(result?.reason || 'No acknowledgement.');
+      }
+      if (potency) {
+        // "false" means the creature resisted. A missing target is not a resistance.
+        if (typeof result.passes !== 'boolean' || result.reason) throw new Error(result.reason || 'No potency result.');
+        return result;
+      }
+      if (surge) {
+        if (result.applied !== payload.amount || !Number.isInteger(result.current)) throw new Error('Surge save not confirmed.');
+        saved.push(label);
+        return result;
+      }
+      const prevented = result.immune || result.negated || result.alreadyPresent;
+      if (!prevented && result.applied !== true && (result.applied === false || payload.condition || !Number.isFinite(result.amount))) {
         throw new Error('No acknowledgement.');
       }
-      if (result.applied !== false) {
+      if (!prevented) {
         saved.push(payload.condition ? label : `${result.amount ?? payload.amount} damage`);
       }
       return result;

@@ -1972,7 +1972,8 @@
         "source": "abilityRange",
         "name": "Hurl Element"
        },
-       "includeResisted": true
+       "includeResisted": true,
+       "rangeAtStart": true
       }
      }
     },
@@ -2112,64 +2113,13 @@
    ],
    "cards": [
     {
-     "type": "target",
-     "name": "portalA",
-     "mode": "area",
-     "predicate": "creature",
-     "shape": "cube",
-     "size": 1,
-     "distance": {
-      "form": "cube",
-      "value": 1,
-      "within": 10
-     },
-     "promptTitle": "There is No Space Between",
-     "promptText": "Place the first size 1 portal in an unoccupied space, no more than 1 square above the ground."
-    },
-    {
-     "type": "persistent",
-     "target": "portalA",
-     "label": "Portal",
-     "cost": 0,
-     "tickAt": "never",
-     "expires": "endOfEncounter",
-     "effects": []
-    },
-    {
-     "type": "target",
-     "name": "portalB",
-     "mode": "area",
-     "predicate": "creature",
-     "shape": "cube",
-     "size": 1,
-     "distance": {
-      "form": "cube",
-      "value": 1,
-      "within": 10
-     },
-     "promptTitle": "There is No Space Between",
-     "promptText": "Place the second size 1 portal in an unoccupied space, no more than 1 square above the ground."
-    },
-    {
-     "type": "persistent",
-     "target": "portalB",
-     "label": "Portal",
-     "cost": 0,
-     "tickAt": "never",
-     "expires": "endOfEncounter",
-     "effects": []
-    },
-    {
      "type": "effect",
      "target": "self",
      "effects": [
       {
-       "kind": "note",
-       "text": "The portals last until you move beyond 10 squares from any portal, end the effect as a maneuver, or are dying (use End on each). When you or an ally touches a portal, they can teleport to an unoccupied space of their choice adjacent to the other portal. An enemy force moved into a portal ends its forced movement and emerges from the other portal in an unoccupied space chosen by whoever moved it."
-      },
-      {
-       "kind": "note",
-       "text": "At the start of each of your turns while the portals are active, you can open one new connected portal (use the ability again and place only one). With three or more portals, you and your allies choose which portal to emerge from, and whoever force moves an enemy into a portal chooses its destination portal."
+       "kind": "linkPortals",
+       "within": 10,
+       "extendAtTurnStart": true
       }
      ]
     }

@@ -2,7 +2,31 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createAbilityAutomationHarness } from './support/automation-harness.mjs';
-import { statBonusesOf, statBonusNote, signed } from '../../../vtt/assets/js/ui/stat-bonuses.mjs';
+import { statBonusesOf, statBonusNote, signed, standingSaveBonuses } from '../../../vtt/assets/js/ui/stat-bonuses.mjs';
+
+test('Vexatious Litigation checks current Presence at save time, with a one-use ruling only for missing stats', async () => {
+  const occupants = { saveBonus: -2, ifBelow: { attribute: 'Presence', threshold: 3 } };
+  const { issues, normalized } = await run([{ kind: 'aura', enabled: true, affects: 'creature', radius: 10, occupants }]);
+  assert.deepEqual(issues, []);
+  const rules = normalized.cards[0].effects[0].occupants;
+  assert.deepEqual(rules, occupants);
+  const standing = [{ label: 'Vexatious Litigation', rules }];
+  const calls = [];
+  const test = async (stats, accept = true, active = standing) => statBonusesOf([
+    { label: 'Helpful buff', rider: { saveBonus: 1 } },
+    ...await standingSaveBonuses(active, stats, check => { calls.push(check); return accept; }),
+  ]);
+  assert.equal((await test({ presence: 2 })).save, -1);
+  assert.equal((await test({ Presence: 0 })).save, -1);
+  assert.equal((await test({ presence: 3 })).save, 1);
+  assert.equal((await test({ presence: 4 })).save, 1);
+  assert.equal((await test({ presence: 1 }, true, [])).save, 1);
+  assert.deepEqual(calls, []);
+  assert.equal((await test({})).save, -1);
+  assert.equal((await test({ presence: '' }, false)).save, 1);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].threshold, 3);
+});
 
 // Timed changes to a creature's own numbers (November 26, 2026): Stability (Acolyte of Earth), saving throws and
 // resisting potencies (Swarm of Spirits). A `buff` carries them; they last the buff's duration and add up.

@@ -1,4 +1,5 @@
 import { floorElevations } from '../state/normalize/floor-elevation.js';
+import { actionMatchesRider } from '../state/normalize/condition-riders.js';
 const EDGE = 'edge';
 import { floorRelation, canReachFloor } from './floor-geometry.js';
 const BANE = 'bane';
@@ -150,6 +151,7 @@ function hiddenRiderApplies(condition, context = {}) {
   const wantedRoll = normalizeText(appliesTo.rollEvent);
   const rollEvent = rollEventFromContext(context);
   if (wantedRoll && wantedRoll !== 'abilityroll' && wantedRoll !== rollEvent) return false;
+  if (appliesTo.attribute && normalizeText(appliesTo.attribute) !== normalizeText(context.attribute)) return false;
   const wantedKind = normalizeText(appliesTo.actionKind);
   if (wantedKind && wantedKind !== actionKindFromContext(context)) return false;
   const keywords = keywordsFromContext(context);
@@ -271,7 +273,7 @@ function rollerFitsRule(rolledBy, actor, sourceId, teamOf) {
 // +damage and +potency at once: one suggestion each, all used up together. `roller` ({ actor, teamOf }) is who is
 // rolling, for an "against" buff that is only for one side's rolls (rider.rolledBy): the other side is not offered
 // it at all; when who put it there can't be told it is offered unticked, for the table to decide.
-function hiddenEffectSuggestions(placement, context = {}, side = 'own', roller = null) {
+export function hiddenEffectSuggestions(placement, context = {}, side = 'own', roller = null) {
   const list = [];
   conditionEntries(placement).forEach(({ condition, index }) => {
     const fromRule = condition?.rider?.fromRule === true;
@@ -279,6 +281,13 @@ function hiddenEffectSuggestions(placement, context = {}, side = 'own', roller =
     if (!hiddenRiderApplies(condition, context)) return;
     const riderSide = normalizeText(condition.rider?.side) === 'against' ? 'against' : 'own';
     if (riderSide !== side) return;
+    const sourceId = condition.sourceId || condition.source?.id || '';
+    if (condition.rider.againstSource && !hasTargetId(targetIdSetFromContext([], context), sourceId)) return;
+    const allowed = condition.rider.bySourceOrMonsters;
+    if (Array.isArray(allowed) && allowed.length) {
+      const actor = roller?.actor;
+      if ((!sourceId || actor?.id !== sourceId) && !allowed.includes(actor?.monster?.id || actor?.monsterId)) return;
+    }
     // Who gave it is the creature written on it as its source, nothing looser (a turn it is tied to is not a giver).
     const fits = side === 'against' && roller && condition.rider?.rolledBy
       ? rollerFitsRule(condition.rider.rolledBy, roller.actor, condition.sourceId || condition.source?.id || '', roller.teamOf) : true;
@@ -291,7 +300,15 @@ function hiddenEffectSuggestions(placement, context = {}, side = 'own', roller =
     };
     const base = `hidden-effect-${placement.id || 'token'}-${index}`;
     const modifier = rollModifierKind(condition.rider?.modifier);
-    const on = fits !== null;
+    const sameSkill = condition.rider?.appliesTo?.exceptSkill;
+    const conflict = sameSkill && normalizeText(sameSkill) === normalizeText(context.skill);
+    if (conflict) shared.reason = 'The helper used this skill too. Enable only with the Director’s approval.';
+    const taunting = condition.rider.unlessTaunting && context.placements?.some(other =>
+      other?.id !== placement.id && hasSourceLinkedCondition(other, 'taunted', placement.id));
+    const unknownResistance = condition.rider.resistanceOnly && !context.resistanceTest;
+    if (unknownResistance) shared.reason = 'Enable to resist an environmental effect, trait or ability.';
+    if (taunting) shared.reason = 'No benefit while another creature is taunted by the defender.';
+    const on = fits !== null && !conflict && !taunting && !unknownResistance;
     if (modifier) list.push(makeSuggestion(base, modifier.kind, label, on, { count: modifier.count, ...shared }));
     const damage = Number.parseInt(condition.rider?.damageBonus, 10) || 0;
     if (damage) list.push(makeSuggestion(`${base}-damage`, 'damage', label, on, { amount: damage, ...shared }));
@@ -535,8 +552,9 @@ export function getPowerRollSuggestions({
       && placementTeam(other,getTeam) !== placementTeam(actor,getTeam) && isAdjacentTo(actor,other,mapLevels))) {
     suggestions.push(makeSuggestion('bane-enemy-adjacent', BANE, 'Enemy adjacent', true, {reason:'Ranged strike'}));
   }
-  suggestions.push(makeSuggestion('edge-flanking', EDGE, 'Flanking', melee && strike && isFlanking(actor, primaryTarget, placements, getTeam, mapLevels), {
-    reason: 'Automatic flanking checks use visible, adjacent creatures on the same floor. Cross-floor openings and vertical reach require manual confirmation.',
+  const ignoresFlanking = seesThrough(primaryTarget, 'flanking');
+  suggestions.push(makeSuggestion('edge-flanking', EDGE, 'Flanking', !ignoresFlanking && melee && strike && isFlanking(actor, primaryTarget, placements, getTeam, mapLevels), {
+    reason: ignoresFlanking ? 'This target ignores flanking. Enable for an exception.' : 'Automatic flanking checks use visible, adjacent creatures on the same floor. Cross-floor openings and vertical reach require manual confirmation.',
   }));
   {
     const covered = targetList.filter((target) => cover?.[target?.id]?.covered);
@@ -620,8 +638,19 @@ export function getPowerRollSuggestions({
       suggestions.push(makeSuggestion(`aura-vs-${target.id || 'target'}-${index}`, modifier.kind, targetList.length > 1 ? `${entry.label} (${target.name || 'target'})` : entry.label, true, { count: modifier.count, reason: 'The target is inside the aura' }));
     }
   }));
-  suggestions.push(...hiddenEffectSuggestions(actor, context));
-  targetList.forEach((target) => suggestions.push(...hiddenEffectSuggestions(target, context, 'against', { actor, teamOf })));
+  const rollContext = { ...context, placements, targetIds: [...targetIds] };
+  suggestions.push(...hiddenEffectSuggestions(actor, rollContext));
+  for (const { condition, index } of conditionEntries(actor)) {
+    if (!Array.isArray(condition.riders)) continue;
+    for (const rider of condition.riders) {
+      if (!actionMatchesRider(rider, context)) continue;
+      const modifier = rollModifierKind(rider.modifier);
+      if (!modifier) continue;
+      suggestions.push(makeSuggestion('condition-action-' + index + '-' + rider.id, modifier.kind,
+        condition.sourceAbility || condition.label || condition.name, true, { count: modifier.count, reason: rider.label || context.actionName }));
+    }
+  }
+  targetList.forEach((target) => suggestions.push(...hiddenEffectSuggestions(target, rollContext, 'against', { actor, teamOf })));
   suggestions.push(...rollPassiveSuggestions({ actor, targets: targetList, placements, mapLevels, getTeam, context, passivesFor }));
   // A minion led by a captain: "Gain an edge on strikes" (or a double edge), already switched on.
   const captainEdge = Math.min(2, Math.max(0, Number.parseInt(captainBonus?.edge, 10) || 0));

@@ -107,7 +107,7 @@ test('"appliesTo" narrows which rolls; concealment inside an aura conceals as an
 });
 
 test('the board: an aura with only a standing rule is kept, read live for whoever is inside, and feeds movement and rolls', () => {
-  assert.match(board, /const standing = normalizeAuraStanding\(payload\.occupants\);\s*if \(\(!effects\.length \|\| !triggers\.length\) && !hasPotency && !standing\) return null;/);
+  assert.match(board, /const standing = normalizeAuraStanding\(payload\.occupants\);\s*if \(\(!effects\.length \|\| !triggers\.length\) && !hasPotency && !standing && payload.marker !== true\) return null;/);
   const rules = board.slice(board.indexOf('function auraStandingRulesFor('), board.indexOf('function automationAuraPotencyChange('));
   assert.match(rules, /getActiveAutomationAuras\(\)/);
   assert.match(rules, /isPlacementInsideAutomationAura\(owner, aura, placement\)/);
