@@ -5,6 +5,22 @@ API. The ignored terrain prototype is historical/test input, not deployable sour
 Read [map preparation](dungeon-alchemist-map-import.md) before map work and
 [Sync V2 authority](vtt-sync-v2/README.md) before persistence changes.
 
+## Map-owned movement data (1.20.41, build 698)
+
+The saved scene supplies floor titles, caption prefixes, connected floor panels
+and climb edges. The browser and PHP use the same authored data. Two maps can
+reuse every surface ID and have different routes. A missing label leaves the
+default level title. Missing connections grant no additional access.
+
+For an older scene, compare a copy with the matching map package and validate
+its movement counts. Transfer missing metadata only where the geometry still
+matches. Preserve remapped level IDs, custom titles, current damage, doors and
+placements. Keep individual maps and migration data out of shared code.
+
+This release overwrites the retired surface data URL with an empty array because
+a copy-in-place deployment leaves removed files on the server. Current browser
+and server code have no dependency on that file.
+
 ## 3D routes and map authoring (1.20.40, build 697)
 
 Height inspects a cut of the scene. Click the label to resume following a

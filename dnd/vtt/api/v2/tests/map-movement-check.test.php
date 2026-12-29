@@ -13,6 +13,17 @@ if ($source!==$fixture['package']) throw new RuntimeException('The audit mutated
 if (checkMovementCounts($report,['up'=>30])['ok']) throw new RuntimeException('Missing climb count.');
 if (checkMovementCounts($report,['climbs'=>0])['ok']) throw new RuntimeException('Misspelled count accepted.');
 
+// A second scene can reuse the exact same plates with different connections.
+$authored=$source['domains']['sceneConfig']['environment']['walls']['value']['roofs'];
+$plain=$authored;
+foreach ($plain as &$plate) unset($plate['climbEdges'],$plate['walkGroup']);
+unset($plate);
+foreach ([$authored,$plain,$authored] as $input) {
+    if (FloorSupport::surfaces(['roofs'=>$input])!==$input) {
+        throw new RuntimeException('Server inferred movement links outside the scene.');
+    }
+}
+
 // Four individual squares of an incline. Each diagonal has two ways
 // around its corner, but is one undirected join in the builder report.
 $squares=$source;

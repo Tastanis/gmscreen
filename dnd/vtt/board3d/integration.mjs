@@ -20,7 +20,6 @@ import {createTerrainBrushLayer} from './terrain-brush.mjs';
 import {buildAreaVolume} from './area-volume.mjs';
 import {chooseSurface,aimedSurface,nextSurfaceUp,nextSurfaceDown} from './surface-choice.mjs';
 import {withBrokenHoles} from '../assets/js/ui/floor-support.js';
-import {linkedSurfaces} from '../assets/js/ui/surface-links.mjs';
 import {aimStack,attachedChains,changedFloorPieces,slopeContinuation} from './aim-stack.mjs';
 import {addAccessChains} from './access-chains.mjs';
 import {hasArtPiece} from './breakable-art.mjs';
@@ -205,7 +204,7 @@ async function mount(){
   const walls=context.environment?.walls,revision=walls?.revision??null,key=(context.sceneId||'')+'|'+revision;if(key===structure.key)return structure;
   const v=walls?.value||{},nodes=new Map((v.nodes||[]).map(n=>[n.id,n]));
   // A breakable plate's broken squares are holes in its drawn and picked floor (floor-support.js).
-  const roofs=linkedSurfaces(v.roofs||[]).filter(r=>!r.boxTop).map(r=>withBrokenHoles({...r,points:r.points||(r.nodes||[]).map(id=>nodes.get(id)).filter(Boolean)})).filter(r=>r.points.length>=3&&Number.isFinite(r.height));
+  const roofs=(v.roofs||[]).filter(r=>!r.boxTop).map(r=>withBrokenHoles({...r,points:r.points||(r.nodes||[]).map(id=>nodes.get(id)).filter(Boolean)})).filter(r=>r.points.length>=3&&Number.isFinite(r.height));
   const chains=attachedChains(roofs,v,context.levels);
   const ramps=(v.ramps||[]).map(r=>({...r})),text=JSON.stringify([roofs,ramps,chains]);let hash=5381;for(let i=0;i<text.length;i++)hash=(hash*33^text.charCodeAt(i))>>>0;
   structure={key,revision,roofs,ramps,chains,hash:hash.toString(36)};return structure;
@@ -917,11 +916,8 @@ async function mount(){
  // The Height control (gm-vision.js) cuts the 3D board as it does the 2D one:
  // floors above the height drawn are hidden, with the tokens on them.
  function viewHeight(){const vision=window.gmVision;if(!vision)return null;if(context.isGM)return vision.height;const own=vision.playerStanding;return own?(vision.raised??own.height):null;}
- // Under open sky nothing is cut away (Brandon, December 6, 2026: "when a character is standing outside the manor on
- // the ground, It shows the underground area thorugh the ground ... it should show the ground they are on"; the ground
- // outside Ashgrave stands 3 below the manor's floor, so the cut took the manor, the slab over its cellars and the
- // sewer grate). The cut is for a viewer with a storey over them: the player's own hero, or the one token the
- // Director's height follows. A height set by hand (the Director's, or a player's raised view) is always a cut.
+ // Under open sky, following a token must preserve the ground even when the
+ // outdoor path sits below the building. A manual height still cuts the view.
  let openSkyKey='',openSky=false;
  function viewerUnderOpenSky(){const vision=window.gmVision;if(!vision||!view?.coveredAbove||!(data?.levels?.length>1))return false;
   let id=null;if(context.isGM){if(vision.manual)return false;id=context.selectedIds?.[0];}else{const own=vision.playerStanding;if(!own||vision.raised!=null)return false;id=own.id;}

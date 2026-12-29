@@ -1,29 +1,3 @@
-import legacyLinks from './legacy-surface-links.mjs';
-
-// The same immutable data as SurfaceLinks::legacy. No title matching, writes
-// to the scene or partial upgrades after a builder changes a sheet.
-const migrated=new WeakMap();
-export function linkedSurfaces(plates) {
-  if(!plates.length)return plates;
-  if(migrated.has(plates))return migrated.get(plates);
-  for(const {match,plates:rows} of legacyLinks) {
-    if(plates.length<Object.keys(rows).length)continue;
-    const lookup=new Map(plates.map(p=>[p.id,p]));
-    if(!match.every(id=>lookup.has(id)))continue;
-    if(!Object.entries(rows).every(([id,[height]])=>{
-      const p=lookup.get(id);
-      return p&&Math.abs(p.height-height)<=.00001&&p.walkGroup==null&&p.climbEdges==null;
-    }))continue;
-    const result=plates.map(p=>{
-      const m=Object.hasOwn(rows,p.id)&&rows[p.id];
-      return m?{...p,...(m[1]?{walkGroup:m[1]}:{}),...(m[2]?{climbEdges:m[2]}:{})}:p;
-    });
-    migrated.set(plates,result);
-    return result;
-  }
-  return plates;
-}
-
 // Authored movement metadata accompanies plate geometry. The regular half-square
 // pickup range stays unchanged for a walker below another deck. Match SurfaceLinks.php.
 const EPS = 1e-6;

@@ -32,8 +32,7 @@ export function coverDistance(r, g, b, far = COVER_FAR) {
 /**
  * Whether a spot `distance` squares from the camera is seen, given the nearest solid thing at and around its pixel
  * (nine samples: the pixel and its neighbours). Seen when four or more reach the spot: a spot half behind a corner is
- * seen, one that shows only through a sliver beside a wall's edge is not (Ashgrave Manor, December 6, 2026: with "any
- * one sample" a door or two behind a wall still showed from most camera places).
+ * still visible. Requiring several samples prevents a sliver beside a wall from revealing a hidden door.
  */
 export function coverSeen(distance, samples, margin = COVER_MARGIN) {
   let reach = 0;

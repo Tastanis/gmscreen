@@ -68,62 +68,15 @@ export function createEmptyMapLevelsState() {
 
 // Display metadata only. The base stays virtual, so a name never creates a second
 // walking surface or consumes one of the five additional map levels.
-const oldAshgrave = new Map([
-  ['ashgrave-ground', [6, 'Ground floor', 'Ground']],
-  ['ashgrave-floor2', [9, 'Floor 2', 'Second']],
-  ['ashgrave-floor3', [12, 'Floor 3', '3rd']],
-  ['ashgrave-tower', [15, 'Horned Tower', 'Tower']],
-  ['ashgrave-roofs', [18, 'Roofs', 'Roof']],
-]);
 function shortTitle(s) {
   return typeof s === 'string' ? s.trim().replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 80) : '';
 }
-// Imports regenerate level IDs. Check all five stable physical anchors before
-// providing legacy names on a copy, never the scene title or saved scene ID.
-const anchors = ['ashgrave-ground-support-38-34-hoard','ashgrave-floor2-0',
-  'ashgrave-floor3-0','ashgrave-tower-0','ash-slate-ext-tower-crown-28-42'];
-const anchorsByDeck = new WeakMap();
-function importedTitles(map, plates) {
-  if (!Array.isArray(plates)) return map;
-  let ids = anchorsByDeck.get(plates);
-  if (!ids) {
-    const deck = new Map();
-    for (const p of plates) if (anchors.includes(p?.id)) deck.set(p.id,p.levelId);
-    ids = anchors.map(key=>deck.get(key));
-    anchorsByDeck.set(plates,ids);
-  }
-  const labels = new Map();
-  let i = 0;
-  for (const row of oldAshgrave.values()) {
-    const id = ids[i++];
-    if (typeof id !== 'string' || !id || labels.has(id)) return map;
-    labels.set(id,row);
-  }
-  return titledCopy(map,labels);
-}
-function titledCopy(map,labels) {
-  if (!map.levels.every(l=>labels.has(l?.id) && labels.get(l.id)[0]===l.elevationSquares) ||
-      new Set(map.levels.map(l=>l.id)).size!==labels.size) return map;
-  return {...map, baseName:'Basement', levels:map.levels.map(l=>{
-    const [,before,after]=labels.get(l.id);
-    const name=l.name===before?after:l.name;
-    if (after==='Roof' && !Array.isArray(l.captionPrefixes)) {
-      return {...l,name,captionPrefixes:['ash-slate-roof-','ash-slate-ext-tower-crown-']};
-    }
-    return name===l.name ? l : {...l,name};
-  })};
-}
-export function mapLevelTitles(map, plates) {
-  const levels = map?.levels;
-  if (map?.baseName != null || !Array.isArray(levels) || levels.length!==oldAshgrave.size) return map;
-  if (levels.every(l=>oldAshgrave.has(l?.id))) return titledCopy(map,oldAshgrave);
-  return importedTitles(map,plates);
-}
-export function sceneLevelTitles(scene){
-  return mapLevelTitles(scene?.mapLevels, scene?.environment?.walls?.value?.roofs);
+// Display names come from the scene. Plate identifiers carry no implicit titles.
+export function sceneLevelTitles(scene) {
+  return scene?.mapLevels;
 }
 export function baseLevelName(map) {
-  return shortTitle(mapLevelTitles(map)?.baseName) || 'Level 0';
+  return shortTitle(map?.baseName) || 'Level 0';
 }
 // Only the confirmed support may override a view title when following a
 // creature. Prefixes refer to stable plate IDs, never to room or mesh names.
@@ -134,10 +87,9 @@ function cleanPrefixes(input) {
     typeof p === 'string' && /^[a-zA-Z0-9_.:-]{1,96}$/.test(p)))];
 }
 export function heightViewTitle(map, z, surfaceId = null) {
-  const visible = mapLevelTitles(map);
-  const base = shortTitle(visible?.baseName);
+  const base = shortTitle(map?.baseName);
   if (!base || !Number.isFinite(z)) return '';
-  const levels = Array.isArray(visible.levels) ? visible.levels : [];
+  const levels = Array.isArray(map.levels) ? map.levels : [];
   const known = level => level && !level.hidden && level.visible !== false;
   if (typeof surfaceId === 'string' && surfaceId) {
     const matches = levels.filter(l => Array.isArray(l?.captionPrefixes) &&
@@ -156,7 +108,6 @@ export function normalizeMapLevelsState(raw, { sceneGrid = null } = {}) {
     return mapLevels;
   }
 
-  raw = mapLevelTitles(raw);
   const title = shortTitle(raw.baseName);
   if (title) mapLevels.baseName = title;
 
@@ -372,7 +323,6 @@ export function resolvePlacementLevelId(placement) {
  * so they can treat Level 0 like any other level.
  */
 export function buildLevelViewModel({ baseMapUrl = null, mapLevels = null, sceneGrid = null } = {}) {
-  mapLevels = mapLevelTitles(mapLevels);
   const trimmedBase = typeof baseMapUrl === 'string' ? baseMapUrl.trim() : '';
   const baseEntry = {
     id: BASE_MAP_LEVEL_ID,

@@ -51,7 +51,7 @@ test('a floor hidden by the Height control is taken only when his walk reaches i
 {
   const { surfaceLadder, aimedSurface, nextSurfaceUp } = await import('../../../../board3d/surface-choice.mjs');
   const { readFileSync } = await import('node:fs');
-  // Ashgrave from the yard: the pointer's ray meets the roof, the balcony, the manor floor and the ground it lies on.
+  // The pointer ray crosses a roof, a balcony, a hall and the ground beneath it.
   const roof = { z: 12, surfaceId: 'roof' }, balcony = { z: 9, surfaceId: 'floor2' }, hall = { z: 6, surfaceId: 'hall' }, ground = { z: 6.05 };
   const cellar = { z: 3, surfaceId: 'cellar', hidden: true };
   const ray = [roof, balcony, hall, ground, cellar];

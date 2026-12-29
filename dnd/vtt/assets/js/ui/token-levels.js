@@ -2,7 +2,6 @@ import { verticalFloorDistance } from '../state/normalize/floor-elevation.js';
 import {
   BASE_MAP_LEVEL_ID,
   baseLevelName,
-  mapLevelTitles,
   normalizeMapLevelsState,
   normalizeMapLevelCutout,
   resolvePlacementLevelId,
@@ -54,12 +53,11 @@ function buildVirtualBaseLevelEntry(map) {
 }
 
 function getOrderedTokenMapLevelsWithBase(map, options = {}) {
-  const titled = mapLevelTitles(map);
-  const stored = getOrderedTokenMapLevels(titled?.levels ?? []);
+  const stored = getOrderedTokenMapLevels(map?.levels ?? []);
   if (!options || !options.includeBaseLevel) {
     return stored;
   }
-  return [buildVirtualBaseLevelEntry(titled), ...stored];
+  return [buildVirtualBaseLevelEntry(map), ...stored];
 }
 
 export function resolveSceneTokenLevelState(state = {}, sceneId = null) {

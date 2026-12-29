@@ -10,38 +10,6 @@ final class SurfaceLinks
     public const SIDES = ['north'=>[0,-1], 'south'=>[0,1], 'west'=>[-1,0], 'east'=>[1,0]];
     private const ID = '/^[A-Za-z0-9_.:-]{1,128}$/D';
 
-    /** Read-only migration for the exact earlier plate set. Never persist
-     * the overlay or replace an authored map's own labels. */
-    public static function legacy(array $plates): array
-    {
-        if (!$plates) return $plates;
-        static $sets=null,$before=null,$after=null;
-        if ($before===$plates) return $after;
-        if ($sets===null) {
-            $source=file_get_contents(__DIR__.'/../assets/js/ui/legacy-surface-links.mjs');
-            $start=strpos($source,'/*links*/'); $end=strpos($source,'/*end*/');
-            if ($start===false||$end===false||$end<=$start+9)
-                throw new RuntimeException('Surface compatibility data is missing.');
-            $sets=json_decode(substr($source,$start+9,$end-$start-9),true,512,JSON_THROW_ON_ERROR);
-        }
-        $before=$plates;
-        foreach ($sets as $set) {
-            if (count($plates)<count($set['plates'])) continue;
-            $lookup=array_column($plates,null,'id');
-            foreach ($set['match'] as $id) if (!isset($lookup[$id])) continue 2;
-            foreach ($set['plates'] as $id=>$meta) {
-                if (!isset($lookup[$id]) || abs($lookup[$id]['height']-$meta[0])>.00001 ||
-                    isset($lookup[$id]['walkGroup']) || isset($lookup[$id]['climbEdges'])) continue 2;
-            }
-            foreach ($plates as $i=>$s) if (($meta=$set['plates'][$s['id']??'']??null)!==null) {
-                if (isset($meta[1])) $plates[$i]['walkGroup']=$meta[1];
-                if (isset($meta[2])) $plates[$i]['climbEdges']=$meta[2];
-            }
-            break;
-        }
-        return $after=$plates;
-    }
-
     /** Quick diagnostics in import preview. Structural type errors are
      * rejected at save. Broken references after editing simply grant no route. */
     public static function check(array $surfaces,array $model,array $map): array

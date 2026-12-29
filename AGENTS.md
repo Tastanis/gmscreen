@@ -8,6 +8,13 @@ Read `docs/dungeon-alchemist-map-import.md` before map work. Preserve native fil
 exported images and existing sandbox data; code updates never require scene setup.
 The campaign vault's AGENTS.md and .claude/CLAUDE.md already point to that same guide.
 
+## Map-owned labels and connections (1.20.41, build 698)
+
+Read floor names, caption prefixes, walk groups and climb edges from the scene.
+Keep map identifiers, layout tables and legacy conversions out of shared VTT
+code. Check a labelled map and an unlabelled copy with the same IDs on the
+client and server. See the map runtime release guide for older saves.
+
 # Codex Development Notes
 
 Movement destination guides use movement-cell-projection.js for terrain-shaped

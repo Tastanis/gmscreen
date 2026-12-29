@@ -84,10 +84,11 @@ test('pin survives a creature passing through the inspected floor and reports bo
 const titles=await import('../../state/normalize/map-levels.js');
 const {getMapLevelNavigationControlState}=await import('../token-levels.js');
 const {describePlayerPreview}=await import('../player-preview.js');
-const manor=()=>({activeLevelId:'level-0',levels:[
- ['ashgrave-ground','Ground floor',6],['ashgrave-floor2','Floor 2',9],['ashgrave-floor3','Floor 3',12],
- ['ashgrave-tower','Horned Tower',15],['ashgrave-roofs','Roofs',18],
-].map(([id,name,elevationSquares],i)=>({id,name,elevationSquares,zIndex:i+1}))});
+const mill=()=>({baseName:'Stream',activeLevelId:'level-0',levels:[
+ ['gate','Quay',6],['belt','Mill',9],['storage','Loft',12],
+ ['walk','Walkway',15],['cap','Canopy',18],
+].map(([id,name,elevationSquares],i)=>({id,name,elevationSquares,zIndex:i+1,
+ ...(id==='cap'?{captionPrefixes:['pitch-','finial-']}: {})}))});
 test('a base title names an existing support without creating a new floor',()=>{
  const map={baseName:'  Old Well  ',levels:[{id:'rim',name:'Rim',elevationSquares:3}]};
  const norm=titles.normalizeMapLevelsState(map);
@@ -100,76 +101,76 @@ test('a base title names an existing support without creating a new floor',()=>{
  assert.deepEqual(titles.normalizeMapLevelsState(null),{levels:[],activeLevelId:null,baseStairs:[]});
  assert.equal(titles.heightViewTitle({levels:map.levels},3),'');
 });
-test('six old labels are mapped in place for display, preserving custom labels and the raw save',()=>{
- const m=manor(),before=JSON.stringify(m),names=['Basement','Ground','Second','3rd','Tower','Roof'];
+test('authored titles reach navigation, Height and preview without changing the saved map',()=>{
+ const m=mill(),before=JSON.stringify(m),names=['Stream','Quay','Mill','Loft','Walkway','Canopy'];
  const n=titles.normalizeMapLevelsState(m);
  assert.deepEqual(titles.buildLevelViewModel({mapLevels:m}).map(l=>l.name),names);
  assert.deepEqual(getMapLevelNavigationControlState(m,{includeBaseLevel:true}).levels.map(l=>l.name),names);
  assert.deepEqual([0,6,9,12,15,18].map(h=>titles.heightViewTitle(n,h)),names);
  assert.deepEqual(n.levels.map(l=>l.id),m.levels.map(l=>l.id));
- assert.equal(describePlayerPreview({userId:'test',snapshot:{state:{routing:{activeSceneId:'m'},sceneConfig:{m:{mapLevels:m,userLevelState:{test:{levelId:'level-0'}}}}}}}).floorName,'Basement');
+ assert.equal(describePlayerPreview({userId:'test',snapshot:{state:{routing:{activeSceneId:'m'},sceneConfig:{m:{mapLevels:m,userLevelState:{test:{levelId:'level-0'}}}}}}}).floorName,'Stream');
  assert.equal(JSON.stringify(m),before);
  m.levels[1].name='My Hall';assert.equal(titles.heightViewTitle(m,9),'My Hall');
  m.baseName='Cellar';assert.equal(titles.baseLevelName(m),'Cellar');
- assert.equal(titles.heightViewTitle(m,15),'Horned Tower');
+ assert.equal(titles.heightViewTitle(m,15),'Walkway');
 });
 test('hidden, ambiguous and intermediate heights never gain a label by inference',()=>{
- const m=manor();
+ const m=mill();
  for(const z of [3,7,7.875,8.992,16,19])assert.equal(titles.heightViewTitle(m,z),'');
  m.levels[1].hidden=true;assert.equal(titles.heightViewTitle(m,9),'');
  const custom={baseName:'Sump',levels:[{id:'upper',elevationSquares:6,name:'Walk'}, {id:'other',elevationSquares:6,name:'Rock'}]};
  assert.equal(titles.heightViewTitle(custom,6),'');
- const changed=manor();changed.levels[3].id='tower';assert.equal(titles.baseLevelName(changed),'Level 0');
- const duplicate=manor();duplicate.levels[3]=duplicate.levels[1];assert.equal(titles.baseLevelName(duplicate),'Level 0');
- const other=manor();other.levels[3].elevationSquares=16;assert.equal(titles.baseLevelName(other),'Level 0');
- const partial=manor();partial.levels.pop();assert.equal(titles.baseLevelName(partial),'Level 0');
+ delete m.baseName;
+ assert.equal(titles.baseLevelName(m),'Level 0');
+ assert.equal(titles.heightViewTitle(m,15),'');
 });
 test('named Height is local for both roles and preserves token elevation on a pinned floor',()=>{
  const board=c.state.boardState,old=board.activeSceneId,ground=window.terrainPrototype.groundFor;
- board.activeSceneId='six';board.sceneState.six={mapLevels:manor()};board.placements.six=[{id:'pc',column:30,row:34,levelId:'ashgrave-ground'}];
- window.vtt3dActive=true;let feet=6;window.terrainPrototype.groundFor=()=>feet;c.levelId='ashgrave-ground';c.followId='pc';c.selectedIds=['pc'];
+ board.activeSceneId='six';board.sceneState.six={mapLevels:mill()};board.placements.six=[{id:'pc',column:30,row:34,levelId:'gate'}];
+ window.vtt3dActive=true;let feet=6;window.terrainPrototype.groundFor=()=>feet;c.levelId='gate';c.followId='pc';c.selectedIds=['pc'];
  const initial=JSON.stringify(board);
  try{
   for(const role of [true,false]){
    c.isGM=role;gmVision.follow();gmVision.syncNavigation();
-   assert.match(label.textContent,/Height 6.*Ground/);
+   assert.match(label.textContent,/Height 6.*Quay/);
    for(let i=1;i<=12;i++){
     gmVision.step('up');
     if(i===1)assert.equal(label.textContent,'Height 7 · Token 6');
-    if(i%3===0)assert.equal(label.textContent,'Height '+(6+i)+' · Token 6 · '+['Second','3rd','Tower','Roof'][i/3-1]);
+    if(i%3===0)assert.equal(label.textContent,'Height '+(6+i)+' · Token 6 · '+['Mill','Loft','Walkway','Canopy'][i/3-1]);
    }
-   gmVision.follow();feet=7.875;gmVision.syncNavigation();assert.doesNotMatch(label.textContent,/Ground|Second/);feet=6;
+   gmVision.follow();feet=7.875;gmVision.syncNavigation();assert.doesNotMatch(label.textContent,/Quay|Mill/);feet=6;
    gmVision.follow();for(let i=0;i<6;i++)gmVision.step('down');
-   assert.equal(label.textContent,'Height 0 · Token 6 · Basement');gmVision.follow();
+   assert.equal(label.textContent,'Height 0 · Token 6 · Stream');gmVision.follow();
    assert.equal(JSON.stringify(board),initial);
   }
  }finally{board.activeSceneId=old;c.isGM=true;window.terrainPrototype.groundFor=ground;delete window.vtt3dActive;}
 });
 
-test('copied scene names require all remapped supports and heights, including the hoard',()=>{
- const m=manor(), ids=['ashgrave-ground-support-38-34-hoard','ashgrave-floor2-0','ashgrave-floor3-0','ashgrave-tower-0','ash-slate-ext-tower-crown-28-42'];
+test('level titles come from the scene alone, including after import and ID reuse',()=>{
+ const m=mill();
  m.levels.forEach((l,i)=>l.id='copy-'+i);
- const plates=ids.map((id,i)=>({id,levelId:'copy-'+i}));
- const scene={mapLevels:m,environment:{walls:{value:{roofs:plates}}}};
- assert.equal(titles.baseLevelName(m),'Level 0');
- assert.equal(titles.baseLevelName(titles.sceneLevelTitles(scene)),'Basement');
- assert.equal(titles.heightViewTitle(titles.sceneLevelTitles(scene),9),'Second');
- assert.equal(titles.mapLevelTitles(m,plates.slice(1)),m);
- assert.equal(titles.mapLevelTitles(m,plates.map(p=>({...p,levelId:'copy-0'}))),m);
- assert.equal(titles.mapLevelTitles(m,plates.map(p=>({...p,levelId:'mismatch'}))),m);
- m.levels[1].name='Custom';assert.equal(titles.heightViewTitle(titles.sceneLevelTitles(scene),9),'Custom');
- m.levels[1].elevationSquares=10;assert.equal(titles.sceneLevelTitles(scene),m);
+ const scene={mapLevels:m,get environment(){throw Error('Labels must not inspect map geometry');}};
+ assert.equal(titles.sceneLevelTitles(scene),m);
+ assert.equal(titles.heightViewTitle(titles.sceneLevelTitles(scene),9),'Mill');
+ const next=structuredClone(m);
+ next.baseName='River';next.levels[1].name='Bridge';delete next.levels[4].captionPrefixes;
+ assert.equal(titles.heightViewTitle(titles.sceneLevelTitles({mapLevels:next}),9,'pitch-x'),'Bridge');
+ assert.equal(titles.heightViewTitle(m,9,'pitch-x'),'Canopy');
+ delete next.baseName;
+ assert.equal(titles.baseLevelName(titles.sceneLevelTitles({mapLevels:next})),'Level 0');
+ assert.equal(titles.heightViewTitle(next,9,'pitch-x'),'');
+ assert.equal(titles.sceneLevelTitles(null),undefined);
 });
 
 test('the roof keeps its name at a shared eave and on a slope, independent of a pinned inspection height',()=>{
- const roof='ash-slate-roof-foyer-34-46';
- const map=titles.normalizeMapLevelsState(manor());
- assert.equal(titles.heightViewTitle(map,9,roof),'Roof');
- assert.equal(titles.heightViewTitle(map,9.8727,'ash-slate-roof-foyer-33-46'),'Roof');
- assert.equal(titles.heightViewTitle(map,18.948,'ash-slate-ext-tower-crown-28-42'),'Roof');
- assert.equal(titles.heightViewTitle(map,15,'ash-slate-turret-landing-36-30'),'Tower');
- assert.equal(titles.heightViewTitle(map,9),'Second');
- assert.equal(titles.heightViewTitle(map,9,'ashgrave-floor2-0'),'Second');
+ const roof='pitch-edge';
+ const map=titles.normalizeMapLevelsState(mill());
+ assert.equal(titles.heightViewTitle(map,9,roof),'Canopy');
+ assert.equal(titles.heightViewTitle(map,9.8727,'pitch-west'),'Canopy');
+ assert.equal(titles.heightViewTitle(map,18.948,'finial-spire'),'Canopy');
+ assert.equal(titles.heightViewTitle(map,15,'walk-landing'),'Walkway');
+ assert.equal(titles.heightViewTitle(map,9),'Mill');
+ assert.equal(titles.heightViewTitle(map,9,'mill-hall'),'Mill');
  const other=titles.normalizeMapLevelsState({baseName:'Cave',levels:[
   {id:'high',name:'High bridge',elevationSquares:7,captionPrefixes:['walkway-','walkway-',null,'',32]},
   {id:'low',name:'Pool',elevationSquares:2}]});

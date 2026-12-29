@@ -1,6 +1,6 @@
 import {rampHeight} from './imported-ramps.mjs';
 import {floorElevations} from '../state/normalize/floor-elevation.js';
-import {diagonalSheet,joinedSheet,linkedSurfaces} from './surface-links.mjs';
+import {diagonalSheet,joinedSheet} from './surface-links.mjs';
 export const FLOOR_GROUND_CLEARANCE = .125;
 
 // Shared by the power roll before a floor breaks and the confirmed drop
@@ -230,7 +230,8 @@ export function terrainFloorContact(p,surfaces,mapLevels,ground,below=0){
 }
 
 export function resolveSupportSurfaces(model={}){
- const surfaces=linkedSurfaces(model.roofs||[]);if(surfaces.every(s=>s.points&&!s.broken?.length))return surfaces;
+ const surfaces=model.roofs||[];
+ if(surfaces.every(s=>s.points&&!s.broken?.length))return surfaces;
  const nodes=new Map((model.nodes||[]).map(n=>[n.id,n]));
  return surfaces.map(s=>withBrokenHoles(s.points?s:{...s,points:(s.nodes||[]).map(id=>nodes.get(id)).filter(Boolean)}));
 }

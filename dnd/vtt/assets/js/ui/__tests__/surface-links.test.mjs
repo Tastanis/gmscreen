@@ -2,12 +2,29 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {chooseWalk,routeLine} from '../movement-options.mjs';
 import {ledgeClimb} from '../ledge-climb.mjs';
-import {walkFloorContact,withBrokenHoles,brokenFooting,floorFallers,viewFooting} from '../floor-support.js';
+import {resolveSupportSurfaces,walkFloorContact,withBrokenHoles,brokenFooting,floorFallers,viewFooting} from '../floor-support.js';
 import {aimStack,attachedChains,changedFloorPieces,slopeContinuation} from '../../../../board3d/aim-stack.mjs';
 import {wallsMet} from '../wall-properties.mjs';
 import {traceSurfaceLeg,commandSurfaceEnding,routeLedgeDrop} from '../route-walker.mjs';
 import {intersectsFloor} from '../floor-support.js';
 function ring(x,y,a,b){return [{x,y},{x:a,y},{x:a,y:b},{x,y:b}]}
+test('identical geometry uses only the connections supplied by each scene',()=>{
+ const tile={id:'shared',kind:'floor',levelId:'ridge',height:7,points:ring(2,2,3,3)};
+ const marked={...tile,walkGroup:'ridge-west',climbEdges:[{column:2,row:2,side:'west',base:0,kind:'rope'}]};
+ const plain=Object.freeze({...tile});
+ assert.deepEqual(resolveSupportSurfaces({roofs:[marked]}),[marked]);
+ assert.deepEqual(resolveSupportSurfaces({roofs:[plain]}),[tile]);
+ assert.equal(resolveSupportSurfaces({roofs:[plain]})[0].climbEdges,undefined);
+ assert.equal(resolveSupportSurfaces({roofs:[plain]})[0].walkGroup,undefined);
+ const broken=resolveSupportSurfaces({roofs:[{...marked,broken:['2,2']}]})[0];
+ assert.deepEqual(broken.climbEdges,marked.climbEdges);
+ assert.equal(broken.walkGroup,marked.walkGroup);
+ assert.equal(broken.holes.length,1);
+});
+test('the retired module URL exposes no map data on copy-in-place deployments',async()=>{
+ const {default:entries}=await import('../legacy-surface-links.mjs');
+ assert.deepEqual(entries,[]);
+});
 function setup(single,cut){
  const mapLevels={levels:[]},surfaces=[];
  for(const [id,height,x,y,a,b] of [['lower',4,2,4,10,6],['upper',8,4,2,6,9],['island',12,5,4,9,8]]){

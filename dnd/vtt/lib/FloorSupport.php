@@ -102,7 +102,7 @@ final class FloorSupport {
  }
  /** Resolve both imported polygon plates and node-authored roofs. A plate's broken squares are holes in it. */
  public static function surfaces(array $model):array {
-  $surfaces=SurfaceLinks::legacy($model['roofs']??[]);
+  $surfaces=$model['roofs']??[];
   if(!array_filter($surfaces,fn($s)=>!isset($s['points'])||!empty($s['broken'])))return $surfaces;
   $nodes=array_column($model['nodes']??[],null,'id');
   return array_map(static function($surface)use($nodes){

@@ -42,10 +42,7 @@ test('the board tells the ability runner whose turn it is, and words a joined ta
   assert.match(board, /const creature = window\.AbilityAutomationPrimitives\?\.targetPredicateWords\?\.\(rawCreature, countVal\) \?\? rawCreature;/);
 });
 
-// Brandon, December 6, 2026: "when a character is standing outside the manor on the ground, It shows the underground
-// area thorugh the ground ... it should show the ground they are on. And just the sewer grate in the ground." The cut
-// that hides the storeys above a viewer took Ashgrave's manor, the slab over its cellars and the grate with it,
-// because the ground outside stands lower than the manor's floor. His call: no cut under open sky.
+// Outdoor paths can be lower than the building floor. Preserve the cover over a cellar.
 test('under open sky nothing is cut away; a height set by hand is always a cut', () => {
   const integration = read('../../../../board3d/integration.mjs');
   const rule = between(integration, ' function viewerUnderOpenSky(){', ' function syncLevels(){');
