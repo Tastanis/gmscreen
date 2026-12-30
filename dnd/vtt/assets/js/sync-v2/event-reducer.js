@@ -475,7 +475,8 @@ function reducePingAdded(state, event, changes) {
   if (!entityId || !ping || typeof ping !== 'object') {
     throw new Error('ping.added requires entityId and ping');
   }
-  state.pings = { ...(state.pings ?? {}), [entityId]: clone(ping) };
+  // One-shot cues are delivered through the event, never rehydrated by a snapshot.
+  if (ping.type !== 'miniEffect') state.pings = { ...(state.pings ?? {}), [entityId]: clone(ping) };
   changes.pings = true;
 }
 

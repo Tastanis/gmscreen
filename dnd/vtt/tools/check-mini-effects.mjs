@@ -154,71 +154,115 @@ export async function checkMiniEffects(page) {
     assert.deepEqual(errors,[]);
     console.log('Player and GM hide, reveal and restore passed');
     if (process.env.MINI_SHOTS) await player.screenshot({path:process.env.MINI_SHOTS+'/player.png'});
+    await checkSmoke(player);
+    assert.deepEqual(errors,[]);
   } finally { await playerContext.close(); }
-  await wait(frame,s=>s.count>one.count*3.5,'links restored to GM');
-  await edit([3],{name:'Freed Child'});
-  await wait(frame,s=>s.count>0 && s.count<five.count-22 && s.models.includes('captive-child'),'release keeps the mini');
-  await edit([3],{name:'Prisoner Child'});
-  await wait(frame,s=>s.count>five.count-12,'relabeled captive rejoins');
-  await edit([1],{column:9,row:13});
-  await wait(frame,s=>s.count>five.count+35,'moving pays out links');
-  await edit([1],{column:12,row:11});
-  await wait(frame,s=>s.count<five.count+15,'return retracts links');
-  await edit([0],null);
-  await wait(frame,s=>s.draws===0 && !s.models.includes('clawthesis-chain-devil'),'remove holder');
-  await open();
-  await page.locator('.tile[data-id="mon_ashgrave-clawthesis"] .art').waitFor();
-  await page.locator('.gallery-top [data-hidden]').click();
-  assert.equal((await drop(0)).hidden,false);
-  await close();
-  await edit([6],{hidden:false});
-  const vesper=token(await snapshot(),6);
-  await frame.waitForFunction(()=>window.vtt3dRenderer.getContext().placements.some(p=>p.name==='Vesper Nyxvale'&&!p.hidden));
-  await wait(frame,s=>s.count>one.count*3.5,'re-added holder');
-  await wait(frame,s=>s.models.includes('vesper-nyxvale'),'Vesper model');
-  const smoke=()=>frame.evaluate(()=>!!window.vtt3d.view.scene.getObjectByName('vtt-area-smoke'));
-  assert.equal(await smoke(),false);
-  // Run the actual three-card burst. Nearby allies are automatically selected,
-  // so a synthetic targeted event would not cover Vesper's automation.
-  await frame.evaluate(async caster=>{
-    const ability={name:'Smoke Bomb',keywords:'Area',action_type:'Maneuver',automation:{
-      schema:'ability-automation/v3',version:3,keywords:['Area'],keepsHidden:true,
-      cards:[
-        {type:'target',id:'t',name:'escapees',mode:'token',predicate:'ally',count:{value:1,mode:'exact'},
-          near:{group:'self',within:1,confirm:false},distance:{form:'burst',value:1}},
-        {type:'effect',id:'a',target:'escapees',effects:[{kind:'move',verb:'shift',distance:'halfSpeed'}]},
-        {type:'effect',id:'b',target:'self',effects:[{kind:'ifPrompt',question:'Does Vesper shift and hide?',
-          yesLabel:'Shift and hide',noLabel:'Skip',target:'self',then:[{kind:'move',verb:'shift',distance:'speed'},
-          {kind:'hide',mode:'auto'}],else:[]}]},
-      ],
-    }};
-    const ctx=window.MonsterAbilityRunner._buildContext(caster.monster,ability,'maneuver',caster);
-    const order=[];
-    const observe=e=>{if(e.detail.sourceId===caster.id)order.push('cast');};
-    document.addEventListener('ability-automation:committed',observe);
-    // Keep the movement decisions local to this test. Leave the board and actual
-    // runner in charge of targeting, the committed cast and its visual.
-    ctx.forceMove=async p=>{order.push('shift');return {movedDistance:p.distance};};
-    ctx.requestHeroMove=async p=>{order.push('shift');return {results:p.moves.map(m=>({placementId:m.placementId,moved:true}))};};
-    ctx.applyCondition=async()=>({applied:true});
-    const choose=setInterval(()=>document.querySelector('[data-if-prompt-answer="yes"]')?.click(),30);
-    try {
-      await window.AbilityAutomationRunner.open(ctx);
-      if(order[0]!=='cast'||order.filter(x=>x==='cast').length!==1||!order.includes('shift'))
-        throw Error('Expected one cast before shifts, got '+JSON.stringify(order));
-    } finally {
-      clearInterval(choose);
-      document.removeEventListener('ability-automation:committed',observe);
+  async function checkSmoke(player) {
+    await wait(frame,s=>s.count>one.count*3.5,'links restored to GM');
+    await edit([3],{name:'Freed Child'});
+    await wait(frame,s=>s.count>0 && s.count<five.count-22 && s.models.includes('captive-child'),'release keeps the mini');
+    await edit([3],{name:'Prisoner Child'});
+    await wait(frame,s=>s.count>five.count-12,'relabeled captive rejoins');
+    await edit([1],{column:9,row:13});
+    await wait(frame,s=>s.count>five.count+35,'moving pays out links');
+    await edit([1],{column:12,row:11});
+    await wait(frame,s=>s.count<five.count+15,'return retracts links');
+    await edit([0],null);
+    await wait(frame,s=>s.draws===0 && !s.models.includes('clawthesis-chain-devil'),'remove holder');
+    await open();
+    await page.locator('.tile[data-id="mon_ashgrave-clawthesis"] .art').waitFor();
+    await page.locator('.gallery-top [data-hidden]').click();
+    assert.equal((await drop(0)).hidden,false);
+    await close();
+    const cues=[];
+    function collect(req) {
+      if(req.method()==='POST' && req.url().includes('/api/v2/commands.php')){
+        const data=req.postDataJSON();
+        if(data.payload?.ping?.type==='miniEffect')cues.push(data);
+      }
     }
-  },vesper);
-  await frame.waitForFunction(()=>!!window.vtt3d.view.scene.getObjectByName('vtt-area-smoke'),null,{timeout:4000});
-  await page.waitForTimeout(930);
-  if(process.env.MINI_SHOTS) await page.screenshot({path:process.env.MINI_SHOTS+'/smoke.png'});
-  assert.equal(await smoke(),true);
-  await frame.waitForFunction(()=>!window.vtt3d.view.scene.getObjectByName('vtt-area-smoke'),null,{timeout:5400});
-  assert.ok((await state(frame)).count>150);
-  console.log('Smoke renders through the board callback, expires, and leaves the chains active');
-  console.log('Release, movement, remove and re-add passed');
+    page.on('request',collect);
+    player.on('request',collect);
+    const hidden=token(await snapshot(),6);
+    await frame.evaluate(sourceId=>document.dispatchEvent(new CustomEvent('ability-automation:committed',{
+      detail:{sourceId,actionName:'Smoke Bomb'},
+    })),hidden.id);
+    await page.waitForTimeout(160);
+    assert.equal(cues.length,0,'no hidden broadcast');
+    assert.ok(!(await state(player)).models.includes('vesper-nyxvale'));
+    await edit([6],{hidden:false});
+    const vesper=token(await snapshot(),6);
+    await frame.waitForFunction(()=>window.vtt3dRenderer.getContext().placements.some(p=>p.name==='Vesper Nyxvale'&&!p.hidden));
+    await wait(frame,s=>s.count>one.count*3.5,'re-added holder');
+    await wait(frame,s=>s.models.includes('vesper-nyxvale'),'Vesper model');
+    await wait(player,s=>s.models.includes('vesper-nyxvale'),'Vesper in player browser');
+    await player.evaluate(()=>window.vtt3dRenderer.setCameraState({target:[13.5,0,10.5],position:[13.5,5.8,16.5]}));
+    const smoke=()=>frame.evaluate(()=>!!window.vtt3d.view.scene.getObjectByName('vtt-area-smoke'));
+    assert.equal(await smoke(),false);
+    // Run the actual three-card burst. Nearby allies are automatically selected,
+    // so a synthetic targeted event would not cover Vesper's automation.
+    await frame.evaluate(async caster=>{
+      const ability={name:'Smoke Bomb',keywords:'Area',action_type:'Maneuver',automation:{
+        schema:'ability-automation/v3',version:3,keywords:['Area'],keepsHidden:true,
+        cards:[
+          {type:'target',id:'t',name:'escapees',mode:'token',predicate:'ally',count:{value:1,mode:'exact'},
+            near:{group:'self',within:1,confirm:false},distance:{form:'burst',value:1}},
+          {type:'effect',id:'a',target:'escapees',effects:[{kind:'move',verb:'shift',distance:'halfSpeed'}]},
+          {type:'effect',id:'b',target:'self',effects:[{kind:'ifPrompt',question:'Does Vesper shift and hide?',
+            yesLabel:'Shift and hide',noLabel:'Skip',target:'self',then:[{kind:'move',verb:'shift',distance:'speed'},
+            {kind:'hide',mode:'auto'}],else:[]}]},
+        ],
+      }};
+      const ctx=window.MonsterAbilityRunner._buildContext(caster.monster,ability,'maneuver',caster);
+      const order=[];
+      const observe=e=>{if(e.detail.sourceId===caster.id)order.push('cast');};
+      document.addEventListener('ability-automation:committed',observe);
+      // Keep the movement decisions local to this test. Leave the board and actual
+      // runner in charge of targeting, the committed cast and its visual.
+      ctx.forceMove=async p=>{order.push('shift');return {movedDistance:p.distance};};
+      ctx.requestHeroMove=async p=>{order.push('shift');return {results:p.moves.map(m=>({placementId:m.placementId,moved:true}))};};
+      ctx.applyCondition=async()=>({applied:true});
+      const choose=setInterval(()=>document.querySelector('[data-if-prompt-answer="yes"]')?.click(),30);
+      try {
+        await window.AbilityAutomationRunner.open(ctx);
+        if(order[0]!=='cast'||order.filter(x=>x==='cast').length!==1||!order.includes('shift'))
+          throw Error('Expected one cast before shifts, got '+JSON.stringify(order));
+      } finally {
+        clearInterval(choose);
+        document.removeEventListener('ability-automation:committed',observe);
+      }
+    },vesper);
+    await frame.waitForFunction(()=>!!window.vtt3d.view.scene.getObjectByName('vtt-area-smoke'),null,{timeout:4000});
+    await player.waitForFunction(()=>!!window.vtt3d.view.scene.getObjectByName('vtt-area-smoke'),null,{timeout:4300});
+    const clouds=f=>f.evaluate(()=>window.vtt3d.view.scene.getObjectByName('vtt-hero-minis').children.filter(o=>o.name==='vtt-area-smoke').map(o=>o.position.toArray()));
+    const origin=await clouds(frame);
+    assert.equal(origin.length,1,'no echoed cast');
+    assert.deepEqual(await clouds(player),origin);
+    assert.equal(cues.length,1,'one shared cue per cast across both browsers');
+    assert.deepEqual(Object.keys(cues[0].payload.ping).sort(),['slot','sourceId','type']);
+    assert.ok(!Object.values((await snapshot()).state.pings??{}).some(p=>p.type==='miniEffect'));
+    await page.waitForTimeout(470);
+    if(process.env.MINI_SHOTS) await page.screenshot({path:process.env.MINI_SHOTS+'/smoke.png'});
+    if(process.env.MINI_SHOTS) await player.screenshot({path:process.env.MINI_SHOTS+'/player-smoke.png'});
+    assert.equal(await smoke(),true);
+    await edit([6],{column:11,row:10});
+    await player.waitForFunction(()=>window.vtt3dRenderer.getContext().placements.some(p=>p.mini?.model==='vesper-nyxvale'&&p.column===11),null,{timeout:3500});
+    assert.deepEqual(await clouds(player),origin,'cloud stays at the cast location');
+    assert.deepEqual(await clouds(frame),origin);
+    await frame.waitForFunction(()=>!window.vtt3d.view.scene.getObjectByName('vtt-area-smoke'),null,{timeout:5400});
+    await player.waitForFunction(()=>!window.vtt3d.view.scene.getObjectByName('vtt-area-smoke'),null,{timeout:2500});
+    const replay=(await (await player.request.get(api+'sync.php?after='+cues[0].baseRevision)).json()).recovery;
+    const cue=replay.events.find(e=>e.entityId===cues[0].entityId);
+    assert.ok(cue?.payload?.ping?.ageMs>=4500,'server ages fallback events across the five-second cast');
+    await player.reload();
+    await ready(player);
+    await wait(player,s=>s.models.includes('vesper-nyxvale'),'restored Vesper');
+    assert.deepEqual(await clouds(player),[]);
+    assert.equal(cues.length,1);
+    assert.ok((await state(frame)).count>150);
+    console.log('Shared smoke at original square, single ping, expiry and reconnect passed');
+    console.log('Release, movement, remove and re-add passed');
+  }
   const original=(await snapshot()).state.routing.mapUrl;
   async function switchScene(id,mapUrl) {
     const s=await snapshot();

@@ -278,3 +278,24 @@ test('Vesper’s confirmed burst is anchored to the cast, expires at five second
   fire();await settle();assert.equal(parent.children.length,1);
   fx.dispose();fire();await settle();assert.equal(parent.children.length,0);
 });
+
+test('remote puffs never echo, outlive five seconds, or reveal an unseen caster',async()=>{
+  const events=new EventTarget(), parent=new THREE.Group(), mini=new THREE.Group();
+  mini.userData.model='vesper-nyxvale';
+  let time=0,visible=false,sent=0;
+  const fx=createMiniEffects(parent,config.effects,{events,now:()=>time,canSee:()=>visible});
+  events.addEventListener('vtt:share-mini-effect',()=>sent++);
+  const tick=()=>{fx.observe(mini,{id:'v'},{});return fx.update(.1);};
+  const receive=(ageMs,slot=0)=>events.dispatchEvent(new CustomEvent('vtt:receive-mini-effect',{
+    detail:{sourceId:'v',slot,ageMs},
+  }));
+  const settle=async()=>{await import('../../../../board3d/area-smoke.mjs');await new Promise(resolve=>setImmediate(resolve));tick();};
+  tick();receive(20);visible=true;tick();receive(5000);receive(100,9);
+  await settle();assert.equal(parent.children.length,0);
+  receive(3100);await settle();assert.equal(parent.children.length,1);
+  assert.equal(tick(),false,'smoke needs no shadow update');
+  time=1899;tick();assert.equal(parent.children.length,1);
+  time=1900;tick();assert.equal(parent.children.length,0);
+  receive(0);await settle();assert.equal(parent.children.length,1);
+  fx.dispose();assert.equal(parent.children.length,0);assert.equal(sent,0);
+});

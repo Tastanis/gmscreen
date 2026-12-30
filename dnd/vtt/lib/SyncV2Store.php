@@ -944,6 +944,17 @@ final class SyncV2Store
                     $eventType = $domain === 'templates' ? 'template.updated' : 'drawing.updated';
                     $eventPayload = [$payloadKey => $entry];
                 }
+            } elseif ($type === 'ping.add' && $payload['ping']['type'] === 'miniEffect') {
+                // A short visual cue uses the existing event stream only. Never add
+                // it to map pings, undo, or a saved scene. No client coordinates.
+                $ping = $payload['ping'];
+                $source = $state['placements'][$sceneId][$ping['sourceId']] ?? null;
+                if (!is_array($source) || $this->placementIsHidden($source)
+                    || (!$isGm && !$this->playerMayMovePlacement($source))) {
+                    throw new InvalidArgumentException('Effect source is unavailable.');
+                }
+                $eventType = 'ping.added';
+                $eventPayload = ['ping' => $ping];
             } elseif ($type === 'ping.add') {
                 $state['pings'] = is_array($state['pings'] ?? null) ? $state['pings'] : [];
                 if (isset($state['pings'][$entityId])) {
@@ -4054,7 +4065,14 @@ final class SyncV2Store
         if ($type === 'ping.add' && !is_array($payload['ping'] ?? null)) {
             throw new InvalidArgumentException('ping.add requires ping.');
         }
-        if ($type === 'ping.add') {
+        if ($type === 'ping.add' && ($payload['ping']['type'] ?? '') === 'miniEffect') {
+            $sourceId = $this->normalizeOptionalId($payload['ping']['sourceId'] ?? null);
+            $slot = $payload['ping']['slot'] ?? null;
+            if ($sourceId === null || !is_int($slot) || $slot < 0 || $slot > 255) {
+                throw new InvalidArgumentException('Invalid effect source or slot.');
+            }
+            $payload = ['ping' => ['type' => 'miniEffect', 'sourceId' => $sourceId, 'slot' => $slot]];
+        } elseif ($type === 'ping.add') {
             $x = $payload['ping']['x'] ?? null;
             $y = $payload['ping']['y'] ?? null;
             if (

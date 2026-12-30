@@ -156,6 +156,7 @@ import { mountStairsTool } from './stairs-tool.js';
 import { mountStairsTrigger } from './stairs-trigger.js';
 import { createConditionTooltips } from './condition-tooltips.js';
 import { createMapPings } from './map-pings.js';
+import { createEffectPings } from './effect-pings.js';
 import { createTokenInteractions } from './token-interactions.js';
 import { createTokenMovementRuntime } from '../sync-v2/token-movement-runtime.js';
 import { changedRoutePrompt, moveOriginChanged } from '../sync-v2/movement-review.js';
@@ -970,6 +971,10 @@ export function mountBoardInteractions(store, routes = {}) {
   const templatesV2Enabled = syncV2Config?.domains?.templates === true;
   const drawingsV2Enabled = syncV2Config?.domains?.drawings === true;
   const pingsV2Enabled = syncV2Config?.domains?.pings === true;
+  const effectPings = pingsV2Enabled && createEffectPings({
+    events:document, getSceneId:getActiveSceneId, runtime:()=>tokenMovementRuntime, endpoint:routes.syncV2Commands,
+  });
+  if (effectPings) document.addEventListener('vtt:share-mini-effect',effectPings.send);
   const fogV2Enabled = syncV2Config?.domains?.fog === true;
   const levelsV2Enabled = syncV2Config?.domains?.levels === true;
   const scenesV2Enabled = syncV2Config?.domains?.scenes === true;
@@ -1546,6 +1551,7 @@ export function mountBoardInteractions(store, routes = {}) {
   }
 
   function applyConfirmedBoardDomain(snapshot, changeSet, context = {}) {
+    if (changeSet.pings && effectPings && effectPings.receive(context.event)) return;
     notifyCoordinateView();
     // The floor as it was before this change, so the squares this change broke can be told (dropOnNewlyBrokenFloor).
     if (changeSet.environment) dropOnNewlyBrokenFloor({ noteOnly: true });

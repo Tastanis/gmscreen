@@ -18,11 +18,11 @@ export function createMiniEffects(parent, definitions, {
   for (const [model, specs] of Object.entries(definitions || {})) {
     if (!Array.isArray(specs)) continue;
     const bindings = [], used = new Set();
-    for (const spec of specs) {
+    for (const [slot,spec] of specs.entries()) {
       const entry = effects.get(spec?.id);
       if (entry?.on && entry.on === spec.on && spec.enabled !== false && typeof spec.ability === 'string' && spec.ability.trim()) {
         if (!triggers.has(model)) triggers.set(model, new Map());
-        triggers.get(model).set(spec.ability.trim().toLowerCase(), {entry,spec});
+        triggers.get(model).set(spec.ability.trim().toLowerCase(), {entry,spec,slot});
         continue;
       }
       if (!entry?.roles || spec.enabled === false || !entry.roles.includes(spec.role)) continue;
@@ -47,14 +47,33 @@ export function createMiniEffects(parent, definitions, {
     const {sourceId, actionName} = event.detail ?? {};
     const source = sources.get(sourceId);
     const match = source?.actions.get(String(actionName || '').trim().toLowerCase());
-    if (!match || disposed || bursts.size >= 12) return;
-    const burst = {start:now(), position:source.mini.position.clone(), params:match.spec.params || {}};
+    if (!match || !play(source,match,0)) return;
+    events?.dispatchEvent(new CustomEvent('vtt:share-mini-effect',{detail:{sourceId,slot:match.slot}}));
+  }
+
+  function onRemote(event) {
+    const {sourceId,slot,ageMs} = event.detail ?? {};
+    const source = sources.get(sourceId);
+    if (!source || !Number.isFinite(ageMs) || ageMs < 0) return;
+    for (const match of source.actions.values()) {
+      if (match.slot === slot) { play(source,match,ageMs); break; }
+    }
+  }
+
+  function play(source,match,ageMs) {
+    const params = match.spec.params || {};
+    if (disposed || bursts.size >= 12 || ageMs >= Math.min(20,Math.max(.2,Number(params.seconds)||5))*1000) return false;
+    const burst = {start:now()-ageMs, position:source.mini.position.clone(), params};
     bursts.add(burst);
     match.entry.load().then(module => {
       if (bursts.has(burst)) burst.create = module.createEffect;
     }).catch(error => { bursts.delete(burst); console.warn('[3D board] Effect unavailable',error); });
+    return true;
   }
-  if (triggers.size) events?.addEventListener('ability-automation:committed', onTrigger);
+  if (triggers.size) {
+    events?.addEventListener('ability-automation:committed', onTrigger);
+    events?.addEventListener('vtt:receive-mini-effect', onRemote);
+  }
 
   function observe(mini, record, profile) {
     const bindings = models.get(mini.userData.model);
@@ -158,7 +177,8 @@ export function createMiniEffects(parent, definitions, {
       for (const [id,source] of sources) if (source.seen !== frame) sources.delete(id);
       for (const burst of bursts) {
         if (!burst.create) continue;
-        redraw = true;
+        // Unlit particles animate in the normal render pass. They do not
+        // cast shadows, so leave the board's shadow map asleep.
         try {
           burst.effect ??= burst.create(parent,burst.position,burst.params);
           if (burst.effect.update((now()-burst.start)/1000)) continue;
@@ -183,7 +203,10 @@ export function createMiniEffects(parent, definitions, {
     },
     dispose() {
       disposed = true;
-      if (triggers.size) events?.removeEventListener('ability-automation:committed', onTrigger);
+      if (triggers.size) {
+        events?.removeEventListener('ability-automation:committed', onTrigger);
+        events?.removeEventListener('vtt:receive-mini-effect', onRemote);
+      }
       for (const burst of bursts) burst.effect?.dispose();
       bursts.clear(); sources.clear(); triggers.clear();
       for (const pool of active) { release(pool); pool.members.clear(); }

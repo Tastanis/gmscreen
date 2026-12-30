@@ -9,7 +9,11 @@ function pingCheck(bool $ok, string $message): void { if (!$ok) throw new Runtim
 $database = sys_get_temp_dir() . '/vtt-ping-' . bin2hex(random_bytes(6)) . '.sqlite';
 $store = new SyncV2Store($database);
 try {
-    $store->migrateLegacyPlacements(['placements'=>['scene'=>[]]]);
+    $store->migrateLegacyPlacements(['placements'=>['scene'=>[
+        ['id'=>'caster', 'name'=>'Caster', 'team'=>'enemy', 'column'=>1, 'row'=>2],
+        ['id'=>'secret', 'hidden'=>true, 'column'=>4, 'row'=>3],
+        ['id'=>'friend', 'team'=>'ally', 'column'=>2, 'row'=>2],
+    ]]]);
     $send = static function (string $id, array $ping, string $actor = 'cal', bool $gm = false) use ($store) {
         $snap = $store->getSnapshot();
         return $store->acceptBoardDomainCommand(['type'=>'ping.add','operationId'=>'ping-height-' . $id,'sceneId'=>'scene','entityId'=>$id,'baseRevision'=>$snap['revision'],'payload'=>['ping'=>$ping]], $actor, $gm);
@@ -43,6 +47,23 @@ try {
     }
     $send('plain', ['x'=>0.2, 'y'=>0.2, 'type'=>'ping', 'camera'=>$camera], 'gm', true);
     pingCheck(!array_key_exists('camera', $store->getSnapshot()['state']['pings']['plain']), 'An ordinary ping carries no camera');
+    $before = $store->getSnapshot()['state'];
+    $visual = ['type'=>'miniEffect','sourceId'=>'caster','slot'=>0];
+    $played = $send('burst', $visual + ['camera'=>$camera, 'x'=>1, 'name'=>'Never send this'], 'gm', true);
+    pingCheck($played['event']['payload'] === ['ping'=>$visual], 'A cue has no coordinates, names or camera.');
+    pingCheck($store->getSnapshot()['state'] === $before, 'The animation leaves the world and saved pings intact.');
+    pingCheck($send('burst',$visual,'gm',true)['idempotent'], 'A repeated command is only accepted once.');
+    foreach ([
+        ['secret', 0, true], ['missing', 0, true], ['caster', 0, false],
+        ['caster', -1, true], ['caster', 256, true], ['caster', '0', true],
+    ] as $k=>[$source,$slot,$gm]) {
+        try {
+            $send('reject-'.$k, ['type'=>'miniEffect','sourceId'=>$source,'slot'=>$slot], $gm?'gm':'cal', $gm);
+            pingCheck(false, 'Unexpected effect accepted for case ' . $k);
+        } catch (InvalidArgumentException $expected) {}
+    }
+    pingCheck($send('party', ['type'=>'miniEffect','sourceId'=>'friend','slot'=>1])['status']==='accepted',
+        'Player-controlled tokens may also share registered effects.');
     unset($store);
 } finally { @unlink($database); }
 echo "ping height: a ping carries the height of what was clicked; the Director's view-move carries his camera\n";

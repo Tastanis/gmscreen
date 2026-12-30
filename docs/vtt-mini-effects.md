@@ -67,8 +67,19 @@ A captive binding can be copied as a single entry in a model's array.
 Vesper's current ability automatically finds nearby allies. Use Smoke Bomb
 to see the 3×3 burst where Vesper stood, even if she then shifts or hides.
 Canceling before committing the maneuver creates no smoke.
-The animation runs on the board resolving the ability. It sends no message
-to other browsers and adds no saved zone, cover or visibility rule.
+Everyone viewing that scene who can see the caster gets the same visual.
+It adds no saved zone, cover or visibility rule. The caster's browser
+starts immediately. Other browsers use the usual board connection and
+skip elapsed animation time. A slow or disconnected viewer can miss the
+puff without interrupting the ability.
+
+One transient ping sends only the source placement ID and effect slot
+within the model's array. Each viewer uses their own visible miniature
+and the local configuration. No location, name, artwork or script is
+transmitted in the cue. The server checks the source and scene. Its
+bounded event history supports catch-up, and no visual enters saved
+map pings, character data or undo history. Rendering requires no polling
+of its own. An expired cue cannot restart the burst.
 
 Copy this entry to another model's effects array to reuse it. Match the
 ability's display name and set the radius in squares. Use `"enabled": false`
@@ -113,12 +124,13 @@ Run the physics and lifecycle tests and the separate Chrome test from the
 repository root. The latter creates its own temporary site, casts and maps.
 
 ```powershell
-node --test dnd/vtt/assets/js/ui/__tests__/captive-chains.test.mjs
+node --test dnd/vtt/assets/js/ui/__tests__/captive-chains.test.mjs dnd/vtt/assets/js/ui/__tests__/effect-pings.test.mjs
 $env:VTT_TEST_MINI_EFFECTS='1'
 node --test --test-name-pattern="3D mini effects" dnd/vtt/assets/js/ui/__tests__/pages-start.test.mjs
 Remove-Item Env:VTT_TEST_MINI_EFFECTS
 ```
 
-Release the version file, the ability automation `runner.js`, `integration.mjs`, `minis.mjs`, `mini-effects.mjs`,
-`captive-chains.mjs`, `area-smoke.mjs` and `assets/minis/minis.json` together. The existing
-models are unchanged. The PHP import map versions the new modules automatically.
+Release the complete build together, including the ability runner, board
+scripts, sync reducer, effect modules, JSON configuration and the PHP
+changes in `SyncV2Store.php` and `api/v2/_common.php`. The existing
+models are unchanged. Refresh open Tables after deployment.

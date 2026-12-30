@@ -647,6 +647,27 @@ function vttSyncV2RedactedEvent(array $event): array
 
 function vttSyncV2ProjectEventForUser(array $event, array $auth): array
 {
+    if (($event['type'] ?? '') === 'ping.added' && ($event['payload']['ping']['type'] ?? '') === 'miniEffect') {
+        // Compute elapsed time on one clock, including on a fallback poll. Old
+        // cues advance the revision without replaying an expired animation.
+        $age = max(0, (int) floor(microtime(true) * 1000) - (int) ($event['serverTime'] ?? 0));
+        if ($age >= 20000) return vttSyncV2RedactedEvent($event);
+        $event['payload']['ping']['ageMs'] = $age;
+        if (empty($auth['isGM'])) {
+            $state = vttSyncV2Store()->getSnapshot()['state'];
+            $scene = $event['sceneId'];
+            $routing = $state['routing'] ?? [];
+            $source = $state['placements'][$scene][$event['payload']['ping']['sourceId']] ?? null;
+            if (!empty($routing['playerMapDisabled'])
+                || ($routing['playerActiveSceneId'] ?? $routing['activeSceneId'] ?? null) !== $scene
+                || !is_array($source)
+                || vttSyncV2PlacementHiddenForPlayer($source, $state['sceneConfig'][$scene] ?? [])) {
+                return vttSyncV2RedactedEvent($event);
+            }
+            $event['actorId'] = null;
+        }
+        return $event;
+    }
     if (($auth['isGM'] ?? false) === true) {
         return $event;
     }
