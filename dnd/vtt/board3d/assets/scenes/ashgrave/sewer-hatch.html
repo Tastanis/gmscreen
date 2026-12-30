@@ -1,0 +1,30 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ashgrave sewer hatch</title>
+<style>body{background:#1b1c20;color:#f2ede5;font:18px/1.5 system-ui;max-width:30em;margin:10vh auto;padding:1rem}button{font:inherit;padding:.5rem 1rem}p{color:#d5cec2}</style>
+<h1>Ashgrave sewer hatch</h1><p id="status" role="status">Checking the Table…</p><button id="toggle" disabled></button>
+<script type="module">
+import {lidState,changeLid} from './sewer-lid.mjs';
+const status=document.querySelector('#status'),button=document.querySelector('#toggle');
+let sceneId,open;
+async function api(path,body){
+  const res=await fetch('/dnd/vtt/api/v2/'+path+'.php',{method:body?'POST':'GET',cache:'no-store',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+  if(!res.ok)throw Error((await res.json()).error||('Table returned '+res.status));
+  return res.json();
+}
+async function refresh(change=false){
+  button.disabled=true;
+  try{
+    const {snapshot}=await api('snapshot');
+    const id=snapshot.state.routing.activeSceneId,cfg=snapshot.state.sceneConfig[id],walls=cfg.environment.walls;
+    const current=lidState(walls.value);
+    if(change){
+      if(id!==sceneId||current!==open)throw Error('The scene or hatch changed. Check its current state before trying again.');
+      await api('commands',{type:'environment.set',sceneId:id,baseRevision:snapshot.revision,entityRevision:cfg._revision,operationId:crypto.randomUUID(),payload:{field:'walls',value:changeLid(walls.value,!current),expectedRevision:walls.revision}});
+      return await refresh();
+    }
+    sceneId=id;open=current;
+    status.textContent=open?'Open. The shaft drops 15 feet into the South Tunnel.':'Closed. The iron cover supports tokens at street height.';
+    button.textContent=open?'Close hatch':'Slide hatch open';button.disabled=false;
+  }catch(e){status.textContent=e.message;button.textContent='Check Table';button.disabled=false;sceneId=null;}
+}
+button.onclick=()=>refresh(Boolean(sceneId));refresh();
+</script></html>

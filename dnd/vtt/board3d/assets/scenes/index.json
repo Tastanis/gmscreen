@@ -1,5 +1,527 @@
 [
   {
+    "id": "ashgrave-finish-8f01d577a0e2",
+    "note": "Ashgrave Manor - Pass 43 finished manor",
+    "match": {
+      "terrain": [
+        281,
+        313
+      ],
+      "roofs": [
+        "ashgrave-ground-support-38-34-finish",
+        "ashgrave-hatch-lid-closed",
+        "ash-slate-roof-foyer-29-42",
+        "ash-slate-turret-landing-36-30"
+      ]
+    },
+    "glb": "ashgrave/Ashgrave-finish-8f01d577a0e2.glb",
+    "levels": {
+      "level-0": 0,
+      "sewer-lid": 6,
+      "level-3": 6,
+      "level-6": 9,
+      "level-9": 12,
+      "level-12": 15,
+      "level-15": 18,
+      "scenery": 0
+    },
+    "light": {
+      "hemi": [
+        "#8f98b8",
+        "#34303a",
+        3.3
+      ],
+      "sun": [
+        "#ddd5ca",
+        3
+      ],
+      "rim": 1.1,
+      "exposure": 1.5,
+      "minis": 0.2
+    },
+    "terrainZoneFills": {
+      "water": false
+    },
+    "materials": {
+      "sump-water": {
+        "envMapIntensity": 0,
+        "roughness": 0.2,
+        "animation": "swamp-ripples",
+        "rippleSources": [
+          {
+            "x": 36.5,
+            "z": 53.5,
+            "radius": 0.5,
+            "reach": 1.8,
+            "phase": 0
+          },
+          {
+            "x": 35.5,
+            "z": 55.5,
+            "radius": 0.5,
+            "reach": 1.8,
+            "phase": 1.37
+          },
+          {
+            "x": 35.5,
+            "z": 57.5,
+            "radius": 0.5,
+            "reach": 1.8,
+            "phase": 2.74
+          },
+          {
+            "x": 35.5,
+            "z": 60,
+            "radius": 1,
+            "reach": 1.8,
+            "phase": 4.11
+          },
+          {
+            "x": 33.5,
+            "z": 41.5,
+            "radius": 0.5,
+            "reach": 1.8,
+            "phase": 5.48
+          },
+          {
+            "x": 38.5,
+            "z": 41.5,
+            "radius": 0.5,
+            "reach": 1.8,
+            "phase": 0.57
+          },
+          {
+            "x": 33.5,
+            "z": 47.5,
+            "radius": 0.5,
+            "reach": 1.8,
+            "phase": 1.94
+          },
+          {
+            "x": 38.5,
+            "z": 47.5,
+            "radius": 0.5,
+            "reach": 1.8,
+            "phase": 3.31
+          },
+          {
+            "x": 33.35,
+            "z": 49.75,
+            "radius": 1.15,
+            "reach": 1.8,
+            "phase": 4.68
+          },
+          {
+            "x": 30.5,
+            "z": 45.35,
+            "radius": 0.35,
+            "reach": 1.8,
+            "phase": 6.05
+          },
+          {
+            "x": 41.5,
+            "z": 43.8,
+            "radius": 0.8,
+            "reach": 1.8,
+            "phase": 1.14
+          },
+          {
+            "x": 41.6,
+            "z": 48.65,
+            "radius": 1.35,
+            "reach": 1.8,
+            "phase": 2.51
+          },
+          {
+            "x": 31.4,
+            "z": 42,
+            "radius": 0.3,
+            "reach": 2.2,
+            "phase": 1
+          },
+          {
+            "x": 31.4,
+            "z": 47,
+            "radius": 0.3,
+            "reach": 2.2,
+            "phase": 2.9
+          },
+          {
+            "x": 40.6,
+            "z": 42,
+            "radius": 0.3,
+            "reach": 2.2,
+            "phase": 4.8
+          },
+          {
+            "x": 40.6,
+            "z": 47,
+            "radius": 0.3,
+            "reach": 2.2,
+            "phase": 6.7
+          },
+          {
+            "x": 36,
+            "z": 49.8,
+            "radius": 0.3,
+            "reach": 2.2,
+            "phase": 2.32
+          },
+          {
+            "x": 33,
+            "z": 49.9,
+            "radius": 0.3,
+            "reach": 2.2,
+            "phase": 4.22
+          }
+        ],
+        "rippleColor": "#3a4a3c",
+        "rippleSpeed": 0.45,
+        "waterColor": "#0b130f"
+      },
+      "black-marble-slabs": {
+        "envMapIntensity": 0.06,
+        "roughness": 0.82
+      },
+      "heath-stone": {
+        "envMapIntensity": 0
+      },
+      "wet": {
+        "envMapIntensity": 0.25
+      },
+      "causeway-flagstones": {
+        "envMapIntensity": 0.12
+      },
+      "weathered-lead": {
+        "envMapIntensity": 0
+      },
+      "stone": {
+        "envMapIntensity": 0
+      },
+      "stone-ext": {
+        "envMapIntensity": 0
+      },
+      "smooth": {
+        "envMapIntensity": 0
+      },
+      "carved-basalt": {
+        "envMapIntensity": 0
+      },
+      "slate": {
+        "envMapIntensity": 0
+      },
+      "ground": {
+        "envMapIntensity": 0
+      },
+      "wood": {
+        "envMapIntensity": 0
+      },
+      "bark": {
+        "envMapIntensity": 0
+      },
+      "plain": {
+        "envMapIntensity": 0
+      },
+      "plain2": {
+        "envMapIntensity": 0
+      },
+      "leaf": {
+        "envMapIntensity": 0
+      },
+      "iron": {
+        "envMapIntensity": 0
+      },
+      "gold": {
+        "envMapIntensity": 0
+      },
+      "carve": {
+        "envMapIntensity": 0
+      },
+      "portraits": {
+        "envMapIntensity": 0
+      },
+      "bluggult-hoard": {
+        "envMapIntensity": 0
+      }
+    },
+    "pieces": "ashgrave/pieces-finish-3f0554552591.json",
+    "floorView": {
+      "guardOpenings": true,
+      "exterior": {
+        "name": "Street",
+        "height": 3,
+        "cover": 6,
+        "bounds": [
+          0,
+          61,
+          70,
+          78
+        ]
+      }
+    }
+  },
+  {
+    "id": "ashgrave-finish-7d0c4f30d5c8",
+    "note": "Ashgrave Manor - Pass 43 finished manor",
+    "match": {
+      "terrain": [
+        281,
+        313
+      ],
+      "roofs": [
+        "ashgrave-ground-support-38-34-finish",
+        "ashgrave-hatch-lid-stowed",
+        "ash-slate-roof-foyer-29-42",
+        "ash-slate-turret-landing-36-30"
+      ]
+    },
+    "glb": "ashgrave/Ashgrave-finish-open-7d0c4f30d5c8.glb",
+    "levels": {
+      "level-0": 0,
+      "sewer-lid": 6,
+      "level-3": 6,
+      "level-6": 9,
+      "level-9": 12,
+      "level-12": 15,
+      "level-15": 18,
+      "scenery": 0
+    },
+    "light": {
+      "hemi": [
+        "#8f98b8",
+        "#34303a",
+        3.3
+      ],
+      "sun": [
+        "#ddd5ca",
+        3
+      ],
+      "rim": 1.1,
+      "exposure": 1.5,
+      "minis": 0.2
+    },
+    "terrainZoneFills": {
+      "water": false
+    },
+    "materials": {
+      "sump-water": {
+        "envMapIntensity": 0,
+        "roughness": 0.2,
+        "animation": "swamp-ripples",
+        "rippleSources": [
+          {
+            "x": 36.5,
+            "z": 53.5,
+            "radius": 0.5,
+            "reach": 1.8,
+            "phase": 0
+          },
+          {
+            "x": 35.5,
+            "z": 55.5,
+            "radius": 0.5,
+            "reach": 1.8,
+            "phase": 1.37
+          },
+          {
+            "x": 35.5,
+            "z": 57.5,
+            "radius": 0.5,
+            "reach": 1.8,
+            "phase": 2.74
+          },
+          {
+            "x": 35.5,
+            "z": 60,
+            "radius": 1,
+            "reach": 1.8,
+            "phase": 4.11
+          },
+          {
+            "x": 33.5,
+            "z": 41.5,
+            "radius": 0.5,
+            "reach": 1.8,
+            "phase": 5.48
+          },
+          {
+            "x": 38.5,
+            "z": 41.5,
+            "radius": 0.5,
+            "reach": 1.8,
+            "phase": 0.57
+          },
+          {
+            "x": 33.5,
+            "z": 47.5,
+            "radius": 0.5,
+            "reach": 1.8,
+            "phase": 1.94
+          },
+          {
+            "x": 38.5,
+            "z": 47.5,
+            "radius": 0.5,
+            "reach": 1.8,
+            "phase": 3.31
+          },
+          {
+            "x": 33.35,
+            "z": 49.75,
+            "radius": 1.15,
+            "reach": 1.8,
+            "phase": 4.68
+          },
+          {
+            "x": 30.5,
+            "z": 45.35,
+            "radius": 0.35,
+            "reach": 1.8,
+            "phase": 6.05
+          },
+          {
+            "x": 41.5,
+            "z": 43.8,
+            "radius": 0.8,
+            "reach": 1.8,
+            "phase": 1.14
+          },
+          {
+            "x": 41.6,
+            "z": 48.65,
+            "radius": 1.35,
+            "reach": 1.8,
+            "phase": 2.51
+          },
+          {
+            "x": 31.4,
+            "z": 42,
+            "radius": 0.3,
+            "reach": 2.2,
+            "phase": 1
+          },
+          {
+            "x": 31.4,
+            "z": 47,
+            "radius": 0.3,
+            "reach": 2.2,
+            "phase": 2.9
+          },
+          {
+            "x": 40.6,
+            "z": 42,
+            "radius": 0.3,
+            "reach": 2.2,
+            "phase": 4.8
+          },
+          {
+            "x": 40.6,
+            "z": 47,
+            "radius": 0.3,
+            "reach": 2.2,
+            "phase": 6.7
+          },
+          {
+            "x": 36,
+            "z": 49.8,
+            "radius": 0.3,
+            "reach": 2.2,
+            "phase": 2.32
+          },
+          {
+            "x": 33,
+            "z": 49.9,
+            "radius": 0.3,
+            "reach": 2.2,
+            "phase": 4.22
+          }
+        ],
+        "rippleColor": "#3a4a3c",
+        "rippleSpeed": 0.45,
+        "waterColor": "#0b130f"
+      },
+      "black-marble-slabs": {
+        "envMapIntensity": 0.06,
+        "roughness": 0.82
+      },
+      "heath-stone": {
+        "envMapIntensity": 0
+      },
+      "wet": {
+        "envMapIntensity": 0.25
+      },
+      "causeway-flagstones": {
+        "envMapIntensity": 0.12
+      },
+      "weathered-lead": {
+        "envMapIntensity": 0
+      },
+      "stone": {
+        "envMapIntensity": 0
+      },
+      "stone-ext": {
+        "envMapIntensity": 0
+      },
+      "smooth": {
+        "envMapIntensity": 0
+      },
+      "carved-basalt": {
+        "envMapIntensity": 0
+      },
+      "slate": {
+        "envMapIntensity": 0
+      },
+      "ground": {
+        "envMapIntensity": 0
+      },
+      "wood": {
+        "envMapIntensity": 0
+      },
+      "bark": {
+        "envMapIntensity": 0
+      },
+      "plain": {
+        "envMapIntensity": 0
+      },
+      "plain2": {
+        "envMapIntensity": 0
+      },
+      "leaf": {
+        "envMapIntensity": 0
+      },
+      "iron": {
+        "envMapIntensity": 0
+      },
+      "gold": {
+        "envMapIntensity": 0
+      },
+      "carve": {
+        "envMapIntensity": 0
+      },
+      "portraits": {
+        "envMapIntensity": 0
+      },
+      "bluggult-hoard": {
+        "envMapIntensity": 0
+      }
+    },
+    "pieces": "ashgrave/pieces-finish-open-b35963f6eea2.json",
+    "floorView": {
+      "guardOpenings": true,
+      "exterior": {
+        "name": "Street",
+        "height": 3,
+        "cover": 6,
+        "bounds": [
+          0,
+          61,
+          70,
+          78
+        ]
+      }
+    }
+  },
+  {
     "id": "medpilis",
     "note": "Medpilis 3D art (Map maker, pass 12). Matches the Medpilis v5b scene package.",
     "match": {

@@ -1,3 +1,4 @@
+import {exteriorCut,exteriorMinimum,throughOpening} from './floor-inspection.mjs';
 import {drawnFootprint,walking,followFooting,dragFooting,heldPosition,exactAim,inspectedLevel,onFlight,heightCue} from './walk-intent.mjs';
 import {routeLine,landingLine} from '../assets/js/ui/movement-options.mjs';
 import {portalAnchorVisible,parsePortalSpan,directorSeesPortal,portalFloorDrawn} from '../assets/js/ui/portal-visibility.mjs';
@@ -55,6 +56,7 @@ async function mount(){
   let found=0;for(const r of roofs)if(art.roofs.has(r.id))found++;return found>=art.roofs.size*.8;
  }
 
+ let floorView=null,openingHit=null;
  let sceneArtParts=[],sceneArtPieces=null,piecesAt='',clearChains=null;
  let minis=null,miniIds='',profiles=new Map(),profilesFor=null;
  // Tokens are shown moving, not set down at once (token-motion.mjs; Brandon, December 3, 2026). `motion` says where a
@@ -322,16 +324,18 @@ async function mount(){
    effects=createEffectOverlays({scene:view.scene,heightFor:id=>bridge.heightFor(id)});startLayers();
    minis?.dispose();minis=createMinis(view.scene);miniIds='';moveFx?.dispose();moveFx=createMoveFx(view.scene);motion.forget();motionFor=null;
    // A map with its own 3D art (scene-art.mjs) draws that art in place of its picture.
-   sceneArtPieces=null;
+   sceneArtPieces=null;floorView=null;openingHit=null;
    if(!useArt){const entry=await sceneArtFor(context);if(entry&&view===nextView){const art=await loadSceneArt(entry).catch(error=>{console.warn('[3D board] map art not loaded',error);return null;});
     if(art&&view===nextView){art.userData.parts??=[...art.children];view.useArtModel();
      // Where the art paints a ground zone itself (its water), the zone's coloured fill is left off (layers/terrain-zones.mjs).
      // Its breakable pieces follow the map's broken walls (breakable-art.mjs).
+     floorView=entry.floorView??null;
      view.terrainZoneFills=entry.terrainZoneFills||null;sceneArtPieces=art.userData.pieces||null;piecesAt='';
      // Each art part belongs to the floor at its height (a scene copy renames its floors, so names cannot be used).
      for(const part of art.userData.parts){const height=Number(entry.levels?.[part.name]),index=Number.isFinite(height)?Math.max(0,(data?.levels||[]).findIndex(l=>Math.abs(l.height-height)<.1)):0;view.addLevelArt(part,index,{always:index===0});sceneArtParts.push(part);}}}}
    if(!current()||view!==nextView)return;
    // "Loading scene…" stays until the scene's own 3D art is in, so its plain floor shapes are never shown first.
+   window.gmVision?.syncNavigation?.();
    showLoading(false);
    clearChains=addAccessChains(view,data.chains,data.levels);
    const own=!context.isGM&&(context.placements?.find(p=>p.visionOwners?.includes(String(context.user?.name||'').toLowerCase()))||context.placements?.find(p=>p.canMove));
@@ -359,6 +363,9 @@ async function mount(){
  // from `helpers`, so every layer measures the same way.
  const layerFactories=new Map(),layers=new Map();
  const helpers={
+  inspectionTitle(z){const b=floorView?.exterior;return b&&Number.isFinite(z)&&Math.abs(z-b.height)<.125?b.name:'';},
+  minimumInspection(own){return floorView&&own?exteriorMinimum(floorView,find(own.id),own.height):null;},
+  inspectionFloor(z){const b=floorView?.exterior;return b&&z>=b.height&&z<b.cover?context.levels?.find(l=>l.elevationSquares===b.cover)?.id:null;},
   toSquares(x,y){const v=context.view||{},g=v.gridSize||64,o=v.gridOffsets||{};return {x:(x-(o.left||0))/g,y:(y-(o.top||0))/g};},
   toMap(x,y){const v=context.view||{},g=v.gridSize||64,o=v.gridOffsets||{};return {x:(o.left||0)+x*g,y:(o.top||0)+y*g};},
   get gridSize(){return context.view?.gridSize||64;},
@@ -466,7 +473,13 @@ async function mount(){
  function explicitStack(x,y,p){
   return aimStack(view.stackAt(x,y),x,y,p,window.terrainPrototype?.supports,context.levels);
  }
+ function behindOpening(e,hit,feet){
+  if(!floorView?.guardOpenings)return false;
+  const z=window.gmVision?.pinned?viewHeight():feet;
+  return throughOpening(floorView,liveStructure().roofs,hit,z,h=>view.pointOnPlane(e.clientX,e.clientY,h));
+ }
  function walkerHit(e,p){
+  openingHit=null;
   const kind=movementKind(e);
   if(!p||airborne(p)||!view?.pickAll)return pickAtClient(e.clientX,e.clientY,{tokens:false});
   if(aim?.id===p.id){
@@ -486,13 +499,14 @@ async function mount(){
   }
   const level=bridge.heightFor?.(p.id);
   const tracking=held?.id===p.id&&!heldDecision?(held.stairId||held.landingStairId):null;
-  const hit=followFooting(hits,{actor:p,tracking});
+  let hit=followFooting(hits,{actor:p,tracking});
   // A thin continuous eave can occupy only part of the square. Don't
   // extend its snapping through a cutaway, a hole, or a visible deck.
   if(walking(kind)&&hit&&!hit.surfaceId&&!hit.rampId&&!tracking&&!window.gmVision?.pinned&&!p._floorTraversal&&Number.isFinite(level)&&hit.z<level-1.500001){
    const q=view.pointOnPlane(e.clientX,e.clientY,level);
-   return slopeContinuation(q,p,level,window.terrainPrototype?.supports,context.levels,reachesFor(p,kind))??hit;
+   hit=slopeContinuation(q,p,level,window.terrainPrototype?.supports,context.levels,reachesFor(p,kind))??hit;
   }
+  if(hit&&behindOpening(e,hit,level)){openingHit=hit;return null;}
   return hit;
  }
  function dragHit(e,p,air=drag?.air&&drag.id===p?.id?drag.air:null){
@@ -538,12 +552,18 @@ async function mount(){
   const id=drag?.id??clickMoveTokenId,p=find(id),e=hoverPointer;
   if(!p||!e||!view?.pickAll||context.busy||context.targetMode||(drag&&!drag.moved&&clickMoveTokenId!==id))return false;
   if(airborne(p)){sayHeld('A flier keeps its own height. Hold Z and drag to raise or lower it.',e);return false;}
-  const current=dragHit(e,p)??aim;if(!current)return false;
+  const current=dragHit(e,p)??aim;
+  if(!current&&openingHit){
+   const q=view.pointOnPlane(e.clientX,e.clientY,openingHit.z);
+   if(!q)return false;
+   aim={...openingHit,id,dx:openingHit.x-q.x,dy:openingHit.y-q.y};hoverSignature='';showHover(e,p);return true;
+  }
+  if(!current)return false;
   const next=(zDescending?nextSurfaceDown:nextSurfaceUp)(explicitStack(current.x,current.y,p),{reaches:reachesFor(p,movementKind(e)),current,level:bridge.heightFor?.(p.id)});
   if(!next){sayHeld('Nothing else above or below here.',e);return false;}
   const q=view.pointOnPlane(e.clientX,e.clientY,next.z);if(!q)return false;
   aim={...next,id,dx:next.x-q.x,dy:next.y-q.y};hoverSignature='';showHover(e,p);return true;}
- function cancelDrag(){aim=null;heldPick=null;stopHoverCheck();sayHeld(null);markHeld(null);clickMoveTokenId=null;
+ function cancelDrag(){openingHit=null;aim=null;heldPick=null;stopHoverCheck();sayHeld(null);markHeld(null);clickMoveTokenId=null;
   if(zTap){clearTimeout(zTap);zTap=null;}
   hoverPointer=null;held=null;const previous=drag;drag=null;if(previous&&tokenLayer.hasPointerCapture(previous.pointerId))tokenLayer.releasePointerCapture(previous.pointerId);bridge.endMovementPreview?.();clearGuides();hoverSignature='';}
  // A creature that is not the player's own is not moved, but it may be pushed (Ctrl held: a forced move).
@@ -589,7 +609,7 @@ async function mount(){
    const cursor=follow?view.pointOnPlane(e.clientX,e.clientY,z):null;
    stopHoverCheck();bridge.endMovementPreview?.();clearGuides();hoverSignature='';
    held=cursor?{id:p.id,x:cursor.x,y:cursor.y,z,inspect:null}:null;
-   sayHeld(aim?'Selected floor ends here. Tap Z to change floors or release to cancel.':'No ground here. Release to cancel.',e);return;
+   sayHeld(openingHit?'Opening · Tap Z to aim below. Release to cancel.':aim?'Selected floor ends here. Tap Z to change floors or release to cancel.':'No ground here. Release to cancel.',e);return;
   }
   const dest=destination(hit,p),key=[p.id,dest.column,dest.row,hit.rampId?'ramp':hit.z.toFixed(2),hit.levelId,hit.surfaceId,hit.rampId,movementKind(e),!!hit.aimed,!!e.altKey,Boolean(drag?.moved)].join(':');
   if(key===hoverSignature){
@@ -683,6 +703,9 @@ async function mount(){
    if(hit&&!(p&&hit.x>=p.column&&hit.x<p.column+(p.width||1)&&hit.y>=p.row&&hit.y<p.row+(p.height||1))){bridge.pickAbility?.({column:Math.floor(hit.x),row:Math.floor(hit.y)});return;}}
   if(context.targetMode){const p=find(id);if(p)bridge.pickAbility?.({column:p.column,row:p.row,placementId:id});return;}
   if(bridge.target(id,{clientX:e.clientX,clientY:e.clientY}))return;
+  if(floorView?.guardOpenings&&!e.ctrlKey&&id!==context.selectedIds?.[0]&&behindOpening(e,{z:bridge.heightFor(id)},viewHeight())){
+   sayHeld('Opening · Lower Height to select the token below.',e);return;
+  }
   const p=find(id);
   if(zHeld&&p&&p.canMove!==false&&!context.busy){cancelDrag();if(!context.selectedIds?.includes(id))bridge.select(id);board.focus({preventScroll:true});startLift(p,e);return;}
   // A held token is put down by the next click. On itself it stays where it stands (it is not picked up again);
@@ -931,6 +954,7 @@ async function mount(){
  function syncLevels(){if(!view)return;const height=viewHeight();let level=-1;if(Number.isFinite(height)&&data?.levels?.length>1&&!viewerUnderOpenSky()){level=0;data.levels.forEach((l,i)=>{if(l.height<=height+.5)level=i;});if(level===data.levels.length-1)level=-1;}
   // Temporarily cut the artwork to the chosen floor. Do not change the
   // player's vision, the GM inspection setting or the visibility of other tokens.
+  level=exteriorCut(floorView,data?.levels,height,level);
   let artLevel=level;
   const vision=window.gmVision;
   if((!vision?.pinned||aim)&&data?.levels?.length>1){
@@ -946,9 +970,13 @@ async function mount(){
    if(Number.isFinite(aimHeight)&&(walk||flightView||aim||Number.isFinite(choiceHeight)||
        Math.abs(aimHeight-(bridge.heightFor(held?.id)??aimHeight))>.55)){
     const outside=walk&&!stairId&&fp.position&&!view.coveredAbove?.(fp.position[0],fp.position[2],fp.feet);
-    artLevel=outside?-1:inspectedLevel(data.levels,aimHeight);
+    artLevel=outside?-1:exteriorCut(floorView,data.levels,aimHeight,inspectedLevel(data.levels,aimHeight));
    }
   }else flightView=null;
+  if(floorView&&!context.isGM&&artLevel>=0){
+   const min=helpers.minimumInspection(vision?.playerStanding);
+   if(min!=null)artLevel=exteriorCut(floorView,data.levels,min,artLevel);
+  }
   if(artLevel!==shownLevel){shownLevel=artLevel;view.setLevel(artLevel);lastTokenSignature='';}
   // Tokens: while the Director's height only follows the token selected (he has not set it himself), no token is hidden
   // (Brandon, November 17, 2026: "for some reason they dissapear. when i click off they come back ... height is set at 4").

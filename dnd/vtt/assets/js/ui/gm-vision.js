@@ -63,7 +63,7 @@ function viewCaption(c,z,text,following){
  const map=sceneLevelTitles(sceneEntry(c));
  const support=token?._supportSurfaceId??(token&&map?.baseName
   ?viewFooting(token,z,window.terrainPrototype?.supports,map.levels)?.id:null);
- const name=heightViewTitle(map,z,support);
+ const name=heightViewTitle(map,z,support)||(window.vtt3dActive&&window.vtt3d?.helpers?.inspectionTitle?.(z));
  if(!name)return text;
  // Keep long names out of the token bar.
  const title=name.length>15?name.slice(0,14)+'…':name;
@@ -116,12 +116,13 @@ export const gmVision={
  /** 3D Height can inspect either direction. The player keeps the same vision
   * origin and permissions. Use the height label to return to Follow, even
   * when viewing the same height as a hero standing outside under open sky. */
- get raised(){const own=this.playerStanding;if(!own){return null;}const key=scene+'|'+own.id;if(raised!==null&&(raisedFor!==key||(!window.vtt3dActive&&raised<=groundSquare(own.height)))){raised=null;state.revision++;}return raised;},
+ get raised(){const own=this.playerStanding;if(!own){return null;}const key=scene+'|'+own.id;if(raised!==null&&(raisedFor!==key||(!window.vtt3dActive&&raised<=groundSquare(own.height)))){raised=null;state.revision++;}const min=window.vtt3dActive?window.vtt3d?.helpers?.minimumInspection?.(own):null;
+  return raised!=null&&min!=null?Math.max(min,raised):raised;},
  step(direction){const c=context();if(c&&!c.isGM){const own=this.playerStanding;if(!own)return;const from=this.raised??own.height,next=stepViewHeight(from,direction);raised=window.vtt3dActive||next>groundSquare(own.height)?next:null;raisedFor=scene+'|'+own.id;state.revision++;this.syncNavigation();return;}if(!c?.isGM)return;const height=stepViewHeight(currentHeight(c),direction);if(!Number.isFinite(height))return;
   state.height=height;override=true;opening=false;state.revision++;try{localStorage.setItem('gm-inspection-height:'+scene,JSON.stringify({height}));}catch{}this.syncNavigation();},
  // Show players remains an explicit canonical floor command. Intermediate heights
  // resolve to the supporting floor below; below all floors uses the lowest floor.
- get playerFloorId(){const c=context();if(!c?.isGM)return null;const floors=[...floorElevations(c.state.boardState.sceneState?.[scene]?.mapLevels)].sort((a,b)=>a[1]-b[1]);return floors.filter(([,h])=>h<=this.height).at(-1)?.[0]??floors[0]?.[0]??'level-0';},
+ get playerFloorId(){const c=context();if(!c?.isGM)return null;const cover=window.vtt3dActive&&window.vtt3d?.helpers?.inspectionFloor?.(this.height);if(cover)return cover;const floors=[...floorElevations(c.state.boardState.sceneState?.[scene]?.mapLevels)].sort((a,b)=>a[1]-b[1]);return floors.filter(([,h])=>h<=this.height).at(-1)?.[0]??floors[0]?.[0]??'level-0';},
  syncNavigation(){const c=context(),nav=document.querySelector('[data-map-level-nav]');
   if(nav){
    const label=nav.querySelector('[data-map-level-nav-name]');
