@@ -3,6 +3,7 @@
 // one"). Pure: what can be broken on a map, where it is, and what a click does to it. Drawn and clicked by
 // wall-prototype.js, which owns the walls and saves them.
 import {isBreakable,isBroken,wallHeights,MATERIALS} from './wall-properties.mjs';
+import {wallOccupiesHeight} from './wall-height-slice.mjs';
 import {intersectsFloor,resolveSupportSurfaces} from './floor-support.js';
 import {wallCubeBase,wallSquareKey} from './wall-cubes.js';
 import {wallRubble,wallStamina} from './wall-break.mjs';
@@ -67,17 +68,28 @@ export function syncHeldSquares(before,model){
  return broke;
 }
 
-/**
- * The breakable things of a walls design: an object (its walls share `object` or `group`) is one thing, a wall piece
- * of its own is one thing. Each: {key, edges, broken (every piece broken), material, box {left,top,right,bottom},
- * lines [[a,b],...] in squares}. Walls with no material are never listed.
- */
+// A group can also be a single wall section, a window or an open run of rails.
+// Older objects without an explicit object id use a closed ring of grouped edges.
+function isObject(edges) {
+  if (edges.some(e => e.interaction === 'door' || e.interaction === 'window')) return false;
+  if (edges[0].object) return true;
+  if (!edges[0].group || edges.length < 3) return false;
+  const degree = new Map();
+  for (const { a, b } of edges) {
+    degree.set(a, (degree.get(a) || 0) + 1);
+    degree.set(b, (degree.get(b) || 0) + 1);
+  }
+  return [...degree.values()].every(n => n === 2);
+}
+
 function squareThing(c, r, fields) {
   const corners = [{ x: c, y: r }, { x: c + 1, y: r }, { x: c + 1, y: r + 1 }, { x: c, y: r + 1 }];
   return { ...fields, closed: true, edges: [], box: { left: c, top: r, right: c + 1, bottom: r + 1 },
     lines: corners.map((p, i) => [p, corners[(i + 1) % 4]]) };
 }
 
+/** One entry per object, wall section, breakable floor/roof tile or summoned wall cube.
+ * The category belongs to the GM's picker and is never written to the design. */
 export function breakableThings(model, templates = [], config = {}, groundAt) {
   const nodes = new Map((model?.nodes || []).map((n) => [n.id, n])), things = new Map();
   for (const edge of model?.segments || []) {
@@ -92,15 +104,15 @@ export function breakableThings(model, templates = [], config = {}, groundAt) {
   }
   for (const thing of things.values()) {
     thing.broken = thing.edges.every(isBroken);
-    // An object closes round on itself; a lone wall piece does not.
-    thing.closed = thing.key !== 'wall:' + thing.edges[0].id && thing.edges.length >= 3;
+    thing.category = isObject(thing.edges) ? 'object' : 'walls';
+    thing.closed = thing.category === 'object' && thing.edges.length >= 3;
   }
   // Each square of a breakable floor plate is a thing of its own, at the plate's height.
   for (const plate of breakablePlates(model)) {
     const broken = new Set(plate.broken);
     for (const [c, r] of plateSquares(plate)) {
       const key = 'square:' + plateSquareId(plate.id, c, r);
-      things.set(key, squareThing(c, r, { key, plate: plate.id, square: `${c},${r}`, height: Number(plate.height) || 0,
+      things.set(key, squareThing(c, r, { key, category: 'floors', plate: plate.id, square: `${c},${r}`, height: Number(plate.height) || 0,
         material: plate.material, broken: broken.has(`${c},${r}`) }));
     }
   }
@@ -109,7 +121,7 @@ export function breakableThings(model, templates = [], config = {}, groundAt) {
     for (const square of wall.squares || []) {
       const cubeKey = wallSquareKey(square), key = `template-cube:${wall.id}:${cubeKey}`;
       const base = wallCubeBase(wall, square, config, groundAt), broken = square.broken === true;
-      things.set(key, squareThing(square.column, square.row, { key, templateId: wall.id, cubeKey,
+      things.set(key, squareThing(square.column, square.row, { key, category: 'walls', templateId: wall.id, cubeKey,
         base, height: broken ? base : base + 1, material: wallRubble(wall), broken }));
     }
   }
@@ -118,7 +130,7 @@ export function breakableThings(model, templates = [], config = {}, groundAt) {
 
 /** One list for the Break overlay, hover and clicks. Never trim the underlying object used by Undo.
  *  The floor at the inspected height stays selectable. A story cut hides the floor above it. */
-export function breakThingsAtHeight(things, height, groundAt = () => 0, ceiling = Infinity) {
+export function breakThingsAtHeight(things, height, groundAt = () => 0, ceiling = Infinity, mode = null) {
   const min = Number.isFinite(height) ? height - 1e-6 : -Infinity;
   const levels = (base, top) => {
     if (top < min || base >= ceiling) return [];
@@ -127,6 +139,7 @@ export function breakThingsAtHeight(things, height, groundAt = () => 0, ceiling 
   };
   const visible = [];
   for (const thing of things) {
+    if (mode && thing.category !== 'object' && thing.category !== mode) continue;
     if (Number.isFinite(thing.height)) {
       const heights = levels(thing.base ?? thing.height, thing.height);
       if (heights.length) visible.push({ ...thing, heights });
@@ -136,6 +149,9 @@ export function breakThingsAtHeight(things, height, groundAt = () => 0, ceiling 
     thing.lines.forEach(([a, b], i) => {
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
       const { base, top } = wallHeights(thing.edges[i], a, b, mid, groundAt);
+      // On a story boundary the wall starting here owns the line, not the one
+      // ending here. A flat plate at that exact height remains a valid target.
+      if (base < min && !wallOccupiesHeight({ base, top }, height)) return;
       const heights = levels(base, top);
       if (heights.length) lines.push([a, b, heights]);
     });
@@ -159,7 +175,10 @@ export function thingAt(things, p, reach = 0.4) {
   const inside = things.filter((t) => t.closed && (t.plate || t.templateId ? p.x >= t.box.left && p.x < t.box.right && p.y >= t.box.top && p.y < t.box.bottom : p.x >= t.box.left - 0.05 && p.x <= t.box.right + 0.05 && p.y >= t.box.top - 0.05 && p.y <= t.box.bottom + 0.05));
   const area = (t) => (t.box.right - t.box.left) * (t.box.bottom - t.box.top);
   const off = (t) => (Number.isFinite(p.z) && Number.isFinite(t.height) ? Math.abs(t.height - p.z) : 0);
-  if (inside.length) return inside.sort((a, b) => (Number.isFinite(p.z) ? off(a) - off(b) : 0) || area(a) - area(b))[0];
+  // A table or crate can cover several tiles. Its footprint must still be
+  // clickable in Floors mode. Ability offers do not carry a Break category.
+  if (inside.length) return inside.sort((a, b) =>
+    Number(b.category === 'object') - Number(a.category === 'object') || off(a) - off(b) || area(a) - area(b))[0];
   let best = null, nearest = reach;
   for (const thing of things) for (const [a, b] of thing.lines) { const d = distanceToLine(p, a, b); if (d < nearest) { nearest = d; best = thing; } }
   return best;

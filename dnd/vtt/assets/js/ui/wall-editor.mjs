@@ -2,7 +2,7 @@ import {savePortal} from './environment-sync.mjs';import {portalIcon,portalTitle
 import {createRoofEditor} from './roof-editor.mjs';
 import {cutIntoSquares} from './wall-geometry.mjs';
 import {defaults,properties,presets,wallHeights,MATERIALS,isOneWay,isBroken,groupName,withGroups} from './wall-properties.mjs';
-export function createWallEditor({panel,transform,selected,model,revision=()=>NaN,context,projected,groundAt,change,render,copyWalls}){
+export function createWallEditor({panel,transform,selected,model,revision=()=>NaN,context,projected,groundAt,change,render,copyWalls,isBreaking=()=>false}){
  const fields=document.createElement('div');fields.className='wall-properties';fields.hidden=true;
  const choices={preset:['custom','solid','terrain','transparent','curtain','door','window'],sight:['block','pass','limited'],movement:['block','pass'],sightDirection:['both','left','right'],movementDirection:['both','left','right'],baseMode:['terrain','fixed'],topMode:['follow','level'],interaction:['none','door','window'],material:['none',...MATERIALS]};
  const labels={material:'Breakable',group:'Object name',broken:'Broken',preset:'Preset',sight:'Sight',movement:'Movement',sightDirection:'Sight direction',movementDirection:'Move direction',baseMode:'Base mode',base:'Base offset',height:'Height',topMode:'Top',interaction:'Interaction',open:'Open',locked:'Locked',secret:'Secret',climbable:'Climbable'};
@@ -56,7 +56,7 @@ export function createWallEditor({panel,transform,selected,model,revision=()=>Na
   const board3d = window.vtt3d;
   if (!board3d?.active) return;
   if (portalLayer.parentElement !== board3d.overlayHost) board3d.overlayHost.append(portalLayer);
-  portalLayer.replaceChildren();const c=context();if(!c||!panel.hidden)return;const m=model();
+  portalLayer.replaceChildren();const c=context();if(!c||!panel.hidden||isBreaking())return;const m=model();
   if(doorsAt!==revision()){doorsAt=revision();doors=m.segments.filter(raw=>properties(raw).interaction!=='none');}
   if(!doors.length)return;
   const nodes=new Map(m.nodes.map(n=>[n.id,n]));

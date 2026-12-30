@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkConcurrentSaves, configureSaveContext, seedSaveCheck } from '../../../../tools/check-concurrent-saves.mjs';
 import { checkAbilitySaves } from '../../../../tools/check-ability-saves.mjs';
+import { breakFixture, checkBreakModes } from '../../../../tools/check-break-modes.mjs';
 
 // Every page is STARTED here, in a real browser with no window, and the test fails if one does not start.
 //
@@ -444,6 +445,13 @@ if (process.env.VTT_TEST_ABILITY_SAVES === '1') {
   ]));
 }
 
+if (process.env.VTT_TEST_BREAK_MODES === '1') {
+  test('GM Break modes use the same targets for outlines, hover, click and repair', { timeout: 240000, skip }, () => runPages([
+    { name: 'Break in The Table', as: 'GM', path: '/dnd/table/', check: checkBreakModes,
+      started: () => !!window.Table && !!document.querySelector('iframe[title="Map"]') },
+  ]));
+}
+
 async function runPages(pages) {
   const php = findPhp();
   assert.ok(php, 'PHP was not found (set PHP_BIN): the pages cannot be started, so this check cannot pass');
@@ -462,16 +470,17 @@ async function runPages(pages) {
     catch (error) { assert.fail('Chrome could not be started through Playwright: ' + error.message); }
     for (const one of pages) {
       const saveCheck = one.check === checkConcurrentSaves || one.check === checkAbilitySaves;
+      const boardCheck = saveCheck || one.check === checkBreakModes;
       const port = await freePort(), origin = `http://127.0.0.1:${port}`;
       const env = { ...process.env, PAGE_START_CHECK: '1', VTT_SYNC_V2_PUSHER_ENABLED: '0',
-        VTT_SYNC_V2_DATABASE: path.join(site, saveCheck ? 'concurrent-saves.sqlite' : 'pages.sqlite') };
-      if (saveCheck) seedSaveCheck(site, php, extensions, env, { combat: one.check === checkAbilitySaves });
+        VTT_SYNC_V2_DATABASE: path.join(site, boardCheck ? 'concurrent-saves.sqlite' : 'pages.sqlite') };
+      if (boardCheck) seedSaveCheck(site, php, extensions, env, one.check === checkBreakModes ? breakFixture() : { combat: one.check === checkAbilitySaves });
       const server = spawn(php, [...extensions, '-S', `127.0.0.1:${port}`, '-t', site, router], { env, stdio: 'ignore' });
       const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
       const errors = [];
       try {
         assert.ok(await answers(origin), 'PHP\'s own server did not come up');
-        if (saveCheck) await configureSaveContext(context);
+        if (boardCheck) await configureSaveContext(context);
         const page = await context.newPage();
         const storedPCs = ['dnd/data/players.json', 'dnd/data/characters.json', 'dnd/character_sheet/data/character_sheets.json', 'dnd/character_sheet/data/hero_tokens.json'];
         const pcContents = () => storedPCs.map(file => existsSync(path.join(site, file)) ? readFileSync(path.join(site, file), 'utf8') : null);

@@ -28,7 +28,7 @@ const snapInput=snapLabel.querySelector('input');snapInput.checked=localStorage.
 const snapPoint=p=>snapInput.checked?{x:Math.round(p.x*2)/2,y:Math.round(p.y*2)/2}:p;
 const repairAll=document.createElement('button');repairAll.className='btn';repairAll.type='button';repairAll.dataset.wallRepairAll='';repairAll.textContent='Repair all broken walls';repairAll.style.cssText='margin-top:8px;width:100%';repairAll.hidden=true;panel.insertBefore(repairAll,panel.querySelector('footer'));
 repairAll.onclick=()=>{if(!context?.isGM||!model.segments.some(isBroken))return;cancelDrag();const before=copyWalls(model);for(const edge of model.segments)if(isBroken(edge))delete edge.broken;change(before);};
-const editor=createWallEditor({panel,transform,selected:()=>selectedEdges(),model:()=>model,revision:()=>revision,context:()=>context,projected,groundAt,change,render,copyWalls});
+const editor=createWallEditor({panel,transform,selected:()=>selectedEdges(),model:()=>model,revision:()=>revision,context:()=>context,projected,groundAt,change,render,copyWalls,isBreaking:()=>breaking});
 let sharedRevision=-1,savingShared=false,dirtyWhileSaving=false;
 let cubeSignature='',cubeInputs=null;
 let revision=0;const selectedIds=new Set();let propertiesOpen=false,rangeStart=null,portalSignature='';
@@ -38,7 +38,7 @@ let context=null,model=emptyWalls(),key='',history=[],selection=null,anchor=null
 // and a redraw places some two thousand points, so it is read once for the whole redraw.
 let drawHeight;
 let inspectionHeight=null,sliceCache=null,sliceRevision=-1,sliceTerrainRevision=-1;
-let breaking=false,breakHoverKey=null;
+let breaking=false,breakHoverKey=null,breakMode='walls';
 // The height the wall lines are drawn for. With the Walls panel open it is the GM's viewing height,
 // exactly. With the panel closed the lines are only a faint guide, and the GM's height follows a
 // selected token over every dip in the ground, so the lines keep the height they were drawn for
@@ -180,7 +180,9 @@ function draw(lookOnly){
  const slice=visibleSlice(),visibleIds=new Set(slice.segments.map(s=>s.edge.id));
  for(const id of selectedIds)if(!visibleIds.has(id))selectedIds.delete(id);
  if(selection&&(selection.kind==='segment'?!visibleIds.has(selection.id):!slice.nodeIds.has(selection.id)&&selection.id!==anchor))selection=null;
- for(const {edge:e,a,b,intervals} of slice.segments){
+ // Break draws its own filtered outlines. The passive wall guides and diamonds
+ // would otherwise still mark walls in Floors mode.
+ if(!breaking)for(const {edge:e,a,b,intervals} of slice.segments){
   const portions=intervals.map(([lo,hi])=>[{x:a.x+(b.x-a.x)*lo,y:a.y+(b.y-a.y)*lo},{x:a.x+(b.x-a.x)*hi,y:a.y+(b.y-a.y)*hi}]);
   // A broken wall whose rubble the map's 3D art shows gets no broken marks on the 3D board: the rubble is the mark
   // (Brandon, November 13, 2026: "when things break they often have these white circles in a line").
@@ -205,6 +207,7 @@ function tick(){
    const nextKey=storageKey(c);if(nextKey!==key){cancelDrag();context=c;key=nextKey;sharedRevision=-1;history=[];propertiesOpen=false;rangeStart=null;selectedIds.clear();selection=null;anchor=null;hover=null;storedError=false;model=emptyWalls();render();}else context=c;
    const shared=sharedField('walls');if(!savingShared&&!drag&&!anchor&&!storedError&&shared&&shared.revision!==sharedRevision){model=validateWalls(shared.value);sharedRevision=shared.revision;history=[];render();}
    button.hidden=!c.isGM;button.disabled=storedError;if(!c.isGM&&!panel.hidden)setOpen(false);
+   if(!c.isGM&&breaking)setBreaking(false);
    const cubeScene=c.state.boardState.activeSceneId,cubeTemplates=c.state.boardState.templates?.[cubeScene],cubeLevels=c.state.boardState.sceneState?.[cubeScene]?.mapLevels;
    // Store snapshots retain references until a mutation; serialize large floor cutouts only then.
    if(!cubeInputs||cubeInputs.scene!==cubeScene||cubeInputs.templates!==cubeTemplates||cubeInputs.levels!==cubeLevels){
@@ -294,6 +297,24 @@ function pathFor(from,kind){return moverFor(from,kind).path;}
 // white; a click breaks it, or mends it when it is broken. Saved like any wall edit, and Undo in the Walls panel takes
 // it back. Esc or the button again turns it off.
 const breakButton=document.createElement('button');breakButton.className='btn';breakButton.type='button';breakButton.textContent='Break';breakButton.dataset.action='map-break';breakButton.setAttribute('aria-pressed','false');breakButton.title='Show breakable surfaces at or above Height. Click one to break it, or a broken one to mend it.';breakButton.hidden=true;document.body.append(breakButton);
+const breakModes=document.createElement('div');
+breakModes.hidden=true;
+breakModes.dataset.breakModes='';
+breakModes.setAttribute('role','group');
+breakModes.setAttribute('aria-label','Break targets');
+breakModes.innerHTML='<button type="button" class="btn" data-break-mode="walls" aria-pressed="true">Walls</button><button type="button" class="btn" data-break-mode="floors" aria-pressed="false">Floors</button><small>Objects in both modes</small>';
+breakButton.after(breakModes);
+for(const choice of breakModes.querySelectorAll('button')){
+ choice.onclick=()=>{
+  if(!context?.isGM||choice.dataset.breakMode===breakMode)return;
+  breakMode=choice.dataset.breakMode;
+  for(const b of breakModes.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b===choice));
+  if(breaking){showBreakMode();drawBreak();}
+ };
+}
+function showBreakMode(){
+ publishActiveTool('break',`Break · ${breakMode==='walls'?'Walls':'Floors'} and objects · At or above Height (Esc to stop)`);
+}
 const breakColors={glass:'#9fd8e8',wood:'#d39a55',stone:'#d0d0d0',metal:'#8fb3e2'};
 let breakCache=null,breakCacheRevision=-1,breakView=null;
 const breakCeiling=()=>board3d()?.helpers?.cutawayHeight??Infinity;
@@ -304,13 +325,24 @@ function breakList(){
   breakCacheRevision=revision;breakView=null;
  }
  const ceiling=breakCeiling();
- if(!breakView||breakView.height!==inspectionHeight||breakView.ceiling!==ceiling){
-  const things=breakThingsAtHeight(breakCache,inspectionHeight,groundAt,ceiling);
-  breakView={height:inspectionHeight,ceiling,things,strokes:[],indices:new Map()};
+ if(!breakView||breakView.height!==inspectionHeight||breakView.ceiling!==ceiling||breakView.mode!==breakMode){
+  const things=breakThingsAtHeight(breakCache,inspectionHeight,groundAt,ceiling,breakMode);
+  // A covered exterior can share the level above it for the Show players
+  // control. Never project a pointer onto a story above the GM's Height.
+  const level=board3d()?.helpers?.levelHeight?.(gmVision.playerFloorId);
+  const story=Number.isFinite(level)?Math.min(level,inspectionHeight):-Infinity;
+  breakView={height:inspectionHeight,ceiling,mode:breakMode,things,story,repairs:[],segments:[],tiles:new Map(),strokes:[],indices:new Map()};
   breakHoverKey=null;board.style.cursor='';
   // Two adjacent squares share a stroke. Keep both sets of hover indices.
   const shared=new Map();
   for(const thing of things){
+   // Index just the displayed targets once. Pointer movement need not search
+   // every intact floor square or recompute the map's wall groups.
+   if(thing.broken&&Number.isFinite(thing.height))breakView.repairs.push(thing);
+   if(thing.plate){
+    if(!breakView.tiles.has(thing.square))breakView.tiles.set(thing.square,[]);
+    breakView.tiles.get(thing.square).push(thing);
+   }else if(!thing.templateId)breakView.segments.push(thing);
    const color=thing.broken?'#8a8a8a':(breakColors[thing.material]||'#d9b363'),indices=[];
    for(const [a,b,heights=thing.heights] of thing.lines)for(const z of heights){
     const key=thing.plate&&[z,Math.min(a.x,b.x),Math.min(a.y,b.y),a.x===b.x,color,thing.broken].join(':');
@@ -327,9 +359,9 @@ function breakList(){
 }
 function setBreaking(on){
  if(on&&!context?.isGM)return;breaking=on;breakHoverKey=null;breakButton.setAttribute('aria-pressed',String(on));board.style.cursor='';
- if(on){claimActiveTool('break',()=>setBreaking(false));publishActiveTool('break','Break · At or above Height (Esc to stop)');}
+ if(on){claimActiveTool('break',()=>setBreaking(false));showBreakMode();}
  else{publishActiveTool('break');breakView=null;breakCache=null;}
- if(on&&synchronizeInspectionHeight())render(true);else drawBreak();
+ render(true);
 }
 breakButton.onclick=()=>setBreaking(!breaking);
 function drawBreak(){
@@ -342,20 +374,35 @@ function drawBreak(){
 function breakThingAt(event){
  if(synchronizeInspectionHeight()||breakView?.ceiling!==breakCeiling())render(true);
  const things=breakList(),{clientX,clientY}=event;
- const cube=window.vtt3dLayers?.templates?.cubeAt?.(clientX,clientY);
- if(cube)return things.find(t=>t.templateId===cube.templateId&&t.cubeKey===cube.key)??null;
+ const cube=breakMode==='walls'&&window.vtt3dLayers?.templates?.cubeAt?.(clientX,clientY);
+ if(cube){
+  const visible=things.find(t=>t.templateId===cube.templateId&&t.cubeKey===cube.key);
+  if(visible)return visible;
+ }
  const view=board3d(),hit=view?.clientToMap(clientX,clientY);
  // Broken elevated squares have a visible outline but no solid surface for the ray to hit.
  const planes=new Map();
+ const onPlane=z=>{
+  if(!planes.has(z))planes.set(z,view?.clientToMap(clientX,clientY,{plane:z})?.squares);
+  return planes.get(z);
+ };
  let repair=null;
- for(const t of things){
-  if(!t.broken||!Number.isFinite(t.height)||t.height<(hit?.height??-Infinity)-.05||(repair&&t.height<=repair.height))continue;
-  if(!planes.has(t.height))planes.set(t.height,view?.clientToMap(clientX,clientY,{plane:t.height})?.squares);
-  const p=planes.get(t.height);
+ for(const t of breakView.repairs){
+  if(t.height<(hit?.height??-Infinity)-.05||(repair&&t.height<=repair.height))continue;
+  const p=onPlane(t.height);
   if(p&&p.x>=t.box.left&&p.x<t.box.right&&p.y>=t.box.top&&p.y<t.box.bottom)repair=t;
  }
- // A miss on a cube or a floor is empty space. Never snap a lower hit up to another floor.
- return repair??thingAt(things.filter(t=>!t.templateId&&(!t.plate||Math.abs(t.height-hit?.height)<.05)),hit?.squares?{...hit.squares,z:hit.height}:null);
+ if(repair?.templateId)return repair;
+ // A ray through a hole hits a different square downstairs. Aim at walls and
+ // objects on the inspected story instead. Never invent a hit on a solid tile.
+ const projectToStory=hit?.height<breakView.story-.05;
+ const z=repair?.height??(projectToStory?breakView.story:hit?.height);
+ const p=(repair||projectToStory)?onPlane(z):hit?.squares;
+ if(!p)return null;
+ const {segments,tiles}=breakView;
+ const stack=tiles.get(`${Math.floor(p.x)},${Math.floor(p.y)}`);
+ const plates=repair?[repair]:stack?.filter(t=>Math.abs(t.height-hit?.height)<.05);
+ return thingAt(plates?.length?[...segments,...plates]:segments,{...p,z});
 }
 board.addEventListener('pointermove',event=>{if(!breaking||!context?.isGM)return;const key=breakThingAt(event)?.key??null;if(key!==breakHoverKey){breakHoverKey=key;board.style.cursor=key?'pointer':'';drawBreak();}},true);
 board.addEventListener('pointerdown',event=>{

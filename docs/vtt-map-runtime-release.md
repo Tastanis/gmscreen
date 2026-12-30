@@ -5,6 +5,31 @@ API. The ignored terrain prototype is historical/test input, not deployable sour
 Read [map preparation](dungeon-alchemist-map-import.md) before map work and
 [Sync V2 authority](vtt-sync-v2/README.md) before persistence changes.
 
+## GM Break targets (1.20.46, build 703)
+
+In The Table, open Map edits and choose **Break or mend things**. In the
+standalone Edits panel choose **Break**. Both controls share the selector
+directly underneath. **Walls** includes doors, windows, fences, railings and
+breakable wall cubes. **Floors** includes breakable floor and roof tiles.
+Objects can be broken and mended in either mode. The choice stays local to
+the GM and changing it makes no edit. Escape exits the tool.
+
+The overlay, hover, break and repair all use the same targets at the current
+Height and cutaway. At a shared story boundary the upper wall owns the seam.
+On a missing tile the GM can still mend the wall at that story. Forced
+movement and the ability picker keep their own targeting rules.
+
+Ship both `dnd/table/vtt-embed.js` and `dnd/table/vtt-embed.css` with the
+VTT changes. No scene import is needed. To repeat the pointer check, run
+the following in PowerShell from the repository root. It uses a temporary
+site with fake characters and a stacked map.
+
+```powershell
+$env:VTT_TEST_BREAK_MODES='1'
+node --test --test-name-pattern="GM Break modes" dnd/vtt/assets/js/ui/__tests__/pages-start.test.mjs
+Remove-Item Env:VTT_TEST_BREAK_MODES
+```
+
 ## Stair and ledge previews (1.20.43, build 700)
 
 For a release check, use a disposable scene with stairs, a walkable upper

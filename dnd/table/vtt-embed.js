@@ -48,7 +48,7 @@
     { id: 'history', t: 'History', d: 'Everything done this round and the last, by turn, with the sums behind it. The Director can go back to any point.', on: () => !!window.vttHistory?.isOpen?.() },
     { sep: true },
     { id: 'view', t: 'View', d: 'Vision, find token, 1st person, zones.', menu: 'view', on: () => pressed('[data-action="sight-test"]') || pressed('[data-action="first-person"]') },
-    { id: 'edits', t: 'Map edits', d: 'Walls, stairs, height brush, floors, fog of war.', menu: 'edits', gm: true, on: () => pressed('[data-action="map-edits"]') },
+    { id: 'edits', t: 'Map edits', d: 'Walls, stairs, height brush, floors, fog of war.', menu: 'edits', gm: true, on: () => pressed('[data-action="map-edits"]') || pressed('[data-action="map-break"]') },
   ].filter((t) => gm || !t.gm);
 
   // ---------------------------------------------------------------- tip + menus
@@ -66,7 +66,8 @@
   let menuTool = '';   // the strip/rail tool whose menu is open: pressing it again closes the menu
   function closeMenu() { menu?.remove(); menu = null; menuTool = ''; }
   doc.addEventListener('pointerdown', (e) => { if (menu && !menu.contains(e.target) && !e.target.closest('.te-btn')) closeMenu(); }, true);
-  doc.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+  // Break consumes Escape on the document. Close its menu before the tool exits.
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); }, true);
   function openMenu(anchor, html, wire) {
     closeMenu();
     menu = doc.createElement('div'); menu.className = 'te-menu'; menu.innerHTML = html; doc.body.append(menu);
@@ -135,13 +136,36 @@
     });
   }
   function editsMenu(anchor) {
+    const breaking = pressed('[data-action="map-break"]');
+    const modes = [...doc.querySelectorAll('#edits-panel [data-break-mode]')];
     openMenu(anchor, `<h5>Map edits</h5>
       <button class="te-row${pressed('[data-action="map-edits"]') ? ' on' : ''}" data-m="edits">${svg('walls')}Walls, stairs, height, floors</button>
-      <button class="te-row${pressed('[data-action="map-break"]') ? ' on' : ''}" data-m="break">${svg('break')}${pressed('[data-action="map-break"]') ? 'Stop breaking' : 'Break or mend things'}</button>
+      <button class="te-row${breaking ? ' on' : ''}" data-m="break" aria-pressed="${breaking}">${svg('break')}${breaking ? 'Stop breaking' : 'Break or mend things'}</button>
+      ${modes.length ? `<div class="te-break">
+        <div class="te-switch" role="group" aria-label="Break targets">
+          ${modes.map(b => `<button type="button" data-m-break="${b.dataset.breakMode}">${b.textContent}</button>`).join('')}
+        </div>
+        <div class="te-break-hint">Objects in both modes</div>
+      </div>` : ''}
       <button class="te-row" data-m="fog">${svg('fog')}Fog of war</button>`, (m) => {
       m.querySelector('[data-m="edits"]').onclick = () => { closeMenu(); press('[data-action="map-edits"]'); setTimeout(refresh, 60); };
-      // The Break tool (wall-prototype.js, Brandon, November 10, 2026): outlines what can break; a click breaks or mends it.
-      m.querySelector('[data-m="break"]').onclick = () => { closeMenu(); press('[data-action="map-break"]'); setTimeout(refresh, 60); };
+      // The board owns the mode, including changes made in its Edits panel.
+      const choices = m.querySelectorAll('[data-m-break]');
+      const syncModes = () => choices.forEach((button, index) => {
+        const on = modes[index].getAttribute('aria-pressed') === 'true';
+        button.setAttribute('aria-pressed', String(on));
+        button.classList.toggle('on', on);
+      });
+      choices.forEach((button, index) => { button.onclick = () => { press(modes[index]); syncModes(); }; });
+      syncModes();
+      m.querySelector('[data-m="break"]').onclick = () => {
+        press('[data-action="map-break"]');
+        if (pressed('[data-action="map-break"]')) {
+          editsMenu(anchor); menuTool = 'edits';
+          menu.querySelector('[data-m="break"]').focus({ preventScroll: true });
+        } else closeMenu();
+        refresh();
+      };
       m.querySelector('[data-m="fog"]').onclick = () => { closeMenu(); press('[data-settings-launch="fog"]'); };
     });
   }

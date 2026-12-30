@@ -6,7 +6,7 @@ import { waitForBrowserState } from './wait-for-browser-state.cjs';
 
 // Called only inside the page-start runner's disposable checkout. Use the
 // regular placement store, UI and command endpoint. No live routes or push.
-export function seedSaveCheck(site, php, extensions, env, { combat = false } = {}) {
+export function seedSaveCheck(site, php, extensions, env, { combat = false, mapLevels, walls } = {}) {
   assert.ok(path.basename(site).startsWith('vtt-pages-start-'));
   assert.equal(env.VTT_SYNC_V2_DATABASE, path.join(site, 'concurrent-saves.sqlite'));
   assert.equal(existsSync(env.VTT_SYNC_V2_DATABASE), false);
@@ -25,7 +25,7 @@ export function seedSaveCheck(site, php, extensions, env, { combat = false } = {
   }));
   const board = {
     activeSceneId: map.id, playerActiveSceneId: map.id, mapUrl: map.mapUrl, playerMapUrl: map.mapUrl,
-    sceneState: { sample: { grid: map.grid } },
+    sceneState: { sample: { grid: map.grid, mapLevels } },
     placements: { sample: [{
       id: 'target', name: 'Target', team: 'enemy', levelId: 'level-0', column: 8, row: 6, width: 1, height: 1,
       imageUrl: '/dnd/vtt/board3d/assets/textures/stone-diff.jpg', hp: { current: '20', max: '30' }, tempStamina: 0,
@@ -45,8 +45,14 @@ export function seedSaveCheck(site, php, extensions, env, { combat = false } = {
     $board = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
     $store->migrateLegacyPlacements($board);
     $store->migrateLegacyBoardDomains($board);
+    if (isset($board['walls'])) {
+      $s = $store->getSnapshot();
+      $store->acceptBoardDomainCommand(['type'=>'environment.set','sceneId'=>'sample','operationId'=>'test-walls',
+        'baseRevision'=>$s['revision'],'entityRevision'=>$s['state']['sceneConfig']['sample']['_revision'],
+        'payload'=>['field'=>'walls','expectedRevision'=>0,'value'=>$board['walls']]], 'GM', true);
+    }
     if (isset($board['sceneState']['sample']['combat'])) $store->migrateLegacyCombat($board);
-  `], { cwd: site, env, input: JSON.stringify(board), encoding: 'utf8' });
+  `], { cwd: site, env, input: JSON.stringify({ ...board, walls }), encoding: 'utf8' });
   assert.equal(seed.status, 0, seed.stderr || seed.stdout);
 }
 

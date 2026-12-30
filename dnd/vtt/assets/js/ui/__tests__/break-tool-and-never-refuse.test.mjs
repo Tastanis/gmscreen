@@ -78,7 +78,66 @@ test('the Break picker includes standing and broken wall cubes, preserving their
   assert.equal(thingAt(things, {x: 13.5, y: 8, z: 5}).cubeKey, '13,8,0');
 });
 
-test('the Break button is in the Edits panel, for the Director, and draws in 2D and 3D', () => {
+test('Walls targets the current story on both sides of a tile seam, including repair', () => {
+  const points = [{x:0,y:0},{x:2,y:0},{x:2,y:1},{x:0,y:1}];
+  const story = (id, base) => ({ id, group: id, a: id+'a', b: id+'b', material:'stone', baseMode:'fixed', base, height:3 });
+  const segments = [story('lower', 0), story('current', 3), story('upper', 6)];
+  const model = { segments, nodes:segments.flatMap(e => [{id:e.a,x:1,y:0},{id:e.b,x:1,y:1}]),
+    roofs:[0,3,6].map(height => ({ id:'tile'+height, kind:'floor', height, points, material:'wood' })) };
+  const targets = (mode, z=3) => breakThingsAtHeight(breakableThings(model), z, undefined, 6, mode);
+  for (const x of [.94, 1, 1.06]) {
+    const p = {x, y:.5, z:3};
+    assert.equal(thingAt(targets('walls'), p).key, 'group:current');
+    assert.equal(thingAt(targets('floors'), p).key, 'square:tile3@'+Math.floor(x)+',0');
+  }
+  assert.deepEqual(targets('walls').map(t=>t.key), ['group:current']);
+  assert.deepEqual(targets('floors').map(t=>t.plate), ['tile3','tile3']);
+  assert.equal(targets('floors',4).length, 0);
+  assert.equal(targets('walls',4)[0].key, 'group:current');
+  const original = structuredClone(model);
+  toggleBreak(model, targets('walls')[0]);
+  assert.equal(segments[1].broken,true);
+  assert.ok(!segments[0].broken && !segments[2].broken);
+  assert.ok(targets('floors').every(t => !t.broken));
+  toggleBreak(model, targets('walls')[0]);
+  assert.deepEqual(model, original);
+});
+
+test('doors, windows, rails, open groups and summoned cubes stay with walls, roof tiles stay with floors', () => {
+  const nodes = Array.from({length:7}, (_,i)=>({ id:'p'+i, x:i, y:2 }));
+  const segments = ['door','window','rail','fence','fence','fence'].map((name,i)=>({
+    id:'side'+i, a:nodes[i].id, b:nodes[i+1].id, material:'wood', group:name,
+    interaction:i<2?name:'none', height:i<2?2:1,
+  }));
+  const roofs = [{ id:'roof', kind:'floor', height:2, material:'stone', broken:['0,0'],
+    points:[{x:0,y:0},{x:1,y:0},{x:1,y:1},{x:0,y:1}] }];
+  const spell = { id:'spell', type:'wall', wallColor:'gray', squares:[{column:3,row:0},{column:4,row:0,broken:true}] };
+  const all=breakableThings({segments,nodes,roofs},[spell],{},()=>0);
+  const walls=breakThingsAtHeight(all,0,undefined,3,'walls');
+  assert.deepEqual(walls.map(t=>t.key), ['group:door','group:window','group:rail','group:fence','template-cube:spell:3,0,0','template-cube:spell:4,0,0']);
+  assert.deepEqual(breakThingsAtHeight(all,0,undefined,3,'floors').map(t=>t.key), ['square:roof@0,0']);
+});
+
+test('an object larger than a tile and a legacy grouped crate can be broken and repaired in either mode', () => {
+  const table=ring('table',1,1,'wood'), crate=ring('crate',4,1,'stone');
+  table.nodes.forEach(n=>{ if(n.x===2)n.x=3; });
+  for(const edge of crate.segments){edge.group='crate';delete edge.object;}
+  const model={nodes:[...table.nodes,...crate.nodes],segments:[...table.segments,...crate.segments],
+    roofs:[{id:'deck',kind:'floor',height:0,material:'wood',points:[{x:0,y:0},{x:6,y:0},{x:6,y:3},{x:0,y:3}]}]};
+  const targets=mode=>breakThingsAtHeight(breakableThings(model),0,undefined,3,mode);
+  for(const mode of ['floors','walls']){
+    for(const [x,key] of [[2.5,'object:table'],[4.5,'group:crate']]){
+      const at=()=>thingAt(targets(mode),{x,y:1.5,z:0});
+      assert.equal(at()?.key,key);
+      assert.equal(toggleBreak(model,at()),true);
+      assert.equal(at()?.broken,true);
+      assert.equal(toggleBreak(model,at()),false);
+      assert.equal(model.roofs[0].broken,undefined);
+    }
+  }
+});
+
+test('the Director’s Break tool uses the Edits panel and the 3D overlay', () => {
   const walls = readFileSync(new URL('../wall-prototype.js', import.meta.url), 'utf8');
   assert.match(walls, /breakButton\.dataset\.action='map-break'/);
   assert.match(walls, /board3d\(\)\?\.setOverlay\?\.\('break',list\);/);

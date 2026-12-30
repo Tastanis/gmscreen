@@ -9,7 +9,14 @@ function mount(){
  const stairs=document.createElement('button');stairs.className='btn';stairs.textContent='Stairs';stairs.type='button';stairs.onclick=()=>{close();$('[data-settings-launch="stairs"]')?.click();};tools.append(stairs,height);
  const levels=document.createElement('button');levels.className='btn';levels.textContent='Levels';levels.type='button';levels.setAttribute('aria-expanded','false');tools.append(levels);
  // The Break tool (wall-prototype.js): shown in the panel, which only the Director has.
- const breakTool=$('[data-action="map-break"]');if(breakTool){breakTool.hidden=false;tools.append(breakTool);breakTool.addEventListener('click',close);}
+ const breakTool=$('[data-action="map-break"]');if(breakTool){breakTool.hidden=false;tools.append(breakTool);
+  const modes=$('[data-break-modes]');modes.hidden=false;tools.append(modes);
+  // Leave the two targets available until the first click on the map.
+  breakTool.addEventListener('click',()=>{if(breakTool.getAttribute('aria-pressed')!=='true')close();});
+  document.addEventListener('pointerdown',event=>{
+   if(!panel.hidden&&breakTool.getAttribute('aria-pressed')==='true'&&board.contains(event.target))close();
+  },true);
+ }
  const content=$('#edits-levels');levels.onclick=()=>{content.hidden=!content.hidden;levels.setAttribute('aria-expanded',String(!content.hidden));};
  function close(){panel.hidden=true;button.setAttribute('aria-expanded','false');}
  button.onclick=()=>{panel.hidden=!panel.hidden;button.setAttribute('aria-expanded',String(!panel.hidden));};panel.querySelector('header button').onclick=close;
@@ -23,6 +30,10 @@ function mount(){
  #edits-panel header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
  #edits-panel .edit-tools{display:grid;grid-template-columns:1fr 1fr;gap:6px}
  #edits-panel .edit-tools>.btn{grid-column:auto;grid-row:auto}
+ #edits-panel .edit-tools>[data-action="map-break"],#edits-panel [data-break-modes]{grid-column:1/-1}
+ #edits-panel [data-break-modes]{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+ #edits-panel [data-break-modes] small{grid-column:1/-1;text-align:center;color:#c6b79c}
+ #edits-panel [aria-pressed="true"]{border-color:#c8a95e;color:#f0d898;background:linear-gradient(#5a4224,#3e2d18)}
  .scene-item__content>.scene-item__levels{display:none}
  [data-settings-launch="stairs"]{display:none!important}
  #edits-levels{margin-top:12px}#edits-levels .scene-item__levels{display:block}
