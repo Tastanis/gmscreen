@@ -329,6 +329,113 @@
       "scale": 1.15
     }
   },
+  "effects": {
+    "vesper-nyxvale": [
+      {
+        "id": "smoke",
+        "on": "targeted",
+        "ability": "Smoke Bomb",
+        "params": { "seconds": 5, "radius": 1.5, "color": "#18171c" }
+      }
+    ],
+    "clawthesis-chain-devil": [
+      {
+        "id": "chains",
+        "group": "clawthesis",
+        "role": "holder",
+        "params": {
+          "hands": {
+            "right": {
+              "at": [-0.2625, 0.7346, 0.2396],
+              "along": [-0.0147, 0.0015, -0.0068]
+            },
+            "left": {
+              "at": [0.2796, 0.6741, 0.2044],
+              "along": [0.0148, 0.0025, -0.0063]
+            }
+          },
+          "body": { "x": 0, "z": 0, "radius": 0.24, "top": 0.72 },
+          "slack": 0.3,
+          "spare": 0.06
+        }
+      }
+    ],
+    "captive-man": [
+      {
+        "id": "chains",
+        "group": "clawthesis",
+        "role": "captive",
+        "excludeNamePrefixes": ["freed "],
+        "params": {
+          "hand": "right",
+          "center": [0.023, 0.4425, 0.1658],
+          "axis": [0.1395, 0.0799, 0.987],
+          "radius": 0.0627,
+          "body": { "x": 0.0033, "z": 0.0321, "radius": 0.1017, "top": 0.395 }
+        }
+      }
+    ],
+    "captive-elf": [
+      {
+        "id": "chains",
+        "group": "clawthesis",
+        "role": "captive",
+        "excludeNamePrefixes": ["freed "],
+        "params": {
+          "hand": "right",
+          "center": [-0.0055, 0.592, 0.0036],
+          "axis": [0.0836, 0.9913, 0.1017],
+          "radius": 0.0656,
+          "body": { "x": -0.0087, "z": 0.0308, "radius": 0.1017, "top": 0.4989 }
+        }
+      }
+    ],
+    "captive-child": [
+      {
+        "id": "chains",
+        "group": "clawthesis",
+        "role": "captive",
+        "excludeNamePrefixes": ["freed "],
+        "params": {
+          "hand": "right",
+          "center": [0.0005, 0.3509, 0.0311],
+          "axis": [-0.0658, 0.9848, 0.1607],
+          "radius": 0.0345,
+          "body": { "x": 0.0003, "z": 0.0364, "radius": 0.061, "top": 0.2966 }
+        }
+      }
+    ],
+    "captive-woman": [
+      {
+        "id": "chains",
+        "group": "clawthesis",
+        "role": "captive",
+        "excludeNamePrefixes": ["freed "],
+        "params": {
+          "hand": "left",
+          "center": [-0.0266, 0.5767, 0.0647],
+          "axis": [-0.1717, 0.9546, 0.2434],
+          "radius": 0.0663,
+          "body": { "x": -0.0122, "z": 0.0585, "radius": 0.1017, "top": 0.4905 }
+        }
+      }
+    ],
+    "captive-elder": [
+      {
+        "id": "chains",
+        "group": "clawthesis",
+        "role": "captive",
+        "excludeNamePrefixes": ["freed "],
+        "params": {
+          "hand": "left",
+          "center": [0.0007, 0.5881, -0.0376],
+          "axis": [-0.1231, 0.7632, 0.6344],
+          "radius": 0.0607,
+          "body": { "x": -0.0055, "z": -0.0736, "radius": 0.0986, "top": 0.4863 }
+        }
+      }
+    ]
+  },
   "variants": {
     "annex-archivist": [
       "annex-archivist",

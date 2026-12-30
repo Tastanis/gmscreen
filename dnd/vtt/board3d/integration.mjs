@@ -322,7 +322,14 @@ async function mount(){
    host.append(nextCanvas);canvas=nextCanvas;view=nextView;data=nextData;builtKey=key;builtSceneId=sceneId;shownLevel=null;tokenLevel=null;lastTokenSignature='';fieldShown=-1;fieldAt=0;
    view.setTokenBodiesVisible(false);view.setLevel(-1);view.setVision([],false);view.resize();
    effects=createEffectOverlays({scene:view.scene,heightFor:id=>bridge.heightFor(id)});startLayers();
-   minis?.dispose();minis=createMinis(view.scene);miniIds='';moveFx?.dispose();moveFx=createMoveFx(view.scene);motion.forget();motionFor=null;
+   minis?.dispose();minis=createMinis(view.scene,{
+    groundAt:helpers.groundAt,groundVersion:()=>window.terrainPrototype?.fieldVersion,
+    canSee(r){
+     if(!context.isGM&&coveredTokens.has(r.id))return false;
+     const sight=window.vttSightSees?.(r.x,r.y);
+     return window.vttSightTest?.on?sight===true:sight!==false;
+    },
+   });miniIds='';moveFx?.dispose();moveFx=createMoveFx(view.scene);motion.forget();motionFor=null;
    // A map with its own 3D art (scene-art.mjs) draws that art in place of its picture.
    sceneArtPieces=null;floorView=null;openingHit=null;
    if(!useArt){const entry=await sceneArtFor(context);if(entry&&view===nextView){const art=await loadSceneArt(entry).catch(error=>{console.warn('[3D board] map art not loaded',error);return null;});
@@ -436,7 +443,7 @@ async function mount(){
  function standingLevel(p,z){let i=levelIndex(p.levelId);const heights=data?.levelHeights;
   if(i<=0||!Number.isFinite(z)||!Array.isArray(heights)||['fly','hover'].includes(p.movementMode)||p._floorTraversal)return i;
   while(i>0&&Number.isFinite(heights[i])&&z<heights[i]-.6)i--;return i;}
- function world(p){const z=bridge.heightFor(p.id);return {id:p.id,x:p.column+(p.width||1)/2,y:p.row+(p.height||1)/2,z:Number.isFinite(z)?z:0,width:p.width||1,height:p.height||1,...drawnFootprint(p),color:p.color||p.borderColor||(p.team==='enemy'?'#d39184':'#a9d6c7'),level:standingLevel(p,z)};}
+ function world(p){const z=bridge.heightFor(p.id);return {id:p.id,x:p.column+(p.width||1)/2,y:p.row+(p.height||1)/2,z:Number.isFinite(z)?z:0,width:p.width||1,height:p.height||1,...drawnFootprint(p),color:p.color||p.borderColor||(p.team==='enemy'?'#d39184':'#a9d6c7'),level:standingLevel(p,z),hidden:!!p.hidden};}
  function destination(hit,p){return {column:Math.max(0,Math.round(hit.x-(p.width||1)/2)),row:Math.max(0,Math.round(hit.y-(p.height||1)/2))};}
  const REFUSED={'movement-pending':'Still moving the last token.','not-permitted':'You cannot move that token.','ability-selection-pending':'Finish the ability first.'};
  function movementKind(e){return dragMovementKind(e||{});}
@@ -1036,7 +1043,7 @@ async function mount(){
    const route=choiceRoute||waitingRoute||heldRoute||(!heldDecision&&getCurrentMeasurementPresentation())||guideRoute,routeTotal=route?.total?.text?route.total:null;
    const path=route&&heldPick&&walking(heldPick.kind)?{...route,walkPlan:true}:route;
    view.setMovementRoute(routeTotal?{...path,total:null}:path);
-   effects?.update(context);for(const [name,layer] of layers){try{layer?.update?.(context,dt);}catch(error){console.error('[VTT 3D] layer',name,error);layers.delete(name);}}view.render(dt);
+   effects?.update(context);for(const [name,layer] of layers){try{layer?.update?.(context,dt);}catch(error){console.error('[VTT 3D] layer',name,error);layers.delete(name);}}
    const recordById=new Map(records.map(p=>[p.id,p]));if(!held&&guideHeld&&context.abilityGuide?.kind==='move'&&recordById.has(guideHeld.id))recordById.set(guideHeld.id,{...recordById.get(guideHeld.id),...guideHeld});
    view.setTethers(tethers([...recordById.values()]));
    placeTurnGhost(recordById,canvasRect,hostRect);
@@ -1054,6 +1061,8 @@ async function mount(){
     const result=minis.update([...recordById.values()].map(r=>{const shaking=fallShakes.has(r.id),faded=fadedIds.has(r.id);return shaking||faded?{...r,faded,...(shaking?{shake:Math.max(Number(r.shake)||0,1-(now-fallShakes.get(r.id))/1100)}:null)}:r;}),profiles,p=>tokenLevel===null||tokenLevel<0||p.level<=tokenLevel,view.camera,dt);if(result.redraw)view.renderer.shadowMap.needsUpdate=true;view.setTokensWithoutBase?.(result.noBase);
     miniStanding=result.ids;miniTops=result.tops||new Map();
     const key=[...result.ids].sort().join(',')+'|'+tokenLayer.childElementCount;if(key!==miniIds){miniIds=key;for(const node of tokenLayer.querySelectorAll('[data-placement-id]'))node.classList.toggle('vtt3d-mini',result.ids.has(node.dataset.placementId));}}
+   // Retire hidden, released and removed endpoints before drawing this frame.
+   view.render(dt);
    const {width,height}=view.viewport();
    // Nothing to place again while the camera, the tokens and the floor cut stay as they were.
    const camera=view.camera,cameraKey=camera.matrixWorld.elements.join(',')+'|'+camera.projectionMatrix.elements[0]+'|'+width+'x'+height;
