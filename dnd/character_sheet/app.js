@@ -430,12 +430,12 @@ async function confirmAndSpendRecovery() {
 
 async function toggleHeroToken(index) {
   const tokens = [Boolean(state.sheet.hero.heroTokens?.[0]), Boolean(state.sheet.hero.heroTokens?.[1])];
-  if (!tokens[index]) {
-    const ok = await Editor.askConfirm({ title: 'Hero token', text: 'Does everyone agree to use a hero token?', yes: 'Yes', dark: dark() });
-    if (!ok) return;
-  }
+  const action = tokens[index] ? 'restore' : 'use';
+  const ok = await Editor.askConfirm({ title: 'Hero token', text: `Does everyone agree to ${action} a hero token?`, yes: 'Yes', dark: dark() });
+  if (!ok || Boolean(state.sheet.hero.heroTokens?.[index]) !== tokens[index]) return;
   const answer = await askServer('sync-hero-tokens', { tokenIndex: String(index), tokenState: tokens[index] ? '0' : '1' });
   if (!answer) return;
+  if (answer.alreadySet) flash('This Hero Token already changed.');
   state.sheet.hero.heroTokens = [Boolean(answer.heroTokens?.[0]), Boolean(answer.heroTokens?.[1])];
   state.baseline.hero.heroTokens = [...state.sheet.hero.heroTokens];
   renderStatus();
@@ -920,9 +920,13 @@ function listen() {
   window.setInterval(async () => {
     if (document.visibilityState === 'hidden' || !state.loaded || readingHeroTokens) return;
     readingHeroTokens = true;
+    const beforeRead = state.sheet.hero.heroTokens;
     try {
       const response = await fetch(`${HANDLER}?action=sync-hero-tokens&character=${encodeURIComponent(character)}`, { credentials: 'same-origin', cache: 'no-store' });
       const answer = await response.json();
+      // A confirmed write or broadcast replaces this pair. An earlier read
+      // cannot paint the old values back on top of it.
+      if (state.sheet.hero.heroTokens !== beforeRead) return;
       const next = [Boolean(answer?.heroTokens?.[0]), Boolean(answer?.heroTokens?.[1])];
       if (answer?.success && JSON.stringify(next) !== JSON.stringify(state.sheet.hero.heroTokens)) {
         state.sheet.hero.heroTokens = next;

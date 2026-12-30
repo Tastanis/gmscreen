@@ -124,6 +124,8 @@ body.vtt-body .vtt-connection-warning[hidden] { display: none; }
 body.vtt-body .vtt-board__level-return { height: 28px; }
 
 body.vtt-body .vtt-board__scene-meta[data-viewer-role="player"] { grid-template-columns: minmax(0, 1fr) auto; }
+body.vtt-body .vtt-board__scene-meta[data-viewer-role="player"] .vtt-board__turn-indicator { grid-column: 1 / -1; justify-self: stretch; text-align: center; }
+body.vtt-body .vtt-board__scene-meta[data-viewer-role="player"] .vtt-board__round-tracker { grid-column: 1 / -1; justify-self: end; }
 body.vtt-body [data-floor-follow-mode] { grid-column: 1; }
 body.vtt-body .vtt-board__level-return { grid-column: 2; }
 body.vtt-body .vtt-board__scene-meta .visually-hidden { position: absolute; }

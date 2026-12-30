@@ -3,6 +3,7 @@ import {drawnFootprint,walking,followFooting,dragFooting,heldPosition,exactAim,i
 import {routeLine,landingLine} from '../assets/js/ui/movement-options.mjs';
 import {portalAnchorVisible,parsePortalSpan,directorSeesPortal,portalFloorDrawn} from '../assets/js/ui/portal-visibility.mjs';
 import {createCameraCover} from './camera-cover.mjs';
+import {playerViewpoints} from '../assets/js/ui/vision-ownership.js';
 import {createTokenCoverTest,tokenCameraOrder} from './token-camera.mjs';
 import {teleportCostBands,teleportCost,teleportCostLabel} from '../assets/js/ui/teleport-cost.js';
 import {createSceneView} from './scene-view.mjs';
@@ -345,7 +346,11 @@ async function mount(){
    window.gmVision?.syncNavigation?.();
    showLoading(false);
    clearChains=addAccessChains(view,data.chains,data.levels);
-   const own=!context.isGM&&(context.placements?.find(p=>p.visionOwners?.includes(String(context.user?.name||'').toLowerCase()))||context.placements?.find(p=>p.canMove));
+   // Group movement does not identify a player's own hero on first load.
+   const heroes=kept?[]:playerViewpoints(context);
+   const own=!kept&&!context.isGM&&(heroes.find(p=>p.primaryPc)||heroes[0]
+    ||context.placements?.find(p=>p.visionOwners?.includes(String(context.user?.name||'').toLowerCase()))
+    ||context.placements?.find(p=>p.canMove));
    if(kept)restoreCamera(view,kept);else if(own)focus(own.id);else view.home();
    document.dispatchEvent(new CustomEvent('vtt3d:scene-built',{detail:{sceneId:context.sceneId,art:useArt}}));
   }catch(error){reportBoardError(error);}

@@ -5,6 +5,33 @@
 replacement. Read it before changing VTT persistence, Pusher delivery, board
 state, combat turns, or rendering subscriptions.
 
+## Table controls in build 707
+
+- The character sheet owns the two shared Hero Tokens. Authenticated sync
+  responses include the confirmed pair even when the board revision is
+  unchanged. The Table and character card share one controller. Sheet writes
+  set a specific pip to the requested state under the existing lock. Duplicate
+  spends leave the other pip alone. Deploy `character_sheet/HeroTokens.php`
+  with the handler and VTT. No sheet, map or database migration is needed.
+- Player sight and automatic camera selection read the projected PC association.
+  Preserve nulls for unavailable heroes. On older scenes only, use profile
+  metadata and configured aliases. Show movement decisions to the linked
+  player and GM without changing who can move an ally. Draw the current
+  portrait only from the viewer's visible combatants.
+- An explicit GM open request can unlock a door in the same operation.
+  The server checks the authenticated role. A closed secret door stays
+  concealed from players. Manual wall templates use material defaults with
+  optional Stamina per square. Ability-created walls keep their own rules.
+
+Run the optional Chrome check on loopback in PowerShell from the repo root.
+It creates its own PHP site, accounts, sheets, maps and SQLite database.
+
+```powershell
+$env:VTT_TEST_TABLE_CONTROLS = '1'
+node --test --test-name-pattern="Table controls" dnd/vtt/assets/js/ui/__tests__/pages-start.test.mjs
+Remove-Item Env:VTT_TEST_TABLE_CONTROLS
+```
+
 ## Decision
 
 Specific-player preview has a GM-only GET endpoint `api/v2/player-preview.php`.

@@ -8,6 +8,14 @@ Read `docs/dungeon-alchemist-map-import.md` before map work. Preserve native fil
 exported images and existing sandbox data; code updates never require scene setup.
 The campaign vault's AGENTS.md and .claude/CLAUDE.md already point to that same guide.
 
+## Table controls (1.20.50, build 707)
+
+Use the projected PC association for player sight, then the roster for older
+scenes without associations. An explicit null association means no viewpoint.
+Movement permissions are separate from who gets a granted-move decision.
+Hero Tokens use the character sheet's single party pool. See
+`docs/vtt-sync-v2/README.md` for the disposable browser check.
+
 ## Map-owned labels and connections (1.20.41, build 698)
 
 Read floor names, caption prefixes, walk groups and climb edges from the scene.

@@ -423,7 +423,9 @@ export function createAurasLayer({guideScene,helpers,bridge,view}){
   vineLoading=readGlb(new URL('../assets/fx/thorn-vines.glb'+new URL(import.meta.url).search,import.meta.url).href).then(({scene,animations})=>{
    vinePieces={};for(const name of ['climbover','toprun','reachin','creeper','climber','tendril']){const rig=scene.getObjectByName(name+'-rig');if(!rig)continue;
     rig.traverse(o=>{if(o.isMesh){o.material=thornMaterial;o.frustumCulled=false;o.castShadow=true;o.receiveShadow=true;o.raycast=()=>{};}});vinePieces[name]=rig;}
-   vineClips=animations;signature='';      // draw the waiting thorn auras now
+   // The board may be completely still when the model arrives. Invalidate
+   // both caches so the next frame builds the vines without waiting for a move.
+   vineClips=animations;signature='';lastContext=null;
   }).catch(error=>console.warn('[3D board] thorn vines not loaded',error));
  }
  let signature='',lastContext=null,lastQuick='',report={auras:0,looks:{}};

@@ -46,13 +46,20 @@ final class SceneEnvironment
         return $environment;
     }
 
-    public static function portal(array $current, array $payload): array
+    public static function portal(array $current, array $payload, bool $isGm = false): array
     {
         if (($payload['expectedRevision'] ?? null) !== ($current['walls']['revision'] ?? 0)) throw new InvalidArgumentException('Walls changed. Reload before changing the door.');
         if (!is_bool($payload['open'] ?? null)) throw new InvalidArgumentException('Invalid portal state.');
         foreach ($current['walls']['value']['segments'] ?? [] as $i=>$edge) {
             if (($edge['id'] ?? null) !== ($payload['segmentId'] ?? null)) continue;
-            if (!in_array($edge['interaction'] ?? '', ['door','window'], true) || ($edge['locked'] ?? false)) throw new InvalidArgumentException('Portal is locked or unavailable.');
+            if (!in_array($edge['interaction'] ?? '', ['door','window'], true) || !empty($edge['broken'])) throw new InvalidArgumentException('Portal is locked or unavailable.');
+            if (!empty($edge['locked'])) {
+                // Only a deliberate GM click can unlock. Walking through a door never unlocks it.
+                if (!$isGm || !$payload['open'] || ($payload['unlock'] ?? false) !== true) {
+                    throw new InvalidArgumentException('Portal is locked or unavailable.');
+                }
+                $current['walls']['value']['segments'][$i]['locked'] = false;
+            }
             $current['walls']['value']['segments'][$i]['open']=$payload['open'];
             $current['walls']['revision']++;
             return $current;

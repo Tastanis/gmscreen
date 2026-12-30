@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/_common.php';
+require_once __DIR__ . '/../../../character_sheet/HeroTokens.php';
 
 try {
     if (strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
@@ -49,6 +50,9 @@ try {
         'success' => true,
         'mode' => vttSyncV2DomainEnabled('token_movement') ? 'live' : 'shadow',
         'recovery' => $recovery,
+        // Sheet-only changes don't advance a scene revision. Use the existing
+        // authenticated heartbeat instead of another timer on every board.
+        'heroTokens' => readPartyHeroTokens(),
     ] + $history);
 } catch (Throwable $error) {
     vttSyncV2HandleFailure($error);

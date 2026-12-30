@@ -1017,7 +1017,7 @@ final class SyncV2Store
                     $eventPayload = ['field'=>$payload['field'], 'entry'=>$config['environment'][$payload['field']]];
                 } elseif ($type === 'environment.portal.set') {
                     if (!$isGm) $this->assertPlayerDoor($state, $sceneId, $config, $payload);
-                    $config['environment'] = SceneEnvironment::portal($config['environment'] ?? [], $payload);
+                    $config['environment'] = SceneEnvironment::portal($config['environment'] ?? [], $payload, $isGm);
                     $eventType='environment.portalChanged';
                     $segments=$config['environment']['walls']['value']['segments'];
                     $edge=array_values(array_filter($segments,fn($e)=>$e['id']===$payload['segmentId']))[0];

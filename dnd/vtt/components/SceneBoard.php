@@ -67,6 +67,12 @@ function renderVttSceneBoard(bool $isGm = false): string
                 <button type="button" class="vtt-board__level-return" data-action="return-token-floor"
                     title="Center your view on the selected token. This does not move the token." aria-label="Center on the selected token">Find token</button>
                 <?php endif; ?>
+                <div class="vtt-party-tokens" data-party-tokens role="group" aria-label="Party Hero Tokens" hidden>
+                    <span class="vtt-party-tokens__label">Hero Tokens</span>
+                    <button type="button" aria-label="Hero Token 1" disabled></button>
+                    <button type="button" aria-label="Hero Token 2" disabled></button>
+                    <span role="status" hidden></span>
+                </div>
                 <div class="vtt-board__round-tracker" data-round-tracker hidden>
                     <span class="vtt-board__round-label">Round</span>
                     <span class="vtt-board__round-value" data-round-value>1</span>
@@ -100,7 +106,7 @@ function renderVttSceneBoard(bool $isGm = false): string
                             data-empty-label="No combatants waiting"
                         ></div>
                     </div>
-                    <div class="vtt-combat-tracker__divider" aria-hidden="true"></div>
+                    <div class="vtt-combat-tracker__divider" data-combat-tracker-current role="list" aria-label="Current turn" aria-live="polite" aria-atomic="true"></div>
                     <div class="vtt-combat-tracker__segment">
                         <p id="vtt-combat-tracker-completed-label" class="vtt-combat-tracker__heading">
                             Turn completed

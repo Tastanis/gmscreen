@@ -5,6 +5,7 @@ export function createRecoveryClient({
   fetchImpl = typeof fetch === 'function' ? fetch.bind(globalThis) : null,
   timeoutMs = 8000,
   history = null,
+  beginPartyRead = null,
   AbortControllerClass = globalThis.AbortController,
   setTimeoutRef = globalThis.setTimeout?.bind(globalThis),
   clearTimeoutRef = globalThis.clearTimeout?.bind(globalThis),
@@ -35,6 +36,7 @@ export function createRecoveryClient({
       // While History is open, check for sheet-only payments on this same request.
       // A payment can change the list without changing the map's revision.
       const scene = history?.watchScene?.();
+      const receiveParty = beginPartyRead?.();
       const query = scene ? `&historyScene=${encodeURIComponent(scene)}` : '';
       const response = await fetchImpl(`${endpoint}${separator}after=${after}${query}`, {
         method: 'GET',
@@ -52,6 +54,7 @@ export function createRecoveryClient({
         throw error;
       }
       if (scene && typeof body.historyStamp === 'string') history?.notice?.(scene, body.historyStamp);
+      if ('heroTokens' in body) receiveParty?.(body.heroTokens);
       return body.recovery;
     } finally {
       if (timeout !== null && typeof clearTimeoutRef === 'function') {

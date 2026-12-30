@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . "/AtomicJsonFile.php";
+require_once __DIR__ . "/HeroTokens.php";
 require_once __DIR__ . "/CharacterWriteReceipts.php";
 require_once __DIR__ . "/SheetChanges.php";
 require_once __DIR__ . "/AbilityCatalog.php";
@@ -124,28 +125,16 @@ function ensureCharacterSheetStorage($dataDir, $dataFile, $characters) {
 }
 
 function loadHeroTokens($dataDir, $heroTokenFile) {
-    if (!is_dir($dataDir)) {
-        mkdir($dataDir, 0755, true);
-    }
-
-    if (!file_exists($heroTokenFile)) {
-        $defaultTokens = array(false, false);
-        file_put_contents($heroTokenFile, json_encode($defaultTokens, JSON_PRETTY_PRINT));
-        return $defaultTokens;
-    }
-
-    $content = file_get_contents($heroTokenFile);
-    $tokens = json_decode($content, true);
-    if (!is_array($tokens) || count($tokens) < 2) {
-        return array(false, false);
-    }
-
-    return array((bool)$tokens[0], (bool)$tokens[1]);
+    return readPartyHeroTokens($heroTokenFile) ?? [false, false];
 }
 
 function saveHeroTokens($heroTokenFile, $tokens) {
     $normalized = array((bool)($tokens[0] ?? false), (bool)($tokens[1] ?? false));
-    return file_put_contents($heroTokenFile, json_encode($normalized, JSON_PRETTY_PRINT)) !== false;
+    try {
+        return AtomicJsonFile::write($heroTokenFile, $normalized);
+    } catch (Throwable $error) {
+        return false;
+    }
 }
 
 function normalize_identity_group($value, $defaults) {
@@ -1373,16 +1362,27 @@ switch ($action) {
         break;
 
     case 'sync-hero-tokens':
-        $heroTokens = loadHeroTokens($dataDir, $heroTokenFile);
+        header('Cache-Control: no-store');
+        $heroTokens = readPartyHeroTokens($heroTokenFile);
+        if ($heroTokens === null) {
+            sendJsonResponse(array('success' => false, 'error' => 'Could not read the party’s hero tokens.'));
+        }
 
         if ($requestMethod === 'POST') {
-            $index = isset($requestData['tokenIndex']) ? (int)$requestData['tokenIndex'] : null;
-            $state = isset($requestData['tokenState']) ? (int)$requestData['tokenState'] : null;
-            if ($index === null || $index < 0 || $index > 1) {
+            $index = $requestData['tokenIndex'] ?? null;
+            $state = $requestData['tokenState'] ?? null;
+            if (!in_array($index, ['0', '1', 0, 1], true)) {
                 sendJsonResponse(array('success' => false, 'error' => 'Invalid token index'));
             }
-            if ($state === null) {
-                sendJsonResponse(array('success' => false, 'error' => 'Missing token state'));
+            if (!in_array($state, ['0', '1', 0, 1, false, true], true)) {
+                sendJsonResponse(array('success' => false, 'error' => 'Invalid token state'));
+            }
+            $index = (int) $index;
+            $state = (int) $state;
+            // This read and write hold the existing sheet lock. Concurrent clicks
+            // on one pip cannot flip it twice or spend the other pip.
+            if ($heroTokens[$index] === ($state === 1)) {
+                sendJsonResponse(array('success' => true, 'heroTokens' => $heroTokens, 'alreadySet' => true));
             }
             $heroTokens[$index] = $state === 1;
             if (!saveHeroTokens($heroTokenFile, $heroTokens)) {

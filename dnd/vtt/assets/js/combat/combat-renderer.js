@@ -11,6 +11,7 @@ export function renderCombatTracker({
 } = {}) {
   const root = elements.root ?? null;
   const waitingContainer = elements.waiting ?? null;
+  const currentContainer = elements.current ?? null;
   const completedContainer = elements.completed ?? null;
 
   if (!root || !waitingContainer || !completedContainer || !documentRef) {
@@ -21,7 +22,8 @@ export function renderCombatTracker({
   const rawEntries = Array.isArray(combatants) ? combatants.filter(Boolean) : [];
   const toBoolean = typeof callbacks.toBoolean === 'function' ? callbacks.toBoolean : toBooleanValue;
   const entries = rawEntries.filter(
-    (entry) => gmViewing || !toBoolean(entry.hidden ?? entry.isHidden ?? false, false)
+    (entry) => gmViewing || !(toBoolean(entry.hidden, false) || toBoolean(entry.isHidden, false)
+      || toBoolean(entry.flags?.hidden, false))
   );
 
   root.dataset.viewerRole = gmViewing ? 'gm' : 'player';
@@ -106,6 +108,7 @@ export function renderCombatTracker({
 
   const waitingFragment = documentRef.createDocumentFragment();
   const completedFragment = documentRef.createDocumentFragment();
+  let currentToken = null;
   const renderedRepresentatives = new Set();
   const getCombatActive = asGetter(callbacks.getCombatActive, false);
   const getActiveCombatantId = asGetter(callbacks.getActiveCombatantId, null);
@@ -155,7 +158,12 @@ export function renderCombatTracker({
     }
 
     const isCompleted = getCombatActive() && completedCombatants.has(representativeId);
-    if (isCompleted) {
+    // Reuse the actual interactive token. Never fetch hidden artwork or create
+    // an active placeholder from the combat ID when there is no visible entry.
+    if (currentContainer && getCombatActive() && representativeId === getActiveCombatantId()
+        && (gmViewing || visibleEntryIds.has(representativeId))) {
+      currentToken = token;
+    } else if (isCompleted) {
       completedFragment.appendChild(token);
     } else {
       waitingFragment.appendChild(token);
@@ -188,14 +196,19 @@ export function renderCombatTracker({
         delete extra.dataset.groupSize;
         delete extra.dataset.groupColor;
         extra.dataset.soloTurnOf = representativeId;
-        extra.dataset.soloTurn = String(turn);
+        // On a solo's later turn its live portrait is already in the middle.
+        // Put a faded record of its first turn on the completed side instead
+        // of showing two active portraits for the same creature.
+        const centered = currentToken === token && solo.active;
+        const number = centered && turn <= solo.taken ? turn - 1 : turn;
+        extra.dataset.soloTurn = String(number);
         extra.classList.add('vtt-combat-token--solo-turn');
-        const done = getCombatActive() && solo.taken >= turn;
-        const active = getCombatActive() && solo.active && solo.taken === turn;
+        const done = getCombatActive() && solo.taken >= number;
+        const active = !centered && getCombatActive() && solo.active && solo.taken === number;
         extra.classList.toggle('is-completed', done && !active);
         extra.classList.toggle('is-active', active);
         extra.dataset.combatState = active ? 'active' : done ? 'completed' : 'waiting';
-        const label = `${combatant.name || 'Solo'}: turn ${turn}`;
+        const label = `${combatant.name || 'Solo'}: turn ${number}`;
         extra.title = label;
         extra.setAttribute('aria-label', label);
         (done && !active ? completedFragment : waitingFragment).appendChild(extra);
@@ -230,10 +243,30 @@ export function renderCombatTracker({
   completedContainer.appendChild(completedFragment);
   completedContainer.dataset.empty = completedContainer.children.length ? 'false' : 'true';
 
-  const hasCombatants = waitingContainer.children.length || completedContainer.children.length;
+  if (currentContainer) {
+    const previous = currentContainer.firstElementChild;
+    const changed = previous?.dataset.combatantId !== currentToken?.dataset.combatantId;
+    if (changed) currentContainer.getAnimations?.().forEach(animation => animation.cancel());
+    if (!currentToken) {
+      if (previous) currentContainer.replaceChildren();
+    } else if (changed || !samePortrait(previous, currentToken)) {
+      currentContainer.replaceChildren(currentToken);
+    }
+    // Animate the stable holder once per turn so a routine board update
+    // cannot restart the pulse. The portrait remains readable throughout.
+    if (changed && currentToken && !documentRef.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      currentContainer.animate?.([
+        { filter: 'brightness(1)', transform: 'scale(1)' },
+        { filter: 'brightness(1.55) drop-shadow(0 0 5px #ffca62)', transform: 'scale(1.06)', offset: 0.38 },
+        { filter: 'brightness(1)', transform: 'scale(1)' },
+      ], { duration: 600, iterations: 3, easing: 'ease-in-out' });
+    }
+  }
+  const hasCombatants = currentToken || waitingContainer.children.length || completedContainer.children.length;
   root.dataset.hasCombatants = hasCombatants ? 'true' : 'false';
 
   callbacks.attachTrackerHoverHandlers?.(waitingContainer);
+  if (currentContainer) callbacks.attachTrackerHoverHandlers?.(currentContainer);
   callbacks.attachTrackerHoverHandlers?.(completedContainer);
   callbacks.refreshCombatantStateClasses?.();
   callbacks.updateCombatModeIndicators?.();
@@ -253,6 +286,16 @@ export function renderCombatTracker({
     activeIds,
     renderedRepresentatives,
   };
+}
+
+// Hover bindings and highlighting are local UI state. A routine refresh
+// should leave focus, pointer listeners and the live region alone.
+function samePortrait(previous, next) {
+  if (!previous?.cloneNode) return false;
+  const copy = previous.cloneNode(true);
+  delete copy.dataset.trackerHoverBound;
+  copy.classList.remove('is-highlighted');
+  return copy.isEqualNode(next);
 }
 
 export function createCombatantTokenNode({
@@ -280,6 +323,11 @@ export function createCombatantTokenNode({
   const token = documentRef.createElement('div');
   token.className = 'vtt-combat-token';
   token.dataset.combatantId = representativeId;
+  // A visible group member can represent an absent leader. State-only
+  // refreshes must not light it up for the leader's private turn either.
+  if (!gmViewing && combatant.id !== representativeId && !visibleEntryIds.has(representativeId)) {
+    token.dataset.groupProxy = 'true';
+  }
   token.setAttribute('role', 'listitem');
   token.setAttribute('tabindex', gmViewing ? '0' : '-1');
 
@@ -361,9 +409,10 @@ export function applyCombatantStateToNode(
   }
 
   const isRepresentative = typeof representativeId === 'string' && representativeId !== '';
-  const isActive = Boolean(combatActive && isRepresentative && representativeId === activeCombatantId);
+  const isActive = Boolean(combatActive && isRepresentative && representativeId === activeCombatantId
+    && (gmViewing || node.dataset.groupProxy !== 'true'));
   const isCompleted = Boolean(
-    combatActive && isRepresentative && completedCombatants.has(representativeId)
+    !isActive && combatActive && isRepresentative && completedCombatants.has(representativeId)
   );
 
   node.classList.toggle('is-active', isActive);

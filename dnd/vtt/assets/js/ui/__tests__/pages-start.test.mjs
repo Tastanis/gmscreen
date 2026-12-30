@@ -12,6 +12,7 @@ import { checkConcurrentSaves, configureSaveContext, seedSaveCheck } from '../..
 import { checkAbilitySaves } from '../../../../tools/check-ability-saves.mjs';
 import { breakFixture, checkBreakModes } from '../../../../tools/check-break-modes.mjs';
 import { checkMiniEffects, seedMiniEffects } from '../../../../tools/check-mini-effects.mjs';
+import { checkTableControls, tableControlsFixture } from '../../../../tools/check-table-controls.mjs';
 
 // Every page is STARTED here, in a real browser with no window, and the test fails if one does not start.
 //
@@ -460,6 +461,13 @@ if (process.env.VTT_TEST_MINI_EFFECTS === '1') {
   ]));
 }
 
+if (process.env.VTT_TEST_TABLE_CONTROLS === '1') {
+  test('Table controls share the pool and respect turn and door visibility', { timeout: 300000, skip }, () => runPages([
+    { name: 'Party controls', as: 'GM', path: '/dnd/table/', check: checkTableControls,
+      started: () => !!window.Table && !!document.querySelector('iframe[title="Map"]') },
+  ]));
+}
+
 async function runPages(pages) {
   const php = findPhp();
   assert.ok(php, 'PHP was not found (set PHP_BIN): the pages cannot be started, so this check cannot pass');
@@ -478,11 +486,12 @@ async function runPages(pages) {
     catch (error) { assert.fail('Chrome could not be started through Playwright: ' + error.message); }
     for (const one of pages) {
       const saveCheck = one.check === checkConcurrentSaves || one.check === checkAbilitySaves;
-      const boardCheck = saveCheck || one.check === checkBreakModes || one.check === checkMiniEffects;
+      const boardCheck = saveCheck || one.check === checkBreakModes || one.check === checkMiniEffects || one.check === checkTableControls;
       const port = await freePort(), origin = `http://127.0.0.1:${port}`;
       const env = { ...process.env, PAGE_START_CHECK: '1', VTT_SYNC_V2_PUSHER_ENABLED: '0',
         VTT_SYNC_V2_DATABASE: path.join(site, boardCheck ? 'concurrent-saves.sqlite' : 'pages.sqlite') };
-      if (boardCheck) seedSaveCheck(site, php, extensions, env, one.check === checkBreakModes ? breakFixture() : { combat: one.check === checkAbilitySaves });
+      if (boardCheck) seedSaveCheck(site, php, extensions, env, one.check === checkBreakModes ? breakFixture()
+        : one.check === checkTableControls ? tableControlsFixture(site) : { combat: one.check === checkAbilitySaves });
       if (one.check === checkMiniEffects) seedMiniEffects(site);
       const server = spawn(php, [...extensions, '-S', `127.0.0.1:${port}`, '-t', site, router], { env, stdio: 'ignore' });
       const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });

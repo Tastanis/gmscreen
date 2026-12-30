@@ -8,17 +8,14 @@
 // The book's four materials already read as Stamina a square: glass 1, wood 3, stone 6, metal 9.
 // Breaking a square costs that many squares of forced movement and does that much plus 2.
 
+import {wallMaterial} from './wall-cubes.js';
 export const BREAK_TYPES = ['glass', 'wood', 'stone', 'metal'];
 export const BREAK_STAMINA = { glass: 1, wood: 3, stone: 6, metal: 9 };
 export const MAX_WALL_STAMINA = 999;
 /** Added to a wall's Stamina for the damage a creature hurled through it takes. */
 export const BREAK_EXTRA = 2;
 
-/** What a wall is made of, from the colour it is drawn in. The same list as wallMaterial in wall-cubes.js. */
-export function wallKind(value) {
-  return ({ gray: 'stone', brown: 'dirt', green: 'dirt', purple: 'metal', blue: 'ice', cyan: 'ice', red: 'fire' })[value]
-    || (['stone', 'dirt', 'metal', 'ice', 'fire'].includes(value) ? value : 'stone');
-}
+export const wallKind = wallMaterial;
 
 /** The two settings as they may be stored on a template; anything else is dropped. */
 export function wallBreakFields(entry) {
@@ -58,7 +55,7 @@ export function wallStamina(template) {
 /** The heap of rubble a broken cube leaves: its type, or else what its colour says it is. */
 export function wallRubble(template) {
   const { wallType } = wallBreakFields(template);
-  return wallType || { stone: 'stone', dirt: 'wood', metal: 'metal', ice: 'glass', fire: 'stone' }[wallKind(template?.wallColor)];
+  return wallType || { stone: 'stone', wood: 'wood', glass: 'glass', dirt: 'wood', metal: 'metal', ice: 'glass', fire: 'stone' }[wallKind(template?.wallColor)];
 }
 
 /** The choice shown for a wall: 'none', one of the four types, or 'stamina' for a stated number. */

@@ -138,8 +138,9 @@ html.vtt-embed .vtt-board__tracker .vtt-combat-tracker__segment { flex: 1 1 auto
 #te-top .te-scene { display: none; flex: none; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 12px Cinzel, Georgia, serif; color: #d9b26a; }
 html.te-docked #te-top .te-scene { display: block; }
 /* Empty turn lanes stay narrow; a lane with tokens takes the room (the tracker is a three-column grid). */
-html.vtt-embed .vtt-board__tracker .vtt-combat-tracker:has(.vtt-combat-tracker__section--waiting .vtt-combat-token):not(:has(.vtt-combat-tracker__section--completed .vtt-combat-token)) { grid-template-columns: minmax(0, 1fr) auto 18% !important; }
-html.vtt-embed .vtt-board__tracker .vtt-combat-tracker:has(.vtt-combat-tracker__section--completed .vtt-combat-token):not(:has(.vtt-combat-tracker__section--waiting .vtt-combat-token)) { grid-template-columns: 18% auto minmax(0, 1fr) !important; }
+html.vtt-embed .vtt-board__tracker .vtt-combat-tracker:has([data-combat-tracker-current]:empty):has(.vtt-combat-tracker__section--waiting .vtt-combat-token):not(:has(.vtt-combat-tracker__section--completed .vtt-combat-token)) { grid-template-columns: minmax(0, 1fr) auto 18% !important; }
+html.vtt-embed .vtt-board__tracker .vtt-combat-tracker:has([data-combat-tracker-current]:empty):has(.vtt-combat-tracker__section--completed .vtt-combat-token):not(:has(.vtt-combat-tracker__section--waiting .vtt-combat-token)) { grid-template-columns: 18% auto minmax(0, 1fr) !important; }
+html.vtt-embed .vtt-board__tracker [data-combat-tracker-current] .vtt-combat-token { width: 52px !important; height: 52px !important; }
 html.vtt-embed .vtt-board__tracker .vtt-combat-tracker__segment { min-width: 0; }
 /* View menu: the Me / Players switch shows which is on. */
 .te-switch button.on { background: #3a2c17; border-color: #c8a95e; color: #f0d898; }
@@ -163,10 +164,26 @@ html.vtt-embed .vtt-board__condition-banner-region { z-index: 1290; }
 html.vtt-embed .vtt-board__canvas-wrapper { margin-top: 106px !important; }
 #te-top { height: 106px; align-items: flex-start; box-sizing: border-box; padding-top: 4px; }
 #te-top > .te-scene, #te-top > .te-height, #te-top > .te-fight, #te-top > .te-combat { margin-top: 1px; }
-#te-top .te-fight { line-height: 22px; }
+#te-top .te-fight { line-height: 22px; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #te-top .te-tokens { display: none; }
+#te-top .vtt-party-tokens { margin: 1px 0 0 auto; flex: none; }
+@media (max-width: 1024px) {
+  #te-top { gap: 5px; }
+  #te-top .te-height span { width: 108px; }
+  #te-top .te-show-scene, #te-top .te-combat button { padding-inline: 6px; }
+  #te-top .vtt-party-tokens__label { display: none; }
+  #te-top .vtt-party-tokens { padding: 0 2px; }
+  html.te-docked #te-top .te-scene { flex: 0 1 auto; min-width: 0; }
+}
+@media (max-width: 760px) {
+  #te-top { overflow-x: auto; scrollbar-width: thin; }
+  #te-top .te-fight { min-width: 82px; }
+  #te-top .te-height span { width: 78px; }
+}
 html.vtt-embed .vtt-board__tracker { top: 38px !important; left: var(--te-tracker-left, 50px) !important; right: 6px !important; height: 66px !important; }
-html.vtt-embed .vtt-board__tracker .vtt-combat-tracker { height: 66px !important; }
+/* The standalone tracker's rem minimum can push the gold portrait down
+   behind the map, especially with larger system fonts. */
+html.vtt-embed .vtt-board__tracker .vtt-combat-tracker { height: 66px !important; min-height: 0; box-sizing: border-box; padding-block: 0; }
 html.vtt-embed.te-docked .vtt-board__tracker { right: 6px !important; }
 html.vtt-embed .vtt-character-summary { top: 107px !important; }   /* just under the two rows */
 

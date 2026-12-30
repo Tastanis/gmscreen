@@ -13,7 +13,7 @@ if (PHP_SAPI !== 'cli-server' || getenv('PAGE_START_CHECK') !== '1') {
 }
 ini_set('display_errors', '0');
 $as = $_GET['__start_as'] ?? null;
-if (is_string($as) && preg_match('/^[A-Za-z]{1,20}$/', $as) === 1) {
+if (is_string($as) && preg_match('/^[A-Za-z][A-Za-z0-9]{0,19}$/', $as) === 1) {
     session_start();
     $_SESSION['user'] = $as;
     $_SESSION['logged_in'] = true;

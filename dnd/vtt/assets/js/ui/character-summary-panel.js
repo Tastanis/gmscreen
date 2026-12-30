@@ -441,6 +441,8 @@ export function mountCharacterSummaryPanel(routes = {}, userContext = {}) {
       return;
     }
     syncActiveTokenConditions();
+    const pool = window.vttPartyTokens?.getTokens();
+    if (pool && activeSheet.hero && !isDummyId(activeCharacterId)) activeSheet.hero.heroTokens = pool;
     activeDisplayName = activeSheet?.hero?.name || activeToken?.name || formatCharacterName(activeCharacterId);
     const standFirm = resolveCharacterStandFirmState(activeSheet, activeToken);
     const sameCharacter = panel.querySelector('[data-character-id]')?.dataset.characterId === String(activeCharacterId);
@@ -744,14 +746,14 @@ export function mountCharacterSummaryPanel(routes = {}, userContext = {}) {
       notifyPanelUser('A test dummy does not use the party’s hero tokens.', 'info');
       return;
     }
+    if (window.vttPartyTokens) {
+      if (!window.vttPartyTokens.getTokens()) return notifyPanelUser('Waiting for the party’s Hero Tokens.', 'info');
+      return window.vttPartyTokens.change(index, button);
+    }
     const tokens = normalizeHeroTokens(activeSheet.hero?.heroTokens);
     const isSpent = Boolean(tokens[index]);
-    if (!isSpent) {
-      const agreed = await showHeroTokenConfirmation(button);
-      if (!agreed) {
-        return;
-      }
-    }
+    const clickedCharacter = activeCharacterId;
+    if (!await showHeroTokenConfirmation(button, isSpent) || !activeSheet || activeCharacterId !== clickedCharacter) return;
     tokens[index] = !isSpent;
     activeSheet.hero = activeSheet.hero && typeof activeSheet.hero === 'object' ? activeSheet.hero : {};
     activeSheet.hero.heroTokens = tokens;
@@ -774,7 +776,8 @@ export function mountCharacterSummaryPanel(routes = {}, userContext = {}) {
       if (!result || result.success === false) {
         throw new Error(result?.error || 'Failed to sync hero token');
       }
-      if (activeSheet?.hero) {   // none while another hero's sheet is on its way (the click was on the last one's)
+      window.vttPartyTokens?.receive(result.heroTokens);
+      if (activeSheet?.hero && !isDummyId(activeCharacterId)) {
         activeSheet.hero.heroTokens = normalizeHeroTokens(result.heroTokens);
         renderActiveSheet();
       }
@@ -1077,8 +1080,14 @@ export function mountCharacterSummaryPanel(routes = {}, userContext = {}) {
     });
   }
 
+  window.addEventListener('vtt:party-tokens', ({ detail }) => {
+    if (!activeSheet?.hero || isDummyId(activeCharacterId)) return;
+    if (detail.every((spent, i) => spent === activeSheet.hero.heroTokens?.[i])) return;
+    activeSheet.hero.heroTokens = normalizeHeroTokens(detail);
+    renderActiveSheet();
+  });
   const heroChannel = getHeroTokenSyncChannel();
-  if (heroChannel) {
+  if (heroChannel && !window.vttPartyTokens) {
     heroChannel.addEventListener('message', (event) => {
       const payload = event?.data;
       if (!payload || payload.type !== 'hero-token-sync' || !activeSheet?.hero) {

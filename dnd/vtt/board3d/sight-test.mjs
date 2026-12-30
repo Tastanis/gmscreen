@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { makeSight } from '../assets/js/ui/vision-height.mjs';
+import { playerViewpoints } from '../assets/js/ui/vision-ownership.js';
 import { supportAt } from '../assets/js/ui/stacked-surfaces.mjs';
 import { resolveSupportSurfaces } from '../assets/js/ui/floor-support.js';
 import { rampHeight } from '../assets/js/ui/imported-ramps.mjs';
@@ -332,18 +333,12 @@ export async function startSight({ readOnly = false } = {}) {
   let key = '';
   let madeAt = 0;
 
-  const placements = () => bridge.getContext().placements || [];
-  function viewers() {
-    const ctx = bridge.getContext();
-    const list = placements();
+  function viewers(ctx) {
     if (ctx.isGM) {
       const picked = new Set(ctx.selectedIds || []);
-      return list.filter((p) => picked.has(p.id)).slice(0, MAX_VIEWERS);
+      return (ctx.placements || []).filter((p) => picked.has(p.id)).slice(0, MAX_VIEWERS);
     }
-    const me = String(ctx.user?.name || '').toLowerCase();
-    const words = (p) => String(p.name || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ');
-    const own = list.filter((p) => String(p.characterProfileId || p.profileId || '').toLowerCase() === me);
-    return (own.length ? own : list.filter((p) => words(p).includes(me))).slice(0, MAX_VIEWERS);
+    return playerViewpoints(ctx).slice(0, MAX_VIEWERS);
   }
   function eyeOf(p) {
     // Same spot as the 1st person camera (Brandon: "let's make them the same spot").
@@ -567,9 +562,10 @@ export async function startSight({ readOnly = false } = {}) {
     try {
       const view = api.view;
       if (!on || !view) { if (bound) release(); publish([]); return; }
-      const scene = String(bridge.getContext().sceneId || '');
+      const ctx = bridge.getContext();
+      const scene = String(ctx.sceneId || '');
       if (scene !== memoryScene) loadMemory(scene);
-      const people = viewers();
+      const people = viewers(ctx);
       // The Director can deselect to inspect the map. A player waiting for a hero sees just
       // the chosen terrain mask, never an unobstructed map or every enemy.
       if (!people.length && director) {

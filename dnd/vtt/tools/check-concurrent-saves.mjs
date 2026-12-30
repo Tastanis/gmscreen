@@ -6,7 +6,7 @@ import { waitForBrowserState } from './wait-for-browser-state.cjs';
 
 // Called only inside the page-start runner's disposable checkout. Use the
 // regular placement store, UI and command endpoint. No live routes or push.
-export function seedSaveCheck(site, php, extensions, env, { combat = false, mapLevels, walls } = {}) {
+export function seedSaveCheck(site, php, extensions, env, { combat = false, mapLevels, walls, extraPlacements = [] } = {}) {
   assert.ok(path.basename(site).startsWith('vtt-pages-start-'));
   assert.equal(env.VTT_SYNC_V2_DATABASE, path.join(site, 'concurrent-saves.sqlite'));
   assert.equal(existsSync(env.VTT_SYNC_V2_DATABASE), false);
@@ -33,7 +33,7 @@ export function seedSaveCheck(site, php, extensions, env, { combat = false, mapL
       id: 'hero', name: 'Masked hero', team: 'ally', profileId: 'cal', primaryPc: true,
       levelId: 'level-0', column: 8, row: 8, width: 1, height: 1,
       imageUrl: '/dnd/vtt/board3d/assets/textures/stone-diff.jpg', hp: { current: '20', max: '30' }, tempStamina: 4,
-    }] },
+    }, ...extraPlacements] },
   };
   if (combat) board.sceneState.sample.combat = {
     active: true, activeCombatantId: 'hero', round: 3, sequence: 2, updatedAt: Date.now(),

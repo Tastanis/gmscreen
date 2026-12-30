@@ -92,6 +92,7 @@ export function createTokenMovementRuntime({
   const store = createEntityStore();
   const recoveryClient = createRecoveryClient({
     endpoint: eventsEndpoint, fetchImpl,
+    beginPartyRead: () => windowRef?.vttPartyTokens?.beginRead?.(),
     history: {
       watchScene: () => windowRef?.vttHistory?.watchScene?.(),
       notice: (scene, stamp) => windowRef?.vttHistory?.notice?.(scene, stamp),

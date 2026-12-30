@@ -163,10 +163,18 @@ test('with no token on the scene the Temp button asks the sheet to keep the high
   });
 });
 
-test('a hero token from the panel is sent as a map write', async () => {
+test('a hero token restore from the panel is sent as a map write only after confirmation', async () => {
   await withPanel({ answers: { 'sync-hero-tokens': { success: true, heroTokens: [false, false] } } }, async (state) => {
     await state.click('[data-character-hero-token="0"]');
+    assert.match(document.querySelector('.vtt-character-token-confirmation').textContent, /agree to restore/);
+    assert.equal(state.posts().length, 0);
+    await state.click('[data-cancel-hero-token]');
+    assert.equal(state.posts().length, 0);
+    await state.click('[data-character-hero-token="0"]');
+    await state.click('[data-confirm-hero-token]');
     const [post] = state.posts();
+    assert.equal(state.posts().length, 1);
+    assert.equal(post.body.get('tokenState'), '0');
     assert.equal(post.body.get('action'), 'sync-hero-tokens');
     assert.equal(post.body.get('source'), 'vtt');
   });

@@ -217,6 +217,8 @@
   fightBar.innerHTML = (gm ? '<button data-c="start" title="Start or end the fight">Start combat</button><button data-c="round" title="End the current round early" hidden>End round</button><button data-c="malice" title="Malice" hidden>Malice</button>' : '')
     + '<button data-c="undo" title="Undo the last action (Ctrl+Z). Shift-click: undo the whole turn (Ctrl+Shift+Z)">↶ Undo</button>';
   top.querySelector('.te-tokens')?.before(fightBar);
+  const partyTokens = doc.querySelector('[data-party-tokens]');
+  if (partyTokens) top.append(partyTokens);
   fightBar.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', (e) => {
     const c = b.dataset.c;
     if (c === 'start') press('[data-action="start-combat"]');

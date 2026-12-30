@@ -88,6 +88,14 @@ html.diablo-theme {
   --vtt-sheet-shadow: rgba(0, 0, 0, 0.7);
 }
 
+/* The save result normally sits on parchment. Keep the outcome border colours. */
+:root.diablo-theme .vtt-save-ends-dialog {
+  --vtt-text-dark-muted: #c2ae8b;
+}
+:root.diablo-theme .vtt-save-ends-dialog__result {
+  background: #100d0a;
+}
+
 /* Board action buttons — hard-coded stone gradients in theme.css */
 :root.diablo-theme .vtt-board__actions .btn {
   background: linear-gradient(145deg, #3a352d 0%, #262119 60%, #16120d 100%);
@@ -197,6 +205,7 @@ html.diablo-theme {
   color: #a9a090;
 }
 
+:root.diablo-theme .vtt-template-menu__field select,
 :root.diablo-theme .vtt-template-menu__field input {
   background: #0e0c09;
   border-color: rgba(110, 90, 51, 0.58);

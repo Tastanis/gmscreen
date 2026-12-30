@@ -75,9 +75,29 @@ test('abilities by name, and "signature"', () => {
   assert.equal(find('ogre', 'tail'), null);
 });
 
-test('heroes asked to move: a popup for whoever can move the hero; Move opens the picker as its own move', () => {
+test('movement offers go only to the affected player and GM even when allies can move each other', () => {
+  const make = new Function('deps', `with (deps) {
+    ${section('  function canAnswerHeroMove(', '  function maybePromptHeroMove(')}
+    return canAnswerHeroMove;
+  }`);
+  const allowed = user => make({
+    isGmUser: () => user === 'gm',
+    getCurrentUserId: () => user,
+    canCurrentUserMovePlacement: p => !p.hidden && p.team === 'ally',
+    getCharacterSheetProfileIdForPlacement: p => p.metadata?.profileId || '',
+  });
+  const hero = {team:'ally', metadata:{profileId:'player6'}};
+  const viewers = ['gm','cal','player6','zepha','sharon','indigo'];
+  assert.deepEqual(viewers.filter(user => allowed(user)(hero)), ['gm','player6']);
+  assert.equal(allowed('player6')({...hero, hidden:true}), false);
+  assert.equal(allowed('cal')({team:'ally'}), false);
+  assert.equal(allowed('gm')({team:'ally'}), true);
+});
+
+test('Move opens the picker as the target’s own move, and stale prompts are removed', () => {
   const popup = section('  function maybePromptHeroMove(', '  // Popup triggers ("when it dies")');
-  assert.match(popup, /canCurrentUserMovePlacement\(placement\)/);
+  assert.match(popup, /!canAnswerHeroMove\(placement\)/);
+  assert.match(popup, /!canAnswerHeroMove\(owner\)/);
   assert.match(popup, /sourcePlacement: \{ id: placement\.id \}/);
   assert.match(popup, /walkKind: pending\.verb === 'move' \? 'walk' : 'shift'/);
   const ask = section('  function requestHeroMoves(', '  function maybePromptHeroMove(');

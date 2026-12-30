@@ -63,6 +63,7 @@ import {syncTokenTeamAffiliation,syncSquadBadge,paintTokenMarkIndicator,paintTok
 import {normalizeHitPointsValue,normalizePlacementHitPoints,parseHitPointsNumber,calculateHitPointsFillPercentage,formatHitPointsDisplayParts,syncTokenHitPoints,shouldRevealPlacementHitPointValues} from './token-hit-points.js';
 import {wallSquareKey,nextWallElevation} from './wall-cubes.js';
 import {wallBreakFields,squareMarks,wallStamina,breakSummary,markCubes} from './wall-break.mjs';
+import {createWallMaterialPicker} from './wall-material-picker.mjs';
 import {abilityWalls,occupiedByWall,nearestWallLandings,wallMovementEffects} from './wall-effects.js';
 import {WALL_BAR_STYLE,showBar,placeBar} from './wall-break-bar.js';
 import {createTemplateGeometry, TEMPLATE_COLORS} from './template-geometry.js';
@@ -595,6 +596,7 @@ export function mountBoardInteractions(store, routes = {}) {
   const appMain = document.getElementById('vtt-main');
   const combatTrackerRoot = document.querySelector('[data-combat-tracker]');
   const combatTrackerWaiting = combatTrackerRoot?.querySelector('[data-combat-tracker-waiting]');
+  const combatTrackerCurrent = combatTrackerRoot?.querySelector('[data-combat-tracker-current]');
   const combatTrackerCompleted = combatTrackerRoot?.querySelector('[data-combat-tracker-completed]');
   const uploadButton = document.querySelector('[data-action="upload-map"]');
   const uploadInput = document.getElementById('vtt-map-upload-input');
@@ -2482,6 +2484,15 @@ export function mountBoardInteractions(store, routes = {}) {
   let activeConditionPrompt = null;
   let activeTurnDialog = null;
   let activePlayerTurnStartOverlay = null;
+  // On the standalone map the header grows after the scene, follow and
+  // first-person controls arrive. Keep both turn prompts below that header.
+  const turnHeader = document.querySelector('.vtt-board__header');
+  if (turnHeader && typeof ResizeObserver === 'function' && !document.documentElement.classList.contains('vtt-embed')) {
+    new ResizeObserver(() => {
+      if (activeTurnDialog?.overlay && !activeTurnDialog.hasDragged) positionTurnPromptOverlay(activeTurnDialog.overlay);
+      if (activePlayerTurnStartOverlay?.element) positionPlayerTurnStartOverlay(activePlayerTurnStartOverlay.element);
+    }).observe(turnHeader);
+  }
   let activeSaveEndsPrompt = null;
   const waitingSaveEndsPrompts = [];
   const conditionEndedBannersShown = new Map();
@@ -13105,6 +13116,7 @@ export function mountBoardInteractions(store, routes = {}) {
       elements: {
         root: combatTrackerRoot,
         waiting: combatTrackerWaiting,
+        current: combatTrackerCurrent,
         completed: combatTrackerCompleted,
       },
       combatants,
@@ -19572,13 +19584,19 @@ export function mountBoardInteractions(store, routes = {}) {
     });
   }
 
+  // Moving allies is shared. Deciding a granted move belongs to that hero and the GM.
+  function canAnswerHeroMove(placement) {
+    return isGmUser() || (canCurrentUserMovePlacement(placement)
+      && getCharacterSheetProfileIdForPlacement(placement) === getCurrentUserId());
+  }
+
   function maybePromptHeroMove(placement) {
     const pending = placement?.pendingMove;
     heroMovePopups.forEach((popup, id) => {
       const owner = getPlacementFromStore(popup.dataset.placementId);
-      if (!owner?.pendingMove || owner.pendingMove.id !== id || owner.pendingMove.done) { popup.remove(); heroMovePopups.delete(id); }
+      if (!owner?.pendingMove || owner.pendingMove.id !== id || owner.pendingMove.done || !canAnswerHeroMove(owner)) { popup.remove(); heroMovePopups.delete(id); }
     });
-    if (!pending || pending.done || heroMovePopups.has(pending.id) || !canCurrentUserMovePlacement(placement)) return;
+    if (!pending || pending.done || heroMovePopups.has(pending.id) || !canAnswerHeroMove(placement)) return;
     const popup = document.createElement('div');
     popup.className = 'vtt-hero-move-popup';
     popup.dataset.placementId = placement.id;
@@ -31346,47 +31364,7 @@ function createTemplateTool() {
       templateColorRow.appendChild(swatch);
     });
 
-    // Wall material picker (matches the CSS data-wall-color texture variants)
-    const wallColors = [
-      { name: 'stone', label: 'Stone', color: 'linear-gradient(135deg, #9ca3af 0%, #4b5563 100%)' },
-      { name: 'dirt', label: 'Dirt', color: 'linear-gradient(135deg, #9a6a3a 0%, #4a2c16 100%)' },
-      { name: 'metal', label: 'Metal', color: 'linear-gradient(135deg, #cbd5e1 0%, #475569 48%, #94a3b8 100%)' },
-      { name: 'ice', label: 'Ice', color: 'linear-gradient(135deg, #dff7ff 0%, #67b9d6 100%)' },
-      { name: 'fire', label: 'Fire', color: 'linear-gradient(135deg, #ffd166 0%, #ef4444 55%, #7f1d1d 100%)' },
-    ];
-
-    let selectedWallColor = null;
-
-    const wallColorPicker = document.createElement('div');
-    wallColorPicker.className = 'vtt-template-menu__field';
-    const wallColorLabel = document.createElement('label');
-    wallColorLabel.textContent = 'Material';
-    wallColorPicker.appendChild(wallColorLabel);
-    const wallColorRow = document.createElement('div');
-    wallColorRow.className = 'vtt-template-menu__colors';
-    wallColorPicker.appendChild(wallColorRow);
-
-    wallColors.forEach((colorDef) => {
-      const swatch = document.createElement('button');
-      swatch.type = 'button';
-      swatch.className = 'vtt-template-menu__color';
-      swatch.style.background = colorDef.color;
-      swatch.dataset.colorName = colorDef.name;
-      swatch.title = colorDef.label;
-      swatch.addEventListener('click', () => {
-        wallColorRow.querySelectorAll('.vtt-template-menu__color').forEach((el) => {
-          el.classList.remove('is-selected');
-        });
-        if (selectedWallColor === colorDef.name) {
-          selectedWallColor = null;
-        } else {
-          swatch.classList.add('is-selected');
-          selectedWallColor = colorDef.name;
-        }
-      });
-      wallColorRow.appendChild(swatch);
-    });
-
+    const wallPicker = createWallMaterialPicker(document);
 
     form.appendChild(lengthField.wrapper);
     form.appendChild(widthField.wrapper);
@@ -31419,7 +31397,7 @@ function createTemplateTool() {
       } else if (nextType === 'rectangle') {
         form.replaceChildren(lengthField.wrapper, widthField.wrapper, templateColorPicker, actions);
       } else {
-        form.replaceChildren(wallField.wrapper, wallColorPicker, actions);
+        form.replaceChildren(wallField.wrapper, wallPicker.element, actions);
       }
     }
 
@@ -31439,7 +31417,7 @@ function createTemplateTool() {
         width: parseFieldValue(widthField.input.value),
         squares: parseSquareCount(wallField.input.value),
         color: activeType === 'wall' ? null : selectedTemplateColor,
-        wallColor: activeType === 'wall' ? selectedWallColor : null,
+        ...(activeType === 'wall' ? wallPicker.value() : {}),
       };
       controller.hide();
       beginPlacement(activeType, values);

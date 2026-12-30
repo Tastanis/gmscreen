@@ -9,15 +9,16 @@ export function heroTokenConfirmationPosition(anchor, popup, viewport, gap = 8) 
  return { left: Math.max(padding, Math.min(maxLeft, x)), top: Math.max(padding, Math.min(maxTop, y)) };
 }
 
-export function showHeroTokenConfirmation(button) {
+export function showHeroTokenConfirmation(button, restore = false) {
  cancelActive?.();
  if (!button?.isConnected) return Promise.resolve(false);
  return new Promise(resolve => {
   const popup = document.createElement('div');
   popup.className = 'vtt-character-token-confirmation';
   popup.setAttribute('role', 'dialog');
-  popup.setAttribute('aria-label', 'Use a hero token');
-  popup.innerHTML = '<div class="vtt-character-token-confirmation__text">Does everyone agree to use a hero token?</div><div class="vtt-character-token-confirmation__actions"><button type="button" data-confirm-hero-token>Yes</button><button type="button" data-cancel-hero-token>Cancel</button></div>';
+  const action = restore ? 'restore' : 'use';
+  popup.setAttribute('aria-label', restore ? 'Restore a hero token' : 'Use a hero token');
+  popup.innerHTML = `<div class="vtt-character-token-confirmation__text">Does everyone agree to ${action} a hero token?</div><div class="vtt-character-token-confirmation__actions"><button type="button" data-confirm-hero-token>Yes</button><button type="button" data-cancel-hero-token>Cancel</button></div>`;
   let finished = false;
   const finish = value => {
    if (finished) return;

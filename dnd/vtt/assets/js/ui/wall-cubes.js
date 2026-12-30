@@ -3,7 +3,16 @@ import {floorElevations} from '../state/normalize/floor-elevation.js';
 import {resolveSupportSurfaces,intersectsFloor,floorSupported} from './floor-support.js';
 import {rampGround} from './imported-ramps.mjs';
 export const wallSquareKey=s=>`${s.column},${s.row},${s.elevation??0}`;
-export function wallMaterial(value){return ({gray:'stone',brown:'dirt',green:'dirt',purple:'metal',blue:'ice',cyan:'ice',red:'fire'})[value]||(['stone','dirt','metal','ice','fire'].includes(value)?value:'stone');}
+export const WALL_MATERIALS = ['stone','wood','glass','metal','dirt','ice','fire'];
+export function wallMaterial(value){
+ const aliases={gray:'stone',brown:'dirt',green:'dirt',purple:'metal',blue:'ice',cyan:'ice',red:'fire'};
+ return Object.hasOwn(aliases,value)?aliases[value]:WALL_MATERIALS.includes(value)?value:'stone';
+}
+export function wallTexture(value){
+ const material=wallMaterial(value);
+ return material==='wood'?'/dnd/vtt/board3d/assets/textures/wood-diff.jpg':
+   '/dnd/vtt/assets/images/wall-'+(material==='glass'?'ice':material)+'.png';
+}
 export function wallCubeBase(template,square,config={},groundAt=()=>0){
  const level=template.levelId||'level-0',levels=config.mapLevels||{},model=config.environment?.walls?.value||{};
  const token={...square,width:1,height:1,levelId:level};

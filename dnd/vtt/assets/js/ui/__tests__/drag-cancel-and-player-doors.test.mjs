@@ -29,7 +29,8 @@ test('a player may click an ordinary door, and is told in a word when it does no
   const editor = read('wall-editor.mjs');
   assert.match(editor, /button\.disabled=!c\.isGM&&e\.interaction!=='door';/, 'a door\'s button is live for a player; a window\'s is not');
   assert.match(editor, /if\(e\.secret&&!c\.isGM\|\|isBroken\(e\)\)continue;|e\.secret&&!c\.isGM/, 'a secret door has no button on a player\'s page at all');
-  assert.match(editor, /const gm=!!context\(\)\?\.isGM;if\(!gm&&e\.interaction!=='door'\)return;if\(e\.locked\)\{if\(!gm\)doorNote\(button,'Locked'\);return;\}/, 'a locked door says Locked and nothing is sent');
+  assert.match(editor, /if\(e\.locked&&!gm\)\{doorNote\(button,'Locked'\);return;\}/, 'players see Locked without submitting a command');
+  assert.match(editor, /savePortal\(e\.id,!e\.open,false,\{unlock:gm&&e\.locked===true\}\)/, 'GM can unlock and open in one click');
   assert.match(editor, /else doorNote\(button,\/locked\/i\.test\(error\?\.message\|\|''\)\?'Locked':'Not now'\);/, 'a refusal from the server is one word beside the door, not an alert');
   assert.match(editor, /else if\(\/next to\/i\.test\(error\?\.message\|\|''\)\)return askMoveQuestion\(\{kind:'reach'\},\{anchor:button\}\)\.then\(answer=>answer==='anyway'\?savePortal\(e\.id,!e\.open,true\)/, 'too far from the door is asked, Open anyway (November 8, 2026: never block)');
   assert.match(editor, /const rect = button\.getBoundingClientRect\(\);[\s\S]*document\.body\.append\(note\);\s+setTimeout\(\(\)=>note\.remove\(\),1800\);/, 'feedback follows the projected door and clears itself');

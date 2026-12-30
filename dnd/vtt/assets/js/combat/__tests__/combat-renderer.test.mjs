@@ -1,5 +1,6 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
 
 import {
   cloneCombatantEntry,
@@ -100,6 +101,70 @@ describe('combat renderer helpers', () => {
 });
 
 describe('renderCombatTracker', () => {
+  test('one visible current portrait pulses once, retains the real token and never exposes a hidden turn', t => {
+    const dom = new JSDOM('<main><div id="waiting"></div><div id="current"></div><div id="completed"></div></main>');
+    t.after(() => dom.window.close());
+    const documentRef = dom.window.document, root = documentRef.querySelector('main');
+    const [waiting, current, completed] = root.children;
+    const elements = { root, waiting, current, completed };
+    const pulses = [];
+    current.animate = (_, options) => pulses.push(options.iterations);
+    const list = [{id:'cat', name:'Cat'}, {id:'owl', name:'Owl'}, {id:'secret', name:'Unseen', hidden:true}];
+    const draw = (id, roster = list, finished = [], isGm = false) => renderCombatTracker({
+      elements, combatants: roster, documentRef, HTMLElementCtor: dom.window.HTMLElement,
+      callbacks: createCallbacks({activeCombatantId:id, isGm}),
+      state: {completedCombatants: new Set(finished)},
+    });
+    draw('cat');
+    assert.equal(current.firstElementChild.dataset.combatantId,'cat');
+    assert.equal(current.firstElementChild.getAttribute('aria-current'),'true');
+    assert.equal(root.querySelectorAll('[data-combatant-id="cat"]').length,1);
+    assert.equal(waiting.children.length,1);
+    const live = current.firstElementChild;
+    live.dataset.trackerHoverBound = 'true';
+    live.classList.add('is-highlighted');
+    draw('cat');
+    assert.equal(current.firstElementChild,live);
+    assert.deepEqual(pulses,[3]);
+    draw('owl',list,['cat']);
+    assert.equal(completed.firstElementChild.dataset.combatantId,'cat');
+    assert.deepEqual(pulses,[3,3]);
+    draw('secret');
+    assert.equal(current.children.length,0);
+    assert.equal(root.innerHTML.includes('Unseen'),false);
+    assert.equal(root.innerHTML.includes('secret'),false);
+    draw('secret',[{id:'secret',name:'Unseen',hidden:false,flags:{hidden:true}}]);
+    assert.equal(root.innerHTML.includes('Unseen'),false);
+    draw('cat', [list[1]]);
+    assert.equal(current.children.length,0, 'no out-of-sight portrait');
+    dom.window.matchMedia=() => ({matches:true});
+    draw('secret',[list[2]],[],true);
+    assert.equal(current.firstElementChild.getAttribute('tabindex'),'0');
+    assert.equal(root.dataset.hasCombatants,'true');
+    assert.deepEqual(pulses,[3,3], 'hidden turns and reduced motion are quiet');
+    draw(null);
+    assert.equal(current.children.length,0);
+  });
+
+  test('a solo taking its third turn keeps just one active portrait and two completed turns', t => {
+    const dom = new JSDOM('<main><div></div><div></div><div></div></main>');
+    t.after(() => dom.window.close());
+    const documentRef = dom.window.document, root = documentRef.querySelector('main');
+    const [waiting, current, completed] = root.children;
+    const callbacks = createCallbacks({ activeCombatantId: 'dragon' });
+    callbacks.getSoloTurns = () => ({ turns: 3, taken: 3, active: true });
+    renderCombatTracker({
+      elements: { root, waiting, current, completed }, documentRef,
+      HTMLElementCtor: dom.window.HTMLElement, callbacks,
+      combatants: [{ id: 'dragon', name: 'Meteor Dragon' }],
+      state: { completedCombatants: new Set(['dragon']) },
+    });
+    assert.equal(waiting.children.length, 0);
+    assert.equal(current.firstElementChild.dataset.combatState, 'active');
+    assert.equal(root.querySelectorAll('.is-active').length, 1);
+    assert.deepEqual(Array.from(completed.children, node => node.dataset.soloTurn), ['1', '2']);
+  });
+
   test('renders active and completed GM combatants into the right lists', () => {
     const { documentRef, root, waiting, completed } = createTrackerDom();
     const cache = {};
@@ -212,6 +277,7 @@ describe('renderCombatTracker', () => {
       },
       callbacks: createCallbacks({
         isGm: false,
+        activeCombatantId: 'leader',
         groups: { leader: ['leader', 'member'] },
         displayRepresentatives: new Map([['member', 'leader']]),
       }),
@@ -223,6 +289,7 @@ describe('renderCombatTracker', () => {
 
     assert.notEqual(token, null);
     assert.equal(token.getAttribute('aria-label'), 'Visible Member');
+    assert.equal(token.classList.contains('is-active'), false);
     assert.equal(token.querySelector('.vtt-combat-token__initials').textContent, 'VM');
   });
 

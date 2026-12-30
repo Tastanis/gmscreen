@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {cameraOrigin,walkCamera} from './camera-footing.mjs';
+import {playerViewpoints} from '../assets/js/ui/vision-ownership.js';
 import {roofSurfaces} from '../assets/js/ui/roof-geometry.mjs';
 import {supportAt} from '../assets/js/ui/stacked-surfaces.mjs';
 import {rampHeight} from '../assets/js/ui/imported-ramps.mjs';
@@ -56,14 +57,10 @@ async function start(){
  const placements=()=>bridge.getContext().placements||[];
  const find=id=>placements().find(p=>p.id===id)||null;
  const flies=p=>['fly','hover'].includes(p?.movementMode);
- // A player's own token: the scene's primary token for their sheet, else a token named for them, else one they can move.
- function ownToken(){
-  const ctx=bridge.getContext(),me=String(ctx.user?.name||'').toLowerCase();if(!me||ctx.isGM)return null;
-  const list=placements(),words=p=>String(p.name||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().split(' ');
-  return list.find(p=>p.primaryPc&&String(p.characterProfileId||'').toLowerCase()===me)
-   ||list.find(p=>String(p.characterProfileId||'').toLowerCase()===me)
-   ||list.find(p=>words(p).includes(me))
-   ||null;
+ // Automatic camera placement follows the same PC as the 3D vision mask.
+ function ownToken(ctx){
+  const list=playerViewpoints(ctx);
+  return list.find(p=>p.primaryPc)||list[0]||null;
  }
  // Different floors may have miniatures in the same column.
  const miniOf=(view,id)=>view?.scene.getObjectByName('vtt-hero-minis')?.children.find(m=>m.userData.placementId===id);
@@ -215,7 +212,7 @@ async function start(){
  function toggle(){
   if(on){stop('1st person off.');return;}
   const ctx=bridge.getContext(),picked=ctx.selectedIds?.[0];
-  const id=picked&&find(picked)?picked:ownToken()?.id;
+  const id=picked&&find(picked)?picked:ownToken(ctx)?.id;
   begin(id||null);
  }
  button.addEventListener('click',toggle);

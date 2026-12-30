@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {createTemplateGeometry} from '../../assets/js/ui/template-geometry.js';
-import {wallCubeBase,wallMaterial,wallSquareKey} from '../../assets/js/ui/wall-cubes.js';
+import {wallCubeBase,wallMaterial,wallSquareKey,wallTexture} from '../../assets/js/ui/wall-cubes.js';
 import {isDrawModeActive} from '../../assets/js/ui/drawing-tool.js';
 import {buildAreaVolume,templateSquares,areaColors,ensureAreaControlStyle,twoStep,wideLines} from '../area-volume.mjs';
 
@@ -24,7 +24,7 @@ export function createTemplatesLayer({view,scene,guideScene,overlayHost,helpers}
  // Shade the cube's sides while keeping the top texture at full intensity.
  {const shade=[.82,.65,1,.5,.82,.65],c=[];for(let f=0;f<6;f++)for(let v=0;v<4;v++)c.push(shade[f],shade[f],shade[f]);box.setAttribute('color',new THREE.Float32BufferAttribute(c,3));}
  const loader=new THREE.TextureLoader(),textures=new Map();
- const texture=material=>{if(!textures.has(material)){const t=loader.load(`/dnd/vtt/assets/images/wall-${material}.png`);t.colorSpace=THREE.SRGBColorSpace;textures.set(material,t);}return textures.get(material);};
+ const texture=material=>{if(!textures.has(material)){const t=loader.load(wallTexture(material));t.colorSpace=THREE.SRGBColorSpace;textures.set(material,t);}return textures.get(material);};
  let volumes=[],pickable=[],cubeRecords=new Map(),corners=new Map(),signature='',report={areas:0,cubes:0,ghostCubes:0,controls:0};
  const disposeChildren=group=>{for(const child of [...group.children]){group.remove(child);child.traverse?.(o=>{if(o.geometry&&o.geometry!==box&&o.geometry!==edges)o.geometry.dispose();for(const m of [o.material].flat())m?.dispose?.();});}};
 
@@ -53,7 +53,7 @@ export function createTemplatesLayer({view,scene,guideScene,overlayHost,helpers}
   const standing=(shape.squares||[]).filter(s=>s.broken!==true),chosen=selectedId===shape.id,selectedKey=chosen?shape.selectedSquareKey:null;
   const cubes=standing.map(square=>({square,base:wallCubeBase(shape,square,config,(x,y)=>helpers.groundAt(x,y))}));
   if(cubes.length){
-   const mesh=new THREE.InstancedMesh(box,new THREE.MeshBasicMaterial({map:texture(material),vertexColors:true}),cubes.length),o=new THREE.Object3D();
+   const mesh=new THREE.InstancedMesh(box,new THREE.MeshBasicMaterial({map:texture(material),vertexColors:true,color:material==='glass'?0x9af8ed:0xffffff}),cubes.length),o=new THREE.Object3D();
    cubes.forEach(({square,base},i)=>{o.position.set(square.column+.5,base+.5,square.row+.5);o.updateMatrix();mesh.setMatrixAt(i,o.matrix);});
    mesh.castShadow=mesh.receiveShadow=true;mesh.userData={templateId:shape.id,cubes:cubes.map(({square,base})=>({...square,base,key:wallSquareKey(square)}))};
    cubeRoot.add(mesh);pickable.push(mesh);cubeRecords.set(shape.id,mesh.userData.cubes);
@@ -68,7 +68,7 @@ export function createTemplatesLayer({view,scene,guideScene,overlayHost,helpers}
   }
   if(shape.hoverSquare){
    const square=shape.hoverSquare,base=wallCubeBase(shape,square,config,(x,y)=>helpers.groundAt(x,y));
-   const ghost=new THREE.Mesh(box,new THREE.MeshBasicMaterial({map:texture(material),vertexColors:true,transparent:true,opacity:.45,depthWrite:false}));ghost.position.set(square.column+.5,base+.5,square.row+.5);cubeRoot.add(ghost);
+   const ghost=new THREE.Mesh(box,new THREE.MeshBasicMaterial({map:texture(material),vertexColors:true,color:material==='glass'?0x9af8ed:0xffffff,transparent:true,opacity:.45,depthWrite:false}));ghost.position.set(square.column+.5,base+.5,square.row+.5);cubeRoot.add(ghost);
    const outline=new THREE.LineSegments(edges.clone(),new THREE.LineDashedMaterial({color:'#ffffff',dashSize:.08,gapSize:.04,toneMapped:false}));outline.position.copy(ghost.position);outline.computeLineDistances();cubeRoot.add(outline);
    report.ghostCubes++;
   }

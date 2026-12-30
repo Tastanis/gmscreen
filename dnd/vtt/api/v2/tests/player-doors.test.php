@@ -30,10 +30,10 @@ try {
     $store->acceptBoardDomainCommand(['type'=>'environment.set','operationId'=>'doors-env-walls','sceneId'=>'scene','baseRevision'=>$snap['revision'],
         'entityRevision'=>(int) ($snap['state']['sceneConfig']['scene']['_revision'] ?? 0),'payload'=>['field'=>'walls','expectedRevision'=>0,'value'=>$walls]], 'gm', true);
     $n = 0;
-    $use = static function (string $door, bool $open, string $actor = 'cal') use ($store, &$n) {
+    $use = static function (string $door, bool $open, string $actor = 'cal', bool $unlock = false) use ($store, &$n) {
         $snap = $store->getSnapshot(); $config = $snap['state']['sceneConfig']['scene'];
         return $store->acceptBoardDomainCommand(['type'=>'environment.portal.set','operationId'=>'doors-use-' . (++$n),'sceneId'=>'scene','baseRevision'=>$snap['revision'],'entityRevision'=>(int) $config['_revision'],
-            'payload'=>['segmentId'=>$door,'open'=>$open,'expectedRevision'=>$config['environment']['walls']['revision']]], $actor, $actor === 'gm');
+            'payload'=>['segmentId'=>$door,'open'=>$open,'unlock'=>$unlock,'expectedRevision'=>$config['environment']['walls']['revision']]], $actor, $actor === 'gm');
     };
     $refused = static function (callable $try): ?string { try { $try(); return null; } catch (InvalidArgumentException $error) { return $error->getMessage(); } };
     $isOpen = static function (string $door) use ($store): bool { foreach ($store->getSnapshot()['state']['sceneConfig']['scene']['environment']['walls']['value']['segments'] as $edge) if ($edge['id'] === $door) return ($edge['open'] ?? false) === true; return false; };
@@ -74,7 +74,22 @@ try {
     // The Director is asked none of it.
     $moveHero(30, 30);
     doorCheck($use('door', true, 'gm')['status'] === 'accepted' && $use('window', true, 'gm')['status'] === 'accepted' && $use('upstairs', true, 'gm')['status'] === 'accepted', 'The Director works any door or window from anywhere');
-    doorCheck(str_contains((string) $refused(fn () => $use('locked', true, 'gm')), 'locked'), 'though a locked one he must unlock first, as before');
+    doorCheck(str_contains((string) $refused(fn () => $use('locked', true, 'gm')), 'locked'), 'Walking does not automatically unlock a door');
+    doorCheck($refused(fn () => $use('locked', true, 'cal', true)) === 'That door is locked.', 'A player cannot grant themselves unlock rights');
+    $previous = $store->getSnapshot()['state']['sceneConfig']['scene']['environment']['walls']['revision'];
+    $opened = $use('locked', true, 'gm', true)['event']['payload'];
+    doorCheck($opened['wallsRevision'] === $previous + 1 && $opened['segment']['locked'] === false && $isOpen('locked'), 'A GM click unlocks and opens in a single change');
+    $closed = $use('locked', false, 'gm')['event']['payload'];
+    doorCheck(!$closed['segment']['locked'] && !$isOpen('locked'), 'Closing does not relock');
+    $secret = ['walls'=>['revision'=>4, 'value'=>['segments'=>[['id'=>'panel','interaction'=>'door','secret'=>true,'locked'=>true,'open'=>false]]]]];
+    $request = ['segmentId'=>'panel','open'=>true,'unlock'=>true,'expectedRevision'=>4];
+    doorCheck($refused(fn()=>SceneEnvironment::portal($secret,$request)) !== null, 'Locked secrets remain protected by default');
+    $revealed = SceneEnvironment::portal($secret,$request,true);
+    $shown = SceneEnvironment::project($revealed)['walls']['value']['segments'][0];
+    doorCheck($shown['open'] && empty($shown['secret']) && empty($shown['locked']), 'Unlocked secret appears as an ordinary open door to players');
+    $shut = SceneEnvironment::portal($revealed,['segmentId'=>'panel','open'=>false,'expectedRevision'=>5],true);
+    doorCheck((SceneEnvironment::project($shut)['walls']['value']['segments'][0]['interaction'] ?? 'none') === 'none', 'Closing hides the secret again');
+    doorCheck($refused(fn()=>SceneEnvironment::portal($shut,$request,true)) !== null, 'Old unlock request cannot overwrite a later change');
     // The rest of the map's design is still his alone.
     $snap = $store->getSnapshot();
     doorCheck($refused(fn () => $store->acceptBoardDomainCommand(['type'=>'environment.set','operationId'=>'doors-player-walls','sceneId'=>'scene','baseRevision'=>$snap['revision'],

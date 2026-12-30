@@ -21,7 +21,7 @@ $site = $root . '/character_sheet';
 mkdir($site . '/data', 0777, true);
 mkdir($root . '/includes', 0777, true);
 copy($source . '/../includes/players.php', $root . '/includes/players.php');
-foreach (['handler.php', 'AtomicJsonFile.php', 'CharacterWriteReceipts.php', 'HeroProgress.php', 'SheetChanges.php', 'AbilityCatalog.php'] as $file) copy($source . '/' . $file, $site . '/' . $file);
+foreach (['handler.php', 'AtomicJsonFile.php', 'HeroTokens.php', 'CharacterWriteReceipts.php', 'HeroProgress.php', 'SheetChanges.php', 'AbilityCatalog.php'] as $file) copy($source . '/' . $file, $site . '/' . $file);
 $remove = static function (string $folder) use (&$remove): void {
     foreach (scandir($folder) ?: [] as $entry) { if ($entry === '.' || $entry === '..') continue; $path = $folder . '/' . $entry; is_dir($path) ? $remove($path) : @unlink($path); }
     @rmdir($folder);
@@ -105,6 +105,11 @@ try {
     $map('cal', 'sync-victories', ['delta'=>'3']);
     // Hero tokens are the party's: a player using another hero's panel may spend one from the map, not from elsewhere.
     $spent = $map('sharon', 'sync-hero-tokens', ['tokenIndex'=>'0', 'tokenState'=>'1']);
+    $invalidIndex = $map('cal', 'sync-hero-tokens', ['tokenIndex'=>'unknown', 'tokenState'=>'0']);
+    $invalidState = $map('cal', 'sync-hero-tokens', ['tokenIndex'=>'0', 'tokenState'=>'unknown']);
+    counterCheck(!$invalidIndex['success'] && !$invalidState['success'], 'Invalid requests cannot restore token zero.');
+    $again = $map('cal', 'sync-hero-tokens', ['tokenIndex'=>'0', 'tokenState'=>'1']);
+    counterCheck(($again['alreadySet'] ?? false) && $again['heroTokens'] === [true, false], 'A second request to spend the same pip never consumes the other.');
     counterCheck($spent['success'] === true && $spent['heroTokens'][0] === true, 'A hero token spent from another hero\'s panel is taken: ' . json_encode($spent));
     $refused = $ask('sharon', 'POST', ['action'=>'sync-hero-tokens', 'character'=>'cal', 'tokenIndex'=>'0', 'tokenState'=>'0']);
     counterCheck(($refused['error'] ?? '') === 'Permission denied', 'but only from the map: ' . json_encode($refused));

@@ -4,6 +4,33 @@ import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { BREAK_TYPES, BREAK_STAMINA, BREAK_EXTRA, wallBreakFields, squareMarks, wallKind, wallStamina, wallRubble, breakChoice, breakSetting, breakSummary, markCubes, cubeRubble } from '../wall-break.mjs';
 import { wallCubeModel, wallMaterial } from '../wall-cubes.js';
+import { createWallMaterialPicker } from '../wall-material-picker.mjs';
+
+test('a manual wall selects its appearance, Stamina and rubble together, including optional per-square Stamina', t => {
+  const dom = new JSDOM('<form></form>');
+  t.after(() => dom.window.close());
+  const doc = dom.window.document;
+  const {element, value} = createWallMaterialPicker(doc);
+  doc.querySelector('form').appendChild(element);
+  const select = element.querySelector('select'), input = element.querySelector('input');
+  assert.equal(value().wallColor, 'stone');
+  for (const [name, stamina, type] of [['wood',3,'wood'],['metal',9,'metal'],['glass',1,'glass'],['stone',6,'stone'],['ice',1,'glass'],['dirt',3,'wood'],['fire',null]]) {
+    select.value = name;
+    select.dispatchEvent(new dom.window.Event('change'));
+    assert.equal(wallMaterial(value().wallColor), name);
+    assert.equal(wallStamina(value()), stamina);
+    assert.equal(value().wallType, type);
+    assert.equal(input.disabled, stamina === null);
+    assert.equal(input.value,'');
+    if (stamina !== null) {
+      input.value = '12';
+      assert.equal(wallStamina(value()),12);
+      assert.equal(wallRubble(value()),type);
+      input.value = '1000';
+      assert.equal(doc.querySelector('form').checkValidity(),false);
+    }
+  }
+});
 import { normalizeTemplateEntry } from '../../state/normalize/templates.js';
 import { createTemplateGeometry } from '../template-geometry.js';
 
@@ -153,8 +180,8 @@ test('the board passes the settings from an ability and from the GM, and offers 
   assert.match(board, /createPermanentWallFromSquares\(finalSquares, wallColor, placementValues(?:, levelId)?\);/, 'an ability\'s wall is made with them');
   assert.match(board, /finalizePlacement\(\{ type: 'wall', squares: finalSquares, wallColor, \.\.\.placementValues \}\);/, 'and a wall placed by hand');
   assert.match(board, /Object\.assign\(base, wallBreakFields\(shape\)\);/, 'they are saved with the wall');
-  // Build 518: nothing is asked when a wall is made; what it is made of says how hard it breaks.
-  assert.match(board, /form\.replaceChildren\(wallField\.wrapper, wallColorPicker, actions\);/, 'the wall form asks for its length and material only');
+  assert.match(board, /form\.replaceChildren\(wallField\.wrapper, wallPicker\.element, actions\);/);
+  assert.match(board, /activeType === 'wall' \? wallPicker\.value\(\) : \{\}/);
   assert.doesNotMatch(board, /wallBreakPicker|Not breakable|Break the whole wall/);
   assert.match(board, /function selectedWallForBar\(\) \{\s*if \(!isGmUser\(\)\) return null;/, 'and only the GM gets the bar for a wall that stands (wall-break-bar.test.mjs)');
 });

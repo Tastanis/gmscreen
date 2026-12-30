@@ -14,6 +14,7 @@ import {
 
 import { mountSettingsPanel } from './ui/settings-panel.js';
 import { mountCharacterSummaryPanel } from './ui/character-summary-panel.js';
+import { mountPartyHeroTokens } from './ui/party-hero-tokens.mjs';
 import { mountChatPanel } from './ui/chat-panel.js';
 import { mountBoardInteractions } from './ui/board-interactions.js';
 import { mountDragRuler } from './ui/drag-ruler.js';
@@ -67,6 +68,11 @@ async function bootstrap() {
   };
 
   mountSettingsPanel(routes, storeApi, userContext);
+  window.vttPartyTokens = mountPartyHeroTokens(document.querySelector('[data-party-tokens]'), {
+    endpoint: routes.sheet,
+    // The sheet handler requires a real roster seat even though only the party pool is read or written.
+    character: userContext.isGM ? config.activePlayers?.[0] || config.playerRoster?.[0] : userContext.name,
+  });
   mountCharacterSummaryPanel(routes, userContext);
   const chatParticipants = Array.isArray(config.chatParticipants) ? config.chatParticipants : [];
   mountChatPanel(routes, userContext, chatParticipants);

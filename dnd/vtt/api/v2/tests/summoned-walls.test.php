@@ -16,6 +16,13 @@ $token = static fn ($column, $row, $size = 1, $id = 't') => ['id'=>$id, 'column'
 
 // ---- what may be stored ---------------------------------------------------------------
 WallCubes::validate($wall());
+foreach (['wood'=>3, 'glass'=>1, 'stone'=>6, 'metal'=>9] as $material=>$strength) {
+    $manual = $wall(['wallColor'=>$material, 'wallType'=>$material]);
+    WallCubes::validate($manual);
+    summonCheck(WallCubes::stamina($manual) === $strength && WallCubes::rubble($manual) === $material, 'Material and rubble for '.$material);
+    summonCheck(WallCubes::stamina(WallCubes::forPlayer($manual)) === $strength, 'Player appearance has its default strength');
+    summonCheck(WallCubes::stamina([...$manual,'wallStamina'=>12]) === 12, 'Custom Stamina for '.$material);
+}
 foreach (['glass','wood','stone','metal'] as $type) WallCubes::validate($wall(['wallType'=>$type]));
 foreach ([1, 15, 999] as $stamina) WallCubes::validate($wall(['wallStamina'=>$stamina]));
 WallCubes::validate($wall(['wallType'=>'stone','wallStamina'=>20]));

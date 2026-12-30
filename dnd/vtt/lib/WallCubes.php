@@ -40,7 +40,7 @@ final class WallCubes {
  /** What a wall is made of, from the colour it is drawn in (wallMaterial in wall-cubes.js). */
  public static function kind(array $template):string {
   $value=$template['wallColor']??'';
-  return ['gray'=>'stone','brown'=>'dirt','green'=>'dirt','purple'=>'metal','blue'=>'ice','cyan'=>'ice','red'=>'fire'][$value]??(in_array($value,['stone','dirt','metal','ice','fire'],true)?$value:'stone');
+  return ['gray'=>'stone','brown'=>'dirt','green'=>'dirt','purple'=>'metal','blue'=>'ice','cyan'=>'ice','red'=>'fire'][$value]??(in_array($value,['stone','wood','glass','dirt','metal','ice','fire'],true)?$value:'stone');
  }
  /**
   * The Stamina of each cube, or null for fire, which a creature goes through and never breaks.
@@ -53,7 +53,7 @@ final class WallCubes {
  }
  /** The heap of rubble a broken cube leaves: its type, or else what its colour says it is. */
  public static function rubble(array $template):string {
-  return isset(WallObjects::STAMINA[$template['wallType']??''])?$template['wallType']:['stone'=>'stone','dirt'=>'wood','metal'=>'metal','ice'=>'glass','fire'=>'stone'][self::kind($template)];
+  return isset(WallObjects::STAMINA[$template['wallType']??''])?$template['wallType']:['stone'=>'stone','wood'=>'wood','glass'=>'glass','dirt'=>'wood','metal'=>'metal','ice'=>'glass','fire'=>'stone'][self::kind($template)];
  }
  /**
   * A template as it is stored. The type and Stamina are the GM's to know: a player who edits
