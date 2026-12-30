@@ -166,6 +166,10 @@
     "ashgrave-prisoner-elder": {
       "model": "captive-elder",
       "scale": 1.15
+    },
+    "nora-level-4-support": {
+      "model": "nora-ann-wu",
+      "scale": 1.15
     }
   },
   "names": {
@@ -310,6 +314,18 @@
     },
     "freed elder": {
       "model": "captive-elder",
+      "scale": 1.15
+    },
+    "nora ann wu": {
+      "model": "nora-ann-wu",
+      "scale": 1.15
+    },
+    "nora wu": {
+      "model": "nora-ann-wu",
+      "scale": 1.15
+    },
+    "nora": {
+      "model": "nora-ann-wu",
       "scale": 1.15
     }
   },
