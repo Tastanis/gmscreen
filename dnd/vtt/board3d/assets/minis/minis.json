@@ -333,7 +333,7 @@
     "vesper-nyxvale": [
       {
         "id": "smoke",
-        "on": "targeted",
+        "on": "committed",
         "ability": "Smoke Bomb",
         "params": { "seconds": 5, "radius": 1.5, "color": "#18171c" }
       }

@@ -1,7 +1,7 @@
 // Only code in this registry can run. minis.json selects an id, never a path.
 // Roles are checked before importing anything, even if one end has loaded first.
 const registry = new Map([
-  ['smoke', { on:'targeted', load: () => import('./area-smoke.mjs') }],
+  ['smoke', { on:'committed', load: () => import('./area-smoke.mjs') }],
   ['chains', { roles: ['holder', 'captive'], load: () => import('./captive-chains.mjs') }],
 ]);
 
@@ -42,21 +42,19 @@ export function createMiniEffects(parent, definitions, {
   }
   if (!models.size && !triggers.size) return null;
 
-  // One targeted event per recipient. Only the first starts a caster-centered
-  // burst. Snapshot the position before the ability moves or hides the caster.
+  // Snapshot the position before the ability moves or hides the caster.
   function onTrigger(event) {
-    const {eventType,payload} = event.detail?.payload ?? {};
-    if (!payload || (payload.targetIds?.length && payload.targetIds[0] !== payload.targetId)) return;
-    const source = sources.get(payload.sourceId);
-    const match = source?.actions.get(String(payload.actionName || '').trim().toLowerCase());
-    if (!match || match.entry.on !== eventType || disposed || bursts.size >= 12) return;
+    const {sourceId, actionName} = event.detail ?? {};
+    const source = sources.get(sourceId);
+    const match = source?.actions.get(String(actionName || '').trim().toLowerCase());
+    if (!match || disposed || bursts.size >= 12) return;
     const burst = {start:now(), position:source.mini.position.clone(), params:match.spec.params || {}};
     bursts.add(burst);
     match.entry.load().then(module => {
       if (bursts.has(burst)) burst.create = module.createEffect;
     }).catch(error => { bursts.delete(burst); console.warn('[3D board] Effect unavailable',error); });
   }
-  if (triggers.size) events?.addEventListener('vtt:automation-fire-trigger-event', onTrigger);
+  if (triggers.size) events?.addEventListener('ability-automation:committed', onTrigger);
 
   function observe(mini, record, profile) {
     const bindings = models.get(mini.userData.model);
@@ -185,7 +183,7 @@ export function createMiniEffects(parent, definitions, {
     },
     dispose() {
       disposed = true;
-      if (triggers.size) events?.removeEventListener('vtt:automation-fire-trigger-event', onTrigger);
+      if (triggers.size) events?.removeEventListener('ability-automation:committed', onTrigger);
       for (const burst of bursts) burst.effect?.dispose();
       bursts.clear(); sources.clear(); triggers.clear();
       for (const pool of active) { release(pool); pool.members.clear(); }

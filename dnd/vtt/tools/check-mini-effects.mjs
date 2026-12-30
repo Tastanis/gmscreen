@@ -178,12 +178,39 @@ export async function checkMiniEffects(page) {
   await wait(frame,s=>s.models.includes('vesper-nyxvale'),'Vesper model');
   const smoke=()=>frame.evaluate(()=>!!window.vtt3d.view.scene.getObjectByName('vtt-area-smoke'));
   assert.equal(await smoke(),false);
-  const ally=token(await snapshot(),1);
-  await frame.evaluate(({sourceId,targetId})=>{
-    window.VTTBoardCallbacks.fireTriggerEvent({eventType:'targeted',payload:{
-      sourceId,targetId,targetIds:[targetId],actionName:'Smoke Bomb',
-    }});
-  },{sourceId:vesper.id,targetId:ally.id});
+  // Run the actual three-card burst. Nearby allies are automatically selected,
+  // so a synthetic targeted event would not cover Vesper's automation.
+  await frame.evaluate(async caster=>{
+    const ability={name:'Smoke Bomb',keywords:'Area',action_type:'Maneuver',automation:{
+      schema:'ability-automation/v3',version:3,keywords:['Area'],keepsHidden:true,
+      cards:[
+        {type:'target',id:'t',name:'escapees',mode:'token',predicate:'ally',count:{value:1,mode:'exact'},
+          near:{group:'self',within:1,confirm:false},distance:{form:'burst',value:1}},
+        {type:'effect',id:'a',target:'escapees',effects:[{kind:'move',verb:'shift',distance:'halfSpeed'}]},
+        {type:'effect',id:'b',target:'self',effects:[{kind:'ifPrompt',question:'Does Vesper shift and hide?',
+          yesLabel:'Shift and hide',noLabel:'Skip',target:'self',then:[{kind:'move',verb:'shift',distance:'speed'},
+          {kind:'hide',mode:'auto'}],else:[]}]},
+      ],
+    }};
+    const ctx=window.MonsterAbilityRunner._buildContext(caster.monster,ability,'maneuver',caster);
+    const order=[];
+    const observe=e=>{if(e.detail.sourceId===caster.id)order.push('cast');};
+    document.addEventListener('ability-automation:committed',observe);
+    // Keep the movement decisions local to this test. Leave the board and actual
+    // runner in charge of targeting, the committed cast and its visual.
+    ctx.forceMove=async p=>{order.push('shift');return {movedDistance:p.distance};};
+    ctx.requestHeroMove=async p=>{order.push('shift');return {results:p.moves.map(m=>({placementId:m.placementId,moved:true}))};};
+    ctx.applyCondition=async()=>({applied:true});
+    const choose=setInterval(()=>document.querySelector('[data-if-prompt-answer="yes"]')?.click(),30);
+    try {
+      await window.AbilityAutomationRunner.open(ctx);
+      if(order[0]!=='cast'||order.filter(x=>x==='cast').length!==1||!order.includes('shift'))
+        throw Error('Expected one cast before shifts, got '+JSON.stringify(order));
+    } finally {
+      clearInterval(choose);
+      document.removeEventListener('ability-automation:committed',observe);
+    }
+  },vesper);
   await frame.waitForFunction(()=>!!window.vtt3d.view.scene.getObjectByName('vtt-area-smoke'),null,{timeout:4000});
   await page.waitForTimeout(930);
   if(process.env.MINI_SHOTS) await page.screenshot({path:process.env.MINI_SHOTS+'/smoke.png'});

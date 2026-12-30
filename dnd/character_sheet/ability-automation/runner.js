@@ -6208,7 +6208,15 @@
   // Malice is taken before the runner opens, a hero's resource just after.
   // The ability has gone off: something was picked, rolled or applied. From here a cancel gives nothing back.
   function markCommitted(state) {
-    if (state) state.committed = true;
+    if (!state || state.committed) return;
+    state.committed = true;
+    // Notify local observers once, before movement can change the caster's
+    // position. The actionUsed rules event has its own (sometimes later) timing.
+    if (state.sourcePlacement?.id && typeof document !== "undefined" && typeof CustomEvent === "function") {
+      document.dispatchEvent?.(new CustomEvent("ability-automation:committed", {
+        detail: { sourceId: state.sourcePlacement.id, actionName: state.action?.name || "" },
+      }));
+    }
   }
 
   // Cancelled before anything happened: everything it cost comes back (once).

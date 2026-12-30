@@ -260,8 +260,8 @@ test('Vesper’s confirmed burst is anchored to the cast, expires at five second
   mini.position.set(3,2,7);
   const fx=createMiniEffects(parent,config.effects,{events,now:()=>time});
   const tick=(hidden=false)=>{fx.observe(mini,{id:'v',hidden},{});fx.update(.1);};
-  const fire=(actionName='Smoke Bomb',targetId='first')=>events.dispatchEvent(new CustomEvent('vtt:automation-fire-trigger-event',{
-    detail:{payload:{eventType:'targeted',payload:{sourceId:'v',actionName,targetId,targetIds:['first','second']}}}
+  const fire=(actionName='Smoke Bomb',sourceId='v')=>events.dispatchEvent(new CustomEvent('ability-automation:committed',{
+    detail:{sourceId,actionName}
   }));
   tick(true);fire();tick();fire('Other');fire('Smoke Bomb','second');
   const settle=async()=>{await import('../../../../board3d/area-smoke.mjs');await new Promise(resolve=>setImmediate(resolve));tick();};

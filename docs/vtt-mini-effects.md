@@ -64,9 +64,9 @@ A captive binding can be copied as a single entry in a model's array.
 
 ## Smoke Bomb and one-shot effects
 
-Vesper's current ability targets a nearby ally. The 3×3 burst is centered
-on Vesper. Confirm the ally to see the puff where Vesper stood, even if
-she then shifts or hides. Canceling before targeting creates no smoke.
+Vesper's current ability automatically finds nearby allies. Use Smoke Bomb
+to see the 3×3 burst where Vesper stood, even if she then shifts or hides.
+Canceling before committing the maneuver creates no smoke.
 The animation runs on the board resolving the ability. It sends no message
 to other browsers and adds no saved zone, cover or visibility rule.
 
@@ -77,14 +77,16 @@ or remove the entry to turn it off.
 ```json
 {
   "id": "smoke",
-  "on": "targeted",
+  "on": "committed",
   "ability": "Smoke Bomb",
   "params": { "seconds": 5, "radius": 1.5, "color": "#18171c" }
 }
 ```
 
-The manager listens to the existing board targeting event and uses the
-first recipient only. It ignores hidden casters. A one-shot module exports
+The runner emits `ability-automation:committed` once at the first committed
+choice or effect, before a shift can move the caster. The event carries
+only the source placement ID and action name. The manager ignores hidden
+casters. A one-shot module exports
 `createEffect(parent, position, params)`. Its `update(ageSeconds)` returns
 false to end the effect. Its `dispose()` frees the graphics resources.
 
@@ -117,6 +119,6 @@ node --test --test-name-pattern="3D mini effects" dnd/vtt/assets/js/ui/__tests__
 Remove-Item Env:VTT_TEST_MINI_EFFECTS
 ```
 
-Release the version file, `integration.mjs`, `minis.mjs`, `mini-effects.mjs`,
+Release the version file, the ability automation `runner.js`, `integration.mjs`, `minis.mjs`, `mini-effects.mjs`,
 `captive-chains.mjs`, `area-smoke.mjs` and `assets/minis/minis.json` together. The existing
 models are unchanged. The PHP import map versions the new modules automatically.
