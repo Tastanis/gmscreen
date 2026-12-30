@@ -491,7 +491,7 @@ async function runPages(pages) {
       const env = { ...process.env, PAGE_START_CHECK: '1', VTT_SYNC_V2_PUSHER_ENABLED: '0',
         VTT_SYNC_V2_DATABASE: path.join(site, boardCheck ? 'concurrent-saves.sqlite' : 'pages.sqlite') };
       if (boardCheck) seedSaveCheck(site, php, extensions, env, one.check === checkBreakModes ? breakFixture()
-        : one.check === checkTableControls ? tableControlsFixture(site) : { combat: one.check === checkAbilitySaves });
+        : one.check === checkTableControls ? tableControlsFixture(site, php, extensions) : { combat: one.check === checkAbilitySaves });
       if (one.check === checkMiniEffects) seedMiniEffects(site);
       const server = spawn(php, [...extensions, '-S', `127.0.0.1:${port}`, '-t', site, router], { env, stdio: 'ignore' });
       const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });

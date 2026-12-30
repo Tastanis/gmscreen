@@ -8,6 +8,13 @@ Read `docs/dungeon-alchemist-map-import.md` before map work. Preserve native fil
 exported images and existing sandbox data; code updates never require scene setup.
 The campaign vault's AGENTS.md and .claude/CLAUDE.md already point to that same guide.
 
+## Turn automation (1.20.51, build 708)
+
+Keep the separate claim for turn automation. Only the claim can advance the
+revision without rewriting the board. Keep the original owner checks, operation
+receipt, write transaction and full interval snapshots. The Sync V2 guide
+lists the regression checks for both storage layouts and new player slots.
+
 ## Table controls (1.20.50, build 707)
 
 Use the projected PC association for player sight, then the roster for older

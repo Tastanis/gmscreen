@@ -79,6 +79,12 @@ test('PHP Sync V2 store enforces atomic revisions, idempotency, replay, and snap
   assert.deepEqual(payload, { success: true, revision: 26 });
 });
 
+test('turn automation claims keep intervening saves and never rewrite board JSON in either layout', () => {
+  const script = fileURLToPath(new URL('../../../../api/v2/tests/automation-claim.test.php', import.meta.url));
+  const result = spawnSync('php', [...phpArgsForSqlite(), script], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+});
+
 test('PHP drawing authority enforces ownership and hidden-floor projection', () => {
   const drawingTestPath = fileURLToPath(new URL('../../../../api/v2/tests/drawing-authority.test.php', import.meta.url));
   const database = path.join(tmpdir(), `vtt-drawing-test-${randomUUID()}.sqlite`);

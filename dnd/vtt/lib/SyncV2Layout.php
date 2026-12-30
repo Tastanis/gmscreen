@@ -8,13 +8,14 @@ require_once __DIR__ . '/SyncV2CompiledParts.php';
  * Where a Sync V2 world is kept inside the database file.
  *
  * `single` is the first layout: the whole world is one JSON text in one row of vtt_world_state,
- * and every command packs and rewrites all of it. On a campaign with large maps nearly all of
+ * and a world edit packs and rewrites all of it. On a campaign with large maps nearly all of
  * that time went on the ground heights of maps the command never touched.
  *
  * `split` keeps the same world in smaller sections. Each part of a scene's map design (ground,
  * walls and floors, zones, the exploration marker) has its own row in vtt_state_parts, and the
- * rest is one light row in vtt_state_main. A command still reads all of it, exactly as before,
- * and writes back the light row plus only the parts it changed.
+ * rest is one light row in vtt_state_main. A world edit reads all of it and writes back the
+ * light row plus only the parts it changed. An automation claim changes just the revision
+ * and timestamp in either layout. A scheduled snapshot still reads the complete world.
  *
  * Nothing outside this class can tell the layouts apart: read() returns the same array either
  * way, and the carry-over refuses to finish unless what it reads back is identical to what it
@@ -212,6 +213,23 @@ final class SyncV2Layout
             return null;
         }
         return $this->writeSplit($revision, $state, $serverTime, false);
+    }
+
+    /** Advance an event that changes no world data. The caller holds the write transaction. */
+    public function advanceRevision(int $revision, int $serverTime): void
+    {
+        $table = $this->layout === self::SPLIT ? 'vtt_state_main' : 'vtt_world_state';
+        $statement = $this->pdo->prepare(
+            "UPDATE {$table} SET revision = :revision, updated_at = :updated_at
+             WHERE world_id = :world_id AND revision = :previous"
+        );
+        $statement->execute([
+            'revision' => $revision, 'updated_at' => $serverTime,
+            'world_id' => $this->worldId, 'previous' => $revision - 1,
+        ]);
+        if ($statement->rowCount() !== 1) {
+            throw new RuntimeException('The world revision did not advance.');
+        }
     }
 
     /** Drop what is remembered of the stored parts, after a rollback or a failure. */

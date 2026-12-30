@@ -475,7 +475,11 @@ try {
         'sceneId' => 'scene-1',
         'payload' => ['transitionOperationId' => 'combat-end-0001'],
     ];
+    $beforeClaim = $store->getSnapshot();
     $automationClaim = $store->acceptCombatCommand($automationClaimCommand, 'GM', true);
+    $afterClaim = $store->getSnapshot();
+    expect($afterClaim['revision'] === $beforeClaim['revision'] + 1, 'The claim must advance the snapshot revision once.');
+    expect($afterClaim['state'] === $beforeClaim['state'], 'A claim cannot alter any board or combat data.');
     expect($automationClaim['event']['revision'] === 17, 'The first automation claim must write once.');
     expect(
         $automationClaim['event']['type'] === 'combat.automationClaimed',

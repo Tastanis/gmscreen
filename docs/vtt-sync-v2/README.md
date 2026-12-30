@@ -5,6 +5,29 @@
 replacement. Read it before changing VTT persistence, Pusher delivery, board
 state, combat turns, or rendering subscriptions.
 
+## Turn automation in build 708
+
+A turn change and the claim to run its effects are still separate commands.
+The claim reads its owner and scene from the recorded transition. It takes
+the same write lock, checks the revision, and stores the event and operation
+receipt together with a conditional revision and timestamp update. A repeat
+with the same operation ID receives the original event. The browser runs the
+effects only for the first acceptance.
+
+The claim leaves the world JSON and map parts alone in both layouts. Clear
+the request's cached snapshot after advancing the revision. If a snapshot is
+due, read the current world inside the transaction so an intervening edit is
+included. A future base revision still returns the recovery snapshot. The
+turn change and every command that edits the world keep their normal saves.
+Release `lib/SyncV2Store.php` and `lib/SyncV2Layout.php` together under
+`dnd/vtt`. No database migration or player data update is needed.
+
+Run `node --test dnd/vtt/assets/js/sync-v2/__tests__/sync-v2-server.test.mjs`
+for the receipt, retry, snapshot failure and intervening edit tests. The
+optional Chrome check below also allocates a new player through the PHP
+roster, changes the display name and login, and checks sight and movement
+prompts with shared movement enabled.
+
 ## Table controls in build 707
 
 - The character sheet owns the two shared Hero Tokens. Authenticated sync

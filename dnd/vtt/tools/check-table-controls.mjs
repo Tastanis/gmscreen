@@ -1,14 +1,23 @@
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
 // Disposable map, synthetic accounts, independent cookies and no Pusher transport.
-export function tableControlsFixture(site) {
+export function tableControlsFixture(site, php, extensions) {
   assert.ok(path.basename(site).startsWith('vtt-pages-start-'));
-  writeFileSync(path.join(site,'dnd/data/players.json'),JSON.stringify({ players: [
-    { id:'cal', name:'Cal', login:'cal', active:true },
-    { id:'player6', name:'Pippa', login:'pippa', active:true },
-  ] }));
+  // Exercise the real allocator and rename path in the disposable site. No
+  // fixed set of four logins or special handling of player6 should be needed.
+  const id = execFileSync(php, [...extensions, '-r', `
+    require 'dnd/includes/players.php';
+    players_save([...players_defaults(), ['id'=>'player6','name'=>'Pippa','login'=>'pippa','active'=>true]]);
+    $id = players_next_id();
+    $players = players_save([...players_all(), ['id'=>$id,'active'=>true]]);
+    $players[count($players)-1]['name'] = 'Kai Storm';
+    $players[count($players)-1]['login'] = 'kai23';
+    players_save($players);
+    echo $id;
+  `], { cwd:site, encoding:'utf8' });
+  assert.equal(id,'player7');
   const nodes = [], segments = [];
   for (const [id,x,secret] of [['locked',11,false], ['secret',14,true]]) {
     const a=id+'-a', b=id+'-b';
@@ -19,6 +28,9 @@ export function tableControlsFixture(site) {
   // No profileId. Only the display name matches the roster.
   const extraPlacements = [{
     id:'renamed', name:'Pippa', team:'ally', levelId:'level-0', column:9, row:7, width:1, height:1,
+    imageUrl:'/dnd/vtt/board3d/assets/textures/stone-diff.jpg', hp:{current:'20',max:'30'},
+  },{
+    id:'new-hero', name:'Kai Storm', team:'ally', levelId:'level-0', column:7, row:7, width:1, height:1,
     imageUrl:'/dnd/vtt/board3d/assets/textures/stone-diff.jpg', hp:{current:'20',max:'30'},
   }];
   return { combat:true, extraPlacements, walls:{ version:1,nodes,segments,roofs:[],objects:[] } };
@@ -198,6 +210,23 @@ export async function checkTableControls(page) {
     await Promise.all([vines(frame,false),vines(player,false)]);
     assert.deepEqual(errors,[]);
     console.log('Delayed thorn model arrived on a stationary board and the aura cleared on both browsers');
+    await frame.evaluate(() => {
+      window.moveReply=window.VTTBoardCallbacks.requestHeroMove({moves:[{placementId:'new-hero',distance:3,verb:'shift'}],
+        abilityName:'Smoke Bomb',sourceName:'Vesper'});
+    });
+    await frame.locator('.vtt-hero-move-popup[data-placement-id="new-hero"]').waitFor();
+    await player.waitForFunction(()=>window.vtt3dRenderer.getContext().placements
+      .some(p=>p.id==='new-hero' && p.canMove && p.pendingMove),null,{timeout:18000});
+    assert.equal(await player.locator('.vtt-hero-move-popup').count(),0,'Pippa can move Kai but cannot answer for Kai');
+    await player.goto(origin+'/dnd/vtt/?__start_as=player7');
+    await ready(player);
+    await player.waitForFunction(()=>window.vttSightTest?.viewerIds?.includes('new-hero'),null,{timeout:15000});
+    assert.deepEqual(await player.evaluate(()=>window.vttSightTest.viewerIds),['new-hero']);
+    await player.locator('.vtt-hero-move-popup[data-placement-id="new-hero"] [data-hero-move-skip]').click();
+    await frame.locator('.vtt-hero-move-popup').waitFor({state:'detached',timeout:15000});
+    assert.equal((await frame.evaluate(()=>window.moveReply)).results[0].moved,false);
+    assert.deepEqual(errors,[]);
+    console.log('Newly allocated player got their own vision and shift decision while shared movement stayed on');
   } finally { await secondary.close(); }
   // Use the regular Table toolbar and its actual material selector.
   const mark = page.locator('[data-rtool="mark"]');

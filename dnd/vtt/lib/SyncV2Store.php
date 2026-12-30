@@ -1169,18 +1169,16 @@ final class SyncV2Store
                 if (!$this->joiningTurnTransaction) $this->pdo->exec('COMMIT');
                 return ['status' => 'accepted', 'event' => $existing, 'idempotent' => true];
             }
-            $snapshot = $this->getSnapshot();
-            if ($normalized['baseRevision'] > $snapshot['revision']) {
-                return $this->rollbackConflict('base_revision_ahead', $snapshot);
-            }
-
-            $state = $snapshot['state'];
-            $state['combat'] = is_array($state['combat'] ?? null) ? $state['combat'] : [];
-            $state['placements'] = is_array($state['placements'] ?? null) ? $state['placements'] : [];
             $sceneId = $normalized['sceneId'];
             $type = $normalized['type'];
             $payload = $normalized['payload'];
             if ($type === 'combat.automation.claim') {
+                // The claim records one winner in the operation log. Its owner is
+                // on the original transition, and no placement or design changes.
+                $current = $this->worldMetadata(false)['revision'];
+                if ($normalized['baseRevision'] > $current) {
+                    return $this->rollbackConflict('base_revision_ahead', $this->getSnapshot());
+                }
                 $transitionOperationId = trim((string) ($payload['transitionOperationId'] ?? ''));
                 $boundary = trim((string) ($payload['boundary'] ?? 'transition'));
                 $transitionEvent = $this->findEventByOperationId($transitionOperationId);
@@ -1214,7 +1212,7 @@ final class SyncV2Store
                 ) {
                     throw new InvalidArgumentException('Only the turn initiator may claim this automation boundary.');
                 }
-                $revision = $snapshot['revision'] + 1;
+                $revision = $current + 1;
                 $serverTime = $this->nowMilliseconds();
                 $event = [
                     'revision' => $revision,
@@ -1231,14 +1229,24 @@ final class SyncV2Store
                     'serverTime' => $serverTime,
                 ];
                 $this->insertEvent($event);
-                $this->updateWorldState($revision, $state, $serverTime);
+                $this->storage->advanceRevision($revision, $serverTime);
+                $this->snapshotCache = null;
+                $this->savedInRequest = true;
                 if ($revision % $this->snapshotInterval === 0) {
-                    $this->insertSnapshot($revision, $state, $serverTime);
+                    $this->insertSnapshot($revision, $this->getSnapshot()['state'], $serverTime);
                 }
                 $this->pruneEvents($revision);
                 if (!$this->joiningTurnTransaction) $this->pdo->exec('COMMIT');
                 return ['status' => 'accepted', 'event' => $event, 'idempotent' => false];
             }
+            $snapshot = $this->getSnapshot();
+            if ($normalized['baseRevision'] > $snapshot['revision']) {
+                return $this->rollbackConflict('base_revision_ahead', $snapshot);
+            }
+
+            $state = $snapshot['state'];
+            $state['combat'] = is_array($state['combat'] ?? null) ? $state['combat'] : [];
+            $state['placements'] = is_array($state['placements'] ?? null) ? $state['placements'] : [];
             $combat = $this->normalizeCombatState($state['combat'][$sceneId] ?? []);
             $before = $combat;
             $transition = [
