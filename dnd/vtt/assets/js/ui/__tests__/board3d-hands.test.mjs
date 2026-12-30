@@ -105,7 +105,10 @@ test('a held token is always put down by the next click (Build 520)', () => {
   // a Shift-click with no drag still adds to or takes from the selection, on release.
   assert.match(board3d, /if\(!e\.shiftKey&&!context\.selectedIds\?\.includes\(id\)\)bridge\.select\(id\);/);
   assert.match(board3d, /shift:!!e\.shiftKey,addOnClick:!!e\.shiftKey\};/);
-  assert.match(board3d, /function cancelDrag\(\)\{aim=null;heldPick=null;stopHoverCheck\(\);sayHeld\(null\);markHeld\(null\);clickMoveTokenId=null;/);
+  const cancel = board3d.match(/function cancelDrag\(\)\{([^{}]*)/)?.[1] ?? '';
+  assert.match(cancel, /\bopeningHit=null;/, 'a drop also clears the previous opening');
+  assert.match(cancel, /\baim=null;/);
+  assert.match(cancel, /\bheldPick=null;stopHoverCheck\(\);sayHeld\(null\);markHeld\(null\);clickMoveTokenId=null;/);
   assert.match(css, /\.vtt-token\.vtt3d-held, \.vtt3d-on #vtt-token-layer>\.vtt-token\.vtt3d-held \* \{ pointer-events: none !important; \}/);
   // A drop that is refused says why, where it can be seen.
   assert.match(board3d, /if\(result\?\.accepted===false&&!\['unchanged','said'\]\.includes\(result\.reason\)\)\{const words=REFUSED\[result\.reason\]\|\|/);
@@ -130,7 +133,9 @@ test('opening another scene unloads the old one first (Build 523)', () => {
   assert.match(board3d, /if\(\(context\.mapUrl\?\?null\)!==\(context\.view\?\.activeMapUrl\?\?null\)\|\|!context\.view\?\.mapLoaded\)return null;/);
   assert.match(board, /mapUrl: state\.boardState\?\.mapUrl \?\? null,/);
   assert.match(board, /mapLoaded: viewState\.mapLoaded, activeMapUrl: viewState\.activeMapUrl \?\? null \},/);
-  assert.match(board3d, /if\(!current\(\)\|\|view!==nextView\)return;\s*\/\/ "Loading scene…" stays until the scene's own 3D art is in[^\n]*\n\s*showLoading\(false\);/);
+  const artReady = board3d.slice(board3d.indexOf('view.addLevelArt(')).split('clearChains=')[0];
+  assert.match(artReady, /if\(!current\(\)\|\|view!==nextView\)return;\s*(?:\/\/[^\n]*\n\s*)*window\.gmVision\?\.syncNavigation\?\.\(\);\s*showLoading\(false\);/,
+    'only the current scene may refresh its floor controls and hide the loading screen after adding the art');
 });
 
 test('players see the monster minis: the token names its mini, the page keeps it, the minis use it', () => {

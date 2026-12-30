@@ -61,26 +61,23 @@ async function checkHeroHits(pages) {
   const laterHit = new Promise(resolve => { posted = resolve; });
   const release = setTimeout(() => { clicked(); posted(); }, 14000);
   const hit = request => request.postDataJSON()?.payload?.actions?.some(a => a.placementId === 'hero');
-  const count = response => {
-    if (response.url().endsWith('/commands.php') && hit(response.request())) statuses.push(response.status());
-  };
   try {
     await Promise.all(pages.map(async page => {
       if (!await page.locator('.vtt-damage-heal__input').isVisible()) await page.click('#vtt-damage-heal-btn');
       await page.fill('.vtt-damage-heal__input', '3');
       await page.locator('.vtt-damage-heal__actions .btn--danger').click();
-      page.on('response', count);
       await page.route(commands, async route => {
         if (hit(route.request())) {
           if (++arrived === 2) clicked();
           await barrier;
           const request = route.request().postDataJSON();
-          if (legacy) {
-            delete request.payload.staminaHero;
-            return route.continue({ postData: JSON.stringify(request) });
-          }
-          const response = await route.fetch();
-          if (response.status() === 200) {
+          if (legacy) delete request.payload.staminaHero;
+          // A matching event from the recovery poll can confirm the save and
+          // abort the browser's pending POST while we hold its reply. Count
+          // every server result before the delay, including conflicts/retries.
+          const response = await route.fetch(legacy ? { postData: JSON.stringify(request) } : {});
+          statuses.push(response.status());
+          if (!legacy && response.status() === 200) {
             const result = await response.json();
             settled.push({ id: request.operationId, hero: request.payload.staminaHero, confirmed: result.event?.payload?.sheetSettled });
             if (settled.length === 1) await laterHit;
@@ -133,7 +130,6 @@ async function checkHeroHits(pages) {
     clicked();
     posted();
     for (const page of pages) {
-      page.off('response', count);
       await page.unroute(commands);
       await page.unroute(sheets);
     }

@@ -104,7 +104,9 @@ test('a floor hidden by the Height control is taken only when his walk reaches i
     assert.match(page, /if\(zTap\)\{clearTimeout\(zTap\);zTap=null;aimHigher\(\);\}else if\(lift\?\.from\)endLift\(true,true\);/, 'let go quickly: aim; held: the lift ends as before');
     assert.match(page, /zTap=setTimeout\(beginHeldLift,Z_TAP\)/, 'the lift waits to see that it is not a tap');
     assert.match(page, /if\(zHeld&&zTap\)beginHeldLift\(\);/, 'the wheel with Z down lifts at once');
-    assert.match(page, /function cancelDrag\(\)\{aim=null;/, 'put down or let go: the next drag starts fresh');
+    const cancel = page.match(/function cancelDrag\(\)\{([^{}]*)/)?.[1] ?? '';
+    assert.match(cancel, /\baim=null;/, 'the next drag starts with no selected surface');
+    assert.match(cancel, /\bopeningHit=null;/, 'Z cannot reuse an opening from the last drag');
     assert.match(page, /function explicitStack\(x,y,p\)\{\s*return aimStack\(view\.stackAt\(x,y\),x,y,p,window\.terrainPrototype\?\.supports,context\.levels\);/, 'Z starts with the hit column and checks standable edges in that cell');
     assert.match(page, /if\(aim\?\.id===p\.id\)[\s\S]*?exactAim\(explicitStack\(x,y,p\),aim,anchor\)/, 'Z is a specific vertical stack selection');
     assert.match(page, /if\(airborne\(p\)\)\{sayHeld\('A flier keeps its own height/);
