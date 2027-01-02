@@ -816,8 +816,9 @@ function handleChatClear($dataFile)
 
 function projectCompletionLine(string $hero, string $title): array
 {
+    require_once __DIR__ . '/includes/players.php';
     return ['user' => $hero, 'speaker' => 'Table', 'type' => 'text', 'projectComplete' => $title,
-        'message' => 'Project complete! ' . $title . ' (' . ucfirst($hero) . ')'];
+        'message' => 'Project complete! ' . $title . ' (' . player_display_name($hero) . ')'];
 }
 
 function handleRollStatusUpdate($dataFile)

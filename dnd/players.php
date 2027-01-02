@@ -118,6 +118,7 @@ $h = static fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES);
 <body>
 <main>
     <h1>Players</h1>
+    <p>Set each hero’s name here for the sheet, Table, chat and exports. Login stays separate. Reload open game windows after renaming a hero.</p>
     <p><a class="back" href="character_sheet/builder/library.php?scope=pcs">View submitted PCs</a></p>
     <p class="hint">Turning a player off keeps everything of theirs (sheet, inventory, schedule, relationships, tokens). They cannot log in, and they leave the chat, the schedule, the tabs and the VTT lists until you turn them on again. A password box left empty keeps the password they have.</p>
     <?php if ($message): ?><div class="note ok"><?php echo $h($message); ?></div><?php endif; ?>
@@ -134,8 +135,9 @@ $h = static fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES);
             <label>Login<input type="text" name="players[<?php echo $h($id); ?>][login]" value="<?php echo $h($player['login']); ?>" maxlength="32" autocapitalize="off" spellcheck="false"></label>
             <label>New password<input type="password" name="players[<?php echo $h($id); ?>][password]" value="" autocomplete="new-password" placeholder="<?php echo isset($player['passwordHash']) || in_array($id, ['cal', 'sharon', 'indigo', 'zepha'], true) ? 'unchanged' : 'none yet'; ?>"></label>
             <label>Colour<input type="color" name="players[<?php echo $h($id); ?>][color]" value="<?php echo $h($player['color']); ?>"></label>
-            <div class="id">Saved under: <?php echo $h($id); ?><?php if (players_unused($player)): ?>
-                · <button type="submit" form="remove-player" name="id" value="<?php echo $h($id); ?>" class="link">Remove this unused new player</button><?php endif; ?></div>
+            <?php if (players_unused($player)): ?>
+                <div class="id"><button type="submit" form="remove-player" name="id" value="<?php echo $h($id); ?>" class="link">Remove this unused new player</button></div>
+            <?php endif; ?>
         </div>
         <?php endforeach; ?>
         <div class="bar">

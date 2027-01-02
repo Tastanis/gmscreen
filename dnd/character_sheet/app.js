@@ -39,6 +39,7 @@ const DND_BASE = (() => { try { return new URL('../', window.location.href).path
 const body = document.body;
 const root = document.getElementById('sheet-app');
 const character = String(body.dataset.character || '').toLowerCase();
+const rosterPlayer = globalThis.dndPlayers?.find(p => p.id === character);
 const user = String(body.dataset.user || '').toLowerCase();
 const isGm = body.dataset.isGm === '1';
 const canEdit = isGm || (character && character === user);
@@ -525,7 +526,7 @@ function editSection(section) {
   if (!open) return;
   const opened = deepClone(state.sheet);
   withLocks(SECTION_LOCKS[section], (hooks) => open({
-    ...hooks, sheet: deepClone(opened), upload: uploadHirelingImage,
+    ...hooks, sheet: deepClone(opened), rosterName: rosterPlayer?.name, upload: uploadHirelingImage,
     onSave: (patch) => applyAndSave((sheet) => mergePatch(sheet, changedByForm(patch, opened))),
   }));
 }
@@ -827,7 +828,7 @@ root.addEventListener('click', async (event) => {
     return;
   }
   if (hit('[data-level-up]')) {
-    if (canEdit && levelDue() && await saveSheet() && !state.pendingWrites) location.href = 'builder/?advance=' + encodeURIComponent(character);
+    if (canEdit && levelDue() && await saveSheet() && !state.pendingWrites) location.href = 'builder/?advance=' + encodeURIComponent(rosterPlayer?.publicKey || character);
     return;
   }
   if (hit('[data-sheet-respite]')) { respite(); return; }

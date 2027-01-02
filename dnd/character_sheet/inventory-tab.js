@@ -55,6 +55,9 @@
   function folderLabel(folder) {
     if (folder === "gm") return "GM";
     if (folder === "shared") return "Shared";
+    var player = Array.isArray(window.dndPlayers) && window.dndPlayers.find(function (p) { return p && p.id === folder; });
+    if (player && player.name) return player.name;
+    if (/^player[ _-]*\d+$/i.test(folder)) return "Hero";
     return folder.charAt(0).toUpperCase() + folder.slice(1);
   }
 

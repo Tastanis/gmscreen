@@ -499,6 +499,7 @@ function getVttBootstrapConfig(?array $authContext = null): array
         'activePlayers' => PlayerRoster::activeIds(),
         'playerAliases' => PlayerRoster::aliases(),
         'playerNames' => PlayerRoster::names(),
+        'playerKeys' => function_exists('players_public_keys') ? players_public_keys() : [],
         'scenes' => $scenes,
         'tokens' => $tokens,
         'tokenLibraryUnavailable' => $tokenLibraryUnavailable,

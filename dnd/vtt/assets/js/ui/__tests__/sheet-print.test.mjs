@@ -1,14 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { JSDOM } from 'jsdom';
-import { makeSheetExports } from '../../../../../character_sheet/parts/sheet-export.js';
+import { JSDOM, VirtualConsole } from 'jsdom';
+import { makeSheetExports, sheetExportFileBase } from '../../../../../character_sheet/parts/sheet-export.js';
 import { mergeWithDefaults } from '../../../../../character_sheet/parts/sheet-model.js';
+
+function printDocument(html) {
+  // jsdom cannot parse CSS page margin boxes. Chrome PDF checks cover pagination.
+  const virtualConsole = new VirtualConsole();
+  virtualConsole.on('jsdomError', e => { if (e.type !== 'css parsing') throw e; });
+  return new JSDOM(html, { virtualConsole }).window.document;
+}
 
 function print(sheet, inventory) {
   const before = structuredClone(sheet);
   const html = makeSheetExports(sheet, 'hero').buildPrintableCharacterSheetHtml(inventory);
   assert.deepEqual(sheet, before);
-  return new JSDOM(html).window.document;
+  return printDocument(html);
 }
 
 test('the combat summary stands alone and all features follow the abilities in reading order', () => {
@@ -50,6 +57,23 @@ test('costs fit in the heading and only matching rule text is printed once', () 
   assert.match(second.textContent, /Trigger: You are hit/);
   assert.match(second.textContent, /Block 5\.[\s\S]*Block 4\./);
   assert.equal(third.textContent.match(/Repeat\./g).length, 2);
+});
+
+test('print, filenames and JSON use the Players name while inventory follows its owner', () => {
+  const sheet = mergeWithDefaults({ hero: { name: 'Old name' } });
+  const roster = [{ id: 'player6', name: 'Pippa', publicKey: 'pippa' }];
+  const exports = makeSheetExports(sheet, 'player6', roster);
+  const html = exports.buildPrintableCharacterSheetHtml({ player6: { items: [{ name: 'Sling' }] } });
+  const doc = printDocument(html);
+  assert.equal(doc.title, 'Pippa');
+  assert.equal(doc.querySelector('.fs-name').textContent, 'Pippa');
+  assert.match(doc.body.textContent, /Sling/);
+  assert.doesNotMatch(html, /player ?6|Old name/i);
+  assert.equal(sheetExportFileBase(sheet, 'player6', roster), 'pippa');
+  const payload = exports.buildSkillExportPayload();
+  assert.equal(payload.characterKey, 'pippa');
+  assert.equal(payload.hero.name, 'Pippa');
+  assert.equal(sheet.hero.name, 'Old name');
 });
 
 test('personal and shared gear keep their effects, visibility and order', () => {

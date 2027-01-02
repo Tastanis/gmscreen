@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../character_sheet/SheetChanges.php';
+require_once __DIR__ . '/../../includes/players.php';
 require_once __DIR__ . '/../../character_sheet/CharacterWriteReceipts.php';
 
 /** Only called under character_sheets.lock, acquired BEFORE the board write transaction. */
@@ -115,7 +116,7 @@ final class TurnSheets
         return [
             'operationId' => $operation, 'sceneId' => $tag['sceneId'],
             'payload' => $detail + $vitals + ['characterId' => $id, 'counter' => $counter, 'delta' => $now - $was,
-                'balance' => $was, 'characterName' => ($after[$id]['hero']['name'] ?? '') ?: ucfirst($id)],
+                'balance' => $was, 'characterName' => player_display_name($id, (string) ($after[$id]['hero']['name'] ?? ''))],
         ];
     }
 
@@ -162,7 +163,7 @@ final class TurnSheets
                 throw new InvalidArgumentException('This payment predates verified History. Review it on the sheet before going back.');
             }
             if (isset($step['before']['expected']) && SheetChanges::counter($data[$id], $path) !== $step['before']['expected']) {
-                throw new InvalidArgumentException(ucfirst($id) . ' has a different balance. Check the sheet before undoing.');
+                throw new InvalidArgumentException(player_display_name($id) . ' has a different balance. Check the sheet before undoing.');
             }
             $floor = SheetChanges::floorOf($data[$id], $path);
             if ($floor !== null && isset($step['before']['least']) && $step['before']['least'] < $floor) {
@@ -184,7 +185,7 @@ final class TurnSheets
             $sheet = SheetChanges::migrateTemp($data[$id]);
             $vitals = $sheet['hero']['vitals'] ?? [];
             $held = [SheetChanges::whole($vitals['currentStamina'] ?? null), SheetChanges::temp($sheet)];
-            if ($held !== $before) throw new InvalidArgumentException(ucfirst($id) . ' has different Stamina on the sheet and board. Let pending changes finish or review Stamina before undoing.');
+            if ($held !== $before) throw new InvalidArgumentException(player_display_name($id) . ' has different Stamina on the sheet and board. Let pending changes finish or review Stamina before undoing.');
             $sheet['hero']['vitals']['currentStamina'] = $after[0];
             $sheet['hero']['vitals']['tempStamina'] = $after[1];
             $data[$id] = $sheet;

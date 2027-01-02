@@ -1447,7 +1447,8 @@ function openFullCharacterSheet(characterId) {
     window.parent.postMessage({ type: 'table-open-sheet', character: id }, window.location.origin);
     return true;
   }
-  window.open(`/dnd/character_sheet/index.php?character=${encodeURIComponent(id)}`, '_blank');
+  const key = window.vttConfig?.playerKeys?.[id] || id;
+  window.open(`/dnd/character_sheet/index.php?character=${encodeURIComponent(key)}`, '_blank');
   return true;
 }
 
@@ -4242,7 +4243,7 @@ async function saveCharacterHeroicResource(sheet, options = {}) {
         resource.value = (Number.parseInt(resource.value ?? 0, 10) || 0) - change;
         // No History row was predicted. Only an accepted save can be reversed.
         const title = resource.title || sheet?.sidebar?.resource?.title || 'heroic resource';
-        const who = sheet?.hero?.name || sheet?.name || characterId;
+        const who = sheet?.hero?.name || sheet?.name || formatCharacterName(characterId);
         postAutomationChat({ message: `${who}: ${change > 0 ? '+' : ''}${change} ${title} was not confirmed. Check the saved total before adjusting the sheet.` }).catch(() => {});
       }
       // Whatever shows this hero's sheet reads it again now that the server has the number.
@@ -4510,6 +4511,9 @@ function clamp(value, min, max) {
 }
 
 function formatCharacterName(characterId) {
+  const name = globalThis.vttConfig?.playerNames?.[String(characterId).toLowerCase()];
+  if (typeof name === 'string' && name) return name;
+  if (/^player[ _-]*\d+$/i.test(characterId)) return 'Hero';
   return String(characterId || '')
     .split(/[^a-z0-9]+/i)
     .filter(Boolean)

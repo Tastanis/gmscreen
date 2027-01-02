@@ -159,6 +159,42 @@ function players_names(bool $activeOnly = false): array
     return $names;
 }
 
+/** Player-facing labels come from Players, even when a sheet still has an old name. */
+function player_display_name(string $id, string $fallback = ''): string
+{
+    $key = strtolower(trim($id));
+    if ($key === 'gm') return 'GM';
+    return player_by_id($key)['name'] ?? ($fallback !== '' ? $fallback : (preg_match('/^player[ _-]*\d+$/', $key) ? 'Hero' : ucfirst($key)));
+}
+
+/** Readable links and export keys. Keep storage, permissions and sync on immutable ids.
+ * Never route a duplicate name, reserved word or another player's id to the wrong sheet.
+ */
+function players_public_keys(): array
+{
+    $names = players_names();
+    $slugs = array_map(static fn($name) => trim(preg_replace('/[^a-z0-9]+/', '-', strtolower($name)), '-'), $names);
+    $counts = array_count_values($slugs);
+    $keys = [];
+    foreach ($slugs as $id => $slug) {
+        if ($slug === $id || ($slug !== '' && $counts[$slug] === 1 && !isset($names[$slug])
+            && !in_array($slug, ['gm', 'all', 'shared', 'new-player'], true) && !preg_match('/^player-?\d+$/', $slug))) {
+            $keys[$id] = $slug;
+        } else {
+            // The prefix cannot occur in an account id or a generated name slug.
+            $keys[$id] = '~' . substr(hash('sha256', $id), 0, 16);
+        }
+    }
+    return $keys;
+}
+
+function player_id_from_link(string $key): string
+{
+    $key = strtolower(trim($key));
+    $id = array_search($key, players_public_keys(), true);
+    return $id === false ? $key : $id;
+}
+
 /**
  * Called by every page and endpoint that checks the session: a player who has been turned off is logged out here
  * (their remembered login too), so the page's own check then sends them to the login page or refuses the request.
@@ -225,7 +261,7 @@ function players_save(array $players): array
     return $clean;
 }
 
-/** The next free fixed id for a new player: player5, player6, ... */
+/** Allocate an internal account id before the GM has named a new player. */
 function players_next_id(): string
 {
     $ids = array_flip(players_ids());
@@ -239,6 +275,8 @@ function players_next_id(): string
 /** The page's player list for its scripts: window.dndPlayers (every player, on and off, without hashes). */
 function players_script(): string
 {
-    $json = json_encode(players_public(), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
+    $keys = players_public_keys();
+    $rows = array_map(static fn($p) => $p + ['publicKey' => $keys[$p['id']]], players_public());
+    $json = json_encode($rows, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
     return '<script>window.dndPlayers=' . $json . ';</script>';
 }

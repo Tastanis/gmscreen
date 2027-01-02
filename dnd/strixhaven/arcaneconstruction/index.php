@@ -56,7 +56,7 @@ require_once '../../version.php';
         <header class="arcane-header">
             <div class="brand">
                 <h1>Arcane Construction</h1>
-                <span class="user-info">Welcome, <?php echo htmlspecialchars($user === 'GM' ? 'Game Master' : ucfirst($user)); ?></span>
+                <span class="user-info">Welcome, <?php echo htmlspecialchars($user === 'GM' ? 'Game Master' : player_display_name($user)); ?></span>
             </div>
             <nav class="section-tabs" id="section-tabs" aria-label="Skill trees">
                 <!-- Tabs for the four trees are added by JavaScript -->

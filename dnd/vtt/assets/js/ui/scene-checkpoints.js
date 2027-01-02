@@ -76,7 +76,12 @@ export function mountSceneCheckpoints(root, store) {
           const counts=preview.content[domain]; const summary=document.createElement('p');
           summary.textContent=`${domain}: ${counts.added} restored, ${counts.removed} newer entries removed, ${counts.updated} changed.`; panel.append(summary);
         }
-        for(const view of preview.viewerChanges) {const text=document.createElement('p');text.textContent=`${view.userId}'s view: ${view.from ?? 'default'} → ${view.to}`;panel.append(text);}
+        for(const view of preview.viewerChanges) {
+          const text=document.createElement('p');
+          const player=globalThis.vttConfig?.playerNames?.[view.userId] || (view.userId === 'gm' ? 'GM' : 'Hero');
+          text.textContent=`${player}'s view: ${view.from ?? 'default'} → ${view.to}`;
+          panel.append(text);
+        }
       }
       if (preview.geometryChanged) {
         const warning = document.createElement('p'); warning.textContent = 'The grid or floor layout has changed since this checkpoint. Review destinations against the current map.'; panel.append(warning);

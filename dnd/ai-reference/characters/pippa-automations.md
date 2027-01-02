@@ -1,6 +1,6 @@
 # Pippa - VTT Automations
 
-Level 4 Polder **Null**, Metakinetic tradition, Density Augmentation (sheet player6; November 5, 2026). Might 1, Agility 3, Reason -1, Intuition 3, Presence 1. Stamina 60, Recoveries 8, Speed 8, Disengage 5, Stability 1, Size 1S, Save 6+.
+Level 4 Polder **Null**, Metakinetic tradition, Density Augmentation (November 5, 2026). Might 1, Agility 3, Reason -1, Intuition 3, Presence 1. Stamina 60, Recoveries 8, Speed 8, Disengage 5, Stability 1, Size 1S, Save 6+.
 
 How to add: her sheet **✎ Edit → ⇪ Import JSON** (each lands in its list by its label). The Discipline block goes in **✎ Resource**.
 

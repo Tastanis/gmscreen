@@ -16,7 +16,7 @@ if (!isset($_SESSION['logged_in']) || $_SESSION['logged_in'] !== true || $sessio
   exit;
 }
 
-$requestedCharacter = isset($_GET['character']) ? strtolower(trim($_GET['character'])) : '';
+$requestedCharacter = player_id_from_link((string) ($_GET['character'] ?? ''));
 
 // Players see their own sheet; the Director any.
 if (!$isGm && $requestedCharacter !== '' && $requestedCharacter !== $sessionUser) {

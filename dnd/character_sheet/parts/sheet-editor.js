@@ -213,12 +213,12 @@ export function openFeatureEditor({ feature, isNew = false, hero = null, onSave,
 
 // ---------------------------------------------------------------- hero & vitals
 /** Hero, characteristics, vitals and counters. onSave(patch) where patch is {hero: {...}} to merge. */
-export function openCoreEditor({ sheet, onSave, onActivity, onClose, dark, doc = document }) {
+export function openCoreEditor({ sheet, rosterName, onSave, onActivity, onClose, dark, doc = document }) {
   const h = sheet.hero, v = h.vitals || {}, s = h.stats || {};
   const third = recoveryValueOf(v);
   return openPanel({
     title: 'Hero & vitals', dark, doc, onActivity, onClose,
-    html: `<fieldset class="sp-fs"><legend>Hero</legend><div class="sp-grid">${fText('name', 'Name', h.name)}${String(h.xp ?? '').trim() ? '<label class="sp-f"><span>Level from XP</span><input readonly value="' + esc(h.level) + '"></label>' : fNum('level', 'Level', h.level)}${fText('class', 'Class', h.class)}${fText('classTrack', 'Class track / subclass', h.classTrack)}</div></fieldset>
+    html: `<fieldset class="sp-fs"><legend>Hero</legend><div class="sp-grid">${rosterName ? '<label class="sp-f"><span>Name · set in Players</span><input readonly value="' + esc(rosterName) + '"></label>' : fText('name', 'Name', h.name)}${String(h.xp ?? '').trim() ? '<label class="sp-f"><span>Level from XP</span><input readonly value="' + esc(h.level) + '"></label>' : fNum('level', 'Level', h.level)}${fText('class', 'Class', h.class)}${fText('classTrack', 'Class track / subclass', h.classTrack)}</div></fieldset>
       <fieldset class="sp-fs"><legend>Characteristics</legend><div class="sp-grid">${['might', 'agility', 'reason', 'intuition', 'presence'].map((k) => fNum(`stats.${k}`, k[0].toUpperCase() + k.slice(1), s[k] ?? 0)).join('')}</div></fieldset>
       <fieldset class="sp-fs"><legend>Vitals</legend><div class="sp-grid">${fNum('vitals.staminaMax', 'Stamina maximum', v.staminaMax)}${fNum('vitals.currentStamina', 'Current Stamina', v.currentStamina)}${fNum('vitals.tempStamina', 'Temporary Stamina', v.tempStamina ?? 0)}
         ${fNum('vitals.recoveriesMax', 'Recoveries maximum', v.recoveriesMax)}${fNum('vitals.currentRecoveries', 'Current recoveries', v.currentRecoveries)}<label class="sp-f"><span>Recovery value</span><input type="text" value="${third || '—'}" readonly disabled aria-readonly="true"></label>

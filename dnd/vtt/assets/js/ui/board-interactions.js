@@ -3740,6 +3740,9 @@ export function mountBoardInteractions(store, routes = {}) {
     if (normalized.toLowerCase() === 'gm') {
       return 'GM';
     }
+    const name = window.vttConfig?.playerNames?.[normalized.toLowerCase()];
+    if (typeof name === 'string' && name) return name;
+    if (/^player[ _-]*\d+$/i.test(normalized)) return 'Hero';
     return normalized
       .split(/[^a-z0-9]+/i)
       .filter(Boolean)

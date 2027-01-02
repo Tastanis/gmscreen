@@ -8,6 +8,14 @@ Read `docs/dungeon-alchemist-map-import.md` before map work. Preserve native fil
 exported images and existing sandbox data; code updates never require scene setup.
 The campaign vault's AGENTS.md and .claude/CLAUDE.md already point to that same guide.
 
+## Player names (1.20.53, build 710)
+
+The GM sets each hero's display name on Players. Use the roster for labels,
+sheet names, links and exports. Resolve readable links with player_id_from_link
+before checking permissions. Keep login, saved data, token ownership and sync
+on the immutable account ID. Check renames and name collisions with
+site-players.test.php and check filenames and inventory with sheet-print.test.mjs.
+
 ## Turn automation (1.20.51, build 708)
 
 Keep the separate claim for turn automation. Only the claim can advance the

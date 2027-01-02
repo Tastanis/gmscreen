@@ -55,6 +55,19 @@ try {
     players_save($list);
     playersCheck(players_ids() === ['cal', 'sharon', 'indigo', 'zepha', 'frunk', 'player6'], 'Every player keeps their place and id, on or off.');
     playersCheck(players_ids(true) === ['cal', 'indigo', 'zepha', 'player6'], 'Sharon off, Mira on.');
+    playersCheck(player_display_name('player6') === 'Mira' && players_public_keys()['player6'] === 'mira', 'The name and public link come from Players.');
+    playersCheck(player_id_from_link('Mira') === 'player6' && player_id_from_link('player6') === 'player6', 'New and legacy links find the same saved data.');
+    $renamed = $list;
+    foreach ($renamed as &$row) if ($row['id'] === 'player6') $row['name'] = 'Pippa';
+    unset($row);
+    players_save($renamed);
+    playersCheck(player_id_from_link('pippa') === 'player6' && player_display_name('player6') === 'Pippa', 'A rename updates both the link and label.');
+    playersCheck(player_by_login('mira')['id'] === 'player6' && player_id_from_link('mira') !== 'player6', 'Login and public links are independent.');
+    foreach ($renamed as &$row) if ($row['id'] === 'player6') $row['name'] = 'Cal';
+    unset($row);
+    players_save($renamed);
+    playersCheck(player_id_from_link('cal') === 'cal' && player_id_from_link(players_public_keys()['player6']) === 'player6', 'Names cannot redirect another account.');
+    players_save($list);
     playersCheck(!str_contains(json_encode(players_public()), 'passwordHash') && !str_contains(players_script(), '$2y$'), 'A password hash never reaches a page.');
     $refused = false;
     try { $dup = players_all(); $dup[0]['login'] = 'mira'; players_save($dup); } catch (InvalidArgumentException $e) { $refused = true; }

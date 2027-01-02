@@ -22,6 +22,9 @@ if ($API_KEY !== '' && (!isset($_GET['key']) || $_GET['key'] !== $API_KEY)) {
     exit;
 }
 
+require_once __DIR__ . '/../includes/players.php';
+$publicKeys = players_public_keys();
+
 // Load character data
 $dataFile = __DIR__ . '/../data/characters.json';
 if (!file_exists($dataFile)) {
@@ -38,7 +41,7 @@ if (!is_array($allData)) {
     exit;
 }
 
-$character = isset($_GET['character']) ? strtolower(trim($_GET['character'])) : '';
+$character = player_id_from_link((string) ($_GET['character'] ?? ''));
 $validCharacters = array_keys($allData);
 
 // --- Format a single project as plain text ---
@@ -60,7 +63,7 @@ function formatProject($project, $index) {
 // --- Format all projects for a character ---
 function formatCharacterProjects($characterId, $characterData) {
     $lines = [];
-    $charName = $characterData['character']['character_name'] ?? ucfirst($characterId);
+    $charName = player_display_name($characterId, (string) ($characterData['character']['character_name'] ?? ''));
     $playerName = $characterData['character']['player_name'] ?? '';
 
     $header = $charName;
@@ -92,9 +95,10 @@ if ($character === '') {
     echo "=== Character Projects Export ===\n\n";
     echo "Available endpoints:\n\n";
     foreach ($validCharacters as $c) {
-        $charName = $allData[$c]['character']['character_name'] ?? ucfirst($c);
+        $charName = player_display_name($c, (string) ($allData[$c]['character']['character_name'] ?? ''));
+        $key = $publicKeys[$c] ?? $c;
         $projectCount = count($allData[$c]['projects'] ?? []);
-        echo "  ?character={$c}  - {$charName} ({$projectCount} projects)\n";
+        echo "  ?character={$key}  - {$charName} ({$projectCount} projects)\n";
     }
     echo "\n  ?character=all   - All characters' projects\n";
     echo "\n\n";
@@ -103,7 +107,7 @@ if ($character === '') {
     echo "=== Quick Summary ===\n\n";
     foreach ($validCharacters as $c) {
         $charData = $allData[$c];
-        $charName = $charData['character']['character_name'] ?? ucfirst($c);
+        $charName = player_display_name($c, (string) ($charData['character']['character_name'] ?? ''));
         $projects = $charData['projects'] ?? [];
         echo "{$charName}: " . count($projects) . " project(s)\n";
         foreach ($projects as $i => $project) {
@@ -121,11 +125,11 @@ if ($character !== 'all') {
     if (!isset($allData[$character])) {
         http_response_code(404);
         echo "Error: Character '{$character}' not found.\n";
-        echo "Valid characters: " . implode(', ', $validCharacters) . "\n";
+        echo "Valid characters: " . implode(', ', array_map(static fn($c) => $publicKeys[$c] ?? $c, $validCharacters)) . "\n";
         exit;
     }
 
-    echo "=== Projects for " . ($allData[$character]['character']['character_name'] ?? ucfirst($character)) . " ===\n\n";
+    echo "=== Projects for " . player_display_name($character) . " ===\n\n";
     echo formatCharacterProjects($character, $allData[$character]) . "\n";
     exit;
 }

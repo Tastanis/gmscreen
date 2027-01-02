@@ -2,8 +2,9 @@ import { planLevel } from './level-up.mjs';
 
 const $ = s=>document.querySelector(s);
 const esc = s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-const character=new URL(location.href).searchParams.get('advance') || document.body.dataset.account;
-const back='../?character='+encodeURIComponent(character);
+const linkKey=new URL(location.href).searchParams.get('advance') || document.body.dataset.account;
+const character=document.body.dataset.advanceId || linkKey;
+const back='../?character='+encodeURIComponent(linkKey);
 const root=$('.workbench');
 root.className='advancement';
 $('h1').textContent='Level up';

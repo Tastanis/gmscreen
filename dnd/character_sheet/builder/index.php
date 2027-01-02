@@ -23,7 +23,7 @@ $build = max(array_map('filemtime', glob(__DIR__ . '/*.{css,mjs,json,php}', GLOB
   }
 </script>
 <link rel="stylesheet" href="builder.css?v=<?= $build ?>">
-</head><body data-account="<?= htmlspecialchars($user, ENT_QUOTES, 'UTF-8') ?>" data-build="<?= $build ?>" data-library-token="<?= $libraryToken ?>">
+</head><body data-advance-id="<?= htmlspecialchars(player_id_from_link((string) ($_GET['advance'] ?? '')), ENT_QUOTES, 'UTF-8') ?>" data-account="<?= htmlspecialchars($user, ENT_QUOTES, 'UTF-8') ?>" data-build="<?= $build ?>" data-library-token="<?= $libraryToken ?>">
 <header class="mast"><span>Draw Steel</span><h1>Character builder</h1></header>
 <div class="workbench"><nav id="steps" aria-label="Builder steps"></nav>
 <main id="main"><p role="status">Opening the rulebook…</p></main>

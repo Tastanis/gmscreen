@@ -93,7 +93,7 @@
       const list = j.heroes.map((x) => {
         const known = HERO_FALLBACK[x.id] || {};
         const pic = x.portrait ? (/^(https?:)?\//.test(x.portrait) ? x.portrait : '/dnd/' + String(x.portrait).replace(/^\.?\//, '')) : '';
-        return { id: x.id, name: x.name || x.id, sub: known.sub || x.character_name || '', hp: [null, null], picUrl: pic, pic: pic ? '' : known.pic, own: x.own !== false };
+        return { id: x.id, publicKey: x.publicKey, name: x.name || x.id, sub: known.sub || x.character_name || '', hp: [null, null], picUrl: pic, pic: pic ? '' : known.pic, own: x.own !== false };
       });
       HEROES.length = 0; HEROES.push(...list);
       return true;
@@ -404,7 +404,7 @@
     if (!h) return null;
     return T.openWindow({ id: 'sheet-' + h.id, app: 'sheet', arg: h.id, title: h.name, sub: 'Sheet', icon: I.heroes, size: SERVED ? [860, 640] : [380, 470], share: share('sheet'),
       build(c) {
-        if (SERVED) { framePage(c, '/dnd/character_sheet/index.php?character=' + encodeURIComponent(h.id)); return; }
+        if (SERVED) { framePage(c, '/dnd/character_sheet/index.php?character=' + encodeURIComponent(h.publicKey || h.id)); return; }
         const [a, m] = heroHp(h);
         c.innerHTML = `<div class="sheet-top"><div class="pic" style="background:${portrait(h)}">${initials(h.name)}</div><div><h2>${h.name}</h2><p>${h.sub}</p></div></div>
           <div class="sec"><h4>Stamina</h4><div class="pad">${a} / ${m}</div></div><div class="sec"><h4>The real sheet</h4><div class="pad muted">Opens here when the Table is served by the site.</div></div>`;
@@ -1243,7 +1243,7 @@
       ...(me.gm ? [{ t: playerView ? 'Back to the Director\'s view' : 'See it as a player', icon: 'player', go: togglePlayerView }] : []),
       // Brandon (October 27, 2026): logging out lives here; the Table has no other way out.
       { html: '<div class="menu-label">You</div>' },
-      { t: 'Log out', icon: 'logout', note: me.user ? 'signed in as ' + esc(me.user) : '', go: () => { location.href = '/dnd/logout.php'; } },
+      { t: 'Log out', icon: 'logout', note: me.user ? 'signed in as ' + esc(window.TABLE_CONFIG?.chatParticipants?.find(p => p.id === me.user)?.label || (me.gm ? 'GM' : 'Hero')) : '', go: () => { location.href = '/dnd/logout.php'; } },
     ], 'or drop a file on the table');
   }
   // This screen's own choices, read by the map through this browser's storage (board3d/quality.mjs). Brandon, December 8,

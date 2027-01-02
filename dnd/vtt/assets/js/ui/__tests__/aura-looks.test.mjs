@@ -23,9 +23,13 @@ test('which look an aura takes', () => {
   assert.equal(auraLook({ name: 'Calamity Goblin', combatTeam: 'enemy' }), 'enemy', 'part of a word is not the hero');
   assert.equal(auraLook({ name: 'Driftstone', monsterId: 'driftstone' }), 'enemy', 'a monster with no team is an enemy');
   assert.equal(auraLook({ name: 'Guard captain', combatTeam: 'ally', monsterId: 'guard' }), 'field', 'an ally keeps its own colour');
-  // Pippa (sheet player6): psionic thorns (Brandon, November 6, 2026).
   assert.equal(auraLook({ name: 'Pippa' }), 'thorns');
-  assert.equal(auraLook({ characterProfileId: 'player6', name: 'P.' }), 'thorns');
+  const previous = globalThis.vttConfig;
+  try {
+    globalThis.vttConfig = { playerNames: { slot: 'Pippa', player6: 'Someone else' } };
+    assert.equal(auraLook({ characterProfileId: 'slot', name: 'P.' }), 'thorns');
+    assert.equal(auraLook({ characterProfileId: 'player6', name: 'Someone else' }), 'field');
+  } finally { globalThis.vttConfig = previous; }
 });
 
 // Brandon, November 6, 2026: "animated vines, not long tubes that sway. Use Blender, give them joints and curls."

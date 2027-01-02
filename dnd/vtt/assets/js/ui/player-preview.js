@@ -21,6 +21,8 @@ export function describePlayerPreview(preview) {
 export function mountPlayerPreview(root, store) {
   if (!root) return;
   const select=root.querySelector('select'), refresh=root.querySelector('button');
+  let names = globalThis.vttConfig?.playerNames || {};
+  const label = id => names[id] || 'Hero';
   const status=root.querySelector('[data-preview-status]'), output=root.querySelector('[data-preview-details]');
   let sequence=0;
   let captured=null;
@@ -65,7 +67,7 @@ export function mountPlayerPreview(root, store) {
   openMap.addEventListener('click',async()=>{
     if(!captured)return;
     const current=++mapSequence,preview=captured,view=describePlayerPreview(preview);
-    heading.textContent=`${preview.userId}: ${view.floorName} · revision ${view.revision}`;
+    heading.textContent=`${label(preview.userId)}: ${view.floorName} · revision ${view.revision}`;
     camera=null;updateZoomButtons();surface.textContent='Loading map…';dialog.showModal();
     try {
       const {stage,frame,width,height}=await createPlayerPreviewMap(preview,{levelId:view.levelId,tokens:store.getState?.().tokens,host:surface});
@@ -84,10 +86,11 @@ export function mountPlayerPreview(root, store) {
     try {
       const roster=await request('/dnd/vtt/api/v2/player-roster.php');
       if(current!==sequence)return;
+      names = roster.names || names;
       const selected=select.value;
       // The players who are on, by name (a player turned off is not offered).
       const offered=Array.isArray(roster.active)?roster.active:roster.players;
-      select.replaceChildren(...offered.map(id=>{const option=document.createElement('option');option.value=id;option.textContent=roster.names?.[id]||id;return option;}));
+      select.replaceChildren(...offered.map(id=>{const option=document.createElement('option');option.value=id;option.textContent=label(id);return option;}));
       if(offered.includes(selected))select.value=selected;
       if(!select.value){status.textContent='No players are configured.';return;}
       const {preview}=await request('/dnd/vtt/api/v2/player-preview.php?user='+encodeURIComponent(select.value));
@@ -102,7 +105,7 @@ export function mountPlayerPreview(root, store) {
         `Primary token: ${view.primary ? (view.primary.name || view.primary.id) : 'Unavailable'}`,
       ] : ['The player map is closed.'];
       for(const line of lines){const p=document.createElement('p');p.textContent=line;output.append(p);}
-      status.textContent=`${preview.userId} · revision ${view.revision} · captured ${new Date().toLocaleTimeString()}. Refresh to check again.`;
+      status.textContent=`${label(preview.userId)} · revision ${view.revision} · captured ${new Date().toLocaleTimeString()}. Refresh to check again.`;
     } catch(error) {if(current===sequence)status.textContent=error.message;}
   }
   refresh.addEventListener('click',load);select.addEventListener('change',load);

@@ -62,14 +62,14 @@ export function createMinis(scene,effectContext={}){
   loadConfig();time+=dt;const seen=new Set();
   camera.updateMatrixWorld();frustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
   const noBase=new Set(),tops=new Map();
-  // Most hero tokens carry only their name ("Cal"); like the 2D board, a hero's sheet id as a whole word of it is that hero,
-  // and so is the player's name from the players page (a token "Pippa" is sheet player6).
+  // Models are keyed by hero name. Linked tokens can have a custom title on the map.
   const heroByName=n=>{const text=String(n||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(),has=id=>Object.hasOwn(config.heroes||{},id);
    const word=text.split(' ').find(has);if(word)return word;const aliases=globalThis.vttConfig?.playerAliases||{};
    return Object.keys(aliases).find(id=>has(id)&&(aliases[id]||[]).some(a=>a&&` ${text} `.includes(` ${a} `)));};
   if(config)for(const r of records){
    const who=profiles.get(r.id)||{},monster=monsterMini(config,who,r.id);
-   const name=monster?.model||config.heroes?.[who.hero]||config.heroes?.[heroByName(who.name)];if(!name)continue;if(monster?.noBase)noBase.add(r.id);const entry=model(name);if(!entry.template)continue;
+   const heroKey=who.hero && (globalThis.vttConfig?.playerKeys?.[who.hero]||heroByName(globalThis.vttConfig?.playerNames?.[who.hero]));
+   const name=monster?.model||config.heroes?.[heroKey]||config.heroes?.[who.hero]||config.heroes?.[heroByName(who.name)];if(!name)continue;if(monster?.noBase)noBase.add(r.id);const entry=model(name);if(!entry.template)continue;
    let mini=standing.get(r.id);if(!mini||mini.userData.model!==name){animated.get(r.id)?.dispose();animated.delete(r.id);if(mini){setMiniFaded(mini,false);root.remove(mini);}if(entry.animations?.length){const instance=createAnimatedMini(entry.template,entry.animations);mini=instance.root;animated.set(r.id,instance);}else mini=entry.template.clone();mini.userData={model:name,extras:entry.extras,placementId:r.id};standing.set(r.id,mini);root.add(mini);changed=true;}
    const scale=monster?(monster.scale??1)*(r.bodyScale??1):(config.scale||1)*Math.max(r.width,r.height),x=r.x,z=r.y,y=r.z+(monster?.noBase?0:BASE_TOP),yaw=Math.atan2(camera.position.x-x,camera.position.z-z),show=visible(r)&&!r.gone;
    if(mini.position.x!==x||mini.position.y!==y||mini.position.z!==z||mini.scale.x!==scale||mini.visible!==show||Number.isFinite(r.grow))changed=true;

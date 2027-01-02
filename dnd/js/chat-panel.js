@@ -324,7 +324,7 @@
         }
 
         function getParticipantLabel(id) {
-            return participantLookup.get(id) || id || '';
+            return participantLookup.get(id) || (/^player[ _-]*\d+$/i.test(id) ? 'Hero' : id || '');
         }
 
         function normalizeChatMessage(message) {
@@ -341,6 +341,9 @@
 
             const normalized = Object.assign({}, message, { id });
             normalized.message = getDisplayText(typeof message.message === 'string' ? message.message : '');
+            if (message.projectComplete && message.user) {
+                normalized.message = `Project complete! ${message.projectComplete} (${getParticipantLabel(message.user)})`;
+            }
             if (typeof message.imageUrl === 'string') {
                 normalized.imageUrl = normalizeChatImageUrl(message.imageUrl);
             } else {
@@ -1644,8 +1647,7 @@
             meta.className = 'chat-message__meta';
 
             const userSpan = document.createElement('span');
-            // The player's name from the players page, not their login id (Brandon, November 17, 2026: Pippa showed as
-            // "player 6"), as whispers already do.
+            // Use the same roster name as whispers.
             userSpan.textContent = getParticipantLabel(message.user) || 'Unknown';
             // Written by the board (a zone ticking, a trigger made ready, a push's result), not said by a person: it is
             // shown under the board's name. Whose page worked it out is in the tooltip.
@@ -1766,7 +1768,7 @@
             reason.style.marginBottom = '12px';
             reason.textContent = result.error;
             const label = host.createElement('label');
-            label.textContent = `Which project should receive the points for “${message.payload.projectName}” (${message.payload.characterId})?`;
+            label.textContent = `Which project should receive the points for “${message.payload.projectName}” (${getParticipantLabel(message.payload.characterId)})?`;
             const select = host.createElement('select');
             select.style.cssText = 'display:block;width:100%;margin:12px 0;padding:8px;border-radius:5px;color:#fce5bb;background:#2a211a;border:1px solid #826436;font:inherit';
             select.append(new Option('Choose a project…', ''));
@@ -2098,7 +2100,7 @@
                 const title = doc.createElement('strong');
                 title.style.cssText = 'display:block;font:700 clamp(26px,5vw,48px) Georgia;color:#fff2ce;letter-spacing:normal;overflow-wrap:anywhere;margin:12px 0';
                 title.textContent = item.projectComplete;
-                banner.append(title, String(item.user || '').toUpperCase());
+                banner.append(title, getParticipantLabel(item.user).toUpperCase());
                 doc.body.append(banner);
                 const dismiss = () => {
                     if (!banner.isConnected) return;

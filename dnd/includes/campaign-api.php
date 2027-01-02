@@ -396,6 +396,7 @@ function campaign_api_handle(string $action, array $params, string $user): array
             case 'heroes':
                 $data = loadCharacterData();
                 $names = players_names();
+                $publicKeys = players_public_keys();
                 $heroes = array();
                 // A player gets the whole party (their own hero first) for the Table's hero cards: names, pictures, stamina
                 // on the map. Their sheets and relationships stay behind the other actions' checks.
@@ -404,6 +405,7 @@ function campaign_api_handle(string $action, array $params, string $user): array
                     $info = $data[$id]['character'] ?? array();
                     $heroes[] = array(
                         'id' => $id,
+                        'publicKey' => $publicKeys[$id] ?? $id,
                         'name' => $names[$id] ?? ucfirst($id),
                         'character_name' => (string) ($info['character_name'] ?? ''),
                         'portrait' => campaign_media_path((string) ($info['portrait'] ?? ''), ''),

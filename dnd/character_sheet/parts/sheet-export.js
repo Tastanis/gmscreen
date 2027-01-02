@@ -12,7 +12,9 @@ const cloneExportValue = (value) => (value === null || value === undefined ? nul
 const formatRoll = (rollMod) => (rollMod === '' || rollMod === null || rollMod === undefined ? '2d10+__' : formatRollShort(rollMod));
 const renderRichText = (value) => renderRich(value);
 
-export function makeSheetExports(sheetState, activeCharacter) {
+export function makeSheetExports(sheetState, activeCharacter, roster = globalThis.dndPlayers) {
+  const player = roster?.find(p => p.id === activeCharacter);
+  const heroName = player?.name || sheetState.hero?.name || '';
   function buildSkillExportPayload() {
 
     const skills = Object.entries(normalizeSkillsState(sheetState.sidebar.skills || {}))
@@ -58,9 +60,9 @@ export function makeSheetExports(sheetState, activeCharacter) {
     return {
       schema: "character-sheet-llm-export/v1",
       exportedAt: new Date().toISOString(),
-      characterKey: activeCharacter || "",
+      characterKey: player?.publicKey || sheetExportFileBase(sheetState, activeCharacter, roster),
       hero: {
-        name: sheetState.hero?.name || "",
+        name: heroName,
         level: sheetState.hero?.level || "",
         class: sheetState.hero?.class || "",
         classTrack: sheetState.hero?.classTrack || "",
@@ -356,7 +358,7 @@ export function makeSheetExports(sheetState, activeCharacter) {
   <html>
   <head>
     <meta charset="utf-8" />
-    <title>${escapeHtml(printableValue(hero.name, "Character Sheet"))}</title>
+    <title>${escapeHtml(printableValue(heroName, "Character Sheet"))}</title>
     <style>
       @page {
         size: letter;
@@ -517,7 +519,7 @@ export function makeSheetExports(sheetState, activeCharacter) {
       </div>
       <div class="fs-top">
         <div class="fs-box">
-          <div class="fs-name">${escapeHtml(printableValue(hero.name, "Unnamed Hero"))}</div>
+          <div class="fs-name">${escapeHtml(printableValue(heroName, "Unnamed Hero"))}</div>
           <div class="fs-name-label">Character Name</div>
           <div class="fs-field-grid">
             ${fieldBox("Ancestry", hero.ancestry)}
@@ -705,8 +707,10 @@ export function makeSheetExports(sheetState, activeCharacter) {
   return { buildSkillExportPayload, buildPrintableCharacterSheetHtml };
 }
 
-export function sheetExportFileBase(sheet, character) {
-  return String(sheet?.hero?.name || character || 'character').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'character';
+export function sheetExportFileBase(sheet, character, roster = globalThis.dndPlayers) {
+  const name = roster?.find(p => p.id === character)?.name || sheet?.hero?.name || character;
+  const base = String(name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return !base || /^player-?\d+$/.test(base) ? 'character' : base;
 }
 
 export function downloadTextFile(filename, content, mimeType = 'application/json') {

@@ -9,7 +9,7 @@ import { runAbilityScenario } from './support/ability-scenario-runner.mjs';
 // Every recipe must normalize clean; the main behaviour of the larger ones is run through the runner.
 
 const uploads = new URL('../../../ai-reference/characters/uploads/', import.meta.url);
-const PROFILES = ['zepha', 'sharon', 'cal', 'indigo', 'player6'];
+const PROFILES = ['zepha', 'sharon', 'cal', 'indigo', 'pippa'];
 const readJson = async (file) => JSON.parse(await readFile(new URL(file, uploads), 'utf8'));
 
 const recipes = new Map();
@@ -349,7 +349,7 @@ test('Smolder: the weakness is of the damage type chosen; Detect the Supernatura
   const detect = await run(t, 'indigo/Detect the Supernatural');
   assert.match(chat(detect), /within 5 squares/);
 
-  const meld = await run(t, 'player6/Shadowmeld');
+  const meld = await run(t, 'pippa/Shadowmeld');
   assert.deepEqual(meld.calls.applyCondition.map((c) => [c.placementId, c.condition.name]), [['caster', 'hidden'], ['caster', 'hiddenEffect']]);
   assert.deepEqual([meld.calls.applyCondition[1].condition.rider.modifier, meld.calls.applyCondition[1].condition.rider.side], ['bane', 'against']);
 });

@@ -569,7 +569,7 @@ function sheet_user_label($user) {
     if (is_array($names)) {
         foreach ($names as $id => $label) if (strcasecmp((string) $id, $user) === 0) return (string) $label;
     }
-    return $user === '' ? 'Someone' : ucfirst($user);
+    return $user === '' ? 'Someone' : player_display_name($user);
 }
 
 function sendJsonResponse($payload) {
@@ -638,6 +638,10 @@ if ($action === 'party-vitals') {
 }
 
 $requestedCharacter = isset($requestData['character']) ? strtolower(trim($requestData['character'])) : '';
+// Public hero links work for reads. Keep edits and combat sync bound to the saved account.
+if ($requestMethod === 'GET' && in_array($action, ['load', 'summary'], true)) {
+    $requestedCharacter = player_id_from_link($requestedCharacter);
+}
 
 if (!$requestedCharacter && !$is_gm && $currentUser) {
     $requestedCharacter = strtolower($currentUser);
@@ -652,6 +656,11 @@ if ($action === 'catalog-transfer') {
     $applyTransfer = $requestMethod === 'POST' && !empty($_POST['apply']);
     $transferLock = $applyTransfer ? acquireCharacterSheetWriteLock($dataDir) : null;
     $allSheets = loadCharacterSheetData($dataDir, $dataFile, $characters);
+    $links = json_decode((string) ($requestData['links'] ?? ''), true);
+    $transferLinks = [];
+    foreach (is_array($links) ? $links : [] as $key => $entries) {
+        $transferLinks[player_id_from_link((string) $key)] = $entries;
+    }
     $plan = AbilityCatalog::planTransfer(
         $allSheets,
         AbilityCatalog::readFile(AbilityCatalog::shippedFile()),
@@ -660,7 +669,7 @@ if ($action === 'catalog-transfer') {
         AbilityCatalog::rulesKits(),
         !empty($requestData['linkKits']),
         // Which ability an entry is, where its name does not say: {"<hero>": {"<entry name or id>": "<catalog id>"}}.
-        is_array($transferLinks = json_decode((string) ($requestData['links'] ?? ''), true)) ? $transferLinks : array(),
+        $transferLinks,
         // "useCatalog": where a hero's recipe differs from the catalog's, the catalog's is used (the hero's is taken off).
         !empty($requestData['useCatalog'])
     );
@@ -786,6 +795,7 @@ switch ($action) {
         $heroTokens = loadHeroTokens($dataDir, $heroTokenFile);
         $sheet = AbilityCatalog::resolveSheet($allSheets[$requestedCharacter], AbilityCatalog::forSheet($dataDir, $allSheets[$requestedCharacter]));
         $sheet['hero']['heroTokens'] = $heroTokens;
+        $sheet['hero']['name'] = player_display_name($requestedCharacter);
         sendJsonResponse(array(
             'success' => true,
             'character' => $requestedCharacter,
@@ -799,6 +809,7 @@ switch ($action) {
         $heroTokens = loadHeroTokens($dataDir, $heroTokenFile);
         $sheet = AbilityCatalog::resolveSheet($allSheets[$requestedCharacter], AbilityCatalog::forSheet($dataDir, $allSheets[$requestedCharacter]));
         $sheet['hero']['heroTokens'] = $heroTokens;
+        $sheet['hero']['name'] = player_display_name($requestedCharacter);
         sendJsonResponse(array('success' => true, 'data' => $sheet, 'revision' => SheetLive::revision($dataDir, $dataFile, $requestedCharacter)));
         break;
 
@@ -896,6 +907,7 @@ switch ($action) {
         }
         $sheet = AbilityCatalog::resolveSheet($rested['sheet'], AbilityCatalog::forSheet($dataDir, $rested['sheet']));
         $sheet['hero']['heroTokens'] = loadHeroTokens($dataDir, $heroTokenFile);
+        $sheet['hero']['name'] = player_display_name($requestedCharacter);
         unset($sheet['_vttOperations']);
         sendJsonResponse(array('success' => true, 'data' => $sheet, 'victories' => $rested['victories'], 'notes' => $rested['notes']));
         break;
@@ -906,7 +918,7 @@ switch ($action) {
         $speed = isset($sheet['hero']['vitals']['speed']) ? $sheet['hero']['vitals']['speed'] : '';
         sendJsonResponse(array(
             'success' => true,
-            'name' => isset($sheet['hero']['name']) && $sheet['hero']['name'] !== '' ? $sheet['hero']['name'] : $requestedCharacter,
+            'name' => player_display_name($requestedCharacter),
             'traits' => array(
                 'speed' => $speed,
             ),
@@ -983,7 +995,7 @@ switch ($action) {
 
         $response = array(
             'success' => true,
-            'name' => isset($sheet['hero']['name']) && $sheet['hero']['name'] !== '' ? $sheet['hero']['name'] : $requestedCharacter,
+            'name' => player_display_name($requestedCharacter),
             'staminaMax' => isset($sheet['hero']['vitals']['staminaMax']) ? $sheet['hero']['vitals']['staminaMax'] : 0,
             'currentStamina' => isset($sheet['hero']['vitals']['currentStamina']) ? $sheet['hero']['vitals']['currentStamina'] : 0,
             'tempStamina' => SheetChanges::temp($sheet),
@@ -1114,7 +1126,7 @@ switch ($action) {
 
             $surgeResponse = CharacterWriteReceipts::record($allSheets, $surgeOperationId, $currentUser, $requestedCharacter, $action, $surgeInput, [
                 'success'=>true,
-                'name'=>$sheet['hero']['name'] !== '' ? $sheet['hero']['name'] : $requestedCharacter,
+                'name' => player_display_name($requestedCharacter),
                 'surges'=>(int)$sheet['hero']['surges'],
             ]);
             if (!saveCharacterSheetData($dataDir, $dataFile, $allSheets, $surgeOperationId)) {
@@ -1125,7 +1137,7 @@ switch ($action) {
         if ($requestMethod === 'POST') sendJsonResponse($surgeResponse);
         sendJsonResponse(array(
             'success' => true,
-            'name' => isset($sheet['hero']['name']) && $sheet['hero']['name'] !== '' ? $sheet['hero']['name'] : $requestedCharacter,
+            'name' => player_display_name($requestedCharacter),
             'surges' => isset($sheet['hero']['surges']) ? (int)$sheet['hero']['surges'] : 0,
         ));
         break;
@@ -1200,7 +1212,7 @@ switch ($action) {
         $allSheets[$requestedCharacter] = $sheet;
         $finishResource([
             'success'=>true, 'paid'=>isset($resourceInput['spend']) ? true : null,
-            'name'=>!empty($sheet['hero']['name']) ? $sheet['hero']['name'] : $requestedCharacter,
+            'name' => player_display_name($requestedCharacter),
             'resource'=>(int)$sheet['hero']['resource']['value'],
         ], true);
         break;
@@ -1404,7 +1416,7 @@ switch ($action) {
 
         sendJsonResponse(array(
             'success' => true,
-            'name' => isset($sheet['hero']['name']) && $sheet['hero']['name'] !== '' ? $sheet['hero']['name'] : $requestedCharacter,
+            'name' => player_display_name($requestedCharacter),
             'victories' => $victories,
         ));
         break;

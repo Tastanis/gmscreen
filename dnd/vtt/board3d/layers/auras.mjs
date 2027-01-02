@@ -31,12 +31,13 @@ import {auraSettings,AURA_ANIMATED_KEY,AURA_BOX_KEY} from '../quality.mjs';
 // only when its token is shown on their floor and the floors are no further apart than its radius
 // (verticalFloorDistance). A token being dragged or click-moved takes its aura along (vtt3dRenderer.held).
 
-const HEROES={indigo:'psychic',zepha:'fire',cal:'spores',sharon:'ink',pippa:'thorns',player6:'thorns'};
+const HEROES={indigo:'psychic',zepha:'fire',cal:'spores',sharon:'ink',pippa:'thorns'};
 const LOOKS={enemy:{code:0,color:'#ef4444'},psychic:{code:1,color:'#60a5fa'},fire:{code:2,color:'#f97316',additive:true},spores:{code:3,color:'#a3e635'},ink:{code:4,color:'#7c3aed'},field:{code:5},thorns:{code:6,color:'#4ade80'}};
 
 /** Which look a token's aura takes: a hero by sheet or name (as the minis find them), an enemy, or the plain field. */
 export function auraLook(placement){
- const words=[placement?.characterProfileId,placement?.name].map(v=>String(v||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()).join(' ').split(' ');
+ const id=placement?.characterProfileId||placement?.profileId||placement?.metadata?.profileId;
+ const words=[globalThis.vttConfig?.playerNames?.[id],id,placement?.name].map(v=>String(v||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()).join(' ').split(' ');
  for(const word of words)if(Object.hasOwn(HEROES,word))return HEROES[word];
  const team=String(placement?.combatTeam??placement?.team??'').toLowerCase();
  return team==='enemy'||(team!=='ally'&&placement?.monsterId)?'enemy':'field';
