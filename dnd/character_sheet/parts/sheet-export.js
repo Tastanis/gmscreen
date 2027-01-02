@@ -1,6 +1,4 @@
-// The GM's two exports, moved unchanged from the classic sheet (sheet.js): Export Character Sheet (a printable
-// sheet in a new window) and Export Skills (JSON for an LLM). makeSheetExports(sheet, character) gives both for one
-// sheet as it stands.
+// The GM's printable character sheet and separate skills JSON export.
 import {
   SKILL_GROUPS, normalizeSkillsState, getSkillGroup, normalizeCommonThings, effectiveKit, renderRichText as renderRich, formatRoll as formatRollShort, stripHtmlToText,
 } from './sheet-model.js';
@@ -105,6 +103,10 @@ export function makeSheetExports(sheetState, activeCharacter) {
 
   function miniHeading(title) {
     return `<div class="fs-mini-heading"><span>${escapeHtml(title)}</span></div>`;
+  }
+
+  function writingSpace(lines) {
+    return `<div class="fs-writing-space">${'<div class="fs-line"></div>'.repeat(lines)}</div>`;
   }
 
   function statBox(label, short, value) {
@@ -223,25 +225,38 @@ export function makeSheetExports(sheetState, activeCharacter) {
     const tone = actionPrintTone(action, type);
     const label = printableValue(action.actionLabel, PRINT_TYPE_LABELS[type] || type);
     const keywords = (action.tags || []).join(", ");
+    const cost = printableValue(action.cost);
+    const trigger = printableValue(action.trigger);
+    const linesOf = (text) => String(text).split("\n").map(line => line.trim()).filter(Boolean);
+    const description = linesOf(stripHtmlToText(action.description));
+    const hasTrigger = description.some(line => /^trigger\s*:/i.test(line) && line.replace(/^trigger\s*:\s*/i, "") === trigger);
+
+    // Some imports also store the same paragraph in the roll. Only omit a
+    // complete match, and keep effects attached to their roll on multi-roll cards.
+    const repeatsDescription = (effect) => {
+      if (action.tests.length !== 1) return false;
+      const lines = linesOf(effect);
+      return description.some((_, start) => lines.every((line, i) => {
+        const body = description[start + i]?.replace(/^Effect:\s*/, "");
+        return body === line || body?.replace(/^Strained: /, "Strained ") === line;
+      }));
+    };
 
     return `
       <article class="fs-ability-card fs-tone-${tone}">
-        <div class="fs-ability-kind">${escapeHtml(label.toUpperCase())}</div>
-        ${action.cost ? `<div class="fs-cost"><b>${escapeHtml(action.cost)}</b><small>COST</small></div>` : ""}
+        <div class="fs-ability-kind">
+          <span>${escapeHtml(label)}</span>
+          ${cost && !/^none$/i.test(cost) ? `<span class="fs-cost">Cost ${escapeHtml(cost)}</span>` : ""}
+        </div>
         <h3>${escapeHtml(printableValue(action.name, "Unnamed Ability"))}</h3>
-        <div class="fs-card-rule"></div>
         ${action.useWhen ? `<p class="fs-flavor">${escapeHtml(action.useWhen)}</p>` : ""}
-        ${keywords || action.actionLabel ? `
-          <div class="fs-keyword-row">
-            <span class="fs-keywords">${escapeHtml(keywords)}</span>
-            <span class="fs-action-type">${escapeHtml(label)}</span>
-          </div>` : ""}
+        ${keywords ? `<div class="fs-keywords">${escapeHtml(keywords)}</div>` : ""}
         ${action.range || action.target ? `
           <div class="fs-range-row">
             <span>${action.range ? `&#9876; ${escapeHtml(action.range)}` : ""}</span>
             <span>${action.target ? `&#9678; ${escapeHtml(action.target)}` : ""}</span>
           </div>` : ""}
-        ${type === "triggers" && action.trigger ? `<p class="fs-card-line"><b>Trigger:</b> ${escapeHtml(action.trigger)}</p>` : ""}
+        ${type === "triggers" && trigger && !hasTrigger ? `<p class="fs-card-line"><b>Trigger:</b> ${escapeHtml(action.trigger)}</p>` : ""}
         ${(action.tests || [])
           .map((test) => `
             <div class="fs-test">
@@ -250,11 +265,11 @@ export function makeSheetExports(sheetState, activeCharacter) {
               ${testTierPrintLine("≤11", test.tiers?.low)}
               ${testTierPrintLine("12–16", test.tiers?.mid)}
               ${testTierPrintLine("17+", test.tiers?.high)}
-              ${test.additionalEffect ? `<p>${escapeHtml(test.additionalEffect)}</p>` : ""}
+              ${test.additionalEffect && !repeatsDescription(test.additionalEffect) ? `<p>${escapeHtml(test.additionalEffect)}</p>` : ""}
             </div>
           `)
           .join("")}
-        ${action.description ? `<div class="fs-card-text"><b>Effect:</b> ${renderRichText(action.description)}</div>` : ""}
+        ${action.description ? `<div class="fs-card-text">${renderRichText(action.description)}</div>` : ""}
       </article>
     `;
   }
@@ -281,11 +296,8 @@ export function makeSheetExports(sheetState, activeCharacter) {
   }
 
 
-  function renderPrintableInventory(inventoryData) {
-    const currentItems = inventoryData?.[activeCharacter]?.items || [];
-    const sharedItems = inventoryData?.shared?.items || [];
-    const items = [...currentItems, ...sharedItems].filter((item) => item && item.visible !== false);
-    const rendered = items.map((item) => {
+  function renderPrintableInventory(items) {
+    return items.filter((item) => item && item.visible !== false).map((item) => {
       const effects = Array.isArray(item.effectSections) ? item.effectSections : [];
       return `
         <div class="fs-inventory-item">
@@ -300,16 +312,13 @@ export function makeSheetExports(sheetState, activeCharacter) {
             .join("")}
         </div>
       `;
-    });
-    const columns = [[], [], []];
-    rendered.forEach((html, index) => columns[index % 3].push(html));
-    return columns
-      .map((column) => `<div class="fs-inventory-col">${column.join("") || '<div class="fs-empty-box"></div>'}</div>`)
-      .join("");
+    }).join("");
   }
 
   function buildPrintableCharacterSheetHtml(inventoryData) {
     const hero = sheetState.hero || {};
+    const inventory = renderPrintableInventory(inventoryData?.[activeCharacter]?.items || []);
+    const sharedInventory = renderPrintableInventory(inventoryData?.shared?.items || []);
     const vitals = hero.vitals || {};
     const resourceTitle = hero.resource?.title || sheetState.sidebar?.resource?.title || "Heroic Resource";
     const actions = [
@@ -349,11 +358,17 @@ export function makeSheetExports(sheetState, activeCharacter) {
     <meta charset="utf-8" />
     <title>${escapeHtml(printableValue(hero.name, "Character Sheet"))}</title>
     <style>
-      @page { size: letter; margin: 0.2in; }
+      @page {
+        size: letter;
+        margin: 0.25in 0.3in 0.35in;
+        @bottom-center { content: counter(page) "   /   " counter(pages); font: 8pt Arial, sans-serif; color: #555; }
+      }
       * { box-sizing: border-box; }
-      body { margin: 0; background: #e6e6e6; color: #1a1a1a; font-family: Georgia, "Times New Roman", serif; font-size: 9pt; line-height: 1.35; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      .fs-page { width: 8.1in; min-height: 10.6in; margin: 0 auto; page-break-after: always; background: #e6e6e6; padding: 0.07in; }
-      .fs-page:last-child { page-break-after: auto; }
+      body { margin: 0 auto; max-width: 7.9in; color: #1a1a1a; font: 9pt/1.3 Georgia, "Times New Roman", serif; overflow-wrap: anywhere; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      ul, ol { margin: 3px 0; padding-left: 16px; }
+      p { margin: 3px 0; }
+      h3, .fs-section-title { break-after: avoid; }
+      .fs-section-title, .fs-top, .fs-main-row, .fs-culture, .fs-tier { break-inside: avoid; }
       b, strong { font-weight: 700; }
 
       .fs-box { background: #fff; border: 1px solid #c3c3c3; border-radius: 4px; padding: 8px 10px; }
@@ -390,19 +405,19 @@ export function makeSheetExports(sheetState, activeCharacter) {
       .fs-pill small { display: block; font-family: Arial, sans-serif; font-size: 6.5pt; font-weight: 700; letter-spacing: 0.14em; }
       .fs-pill span { font-size: 14pt; }
 
-      .fs-main-row { display: grid; grid-template-columns: 2.55in 1.8in 1.05in 1.1in 1.15in; gap: 0; padding: 8px 4px; margin-bottom: 7px; }
+      .fs-main-row { display: grid; grid-template-columns: 2.8fr 1.75fr 1.1fr 1.1fr 1.1fr; gap: 0; padding: 8px 4px; margin-bottom: 7px; }
       .fs-main-row > div { padding: 0 7px; }
       .fs-main-row > div + div { border-left: 1px solid #ccc; }
       .fs-main-row .fs-section-title h2 { font-size: 8pt; letter-spacing: 0.12em; }
       .fs-main-row .fs-rule { margin-bottom: 5px; }
-      .fs-stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+      .fs-stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; }
       .fs-stat { text-align: center; }
-      .fs-stat-label { font-family: Arial, sans-serif; font-size: 6.5pt; font-weight: 700; letter-spacing: 0.04em; white-space: nowrap; }
+      .fs-stat-label { font-family: Arial, sans-serif; font-size: 6.5pt; font-weight: 700; white-space: nowrap; }
       .fs-stat-label b { background: #222; color: #fff; padding: 0 2px; margin-right: 1px; }
       .fs-stat-value { width: 0.4in; height: 0.4in; margin: 4px auto 0; border: 1px solid #444; border-radius: 6px; box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 3px #444; font-size: 16pt; line-height: 0.38in; }
       .fs-vitals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 8px; }
       .fs-vital-value { border: 1px solid #555; border-radius: 4px; min-height: 0.22in; text-align: center; font-size: 10pt; line-height: 0.22in; }
-      .fs-vital-label { text-align: center; font-family: Arial, sans-serif; font-size: 6.5pt; color: #444; padding-top: 1px; }
+      .fs-vital-label { text-align: center; font-family: Arial, sans-serif; font-size: 7.5pt; color: #444; padding-top: 1px; }
       .fs-stamina-row { display: flex; gap: 6px; align-items: flex-start; }
       .fs-shield { width: 0.62in; height: 0.68in; flex: 0 0 auto; }
       .fs-shield-label { text-align: center; font-size: 7pt; color: #444; }
@@ -414,17 +429,20 @@ export function makeSheetExports(sheetState, activeCharacter) {
       .fs-circle { width: 0.55in; height: 0.55in; margin: 2px auto; border: 2px solid #3a3a3a; border-radius: 50%; text-align: center; font-size: 15pt; line-height: 0.52in; }
       .fs-hex { display: block; width: 0.58in; height: 0.58in; margin: 2px auto; }
       .fs-resource-label { text-align: center; font-size: 11pt; border-bottom: 1px solid #999; margin: 0 4px; }
-      .fs-resource-name { text-align: center; font-family: Arial, sans-serif; font-size: 6.5pt; color: #666; }
+      .fs-resource-name { text-align: center; font-family: Arial, sans-serif; font-size: 7.5pt; color: #666; }
       .fs-square { width: 0.42in; height: 0.42in; margin: 2px auto 5px; border: 2px solid #3a3a3a; text-align: center; font-size: 14pt; line-height: 0.4in; }
       .fs-surge-note { font-size: 7pt; color: #333; margin: 2px 0; }
 
-      .fs-overview-grid { display: grid; grid-template-columns: 2.95in 2.95in 1.78in; gap: 7px; align-items: start; margin-bottom: 7px; }
+      .fs-overview-grid { display: grid; grid-template-columns: 1fr 1fr 0.66fr; gap: 7px; align-items: start; margin-bottom: 7px; }
       .fs-overview-grid > * { min-height: 1in; }
       .fs-equipment-line { border: 1px solid #777; border-radius: 8px; margin: 6px 0; padding: 3px 4px; text-align: center; }
       .fs-equipment-line small { color: #555; font-size: 7pt; font-family: Arial, sans-serif; }
+      .fs-modifier { padding: 4px 0; }
+      .fs-modifier + .fs-modifier { border-top: 1px solid #ccc; }
+      .fs-modifier small { font: 8pt/1.15 Arial, sans-serif; color: #444; }
       .fs-kit-two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
       .fs-kit-two .fs-equipment-line { margin: 0 0 6px; }
-      .fs-kit-mods { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin: 2px 0 6px; }
+      .fs-kit-mods { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 2px 0 6px; }
       .fs-kit-damage { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; border-top: 1px solid #ccc; padding-top: 5px; margin-bottom: 6px; }
       .fs-kit-damage-title { text-align: center; font-family: Arial, sans-serif; font-size: 7pt; font-weight: 700; letter-spacing: 0.06em; margin-bottom: 2px; }
       .fs-kit-damage-row { display: flex; justify-content: space-around; }
@@ -439,73 +457,57 @@ export function makeSheetExports(sheetState, activeCharacter) {
       .fs-imm-weak { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; border-top: 1px solid #bbb; padding-top: 5px; text-align: center; }
       .fs-imm-weak b { display: block; font-family: Arial, sans-serif; font-size: 7.5pt; }
       .fs-potency-row { display: flex; gap: 5px; margin-bottom: 8px; }
+      .fs-potency-row .fs-pill small { letter-spacing: 0.03em; }
       .fs-potency-row .fs-pill span { font-size: 12pt; }
       .fs-side-note h3 { display: flex; align-items: center; gap: 6px; font-size: 8pt; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; margin: 8px 0 3px; }
       .fs-side-note h3::before, .fs-side-note h3::after { content: ""; flex: 1; border-top: 1px solid #999; }
       .fs-side-note p { font-size: 8pt; margin: 3px 0; }
 
-      .fs-features-two { column-count: 2; column-gap: 14px; column-rule: 1px solid #ccc; }
-      .fs-feature { break-inside: avoid; margin: 0 0 8px; }
-      .fs-feature h3 { margin: 0 0 2px; font-size: 9.5pt; }
-      .fs-feature p { margin: 2px 0; }
+      .fs-flow { column-count: 2; column-gap: 0.2in; line-height: 1.25; break-before: page; }
+      .fs-flow > .fs-section-title { margin: 8px 0 0; }
+      .fs-flow > .fs-section-title:first-child { margin-top: 0; }
+      .fs-feature, .fs-inventory-item { break-inside: avoid; border-bottom: 1px solid #ccc; padding-bottom: 4px; margin-bottom: 5px; }
+      .fs-feature h3, .fs-inventory-item strong { margin: 0 0 2px; font-size: 10.5pt; }
+      .fs-flow p { margin: 2px 0; }
       .fs-flavor { font-style: italic; margin: 2px 0 4px; }
       .fs-chipline { display: inline-block; color: #444; background: #eee; border: 1px solid #ccc; border-radius: 2px; padding: 0 4px; font-size: 7.5pt; margin: 1px 3px 1px 0; }
 
-      .fs-culture-grid { display: grid; grid-template-columns: 1fr 1fr 1fr 1.2fr; gap: 8px; }
-      .fs-inner-box { border: 1px solid #bbb; border-radius: 4px; padding: 5px 7px; }
+      .fs-culture-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; text-align: center; }
+      .fs-culture-grid > div { border-bottom: 1px solid #bbb; min-height: 36px; }
+      .fs-culture p { margin-top: 6px; }
       .fs-center-value { text-align: center; font-size: 10.5pt; border-bottom: 1px solid #999; margin: 2px 8px 4px; min-height: 15px; }
-      .fs-inner-box ul { margin: 2px 0; padding-left: 16px; }
-      .fs-mid-grid { display: grid; grid-template-columns: 2.55in 2.55in 2.6in; gap: 7px; margin-top: 7px; align-items: start; }
       .fs-name-pill { border: 1px solid #555; border-radius: 10px; text-align: center; padding: 3px; margin: 0 12px 8px; font-size: 10.5pt; min-height: 24px; }
-      .fs-skill-note { text-align: center; font-size: 7.5pt; color: #555; margin: 0 0 6px; }
+      .fs-skill-note { break-after: avoid; text-align: center; font-size: 8.5pt; color: #555; margin: 0 0 6px; }
       .fs-skill-group { break-inside: avoid; margin-bottom: 9px; }
       .fs-skill-group h3 { font-size: 9pt; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; border-bottom: 2px solid #555; padding-bottom: 1px; margin: 0 0 5px; }
-      .fs-skill-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 8px; }
-      .fs-check-line { break-inside: avoid; margin-bottom: 3px; font-size: 8.5pt; }
-      .fs-check-line span { display: inline-block; width: 13px; color: #555; }
+      .fs-skill-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px 8px; }
+      .fs-check-line { break-inside: avoid; margin-bottom: 1px; padding-left: 13px; text-indent: -13px; font-size: 8.5pt; }
+      .fs-check-line span { display: inline-block; width: 13px; text-indent: 0; color: #555; }
       .fs-check-line span.fs-check-on { color: #1a1a1a; }
 
-      .fs-abilities { column-count: 3; column-gap: 8px; }
-      .fs-ability-card { position: relative; break-inside: avoid; background: #fff; border: 2.5px solid #999; border-radius: 10px; padding: 12px 9px 8px; margin: 0 0 8px; font-size: 8.5pt; }
-      .fs-ability-kind { position: absolute; top: -7px; left: 0; right: 0; text-align: center; font-family: Arial, sans-serif; font-size: 7pt; font-weight: 800; letter-spacing: 0.14em; }
-      .fs-ability-kind::after { content: ""; }
-      .fs-tone-red .fs-ability-kind, .fs-tone-red .fs-flavor, .fs-tone-red .fs-action-type, .fs-tone-red .fs-cost { color: #e01b24; }
-      .fs-tone-blue .fs-ability-kind, .fs-tone-blue .fs-flavor, .fs-tone-blue .fs-action-type, .fs-tone-blue .fs-cost { color: #00a9e0; }
-      .fs-tone-green .fs-ability-kind, .fs-tone-green .fs-flavor, .fs-tone-green .fs-action-type, .fs-tone-green .fs-cost { color: #00a651; }
-      .fs-tone-purple .fs-ability-kind, .fs-tone-purple .fs-flavor, .fs-tone-purple .fs-action-type, .fs-tone-purple .fs-cost { color: #a2119e; }
-      .fs-tone-gray .fs-ability-kind, .fs-tone-gray .fs-flavor, .fs-tone-gray .fs-action-type, .fs-tone-gray .fs-cost { color: #555; }
-      .fs-tone-red { border-color: #e01b24; } .fs-tone-red .fs-card-rule { color: #e01b24; }
-      .fs-tone-blue { border-color: #00a9e0; } .fs-tone-blue .fs-card-rule { color: #00a9e0; }
-      .fs-tone-green { border-color: #00a651; } .fs-tone-green .fs-card-rule { color: #00a651; }
-      .fs-tone-purple { border-color: #a2119e; } .fs-tone-purple .fs-card-rule { color: #a2119e; }
-      .fs-tone-gray { border-color: #999; } .fs-tone-gray .fs-card-rule { color: #777; }
-      .fs-ability-kind { background: #fff; width: fit-content; margin: 0 auto; padding: 0 8px; }
-      .fs-ability-card h3 { text-align: center; margin: 0; padding: 0 0.3in; font-size: 10.5pt; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #1a1a1a; }
-      .fs-card-rule { position: relative; height: 3px; border-top: 1px solid currentColor; border-bottom: 1px solid currentColor; margin: 3px 0 5px; }
-      .fs-card-rule::after { content: "◆"; position: absolute; left: 50%; top: -3px; transform: translateX(-50%); background: #fff; font-size: 5.5pt; line-height: 9px; padding: 0 3px; }
-      .fs-cost { position: absolute; right: 5px; top: 8px; width: 0.3in; height: 0.3in; border: 1.5px solid currentColor; border-radius: 50%; text-align: center; }
-      .fs-cost b { display: block; font-size: 9pt; line-height: 1.5; }
-      .fs-cost small { display: block; font-size: 4.5pt; font-family: Arial, sans-serif; letter-spacing: 0.08em; margin-top: -3px; }
-      .fs-keyword-row { display: flex; justify-content: space-between; gap: 6px; margin: 2px 0; }
-      .fs-keywords { font-weight: 700; color: #1a1a1a; }
-      .fs-action-type { font-weight: 700; white-space: nowrap; }
-      .fs-range-row { display: flex; justify-content: space-between; gap: 6px; margin: 1px 0 3px; color: #1a1a1a; }
+      .fs-tone-red { --ink: #842d23; }
+      .fs-tone-blue { --ink: #235770; }
+      .fs-tone-green { --ink: #225a44; }
+      .fs-tone-purple { --ink: #603877; }
+      .fs-tone-gray { --ink: #444; }
+      .fs-ability-card { break-inside: avoid; border: 1px solid #aaa; border-top: 2px solid var(--ink); border-radius: 4px; padding: 5px 8px; margin-bottom: 6px; line-height: 1.2; }
+      .fs-ability-kind { display: flex; align-items: center; justify-content: space-between; gap: 6px; font: bold 8pt Arial, sans-serif; color: var(--ink); }
+      .fs-ability-kind > :first-child { text-transform: uppercase; letter-spacing: 0.08em; }
+      .fs-cost { border: 1px solid currentColor; border-radius: 4px; padding: 2px 5px; }
+      .fs-ability-card h3 { margin: 2px 0 3px; font-size: 12pt; }
+      .fs-keywords { font-weight: 700; }
+      .fs-range-row { display: flex; justify-content: space-between; gap: 6px; margin: 2px 0 3px; padding-bottom: 3px; border-bottom: 1px solid #bbb; }
       .fs-card-line { margin: 3px 0; color: #1a1a1a; }
       .fs-test { margin-top: 4px; color: #1a1a1a; }
       .fs-power-roll { font-weight: 700; margin-bottom: 2px; }
-      .fs-test p, .fs-card-text p { margin: 2px 0; }
       .fs-card-text { color: #1a1a1a; margin-top: 3px; }
       .fs-tier { display: flex; gap: 5px; margin: 3px 0 3px 6px; align-items: flex-start; }
-      .fs-tier-band { flex: 0 0 33px; border: 1px solid #1a1a1a; border-radius: 7px; text-align: center; font-size: 6.5pt; font-family: Arial, sans-serif; font-weight: 800; color: #1a1a1a; background: #fff; line-height: 11px; margin-top: 1px; }
+      .fs-tier-band { flex: 0 0 36px; border: 1px solid #1a1a1a; border-radius: 7px; text-align: center; font-size: 7.5pt; font-family: Arial, sans-serif; font-weight: 800; color: #1a1a1a; background: #fff; line-height: 11px; margin-top: 1px; }
 
-      .fs-inventory-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0; }
-      .fs-inventory-grid > div + div { border-left: 1px solid #ccc; }
-      .fs-inventory-col { padding: 0 8px; }
-      .fs-inventory-item { break-inside: avoid; padding: 4px 0; font-size: 8.5pt; }
-      .fs-inventory-item p { margin: 2px 0; }
-      .fs-empty-box { min-height: 1.4in; }
-      .fs-reference-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 7px; align-items: start; }
-      @media screen { body { padding: 16px; } .fs-page { background: #e6e6e6; margin-bottom: 16px; box-shadow: 0 6px 24px rgba(0,0,0,0.18); } }
+      .fs-empty-box { break-inside: avoid; min-height: 0.45in; }
+      .fs-shared, .fs-writing-space { break-inside: avoid; }
+      .fs-line { height: 0.29in; border-bottom: 1px solid #aaa; }
+      @media screen { body { padding: 16px 0; } .fs-flow { margin-top: 24px; } }
     </style>
   </head>
   <body>
@@ -620,7 +622,7 @@ export function makeSheetExports(sheetState, activeCharacter) {
               </div>
             ` : ""}
           ` : ""}
-          ${(hero.bonuses || []).map((bonus) => `<div class="fs-equipment-line">${renderRichText(bonus.bonus || "")}<br><small>${renderRichText(bonus.source || "")}</small></div>`).join("") || (kitHasData ? "" : '<div class="fs-empty-box"></div>')}
+          ${(hero.bonuses || []).map((bonus) => `<div class="fs-modifier">${renderRichText(bonus.bonus || "")} <small>${renderRichText(bonus.source || "")}</small></div>`).join("") || (kitHasData ? "" : '<div class="fs-empty-box"></div>')}
         </div>
         <div class="fs-box">
           ${sectionTitle("CONDITIONS")}
@@ -643,63 +645,58 @@ export function makeSheetExports(sheetState, activeCharacter) {
           <h3>Your Turn</h3>
           <p>Each creature can take a move action, a maneuver, and a main action on their turn — in any order.</p>
           <p>You can also take <b>one triggered action per round</b> when the trigger happens. There is no limit to the number of free triggered actions you can take.</p>
+          <h3>Notes</h3>
+          ${writingSpace(4)}
         </div>
       </div>
-      <div class="fs-box">
-        ${sectionTitle("CLASS FEATURES")}
-        <div class="fs-features-two">${(sheetState.features || []).slice(0, 8).map(renderPrintableFeature).join("") || '<div class="fs-empty-box"></div>'}</div>
-      </div>
-    </section>
-
-    <section class="fs-page">
-      <div class="fs-box" style="margin-bottom:7px;">
-        ${sectionTitle("CULTURE")}
+      <div class="fs-box fs-culture">
         <div class="fs-culture-grid">
-          <div class="fs-inner-box">${miniHeading("Culture Name")}<div class="fs-center-value">${escapeHtml(printableValue(hero.culture?.culture))}</div></div>
-          <div class="fs-inner-box">${miniHeading("Environment")}<div class="fs-center-value">${escapeHtml(printableValue(hero.culture?.environment))}</div></div>
-          <div class="fs-inner-box">${miniHeading("Organization")}<div class="fs-center-value">${escapeHtml(printableValue(hero.culture?.organization))}</div>${miniHeading("Upbringing")}<div class="fs-center-value">${escapeHtml(printableValue(hero.culture?.upbringing))}</div></div>
-          <div class="fs-inner-box">${miniHeading("Languages")}<ul>${languages.map((lang) => `<li>${escapeHtml(lang)}</li>`).join("") || "<li>&nbsp;</li>"}</ul></div>
+          <div>${miniHeading("Culture")}${escapeHtml(printableValue(hero.culture?.culture))}</div>
+          <div>${miniHeading("Environment")}${escapeHtml(printableValue(hero.culture?.environment))}</div>
+          <div>${miniHeading("Organization")}${escapeHtml(printableValue(hero.culture?.organization))}</div>
+          <div>${miniHeading("Upbringing")}${escapeHtml(printableValue(hero.culture?.upbringing))}</div>
         </div>
-      </div>
-      <div class="fs-mid-grid">
-        <div>
-          <div class="fs-box">
-            ${sectionTitle("CAREER")}
-            <div class="fs-name-pill">${escapeHtml(printableValue(hero.career?.career))}</div>
-            ${miniHeading("Inciting Incident")}
-            <div class="fs-center-value">${escapeHtml(printableValue(hero.career?.incitingIncident))}</div>
-          </div>
-          <div class="fs-box" style="margin-top:7px;">${sectionTitle("COMMON THINGS")}${commonThings.map(renderPrintableCommonThing).join("") || '<div class="fs-empty-box"></div>'}</div>
-        </div>
-        <div>
-          <div class="fs-box">
-            ${sectionTitle("COMPLICATION")}
-            <div class="fs-name-pill">${escapeHtml(printableValue(hero.complication))}</div>
-          </div>
-          <div class="fs-box" style="margin-top:7px;">${sectionTitle("ANCESTRY TRAITS AND PERKS")}${(sheetState.features || []).slice(8).map(renderPrintableFeature).join("") || '<div class="fs-empty-box"></div>'}</div>
-        </div>
-        <div class="fs-box">
-          ${sectionTitle("SKILLS")}
-          <p class="fs-skill-note">Have 1+ skills that apply to a test? +2 bonus</p>
-          ${renderPrintableSkills()}
-        </div>
+        <p><b>Languages</b> · ${escapeHtml(languages.join(", "))}</p>
+        <p><b>Trained skills (+2)</b> · ${escapeHtml(Object.keys(trainedSkillMap()).sort().join(", "))}</p>
       </div>
     </section>
 
-    <section class="fs-page">
-      <div class="fs-abilities">${actions.map(({ action, type }) => renderPrintableActionCard(action, type)).join("") || '<div class="fs-box fs-empty-box"></div>'}</div>
-    </section>
+    <main class="fs-flow">
+      ${actions.length ? sectionTitle("Abilities") : ""}
+      ${actions.map(({ action, type }) => renderPrintableActionCard(action, type)).join("")}
 
-    <section class="fs-page">
-      <div class="fs-box">
-        ${sectionTitle("INVENTORY")}
-        <div class="fs-inventory-grid">${renderPrintableInventory(inventoryData)}</div>
+      ${sheetState.features?.length ? sectionTitle("Features, traits & perks") : ""}
+      ${(sheetState.features || []).map(renderPrintableFeature).join("")}
+
+      ${sectionTitle("Skills")}
+      <p class="fs-skill-note">Have 1+ skills that apply to a test? +2 bonus</p>
+      ${renderPrintableSkills()}
+
+      ${sectionTitle("Background")}
+      <div class="fs-feature">
+        <h3>Career</h3>
+        <div class="fs-name-pill">${escapeHtml(printableValue(hero.career?.career))}</div>
+        ${miniHeading("Inciting Incident")}
+        <div class="fs-center-value">${escapeHtml(printableValue(hero.career?.incitingIncident))}</div>
       </div>
-      <div class="fs-reference-grid">
-        <div class="fs-box">${sectionTitle("HIRELINGS")}${(hero.hirelings || []).map((hireling) => `<p><b>${escapeHtml(hireling.name || "Hireling")}</b> ${escapeHtml((hireling.skills || []).join(", "))}<br>${renderRichText(hireling.notes || "")}</p>`).join("") || '<div class="fs-empty-box"></div>'}</div>
-        <div class="fs-box">${sectionTitle("NOTES")}<div class="fs-empty-box"></div></div>
+      <div class="fs-feature">
+        <h3>Complication</h3>
+        <div class="fs-name-pill">${escapeHtml(printableValue(hero.complication))}</div>
       </div>
-    </section>
+      ${commonThings.length ? sectionTitle("Common Things") : ""}
+      ${commonThings.map(renderPrintableCommonThing).join("")}
+
+      ${sectionTitle("Inventory")}
+      ${inventory || writingSpace(2)}
+      ${sharedInventory ? `<section class="fs-shared">${sectionTitle("Shared inventory")}${sharedInventory}</section>` : ""}
+      ${sectionTitle("Hirelings")}
+      ${(hero.hirelings || []).map((hireling) => `
+        <div class="fs-feature">
+          <h3>${escapeHtml(hireling.name || "Hireling")}</h3>
+          ${escapeHtml((hireling.skills || []).join(", "))}
+          <div>${renderRichText(hireling.notes || "")}</div>
+        </div>`).join("") || writingSpace(2)}
+    </main>
   </body>
   </html>`;
   }
